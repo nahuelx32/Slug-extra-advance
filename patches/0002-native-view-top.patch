@@ -1,0 +1,81 @@
+diff --git a/src/gba/gba_ppu.cpp b/src/gba/gba_ppu.cpp
+index d9d1604..68b47c6 100644
+--- a/src/gba/gba_ppu.cpp
++++ b/src/gba/gba_ppu.cpp
+@@ -46,6 +46,7 @@ extern "C" int g_ws_affine_filter_enabled = 0;
+ extern "C" int (*g_ws_affine_filter_provider)(int, int) = nullptr;
+ extern "C" int g_ws_authored_margin_layers = 0;
+ extern "C" int g_ws_native_view_left = -1;
++extern "C" int g_ws_native_view_top = -1;
+ 
+ // Widescreen pillarbox (Step C policy): when nonzero, the wide path renders the
+ // margin columns (outside the central 240) as solid black instead of extended
+@@ -230,6 +231,13 @@ void GbaPpu::reset() {
+     std::memset(work_fb_.data(), 0xFF, work_fb_.size());
+ }
+ 
++uint32_t GbaPpu::view_native_top() const {
++    const uint32_t spare = extra_top_ + extra_bottom_;
++    if (g_ws_native_view_top < 0) return extra_top_;
++    const uint32_t top = static_cast<uint32_t>(g_ws_native_view_top);
++    return top < spare ? top : spare;
++}
++
+ void GbaPpu::set_view_margins(uint32_t left, uint32_t right,
+                               uint32_t top, uint32_t bottom) {
+     // Geometry alone cannot authorize vertical content. The compositor also
+@@ -2605,8 +2613,9 @@ void GbaPpu::render(uint8_t* rgb,
+         return;
+     }
+     const uint32_t ow = render_width();
+-    for (int y = -static_cast<int>(extra_top_); y < static_cast<int>(kScreenHeight + extra_bottom_); ++y) {
+-        render_scanline_wide(rgb, y, dispcnt, io, vram, oam, pal, ow, extra_left_, extra_top_);
++    const int top = static_cast<int>(view_native_top());
++    for (int y = -top; y < static_cast<int>(render_height()) - top; ++y) {
++        render_scanline_wide(rgb, y, dispcnt, io, vram, oam, pal, ow, extra_left_, static_cast<uint32_t>(top));
+     }
+ }
+ 
+@@ -2975,16 +2984,17 @@ void GbaPpu::render_scanline(uint32_t y,
+     // Host-authored extra rows use this frame's published state once, at
+     // scanline zero. They never run emulated scanline timing or affine updates.
+     if (y == 0 && (extra_top_ || extra_bottom_)) {
+-        for (int sy = -static_cast<int>(extra_top_); sy < static_cast<int>(kScreenHeight + extra_bottom_); ++sy) {
++        const int native_top = static_cast<int>(view_native_top());
++        for (int sy = -native_top; sy < static_cast<int>(render_height()) - native_top; ++sy) {
+             if (sy >= 0 && sy < static_cast<int>(kScreenHeight)) continue;
+             render_scanline_wide(work_fb_.data(), sy, dispcnt, io, vram, oam, pal,
+-                                 render_width(), extra_left_, extra_top_);
++                                 render_width(), extra_left_, static_cast<uint32_t>(native_top));
+             if (hd) hd->upscale_line(unsigned(sy + int(extra_top_)),
+                 work_fb_.data() + size_t(sy + int(extra_top_)) * render_width() * 3);
+         }
+     }
+     render_scanline_wide(work_fb_.data(), y, dispcnt, affine_io.data(),
+-                         vram, oam, pal, render_width(), extra_left_, extra_top_, hd_line ? hd : nullptr);
++                         vram, oam, pal, render_width(), extra_left_, view_native_top(), hd_line ? hd : nullptr);
+     if (hd && !hd_line) hd->upscale_line(y + extra_top_,
+         work_fb_.data() + size_t(y + extra_top_) * render_width() * 3);
+ }
+diff --git a/src/gba/gba_ppu.h b/src/gba/gba_ppu.h
+index 69c2465..d778ffc 100644
+--- a/src/gba/gba_ppu.h
++++ b/src/gba/gba_ppu.h
+@@ -170,6 +170,7 @@ public:
+     uint32_t view_extra_right()  const { return extra_right_; }
+     uint32_t view_extra_top()    const { return extra_top_; }
+     uint32_t view_extra_bottom() const { return extra_bottom_; }
++    uint32_t view_native_top() const;
+     bool     view_expanded()     const {
+         return (extra_left_ | extra_right_ | extra_top_ | extra_bottom_) != 0;
+     }
+@@ -352,6 +353,9 @@ extern "C" int g_ws_authored_margin_layers;
+ // All BG, OBJ, window and authored-margin coordinates share this origin.
+ // The native renderer ignores it; it is never serialized as guest state.
+ extern "C" int g_ws_native_view_left;
++// The same for native Y=0 within the canvas: negative keeps the configured top
++// margin; otherwise clamped to [0, render_height - 160]. Set before scanline 0.
++extern "C" int g_ws_native_view_top;
+ extern "C" int g_ws_pillarbox;  // Step C policy: black margins on non-field screens
+ extern "C" int g_ws_pillarbox_left;
+ extern "C" int g_ws_pillarbox_right;

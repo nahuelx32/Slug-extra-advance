@@ -1,0 +1,221 @@
+# Hand-reviewed additions to game.toml; make_game_toml.py appends this file verbatim.
+# Add entries here from logs/misses.toml.frag after a play session.
+
+# Thumb entry that the game runs from IWRAM. tools/find_code_copy.py found its source in the ROM.
+# Probably the sound mixer of the m4a engine (inferred, called once per frame).
+[[code_copy]]
+runtime_start = 0x03002740
+source_start = 0x0807137C
+size = 0x00000380
+name = "iwram_sound_main"
+
+[[extra_func]]
+addr = 0x03002740
+mode = "thumb"
+
+# Reached at runtime by the opening, the menus and the start of Mission 1 (Walter, Normal).
+[[extra_func]]
+addr = 0x080033D0
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800A144
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800A15C
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800B708
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800BBBC
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800BBE4
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800BD5C
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800BD94
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800BDCC
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800BE04
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800D110
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800D190
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800D3B0
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800D490
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800D4B0
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0801209C
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x080248F0
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x080273BC
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0802A864
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x080716AC
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x08071914
+mode = "thumb"
+
+# Reached during combat in Mission 1, up to the Mission Failed screen.
+[[extra_func]]
+addr = 0x0800BC1C
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800BC54
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800CD54
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800CD74
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800D130
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800D1B0
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0800D430
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0805AE78
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x08071774
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x08071790
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x080717E0
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x080717F4
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x08071808
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x08071838
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x0807184C
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x08071874
+mode = "thumb"
+
+[[extra_func]]
+addr = 0x08071DF0
+mode = "thumb"
+
+# Sprite clipping in the two frame-drawing functions, 0x08001DD0 and 0x080022CC. Each sprite part is
+# hidden unless x <= 240, x+w-1 >= 0, y <= 160 and y+h-1 >= 0. src/mods/view.cpp widens these.
+[[thumb_alu_immediate_override]]
+addr = 0x080021AA
+
+[[thumb_alu_immediate_override]]
+addr = 0x080021BA
+
+[[thumb_alu_immediate_override]]
+addr = 0x080021C2
+
+[[thumb_alu_immediate_override]]
+addr = 0x080021DE
+
+[[thumb_alu_immediate_override]]
+addr = 0x080021F0
+
+[[thumb_alu_immediate_override]]
+addr = 0x080021F8
+
+[[thumb_alu_immediate_override]]
+addr = 0x0800220A
+
+[[thumb_alu_immediate_override]]
+addr = 0x080025F2
+
+[[thumb_alu_immediate_override]]
+addr = 0x08002602
+
+[[thumb_alu_immediate_override]]
+addr = 0x0800260A
+
+[[thumb_alu_immediate_override]]
+addr = 0x0800261A
+
+# Map objects with state 0x0805C2E8 remove themselves past 184 pixels from the middle of the screen
+# sideways, or 144 up or down. Objects now appear further out, so these limits grow too.
+[[thumb_alu_immediate_override]]
+addr = 0x0805C332
+
+[[thumb_alu_immediate_override]]
+addr = 0x0805C33A
+
+# Leaf function outside the PUSH-LR list: returns the address of the button state.
+[[mod_function_hook]]
+addr = 0x080031F8
+mode = "thumb"
+
+# Reached during real play (first windowed session).
+[[extra_func]]
+addr = 0x080590E8
+mode = "thumb"

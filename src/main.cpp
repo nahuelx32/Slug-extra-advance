@@ -1,0 +1,10 @@
+#include "mods/mods.h"
+
+int main(int argc, char** argv) {
+    gbarecomp::RunOptions opts;
+    opts.builtin_game_name = "Metal Slug Advance";
+    opts.builtin_rom_sha1 = "0719aee29b0da365e7ad52bb0ae9545bcd377152";
+    opts.builtin_rom_crc32 = 0x3806F4AEu;
+    msa::configure_features(opts);
+    return gbarecomp::run_game(argc, argv, opts);
+}

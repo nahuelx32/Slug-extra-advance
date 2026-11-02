@@ -1,0 +1,18 @@
+diff --git a/src/gba/gba_io.h b/src/gba/gba_io.h
+index 235a4e3..e6cc0cc 100644
+--- a/src/gba/gba_io.h
++++ b/src/gba/gba_io.h
+@@ -213,7 +213,12 @@ public:
+     uint16_t host_keyinput() const { return host_keyinput_; }
+     uint16_t synthesized_keyinput() const { return synth_keyinput_; }
+     uint16_t composed_keyinput() const {
+-        return static_cast<uint16_t>(host_keyinput_ & synth_keyinput_ & 0x03FFu);
++        uint16_t keys = static_cast<uint16_t>(host_keyinput_ & synth_keyinput_ & 0x03FFu);
++        // A real D-pad cannot press opposite directions, and games are not ready
++        // for it: Metal Slug Advance recurses until its stack overflows. Release both.
++        if ((keys & 0x0030u) == 0u) keys |= 0x0030u;  // Right + Left
++        if ((keys & 0x00C0u) == 0u) keys |= 0x00C0u;  // Up + Down
++        return keys;
+     }
+ 
+     // Advance hardware timers by CPU cycles. Timer overflows raise IRQs,

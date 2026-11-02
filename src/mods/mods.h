@@ -1,0 +1,58 @@
+// Game changes live here, one file per feature, on top of the untouched recompiled game.
+// Adding or editing a feature only recompiles its file and relinks, in about a second.
+//
+// A feature registers itself with MSA_FEATURE and can use, from its install() function:
+//   msa::before(pc, fn)       run fn when the game enters the code block at pc; fn can read and
+//                             change the CPU state and memory, then the original code continues.
+//   msa::replace(pc, fn)      run fn instead of the guest function at pc (any function listed in
+//                             game.toml as [[mod_function_hook]], which is every known function).
+//   msa::read8/16/32(addr)    read guest memory (EWRAM, IWRAM, VRAM, ROM) without side effects.
+//   msa::write32(addr, value) write guest EWRAM or IWRAM without side effects.
+//   and the PPU's g_ws_* providers (gba_ppu.h) and g_rom_read32_override (gba_bus.h).
+//
+// Running with MSA_DISABLE=name1,name2 turns features off to compare behavior.
+#pragma once
+
+#include <cstdint>
+
+#include "runtime.h"
+#include "runtime_arm.h"
+
+namespace msa {
+
+struct Feature {
+    const char* name;
+    // Before the game starts: set RunOptions fields. May be null.
+    void (*configure)(gbarecomp::RunOptions& opts);
+    // After the runtime cleared its seams: install hooks and providers. May be null.
+    void (*install)();
+    // At the start of every emulated frame. May be null.
+    void (*frame)(const gbarecomp::ExtendedViewFrameInfo& info);
+};
+
+int register_feature(const Feature& feature);
+
+// Called once from main().
+void configure_features(gbarecomp::RunOptions& opts);
+
+using BeforeFn = void (*)(std::uint32_t pc);
+// Returning false declines: the CPU changes are discarded and the original code runs.
+using ReplaceFn = bool (*)(std::uint32_t pc, ArmCpuState* cpu);
+
+void before(std::uint32_t pc, BeforeFn fn);
+void replace(const char* id, std::uint32_t pc, ReplaceFn fn);
+
+// For a ReplaceFn: resume the caller, like the guest's own return.
+inline void guest_return(ArmCpuState* cpu) {
+    cpu->R[15] = cpu->R[14] & ~1u;
+}
+
+std::uint8_t read8(std::uint32_t addr);
+std::uint16_t read16(std::uint32_t addr);
+std::uint32_t read32(std::uint32_t addr);
+void write32(std::uint32_t addr, std::uint32_t value);
+
+}  // namespace msa
+
+#define MSA_FEATURE(ident, name, configure_fn, install_fn, frame_fn) \
+    static const int ident##_registered = msa::register_feature({name, configure_fn, install_fn, frame_fn})

@@ -1,0 +1,4 @@
+# The repository holds LF. Batch files need CRLF on Windows, and patches must stay byte for byte.
+* text=auto
+*.cmd text eol=crlf
+*.patch -text

@@ -1,0 +1,26 @@
+# Copyrighted game data and everything derived from it
+rom/
+bios/
+recomp/
+saves/
+logs/
+build/
+recomp_cache/
+tests/crash_left_right/
+recomp_coverage_*.json
+recomp_master_misses_*.frag
+
+# Downloaded tools
+gbarecomp/
+tools/buildtools/
+tools/gbarecomp-cli-*/
+
+# Regenerated from the ROM, or holding game memory
+game.toml
+game.toml.new
+*.state
+*.replay
+*.sav
+
+# Python
+__pycache__/
