@@ -6,9 +6,12 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cctype>
 #include <cstring>
 
 #include "gba_ppu.h"
+
+extern "C" char g_host_pad_name[];
 
 namespace {
 
@@ -56,6 +59,7 @@ constexpr std::uint32_t kNextEntryWord = 0x0300228Cu;  // +3 which way in.
 constexpr std::uint32_t kMissions = 0x083CD2D0u;  // To a mission, with a pointer to its parts at +4.
 constexpr std::uint32_t kPartSize = 0x24u;
 constexpr int kMissionCount = 6;
+constexpr int kDungeon = 5;
 
 // What the game's items give (0x080590EC on), in that order. The rest of its table of 19 fire plain bullets, and no item gives them.
 struct Weapon {
@@ -174,15 +178,21 @@ void write_lines() {
     };
     std::snprintf(g_text[0], sizeof(g_text[0]), "            TEST MENU");
     g_row_color[0] = kColorTitle;
-    g_text[1][0] = '\0';
+    std::snprintf(g_text[1], sizeof(g_text[1]), "PAD: %s", g_host_pad_name[0] != '\0' ? g_host_pad_name : "NONE");
+    for (char* letter = g_text[1]; *letter != '\0'; ++letter) *letter = static_cast<char>(std::toupper(static_cast<unsigned char>(*letter)));
+    g_row_color[1] = kColorText;
     item(kLineInvincible, "INVINCIBLE", kInvincible);
     item(kLineGrenades, "INFINITE GRENADES", kInfiniteGrenades);
     item(kLineAmmo, "INFINITE AMMO", kInfiniteAmmo);
     std::snprintf(g_text[kLineWeapon + 2], sizeof(g_text[kLineWeapon + 2]), "%c WEAPON  < %s >", g_line == kLineWeapon ? '>' : ' ', kWeapons[g_weapon].name);
     g_row_color[kLineWeapon + 2] = g_line == kLineWeapon ? kColorChosen : kColorText;
     item(kLineHitBoxes, "HIT BOXES", kHitBoxes);
-    // The same numbers as in MSA_WARP and CLAUDE.md, with the mission from 1.
-    std::snprintf(g_text[kLineGoTo + 2], sizeof(g_text[kLineGoTo + 2]), "%c GO TO   < MISSION %d PART %d >", g_line == kLineGoTo ? '>' : ' ', g_mission + 1, g_part);
+    // The same numbers as in MSA_WARP and CLAUDE.md, with the mission from 1. The last one has the name the game gives it.
+    if (g_mission == kDungeon) {
+        std::snprintf(g_text[kLineGoTo + 2], sizeof(g_text[kLineGoTo + 2]), "%c GO TO   < DUNGEON PART %d >", g_line == kLineGoTo ? '>' : ' ', g_part);
+    } else {
+        std::snprintf(g_text[kLineGoTo + 2], sizeof(g_text[kLineGoTo + 2]), "%c GO TO   < MISSION %d PART %d >", g_line == kLineGoTo ? '>' : ' ', g_mission + 1, g_part);
+    }
     g_row_color[kLineGoTo + 2] = g_line == kLineGoTo ? kColorChosen : kColorText;
     g_text[8][0] = '\0';
     const char* help = "UP DOWN: CHOOSE  LEFT RIGHT: SET";

@@ -13,13 +13,50 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
   does not go on out there, and types not measured yet. The list is in `CLAUDE.md`.
 - Map cells changed by something other than the game's animated areas, such as destroyed walls, have not
   been checked in the margins.
-- A sprite part over 32 pixels tall that shows only at the very top or bottom of the view is not drawn,
-  because the GBA's sprite position has too few bits to tell which of the two it is.
 - Each enemy's own rules still use the original screen, so one in the margin may wait before acting. In Mission 3, a warrior
   that retreats can wait half out of the view at its left edge until the player gets closer.
-- Played so far: Missions 1 to 5, with the changes in "After playing Missions 4 and 5". Tyra has not been checked.
+- Played so far: all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", and the input lag. The player has not said about the rest of what came after that.
 
 ## 2026-11-03
+
+### Less input lag
+
+- Changed: a button reaches the picture much sooner. In the game alone it took 4 or 5 frames, and now 1 or 2, by moving where its step waits: the buttons are read right before the logic, and what it does shows at the next
+  vertical blank, not two later. The game still runs one step every two frames, and it is the same game step by step. On the host, the controls are read right before running each frame, and not a frame earlier, which saves about 9 ms. All together, from reading the
+  controls to seeing it goes from 67-84 ms to 7-24 ms, plus up to a frame for the next read and what the screen takes. It is `low_lag` in `settings.ini`. `play.cmd` keeps it off.
+- Changed: the faster CPU goes from 4 to 8 times, so all of a step fits in the vertical blank. The game's speed does not change, and it runs at the same pace.
+- Measured with no window: `tools/inputlag.py` in Mission 4 part 0 and the final battle, with fire, jump, grenade and walking, and timing a whole frame's phases in real time. 600 steps in 1200 frames in six scenes of all the missions, on and off, with and without the faster CPU. The picture changes on one
+  kind of frame only. At 8 times, 1,798 to 1,800 of 1,800 steps fit in the vertical blank in the 10 parts measured. Walking all parts of Missions 1 to 5 and 10 rooms of the Dungeon, 62 in all, each walk ends where it did without the change, with no errors. Going to 101 parts with the test menu. The pause and its
+  Continue, and the test menu, open for 6,000 frames, with the runtime's call stack the same after them, also in the windowed path for 8,000. From a blank save to Mission 1, also with everything off. A recording with it replays bit by bit from the middle, over 5,299 frames with pauses and the menu, and 4,699 with no faster CPU. From other segments a replay fails at once, in the final battle for one, and it does the same with `low_lag` off.
+  Played: the player says the difference is very clear, and that it feels smooth.
+
+### Settings file
+
+- Added: `settings.ini`, next to `keybinds.ini`, with what can be turned on and off, and how the window starts: `view`, `overclock`, `low_lag`, `cheats`, `fullscreen` and `scale`. Change it and start the game again. Anything missing stays on, and what it does not understand goes to
+  the log. `play.cmd` still starts the original game whatever it says. Measured with no window, with one that turns all off (240x160, as on the GBA), one that turns off one thing, and none at all.
+
+### Pads
+
+- Changed: all the pads connected work, and the one in use is the last one touched. Before, it was the first one found, which could be the wrong one. If it is unplugged, another one takes over, and one plugged in later works. The test menu says which one is in use.
+- Added: a pad the game does not recognize can go in a `gamecontrollerdb.txt` next to `keybinds.ini`, in the format of the community's file. The log says its name and the code for its line.
+- Measured with no window, with virtual pads: use, change, unplug, none left, plug in again, and a stick that does nothing without its line and works with it. Not tried with two real pads.
+
+### Mission 2 part 1, the forest
+
+- Changed: on the wooden platforms after the deep part, the view is at the height it takes later on, from when the player enters that stretch. It stayed 48 rows lower while the deep part was in view, which left the platforms ahead hanging over nothing. It was the player's request.
+  Checked in pictures from the player's recording, on those platforms and walking back. The low ground of the deep part cannot get there: it ends at a wall before that stretch. Not played yet.
+
+### Sprites at the bottom of the view
+
+- Fixed: sprites just above the view showed at its bottom. This is what the player saw with the flame shot fired upward, and with enemies above the rocks in Mission 4 part 0. The GBA keeps
+  8 bits of a sprite's Y, and the view with what sticks out of it takes more than those 256 rows, so the place had to be guessed. Now each part's whole Y is kept aside on its way to
+  the GBA's sprite memory, as `CLAUDE.md` tells, and nothing is guessed.
+- Fixed by the same change: sprites just below the view showed at its top, and parts 64 or more pixels tall were not drawn at the very top or bottom of the view, which was on the list of known problems.
+- Measured with no window: from a new start, walking all the parts of Missions 1 to 5 and 10 rooms of the Dungeon, 62 in all, with `tools/rush.py`, the kept Y agreed with the GBA's 8 bits in every part
+  of every step. The old guess was wrong in the place 926 times and hid 148 parts that had to show. In pictures, on the same inputs, firing the flame upward on the player's rocks and walking
+  Mission 4 part 1, the frames that change are those with a stray part at an edge, such as a rocket at the bottom. A new game still reaches Mission 1, also with everything off. Speed goes from 213 to 211 frames per
+  second in the same scene. Not played yet.
+- Changed: Go to says DUNGEON for the last mission, the name the game gives it (read from the ROM). The player says it is the game's secret mission. How the game opens it was not researched.
 
 ### Test menu
 

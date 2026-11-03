@@ -36,9 +36,19 @@ L=R (grenade), U=L, Enter=Start, Right Shift=Select, which opens the test menu i
 game reads the file from next to the exe at start. `build.py` and the `play` scripts copy it to `build/`, so changing
 it needs no recompile.
 
-The framework's assist tools are active in our build: left trigger or key 1 goes back a second, right trigger or
-key 2 is 4x speed, Tab is turbo. `[gamepad]` can move `rewind` and `fast_forward`, and a control given to a game button
-stops being one of them.
+Pads (`patches/0005-late-input-and-all-pads.patch`). All the pads connected are open, and the one in use is the last one with a button
+pressed or a stick past the threshold, so whichever the player picks up works, and if it goes the first of the rest takes over. It is one
+at a time. `g_host_pad_name` has its name, which the test menu shows. A device SDL does not know as a controller is not opened, and the log gives its name and the GUID for a line in
+`gamecontrollerdb.txt`, read from next to the exe at start in the format of the community's file. `build.py` and the `play` scripts copy that too, if it is in the root.
+Measured with virtual pads with no window: use, change, unplug, none left, plug in again, and an arcade stick that does nothing without its line and works with it.
+
+`settings.ini`, copied in the same way. `[features]` turns the features of `src/mods/` on and off with their names, `[window]` gives `fullscreen`
+(0, 1 or 2) and `scale`, which `arguments_with_settings` turns into arguments ahead of the command line's, which win. What is missing stays on. `MSA_DISABLE`
+turns features off on top of that, as `play.cmd` does for the original game, and `MSA_SETTINGS=path` reads another file, for tests. Lines it does not understand and
+features it does not know go to the log.
+
+The framework's assist tools are active in our build: right trigger or key 2 is 4x speed, Tab is turbo. `[gamepad]` can move `rewind` and `fast_forward`, and a control given
+to a game button stops being one of them. Rewind, on the left trigger or key 1, does nothing: it needs `opts.rewind_history_seconds`, which is 0, and the log says "rewind history is not ready yet".
 
 To test bindings with no window or real keys, a temporary feature can set `SDL_GetKeyboardState()` entries from its
 `frame()` and read `gbarecomp::active_bus()->io().host_keyinput()`, running with `SDL_VIDEODRIVER=dummy
@@ -81,6 +91,27 @@ Coverage misses can wait: the interpreter runs that code, so batch new `[[extra_
 - `gba::g_rom_read32_override` changes ROM data and literals in memory; `gba_ppu.h` has the `g_ws_*`
   drawing providers. `src/mods/mods.cpp` installs features after `run_game` clears those seams.
 - Framework changes stay as diffs in `patches/`.
+
+## Less input lag
+
+`src/mods/lowlag.cpp`, feature `low_lag`. The game's step (read from the ROM, below) reads the buttons, waits for a vertical blank (V), shows the sprites of the last step and runs the logic. Then it waits for
+the next V, builds the sprites of that logic, reads the buttons, waits again, shows them. So a button read after V1 is used after V2 and shows at V4.
+
+With the feature, the same two Vs per step go like this: after V1, read the buttons, run the logic, build its sprites and show them, then wait for V2 and V3. It is done by replacing three functions, by their return address in the main step:
+`0x08002FD0` (read) returns at once, `0x0800027C` (wait) returns at once when called at `0x08000412` and `0x0800042A` if the line is in the vertical blank, and `0x08006418` (the pause test, the only call between showing the sprites and the logic) runs the waits it needs, then the
+read, then itself. A function is run in its place by leaving the call off the runtime's stack and giving it `0x080004F0|1`, that call, as its return, so the test runs again each time. Nothing of it stays on the runtime's stack of calls, which is what lets a recording or a state go on from inside those waits bit by bit. The host's stack keeps those few frames until the main step returns, at the end of each step.
+It counts vertical blanks in the padding at `0x03000208` (`0x03000206` to `0x0300020F`: no reference in the ROM, and 0 in 67 states from all the missions), for saved states to hold it too.
+
+- What does not fit waits for the next V as the game does: at `0x0800042A`, past line 216 it waits, so nothing is shown in the middle of a frame. Then it waits one less V afterwards. A logic that takes up to two frames still gives one step every two, and only over that it is late, as always.
+- So it needs the faster CPU for the best result, and that went from 4 to 8 times for this. Measured over 1,800 steps in each of 10 parts, walking with `tools/rush.py`: at 8 times, 1,798 to 1,800 steps fit in the vertical blank. At 4 times it was 42% in the final battle and 83% in Mission 4 part 1, with the rest at 99%. The sprites were shown by line 225 at the latest, of 227, and in most steps the build ends by line 190. The game ends each walk in the same place, and a busy frame takes the same time: 147 frames per second against 150 in the final battle.
+- With `overclock` off a step takes more than the vertical blank, so it mostly waits, and it still gives 600 steps in 1200 frames in all of the six scenes tried.
+- Pauses and the other loop (`0x0200CEC4` not 0, as fades) stay as they are: nothing is played there, and they loop without ever returning from the main step, which would pile up those frames in the host's stack.
+- `0x03000208` holds, by byte: vertical blanks, the one where the logic last started, the one of the last pause test, and flags.
+
+On the host (`g_runtime_late_input`, same patch), the present hook read the controls and then waited for the time of the next frame, so they were up to a whole frame old when the game ran. It now waits first. Measured with `GBARECOMP_FRAME_PHASE` and no window: from reading the controls to
+presenting went from about 16 ms, 10 of them waiting, to about 7 ms, with a frame taking 6 ms to run. In `tools/inputlag.py` frames, frame N shows N - 1 frames and 7 ms after the read, against N frames before: 7 to 24 ms now, 67 to 84 ms before, plus up to a frame for the next read, and what the screen takes.
+
+The leftover of a cycle in the faster CPU (`g_cpu_spare_cycles`) is now dropped at the yield once per vertical blank and when restoring. It is not in a state, and it made a replay from a middle segment land on another instruction of the wait.
 
 ## Testing without disturbing the user
 
@@ -128,6 +159,14 @@ Frame dumps land beside the segment as `*-frame-N.replay.state`; load them with 
 the same state and buttons in both modes separates a codegen bug from a game or input problem.
 The saved call stack starts at offset 0xF0 of a state file (u32 depth, then u32 return addresses).
 `tests/crash_left_right/` holds the case below: a state, the last segment and the crash log.
+
+The windowed path, which is how the game is played, is not the one `--tcp` runs: frames are presented in place, with no unwinding of the host's stack at each vertical blank.
+Anything that touches calls has to be tried there too, with no window:
+`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy MSA_WARP=3:0 GBARECOMP_INPUT_REPLAY=<trace> build/MetalSlugAdvanceRecomp.exe --config game.toml --save-path <temp> --window --frames N --uncapped`.
+A trace has lines `frame,0xKEYINPUT` (active low) after a `# gbarecomp-keyinput-v1`. `GBARECOMP_ASSIST_SCRIPT="2500:save1;3000:load1"` adds saves and loads, which land in `rom/MSA.stateN`, so
+delete them after. `GBARECOMP_FRAME_PHASE=<csv>` gives the time of each phase of a frame, in real time without `--uncapped`. Such a run also leaves a recording: `--replay-diagnostic` from a middle segment (not the first ones, as a
+blank save differs) says whether it reproduces bit by bit. From some segments it fails right at the start also with `low_lag` off, as at frame 3601 of that trace and in the final battle. Probably because the view's place is kept in the host, not in the state, and the limits where
+the game hides sprite parts come from it (inferred, not tried). So try more than one segment, and the same one with the feature off.
 
 Coverage grows from play: entries the static build missed are written to the miss fragment, and go
 into `tools/reviewed.toml` after review. RAM entries need a `[[code_copy]]`, found with
@@ -181,10 +220,10 @@ and writes the scroll registers (`0x0800092C`), so the next frame shows the last
 - While paused it loops back to reading the buttons, so it writes the registers every frame with no new
   step. Recorded moments with a frozen picture have a step counter that stands still. `0x0200CEC4`, the
   other flag tested there, is not the pause: it was 0 in all of them.
-- A button takes 4 or 5 frames to change the picture, on top of the host (`tools/inputlag.py`). It is read a
-  frame before the logic that uses it, and the logic's result waits two vertical blanks to show.
+- A button takes 4 or 5 frames to change the picture in the game as it comes (`tools/inputlag.py`). It is read a
+  frame before the logic that uses it, and the logic's result waits two vertical blanks to show. `lowlag.cpp` moves the waits, and it takes 1 or 2. See below.
 - The game slows down when the logic takes over 2 frames, as in busy scenes of Mission 4: a step then takes 3. `overclock.cpp`
-  sets `g_runtime_cpu_shift` (`patches/0004-faster-cpu.patch`), which charges the CPU and DMA a quarter of their cycles
+  sets `g_runtime_cpu_shift` (`patches/0004-faster-cpu.patch`), which charges the CPU and DMA an eighth of their cycles
   against the devices, in `runtime_tick` and `drain_dma_steal`. The screen, sound and timers keep their rate, and the logic
   still waits for the vertical blanks, so the game's speed does not change. It also makes late scroll writes (below) rare.
   Recordings replay with the same setting they were made with.
@@ -225,9 +264,10 @@ what the caller expects, with a yield handled as for any call. The function play
   into `g_box_pixels` at the next sprite copy, `0x08000A74`, as that is when the picture of that step goes on screen, and the provider looks each pixel up.
 - Go to: the level manager is the actor at `0x02000100`. Its data has what it loaded at `+6` and `+7`, and in its state `0x08009318` it loads what `0x0300228A` (mission) and `0x0300228B`
   (part) say, unless the part is 0xFF, once `0x08009944` says both players can leave. That is what the ways out do, through `0x08009734`. `0x0300228F` is which way in, and 0 is
-  the first. `0x08009944` says no in some vehicles, as in the air battle, so the menu replaces it while it waits. The index 5 of the mission table has 50 parts, named 6-01 to 6-50, "no title".
-  Index 5 part 43 starts the player over a pit with way in 0, and part 13 sends the player to part 11 by itself. Indexes 6 to 11 are left out: they have very few parts, and their
-  first byte says they are of another kind (not researched).
+  the first. `0x08009944` says no in some vehicles, as in the air battle, so the menu replaces it while it waits. The index 5 of the mission table is the Dungeon, a secret mission according to the player. Read from the ROM:
+  `0x0802A09C` prints "DUNGEON" for any index over 4 and "MISSION n" for the rest, and the names at `0x083CF6AC` are WEIRD RUIN, PANDORA, TUTOR'S LOVE, CAVE MAZE, ANCIENT SOUL and DUNGEON.
+  How the game opens it was not researched. It has 50 parts, named 6-01 to 6-50, "no title". Part 43 starts the player over a pit with way in 0, and part 13 sends the player to part 11
+  by itself. Those two may only make sense entered from another room (inferred). Indexes 6 to 11 are left out: they have very few parts, and their first byte says they are of another kind (not researched).
 
 Weapons (read from the ROM): `0x0807ED5C`, 16 bytes each, 19 of them: `+0` id, `+1` family, `+4`/`+6` ammo and more ammo, `+8` voice, `+0xA`/`+0xC` the same with a card
 (`+0xE`, through `0x08007BB4`). The player's data is at `[0x020048A0 + 0xCC]` = `0x02000010`: `+0x5D` weapon, `+0x5F` grenades, `+0x62` ammo (s16, -1 is infinite, and at 0 `0x080154D4` goes back
@@ -239,7 +279,7 @@ rocket launcher, flame shot, laser, iron lizard, an exploding rocket taken for t
 Runs natively. The user played it in a real window and it runs well; their one crash was the Left+Right
 case above, fixed and checked by stepping the same state and buttons. Verified with no window: boot,
 every menu above, Mission 1 movement, damage, the Mission Failed screen, and saving and reloading.
-Not verified yet: the rest of the game and Tyra.
+Tyra is only another picture of the player, as the user says after playing as Tyra.
 
 ## Arcade camera (in progress)
 
@@ -258,6 +298,14 @@ Parts, all in `src/mods/view.cpp` (`play_320x224.cmd` shows it, `play.cmd` stays
 3. Done: the HUD (BG0) anchored to the canvas corner in levels.
 4. Done: sprites past the original edges. The clip limits of the frame drawers are widened with
    `[[thumb_alu_immediate_override]]`, and the renderer decodes coordinates with the X and Y providers.
+   OAM's 8 bits of Y cannot say where a part is: the canvas and what sticks out of it pass 256 rows, so a part just above the
+   view reads like one at its bottom, and a part 32 tall did show there. `sprite_y` takes each part's whole Y from a table kept
+   aside, on the way the game takes the part: the two drawers have it in r4 at `0x0800222A` and `0x08002630`, for the part
+   at r8 and at ip, in `0x03000C90` (8 bytes each). `0x08002A80` adds that part to the list at `0x03000D90` (12 bytes each, index in
+   `0x03000C80`), `0x08002B30` leaves each one's sorted place at `+0xA`, `0x080028E4` copies it to the buffer at `0x03001590`, at
+   `count - 1 - place`, and `0x08002B00` copies the buffer to OAM, once a step. Those are the only two callers of `0x08002A80`. The
+   other way in, `0x08002A28`, is only the game's debug boxes, which `cheats.cpp` replaces. After loading a state the table is
+   empty until the next step, and the Y is guessed for that frame.
 5. Done: objects appear past the canvas and the player's shots fly up to its edge, because the generic
    on-screen tests below follow the canvas. Each enemy's own tests still use the original screen.
 6. Done: the player's walls follow the canvas, staying 16 pixels from its edges (live, Mission 1: the
@@ -377,7 +425,9 @@ do not measure this from body positions: use `tools/framechanges.py`.
 A world is as tall as its tallest part, so the canvas also stays above the lowest art of the columns in
 view (`column_art_bottom`). Mission 2's 1984x288 only reaches 288 in columns 42 to 67; the rest ends at 176
 or 192, which left up to 48 empty rows. So the canvas can go above the top of the world, by up to 64 rows if
-there is a far layer to show there. Print a level with `tools/levelmap.py <regions>`; the `[view]` lines of
+there is a far layer to show there. In part 1 of that mission, past x 976, the deep columns are still in view for a while, which left the platforms ahead hanging over 48
+empty rows until they went out of view. That zone is the only one of the level whose box ends at row 176, so there `kForestRegions` takes that as the art's end, from when the player enters it.
+The way back is free: the pit line is at row 280 up to x 1040, but the low ground stops at a wall at x 935. Print a level with `tools/levelmap.py <regions>`; the `[view]` lines of
 the log give each layer's regions. The Mission 2 lists are `0x080982C0`, `0x080983E8`, `0x08098580`, `0x080984C0`.
 
 Art at the edge of the map (`margin_tile`). Above the top of the world, and below the art of a column, the

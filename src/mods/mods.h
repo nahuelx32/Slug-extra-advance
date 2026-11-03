@@ -10,10 +10,12 @@
 //   msa::write32(addr, value) write guest EWRAM or IWRAM without side effects.
 //   and the PPU's g_ws_* providers (gba_ppu.h) and g_rom_read32_override (gba_bus.h).
 //
-// Running with MSA_DISABLE=name1,name2 turns features off to compare behavior.
+// settings.ini, next to the exe, turns features on and off with a line in [features]. Running with
+// MSA_DISABLE=name1,name2 also turns them off to compare behavior, and MSA_SETTINGS=path reads another file.
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "runtime.h"
 #include "runtime_arm.h"
@@ -28,19 +30,25 @@ struct Feature {
     void (*install)();
     // At the start of every emulated frame. May be null.
     void (*frame)(const gbarecomp::ExtendedViewFrameInfo& info);
+    bool off = false;  // From settings.ini or MSA_DISABLE, when the game starts.
 };
 
 int register_feature(const Feature& feature);
 
-// Called once from main().
+// Called once from main(), in this order. exe is its argv[0].
+void load_settings(const char* exe);
 void configure_features(gbarecomp::RunOptions& opts);
+// The command line with what settings.ini says for the window, ended by a null.
+std::vector<char*> arguments_with_settings(int argc, char** argv);
 
 using BeforeFn = void (*)(std::uint32_t pc);
-// Returning false declines: the CPU changes are discarded and the original code runs.
+// Returning false declines: the CPU changes are discarded and the next feature's replacement of the same function
+// runs, in the order they were installed, or else the original code.
 using ReplaceFn = bool (*)(std::uint32_t pc, ArmCpuState* cpu);
 
 void before(std::uint32_t pc, BeforeFn fn);
-void replace(const char* id, std::uint32_t pc, ReplaceFn fn);
+// first: ahead of the replacements other features make of the same function, whenever they are installed.
+void replace(const char* id, std::uint32_t pc, ReplaceFn fn, bool first = false);
 
 // For a ReplaceFn: resume the caller, like the guest's own return, which also takes the call off the runtime's
 // stack of calls. A caller that never returns, as the game's main step, would otherwise fill it, and the runtime aborts.

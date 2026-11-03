@@ -96,9 +96,11 @@ def compile_all():
     run(CMAKE, "--build", BUILD, "--target", "MetalSlugAdvanceRecomp", "--parallel", JOBS)
 
 
-def install_keybinds():
-    """The game reads its controls from next to the exe, and build/ can be deleted at any time."""
-    shutil.copy2(os.path.join(ROOT, "keybinds.ini"), os.path.join(BUILD, "keybinds.ini"))
+def install_settings():
+    """The game reads its controls and settings from next to the exe, and build/ can be deleted at any time."""
+    for name in ("keybinds.ini", "settings.ini", "gamecontrollerdb.txt"):
+        if os.path.exists(os.path.join(ROOT, name)):
+            shutil.copy2(os.path.join(ROOT, name), os.path.join(BUILD, name))
 
 
 def main():
@@ -107,7 +109,7 @@ def main():
     sync_generated()
     generate_bios()
     compile_all()
-    install_keybinds()
+    install_settings()
     print(f"[build] done in {time.time() - start:.1f} s")
 
 

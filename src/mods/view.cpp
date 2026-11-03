@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 
 #include "view_config.h"
 
@@ -38,6 +39,8 @@ constexpr std::uint32_t kLayerRegions = 0x10u;
 constexpr std::uint32_t kBoatSceneRegions = 0x08098124u;
 constexpr std::uint32_t kFinalBattleRegions = 0x080998F0u;
 constexpr std::uint32_t kFinalBattleBackRegions = 0x08099908u;
+constexpr std::uint32_t kForestRegions = 0x080983E8u;  // Mission 2 part 1.
+constexpr int kForestAheadBottom = 176;
 constexpr std::uint32_t kLayerWorldWidth = 0x81Au;
 constexpr std::uint32_t kLayerWorldHeight = 0x81Cu;
 constexpr std::uint32_t kLayerRatioX = 0x81Eu;  // Parallax, where 0x100 moves with the camera.
@@ -340,24 +343,66 @@ int sprite_clip(std::uint32_t pc, std::uint32_t, std::uint32_t* value) {
     }
 }
 
-// OAM holds 9 bits of X and 8 of Y, so a coordinate past the GBA's screen reads as negative. In the
-// canvas those values mean something else: split the range where no sprite part can be.
+// OAM holds 9 bits of X, so a coordinate past the GBA's screen reads as negative. In the canvas
+// those values mean something else: split the range where no sprite part can be.
 int sprite_x(int raw_x, int* x) {
     if (!g_scrolling_world) return 0;
     *x = raw_x < 344 ? raw_x : raw_x - 512;
     return 1;
 }
 
-int sprite_y(int, std::uint16_t attr0, std::uint16_t attr1, std::uint16_t, int* y) {
+// OAM holds only 8 bits of Y, and the canvas with what can stick out of it is taller than 256 rows: a part just above
+// the view reads the same as one at its bottom. So each part's whole Y is kept aside on the way to OAM, where the two
+// frame-drawing functions work it out, through the game's list of sprites and its sort. Nothing here changes the game.
+constexpr std::uint32_t kFrameParts = 0x03000C90u;  // The parts of the frame being drawn, 8 bytes each.
+constexpr std::uint32_t kSpriteList = 0x03000D90u;  // All the parts of this step, 12 bytes each.
+constexpr std::uint32_t kSpriteListSize = 12u;
+constexpr std::uint32_t kSpriteListPlace = 10u;  // Place in the sorted order.
+constexpr std::uint32_t kSpriteCount = 0x03000C80u;
+constexpr std::uint32_t kSpritesBeingBuilt = 0x03000C88u;  // Says not to copy them to OAM yet.
+constexpr std::uint32_t kAfterFirstDrawerLists = 0x080022A5u;
+
+int g_part_y[32];
+int g_listed_y[128];
+int g_built_y[128];
+int g_shown_y[128];
+
+void keep_part_y(std::uint32_t part) {
+    const std::uint32_t index = (part - kFrameParts) / 8u;
+    if (index < std::size(g_part_y)) g_part_y[index] = static_cast<std::int16_t>(g_cpu.R[4]);
+}
+
+void first_drawer_placed(std::uint32_t) { keep_part_y(g_cpu.R[8]); }
+void second_drawer_placed(std::uint32_t) { keep_part_y(g_cpu.R[12]); }
+
+// 0x08002A80(the part's first and second word, ...): adds a part to the list, at the end.
+void part_listed(std::uint32_t) {
+    const std::uint32_t part = g_cpu.R[14] == kAfterFirstDrawerLists ? g_cpu.R[9] : msa::read32(g_cpu.R[13] + 0x40u);
+    const std::uint32_t entry = msa::read8(kSpriteCount);
+    if (part < std::size(g_part_y) && entry < std::size(g_listed_y)) g_listed_y[entry] = g_part_y[part];
+}
+
+// 0x080028E4: copies the sorted list to the buffer for OAM. Each entry goes where this says.
+void list_sorted(std::uint32_t) {
+    const int count = msa::read8(kSpriteCount);
+    for (int entry = 0; entry < count && entry < static_cast<int>(std::size(g_listed_y)); ++entry) {
+        const int place = static_cast<std::int8_t>(msa::read8(kSpriteList + entry * kSpriteListSize + kSpriteListPlace));
+        const int slot = count - 1 - place;
+        if (slot >= 0 && slot < static_cast<int>(std::size(g_built_y))) g_built_y[slot] = g_listed_y[entry];
+    }
+}
+
+// 0x08002B00: copies that buffer to OAM.
+void sprites_shown(std::uint32_t) {
+    if (msa::read32(kSpritesBeingBuilt) == 0u) std::copy(std::begin(g_built_y), std::end(g_built_y), std::begin(g_shown_y));
+}
+
+int sprite_y(int index, std::uint16_t attr0, std::uint16_t, std::uint16_t, int* y) {
     if (!g_scrolling_world) return 0;
     const int raw_y = attr0 & 0xFFu;
-    const int above_from = kHeight - g_native_top;
-    *y = raw_y < above_from ? raw_y : raw_y - 256;
-    // The canvas and 32 rows above it use up the 256 values, so a taller part could be showing at
-    // the bottom edge or at the top edge. Showing it at neither is better than at the wrong one.
-    constexpr int kHeights[3][4] = {{8, 16, 32, 64}, {8, 8, 16, 32}, {16, 32, 32, 64}};
-    const int height = kHeights[attr0 >> 14][attr1 >> 14] * ((attr0 & 0x300u) == 0x300u ? 2 : 1);
-    if (raw_y < above_from && raw_y >= 256 - g_native_top - height) *y = -1000;
+    // The table only disagrees right after loading a saved state, until the next step.
+    if ((g_shown_y[index] & 0xFF) == raw_y) *y = g_shown_y[index];
+    else *y = raw_y < kHeight - g_native_top ? raw_y : raw_y - 256;
     return 1;
 }
 
@@ -873,11 +918,14 @@ int next_canvas_top(int camera_y, int canvas_left, int world_height, const Layer
     for (int x = canvas_left; x < canvas_left + kWidth + kCellSize; x += kCellSize)
         art_bottom = std::max(art_bottom, column_art_bottom(level, std::min(x, canvas_left + kWidth - 1) / kCellSize));
     if (art_bottom == 0 || art_bottom > world_height) art_bottom = world_height;
+    const Seen seen = seen_in_zone(g_world_width, world_height);
+    // Past the deep part of Mission 2 part 1, the art ahead ends where the game's camera stops. With the deep columns
+    // still in view, the canvas would go on below that and leave the platforms ahead hanging over nothing.
+    if (level.regions == kForestRegions && seen.bottom == kForestAheadBottom) art_bottom = seen.bottom;
     int max_top = art_bottom - kHeight;
     if (max_top < 0 && !has_far_layer) max_top = std::min(0, (world_height - kHeight) / 2);
     int min_top = std::min(0, max_top);
     // As sideways: no more than the camera's zone shows, if that is taller than the canvas.
-    const Seen seen = seen_in_zone(g_world_width, world_height);
     if (seen.bottom - seen.top >= kHeight) {
         max_top = std::min(max_top, seen.bottom - kHeight);
         min_top = std::min(std::max(min_top, seen.top), max_top);
@@ -1077,6 +1125,11 @@ void install() {
     msa::replace("view_shot_outside", 0x0802A708u, shot_outside_view);
     msa::replace("view_move_inside", 0x0800E7F4u, move_inside_view);
     msa::replace("view_hit_box", 0x0805D890u, clip_hit_box);
+    msa::before(0x0800222Au, first_drawer_placed);
+    msa::before(0x08002630u, second_drawer_placed);
+    msa::before(0x08002A80u, part_listed);
+    msa::before(0x080028E4u, list_sorted);
+    msa::before(0x08002B00u, sprites_shown);
     msa::before(0x08009F20u, place_object);
     msa::before(0x08000EC4u, map_read);
     msa::before(0x0806FEA8u, laser_bounce_test);

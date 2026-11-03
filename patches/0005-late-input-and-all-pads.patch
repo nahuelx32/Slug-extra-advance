@@ -1,0 +1,267 @@
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -47,6 +47,9 @@
+ #define RECOMP_AUDIO_DRC_IMPL
+ #include "recomp_audio_drc.h"
+ 
++// The name of the pad in use, for the game's own menus. Empty with none.
++extern "C" { char g_host_pad_name[64] = ""; }
++
+ #if defined(__ANDROID__)
+ #include <atomic>
+ #include <jni.h>
+@@ -395,7 +398,8 @@
+     int           sharp_texture_h = 0;
+     bool          sharp_target_failed = false;
+     SDL_AudioDeviceID audio_dev = 0;
+-    SDL_GameController* controller = nullptr;
++    SDL_GameController* controller = nullptr;  // The pad in use.
++    std::vector<SDL_GameController*> pads;     // All the pads connected.
+     SDL_JoystickID      controller_id = -1;
+     bool                controller_gyro = false;
+     SDL_Sensor*         device_gyro = nullptr;
+@@ -622,27 +626,19 @@
+     return true;
+ }
+ 
+-void close_game_controller(Backend* b) {
+-    if (!b || !b->controller) return;
++// Any pad connected works, one at a time: the one in use is the last one that did something.
++void use_game_controller(Backend* b, SDL_GameController* controller) {
++    if (b->controller == controller) return;
+ #if SDL_VERSION_ATLEAST(2, 0, 14)
+     if (b->controller_gyro)
+         SDL_GameControllerSetSensorEnabled(
+             b->controller, SDL_SENSOR_GYRO, SDL_FALSE);
+ #endif
+-    SDL_GameControllerClose(b->controller);
+-    b->controller = nullptr;
++    b->controller = controller;
+     b->controller_id = -1;
+     b->controller_gyro = false;
+-}
+-
+-bool open_game_controller(Backend* b, int device_index) {
+-    if (!b || b->controller || device_index < 0 ||
+-        !SDL_IsGameController(device_index))
+-        return false;
+-
+-    SDL_GameController* controller = SDL_GameControllerOpen(device_index);
+-    if (!controller) return false;
+-    b->controller = controller;
++    g_host_pad_name[0] = '\0';
++    if (!controller) return;
+     SDL_Joystick* joystick = SDL_GameControllerGetJoystick(controller);
+     b->controller_id = joystick ? SDL_JoystickInstanceID(joystick) : -1;
+ #if SDL_VERSION_ATLEAST(2, 0, 14)
+@@ -652,21 +648,62 @@
+         b->controller_gyro = true;
+     }
+ #endif
++    SDL_strlcpy(g_host_pad_name,
++                SDL_GameControllerName(controller)
++                    ? SDL_GameControllerName(controller) : "unknown",
++                sizeof(g_host_pad_name));
+     std::fprintf(stderr,
+                  "host_window: controller=%s id=%d gyro=%s\n",
+-                 SDL_GameControllerName(controller)
+-                     ? SDL_GameControllerName(controller) : "unknown",
++                 g_host_pad_name,
+                  static_cast<int>(b->controller_id),
+                  b->controller_gyro ? "enabled" : "unavailable");
+     std::fflush(stderr);
+-    return true;
+ }
+ 
+-void open_first_game_controller(Backend* b) {
+-    if (!b || b->controller) return;
+-    for (int i = 0; i < SDL_NumJoysticks(); ++i) {
+-        if (open_game_controller(b, i)) return;
++void close_game_controller(Backend* b, SDL_JoystickID id) {
++    if (!b) return;
++    for (auto pad = b->pads.begin(); pad != b->pads.end(); ++pad) {
++        SDL_Joystick* joystick = SDL_GameControllerGetJoystick(*pad);
++        if (!joystick || SDL_JoystickInstanceID(joystick) != id) continue;
++        if (*pad == b->controller) use_game_controller(b, nullptr);
++        SDL_GameControllerClose(*pad);
++        b->pads.erase(pad);
++        break;
++    }
++    if (!b->controller && !b->pads.empty())
++        use_game_controller(b, b->pads.front());
++}
++
++void close_game_controllers(Backend* b) {
++    if (!b) return;
++    use_game_controller(b, nullptr);
++    for (SDL_GameController* pad : b->pads) SDL_GameControllerClose(pad);
++    b->pads.clear();
++}
++
++bool open_game_controller(Backend* b, int device_index) {
++    if (!b || device_index < 0 || !SDL_IsGameController(device_index))
++        return false;
++
++    SDL_GameController* controller = SDL_GameControllerOpen(device_index);
++    if (!controller) return false;
++    if (std::find(b->pads.begin(), b->pads.end(), controller) != b->pads.end()) {
++        SDL_GameControllerClose(controller);  // It was open: that only counted one more use.
++        return true;
+     }
++    b->pads.push_back(controller);
++    if (!b->controller) use_game_controller(b, controller);
++    return true;
++}
++
++void open_game_controllers(Backend* b) {
++    if (!b) return;
++    for (int i = 0; i < SDL_NumJoysticks(); ++i) open_game_controller(b, i);
++}
++
++void game_controller_touched(Backend* b, SDL_JoystickID id) {
++    if (SDL_GameController* pad = SDL_GameControllerFromInstanceID(id))
++        use_game_controller(b, pad);
+ }
+ 
+ void open_device_gyro(Backend* b) {
+@@ -2128,7 +2165,7 @@
+     }
+ #endif
+ 
+-    open_first_game_controller(b);
++    open_game_controllers(b);
+     open_device_gyro(b);
+ 
+     // Open the audio device at 65536 Hz mono 16-bit signed. The
+@@ -2502,7 +2539,7 @@
+     log_session_health(b, "exit");
+     if (b->bridge_ready) rab_free(&b->bridge);
+     if (b->audio_mtx) SDL_DestroyMutex(b->audio_mtx);
+-    close_game_controller(b);
++    close_game_controllers(b);
+     if (b->device_gyro) SDL_SensorClose(b->device_gyro);
+ #if defined(__ANDROID__)
+     // The process outlives a game session (a launcher Activity can keep it),
+@@ -2967,6 +3004,10 @@
+             b->assist_pad[1] = std::atoi(val);
+     });
+ 
++    // Pads SDL does not know, in the format of the community's gamecontrollerdb.txt.
++    if (SDL_GameControllerAddMappingsFromFile((base + "gamecontrollerdb.txt").c_str()) > 0)
++        open_game_controllers(b);
++
+     // A control given to a game button stops working as an assist tool: rewinding
+     // while firing is never what was meant. They default to the triggers.
+     for (int& assist : b->assist_pad) {
+@@ -3328,6 +3369,11 @@
+ 
+     SDL_Event e;
+     while (SDL_PollEvent(&e)) {
++        if (e.type == SDL_CONTROLLERBUTTONDOWN) {
++            game_controller_touched(b, e.cbutton.which);
++        } else if (e.type == SDL_CONTROLLERAXISMOTION && std::abs(e.caxis.value) >= 16000) {
++            game_controller_touched(b, e.caxis.which);
++        }
+ #if SDL_VERSION_ATLEAST(2,0,4)
+         if (e.type == SDL_RENDER_DEVICE_RESET || e.type == SDL_RENDER_TARGETS_RESET) {
+             if (b->hd_gpu) b->hd_gpu->reset(e.type == SDL_RENDER_DEVICE_RESET);
+@@ -3382,12 +3428,17 @@
+             ev.terminating = true;
+             ev.quit = true;
+         } else if (e.type == SDL_CONTROLLERDEVICEADDED) {
+-            if (!b->controller) open_game_controller(b, e.cdevice.which);
++            open_game_controller(b, e.cdevice.which);
+         } else if (e.type == SDL_CONTROLLERDEVICEREMOVED) {
+-            if (b->controller &&
+-                e.cdevice.which == b->controller_id) {
+-                close_game_controller(b);
+-                open_first_game_controller(b);
++            close_game_controller(b, e.cdevice.which);
++        } else if (e.type == SDL_JOYDEVICEADDED) {
++            if (!SDL_IsGameController(e.jdevice.which)) {
++                char guid[33];
++                SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(e.jdevice.which), guid, sizeof(guid));
++                std::fprintf(stderr,
++                             "host_window: \"%s\" is not known as a controller; a line for %s in "
++                             "gamecontrollerdb.txt, next to the exe, makes it one\n",
++                             SDL_JoystickNameForIndex(e.jdevice.which), guid);
+             }
+         } else if (e.type == SDL_WINDOWEVENT &&
+                    e.window.event == SDL_WINDOWEVENT_CLOSE) {
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -138,6 +138,9 @@
+ }
+ }  // namespace
+ 
++// For a game that reads its buttons right after the vertical blank: see the present hook.
++extern "C" { uint32_t g_runtime_late_input = 0; }
++
+ namespace gbarecomp {
+ namespace {
+ 
+@@ -4570,6 +4573,10 @@
+                 // the whole session, so the outer loop's auto-flush never runs.
+                 maybe_flush_battery(frame);
+                 if (phase_active) fp_t3 = FramePhaseRing::now_ns();
++                // Waiting first, the controls are read right before the game runs the
++                // next frame, and not a whole frame earlier.
++                const bool late_input = g_runtime_late_input != 0u && present_frame && pacer.has_value();
++                if (late_input) pacer->wait_for_next_frame(frame - last_presented_frame);
+                 pump_mid_frame = repeated_boundary;
+                 pump_host_input();
+                 pump_mid_frame = false;
+@@ -4594,7 +4601,7 @@
+                     ++frames_presented;
+                     if (args.frames >= 0 && frames_presented >= args.frames)
+                         host_quit = true;
+-                    if (pacer) pacer->wait_for_next_frame(banked_frames);
++                    if (pacer && !late_input) pacer->wait_for_next_frame(banked_frames);
+                 }
+                 if (phase_active) {
+                     frame_phase.record(frame, fp_t0, fp_t1, fp_t2, fp_t3,
+--- a/src/runtime/runtime_bus_bridge.cpp
++++ b/src/runtime/runtime_bus_bridge.cpp
+@@ -732,11 +732,14 @@
+ // their real rate. 0 is the real machine. Not part of a saved state.
+ extern "C" { uint32_t g_runtime_cpu_shift = 0; }
+ 
++// What is left of a cycle. It is dropped where saved states and recordings stop, the yield once per
++// vertical blank in runtime_should_yield, and when one is restored, so they go on in the same way.
++static uint32_t g_cpu_spare_cycles = 0;
++
+ static inline uint32_t faster_cpu_cycles(uint32_t cycles) {
+-    static uint32_t spare = 0;
+-    spare += cycles;
+-    const uint32_t whole = spare >> g_runtime_cpu_shift;
+-    spare &= (1u << g_runtime_cpu_shift) - 1u;
++    g_cpu_spare_cycles += cycles;
++    const uint32_t whole = g_cpu_spare_cycles >> g_runtime_cpu_shift;
++    g_cpu_spare_cycles &= (1u << g_runtime_cpu_shift) - 1u;
+     return whole;
+ }
+ 
+@@ -1217,6 +1220,7 @@
+         const uint32_t mode = g_cpu.cpsr & 0x1Fu;
+         if (mode == 0x10u || mode == 0x1Fu) {
+             g_runtime_yielded_vblank_start = g_runtime_vblank_starts;
++            g_cpu_spare_cycles = 0;
+             // Present-in-place when a hook is registered (windowed runner): the
+             // frame is presented from here and the guest resumes WITHOUT
+             // unwinding — no interior-PC re-dispatch, so no frame-boundary
+@@ -1343,6 +1347,7 @@
+     return !g_session_execution && !g_runtime_shadow_tick;
+ }
+ void runtime_restore_timing_values(const RuntimeTimingContext& in) {
++    g_cpu_spare_cycles = 0;
+     g_runtime_cycles = in.cycles;
+     g_runtime_vblank_starts = in.vblank_starts;
+     g_runtime_yielded_vblank_start = in.yielded_vblank;
+@@ -1350,6 +1355,7 @@
+     g_event_budget = in.event_budget;
+ }
+ void runtime_restore_timing_context(const RuntimeTimingContext& in) {
++    g_cpu_spare_cycles = 0;
+     g_runtime_cycles = in.cycles;
+     g_runtime_vblank_starts = in.vblank_starts;
+     g_runtime_yielded_vblank_start = in.yielded_vblank;

@@ -1,8 +1,12 @@
 #include "mods.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -43,16 +47,31 @@ void entry_hook(std::uint32_t pc) {
 }
 
 int replacement_entry(std::uint32_t addr, int, ArmCpuState* cpu) {
-    for (const Replacement& replacement : g_replacements)
-        if (replacement.pc == addr) return replacement.fn(addr, cpu) ? 1 : 0;
+    for (const Replacement& replacement : g_replacements) {
+        if (replacement.pc != addr) continue;
+        const ArmCpuState before = *cpu;
+        if (replacement.fn(addr, cpu)) return 1;
+        *cpu = before;
+    }
     return 0;
 }
 
+// settings.ini, as "section.key" and value. See load_settings().
+std::map<std::string, std::string> g_settings;
+
+std::string trimmed(const std::string& text) {
+    const std::size_t first = text.find_first_not_of(" \t\r");
+    if (first == std::string::npos) return "";
+    return text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
+}
+
 bool is_disabled(const char* name) {
-    const char* list = std::getenv("MSA_DISABLE");
-    if (!list) return false;
-    const std::string wrapped = "," + std::string(list) + ",";
-    return wrapped.find("," + std::string(name) + ",") != std::string::npos;
+    if (const char* list = std::getenv("MSA_DISABLE")) {
+        const std::string wrapped = "," + std::string(list) + ",";
+        if (wrapped.find("," + std::string(name) + ",") != std::string::npos) return true;
+    }
+    const auto setting = g_settings.find(std::string("features.") + name);
+    return setting != g_settings.end() && setting->second == "0";
 }
 
 // The runtime clears its seams when it starts, so hooks go in from its callbacks.
@@ -60,7 +79,7 @@ void install_features() {
     if (g_installed) return;
     g_installed = true;
     for (const Feature& feature : features())
-        if (feature.install && !is_disabled(feature.name)) feature.install();
+        if (feature.install && !feature.off) feature.install();
     if (!g_before_fns.empty()) g_runtime_fn_entry_hook = entry_hook;
 }
 
@@ -71,7 +90,7 @@ void on_extended_view_init(std::uint32_t, std::uint32_t) {
 void on_frame(const gbarecomp::ExtendedViewFrameInfo* frame) {
     install_features();
     for (const Feature& feature : features())
-        if (feature.frame && !is_disabled(feature.name)) feature.frame(*frame);
+        if (feature.frame && !feature.off) feature.frame(*frame);
 }
 
 const std::uint8_t* guest_ptr(std::uint32_t addr, std::uint32_t size) {
@@ -95,13 +114,61 @@ int register_feature(const Feature& feature) {
     return 0;
 }
 
+void load_settings(const char* exe) {
+    const char* chosen = std::getenv("MSA_SETTINGS");
+    const std::filesystem::path path = chosen ? std::filesystem::path(chosen) : std::filesystem::path(exe).parent_path() / "settings.ini";
+    std::ifstream file(path);
+    if (!file) {
+        std::fprintf(stderr, "[msa] no settings in %s\n", path.string().c_str());
+        return;
+    }
+    std::string section, line;
+    while (std::getline(file, line)) {
+        line = trimmed(line.substr(0, line.find('#')));
+        if (line.size() > 2 && line.front() == '[' && line.back() == ']') {
+            section = line.substr(1, line.size() - 2);
+        } else if (const std::size_t equals = line.find('='); equals != std::string::npos) {
+            g_settings[section + "." + trimmed(line.substr(0, equals))] = trimmed(line.substr(equals + 1));
+        } else if (!line.empty()) {
+            std::fprintf(stderr, "[msa] settings: ignoring \"%s\"\n", line.c_str());
+        }
+    }
+    std::fprintf(stderr, "[msa] settings from %s\n", path.string().c_str());
+}
+
+std::vector<char*> arguments_with_settings(int argc, char** argv) {
+    // Kept for as long as the game runs. They go before the command line's, which win.
+    static std::vector<std::string> added;
+    const auto setting = [](const char* key) {
+        const auto found = g_settings.find(key);
+        return found == g_settings.end() ? std::string() : found->second;
+    };
+    if (const std::string mode = setting("window.fullscreen"); !mode.empty()) added.push_back("--fullscreen=" + mode);
+    if (const std::string scale = setting("window.scale"); !scale.empty()) {
+        added.push_back("--scale");
+        added.push_back(scale);
+    }
+    std::vector<char*> arguments;
+    if (argc > 0) arguments.push_back(argv[0]);
+    for (std::string& argument : added) arguments.push_back(argument.data());
+    for (int i = 1; i < argc; ++i) arguments.push_back(argv[i]);
+    arguments.push_back(nullptr);
+    return arguments;
+}
+
 void configure_features(gbarecomp::RunOptions& opts) {
     opts.extended_view_init = on_extended_view_init;
     opts.extended_view_frame = on_frame;
-    for (const Feature& feature : features()) {
-        const bool off = is_disabled(feature.name);
-        std::fprintf(stderr, "[msa] feature %s: %s\n", feature.name, off ? "off" : "on");
-        if (feature.configure && !off) feature.configure(opts);
+    for (Feature& feature : features()) {
+        feature.off = is_disabled(feature.name);
+        std::fprintf(stderr, "[msa] feature %s: %s\n", feature.name, feature.off ? "off" : "on");
+        if (feature.configure && !feature.off) feature.configure(opts);
+    }
+    for (const auto& [key, value] : g_settings) {
+        if (key.rfind("features.", 0) != 0) continue;
+        const std::string name = key.substr(9);
+        const bool known = std::any_of(features().begin(), features().end(), [&](const Feature& feature) { return name == feature.name; });
+        if (!known) std::fprintf(stderr, "[msa] settings: no feature called \"%s\"\n", name.c_str());
     }
 }
 
@@ -119,8 +186,10 @@ void before(std::uint32_t pc, BeforeFn fn) {
     g_before_fns[slot - 1u].push_back(fn);
 }
 
-void replace(const char* id, std::uint32_t pc, ReplaceFn fn) {
-    g_replacements.push_back({pc, fn});
+void replace(const char* id, std::uint32_t pc, ReplaceFn fn, bool first) {
+    const bool hooked = std::any_of(g_replacements.begin(), g_replacements.end(), [&](const Replacement& other) { return other.pc == pc; });
+    g_replacements.insert(first ? g_replacements.begin() : g_replacements.end(), {pc, fn});
+    if (hooked) return;
     if (!gba_mod_register_function_entry_plugin(id, pc, 1, replacement_entry) ||
         !gba_mod_set_function_hook_enabled(id, 1)) {
         std::fprintf(stderr, "[msa] replace(): could not hook %s at 0x%08X\n", id, pc);

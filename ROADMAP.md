@@ -12,39 +12,31 @@ Rules set by the player:
 
 ## First: finish the camera
 
-Not on the wishlist, but everything waits for it: playing the final battle again with its last changes, playing as Tyra,
-and what is left of the known problems in `CHANGELOG.md`.
+Not on the wishlist, but everything waits for it. On 2026-11-03 the player went through the rooms with the test menu and found them in order, except for
+sprites showing at the bottom of the view, fixed since. What is left: the known problems in `CHANGELOG.md`. Tyra is only another picture of the player, as the player says.
 
 ## Easy
 
 ### 1. Settings file with on/off switches
 
-Today the only switch is the environment variable `MSA_DISABLE`, for whole features of `src/mods/`. It needs a
-file read at startup, with one line per feature. It comes first because everything optional depends on it.
+Done on 2026-11-03: `settings.ini` has one line per feature, and the window's mode and size. What comes next goes in it as it is added. Changing them inside the game is item 10.
 
 ### 2. Controller detection
 
-Mostly there (available): `host_window.cpp` opens a controller, follows plugging and unplugging, and keeps the
-keyboard working alongside it. The buttons can be changed in `keybinds.ini` since 2026-11-02. To do: choosing them
-from the settings screen. It holds one controller at a time, which matters for item 15.
+Done on 2026-11-03: all the pads connected work, the one in use being the last one touched, with unplugging and plugging, the keyboard alongside, and a `gamecontrollerdb.txt` for the ones SDL does not know.
+The buttons can be changed in `keybinds.ini`. To do: choosing them from the settings screen, in item 10. It reads one pad at a time, which item 15 has to change.
 
 ### 3. Full screen and choosing the resolution
 
-Mostly there (available): Alt+Return, and windowed, borderless and exclusive modes in `host_window`, with the
-picture scaled. To do: remember the choice in the settings file and offer it in the menu.
+Mostly there: Alt+Return, and windowed, borderless and exclusive modes in `host_window`, with the
+picture scaled. `settings.ini` says how it starts since 2026-11-03. To do: offer it in the menu, in item 10, and keep what Alt+Return chose.
 
 ## Medium
 
 ### 4. Minimum input lag
 
-Measured with `tools/inputlag.py`: 4 or 5 frames (67 to 83 ms) from the button to the picture in the game alone,
-with the host's reading and the monitor on top. Read from the ROM (see the main step in `CLAUDE.md`): the
-buttons are read a frame before the logic that uses them, and the logic's result then waits two vertical blanks.
-
-- Reading the buttons again right before the logic should save a frame, and looks cheap.
-- Running the logic right before the copy to the screen, reordering the game's step, should save another.
-- Zero is not possible. The logic runs at 30 Hz, so a button can wait for the next step, and the step has
-  to run before it can show. The realistic target is 2 or 3 frames plus the host (inferred, not tried).
+Done on 2026-11-03 (`src/mods/lowlag.cpp`, "Less input lag" in `CLAUDE.md`): from 4 or 5 frames to 1 or 2 in the game, and about 9 ms less on the host, so 7 to 24 ms where it was 67 to 84, plus up to a frame for the next read and what the screen takes.
+What is left is that the logic runs at 30 Hz, so a button can wait for the next step: only running the logic at 60 would change that (item 12). Played: the player says the difference is very clear, and that it feels smooth.
 
 ### 5. Better sound from the same music
 
@@ -111,6 +103,11 @@ are steady too. Real motion at 60 means making up the frames in between:
 Base Camp, mission select and the rest are separate screens with their own logic and art, to be replaced one by
 one. Item 10 covers most of the need, so this can be done only where it matters.
 
+An idea of the player, not decided, as Metal Slug ports on Steam do: instead of replacing the screens one by one, an own menu at the start that calls the
+original game for each option. For levels the door is known: the test menu's Go to asks the game for any mission and part (`CLAUDE.md`, the level manager).
+To research for this: going around the title and Base Camp from the start, what a new game sets up (character, difficulty, the save), and coming back to the menu when a
+mission ends or fails. If that works, this item shrinks a lot and joins item 10.
+
 ### 14. Better effects and sprites, uncompressed
 
 A new sprite has to be recognized, by where the game takes its frame from in the ROM (the sprite drawers
@@ -132,6 +129,6 @@ The hardest by far. Known:
 
 ## Suggested order
 
-Camera, then 1, 2 and 3 together, as a first release with the camera finished. Then 4 and 5, which are cheap and felt
+Camera, then 1, 2 and 3 together, as a first release with the camera finished (done, with 4). Then 5, which is cheap and felt
 at once; 6, 7, 10 and 8, which change how the game plays; 9 and 11 at any time, as they depend on nobody; and
 last 12, 14, 13 and 15, each one a project of its own.
