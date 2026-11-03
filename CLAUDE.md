@@ -26,13 +26,26 @@ python -I tools/build.py
 ```
 
 Keep its parallel build low (4 jobs): the user works on this PC during builds. Generated code must
-stay at `-O2`: its tail transfers only become jumps from there.
+stay at `-O2`: its tail transfers only become jumps from there. If the user has the game open, linking fails with
+"Permission denied". Renaming the running exe, as `build/MetalSlugAdvanceRecomp.running.exe`, lets the build go on without
+touching their session, and the next time they start the game they get the new one.
 
-Keyboard controls, chosen by the user, live in `keybinds.ini`: WASD, K=A (jump), J=B (fire), L=R, U=L,
-Enter=Start, Right Shift=Select. The game reads it from next to the exe at start, and `build.py` copies it
-to `build/`, so changing it needs no recompile. To test bindings with no window or real keys, a temporary feature
-can set `SDL_GetKeyboardState()` entries from its `frame()` and read `io().host_keyinput()`, running
-with `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy` and `--window --frames N`.
+Controls, chosen by the user, live in `keybinds.ini`. `[player1]` is the keyboard: WASD, K=A (jump), J=B (fire),
+L=R (grenade), U=L, Enter=Start, Right Shift=Select, which opens the test menu in a level. `[gamepad]` is the controller, from
+`patches/0003-gamepad-keybinds.patch`, as the framework's table was fixed; the user's pad is an Xbox 360 one. The
+game reads the file from next to the exe at start. `build.py` and the `play` scripts copy it to `build/`, so changing
+it needs no recompile.
+
+The framework's assist tools are active in our build: left trigger or key 1 goes back a second, right trigger or
+key 2 is 4x speed, Tab is turbo. `[gamepad]` can move `rewind` and `fast_forward`, and a control given to a game button
+stops being one of them.
+
+To test bindings with no window or real keys, a temporary feature can set `SDL_GetKeyboardState()` entries from its
+`frame()` and read `gbarecomp::active_bus()->io().host_keyinput()`, running with `SDL_VIDEODRIVER=dummy
+SDL_AUDIODRIVER=dummy` and `--window --frames N`. For a pad, it can attach one with
+`SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, 6, SDL_CONTROLLER_BUTTON_MAX, 0)`. The host only reads the
+first controller it finds, so hide real ones with `SDL_XINPUT_ENABLED=0 SDL_DIRECTINPUT_ENABLED=0 SDL_JOYSTICK_HIDAPI=0
+SDL_JOYSTICK_RAWINPUT=0 SDL_JOYSTICK_WGI=0`.
 
 ## Documenting changes
 
@@ -90,9 +103,16 @@ are born and die, `tools/jumpshift.py` measures how far the background moves in 
 `tools/levelmap.py` prints a level's art from the ROM. When a change touches what counts as on screen, check
 that boss fights still happen: an actor removed in the frame it is born shows up nowhere (see the tank).
 
+`MSA_WARP=mission:part` (or `play_320x224.cmd 3:0`) goes straight to any part of the game, the first time it loads a
+level, which from a blank save is the boat scene, so the route only has to reach Soldier Select (see the list of levels
+below). With that:
+`tools/tour.py` plays the part and saves a contact sheet, `tools/scan.py` holds the camera on a grid to show the
+whole level, and `tools/zones.py` lists its camera zones from the ROM. `dbg.Session` keeps one connection and sends
+requests in batches, which is many times faster than `dbg.request`, at about 8 ms per request.
+
 To see what the user saw: every windowed session leaves a `.replay.state` per segment, every 600 frames, in
 `build/diagnostics/replays/`. `savestate_load` takes them directly, so a session is an index of the game
-that `walk.py` could never reach. The view's position is not in a state and moves 1 pixel per frame, so
+that `walk.py` could never reach. The view's position is not in a state and eases to its place, so
 after loading a state with the same world size, run about 100 frames before judging the picture.
 
 Reproducing a crash: every windowed session leaves segments in `build/diagnostics/replays/`.
@@ -149,8 +169,70 @@ state function, `+0xC`/`+0x10` previous and next in the list, `+0x14` parent, `+
 `+0xA4` body, `+0xCC` data (0x80 bytes per actor from `0x02000640`). A body has `+0x14`/`+0x18` x and y
 as 16.16 and `+0x1C`/`+0x20` the previous ones. `0x080041E0` creates an actor and `0x08004334` removes one.
 
-Sprites and game state only changed on even frames in everything measured in Mission 1, so the game's
-logic seems to run at 30 Hz. OAM use peaked at 44 of 128 there.
+The game's main step, `0x080003F8` (read from the ROM; the timing measured with the log and tools named
+here). If no vertical blank came since the last wait (`0x03000200` counts them), it waits for one with
+`0x0800027C`. `0x08002FD0` reads the buttons (`0x04000130`). It waits again, copies sprites (`0x08000A74`)
+and writes the scroll registers (`0x0800092C`), so the next frame shows the last step. Unless paused
+(`0x08006418`, kept in `data+0xE`), it adds one to the step counter `0x03002B00` and runs the logic
+(`0x08009EA4`, `0x080029B4`, `0x08004424`).
+
+- So logic runs at 30 Hz. With everything in step, every second frame has no changed pixel at all:
+  `tools/framechanges.py STATE FRAMES` must print 0 for even or for odd frames.
+- While paused it loops back to reading the buttons, so it writes the registers every frame with no new
+  step. Recorded moments with a frozen picture have a step counter that stands still. `0x0200CEC4`, the
+  other flag tested there, is not the pause: it was 0 in all of them.
+- A button takes 4 or 5 frames to change the picture, on top of the host (`tools/inputlag.py`). It is read a
+  frame before the logic that uses it, and the logic's result waits two vertical blanks to show.
+- The game slows down when the logic takes over 2 frames, as in busy scenes of Mission 4: a step then takes 3. `overclock.cpp`
+  sets `g_runtime_cpu_shift` (`patches/0004-faster-cpu.patch`), which charges the CPU and DMA a quarter of their cycles
+  against the devices, in `runtime_tick` and `drain_dma_steal`. The screen, sound and timers keep their rate, and the logic
+  still waits for the vertical blanks, so the game's speed does not change. It also makes late scroll writes (below) rare.
+  Recordings replay with the same setting they were made with.
+
+OAM use peaked at 44 of 128 in Mission 1.
+
+The game keeps its developers' debug options in `0x03002AF8`, and still obeys them (read from the ROM; the three in the test menu measured). Its hidden
+menu names them, in half-width katakana, with a table from line to bit (`0x08079C44` and `0x08079CC4`):
+
+| Bit | Label in the ROM | What it does |
+|---|---|---|
+| 7 | ﾑﾃｷ | Invincible: `0x08015490` keeps `actor+0xBC` bit 0x40 on, which `0x0805DB08` skips. Also for vehicles, `0x0801C36C`. It does not cover pits. |
+| 11 | ﾑｾｲｹﾞﾝ POWｶﾞﾝ | The weapon's ammo does not go down: `0x080130CE`, `0x0801C2F2`. |
+| 10 | ﾑｾｲｹﾞﾝ ｸﾞﾚﾈｰﾄﾞ | Grenades do not go down: `0x080129F4`, `0x08012A72`, `0x08016918`, `0x0801C2BA`. |
+| 8 | Rﾎﾞﾀﾝ､ﾃｷ ｾﾞﾝﾒﾂ | "R button, all enemies die". `0x0805D7EE` writes 0xFF to `0x03004D98` when R is pressed, in the hit grid's code. In one test, with enemies in view, the actor count did not change more than with it off. |
+| 0 | VIEW INFOMATION | Text on screen, from `0x0800051A`: enemies, time, player, level. Not tried. |
+| 5, 6, 15 | VIEW ATTACK, BODY, PUSH RECT | Each box goes through `0x0805E98C(actor, box)`, from `0x0805E58A`, `0x0805E8E6` and `0x0805D764`, which draws four sprites of a corner, all alike. They work on the view, but are hard to read. |
+| 3, 4 | VIEW GEO SCROLL A, B | Not researched. |
+| 14 | "PAUSE" ﾋｮｳｼﾞOFF | Not researched. |
+| 1 | | Read in the pause, `0x08006444`. Not researched. |
+
+The first item of the root of that menu is at `0x080798D0`: DIP 1 and 2 (the two tables above), stage select, test stage, reset and others. Labels for sound test and color
+bar are nearby. How the game opens it was not researched. The game also has leftovers on Select held, which is otherwise unused: `0x0805BCCE`, `0x0805BF5A`, `0x0805C394`, and Select + L in
+the final boss's code at `0x0806E554`, which touches its life.
+
+The test menu, `src/mods/cheats.cpp`. It replaces `0x08006418`, the pause, called once a frame in a level. Returning 0 is what the game's pause does, so
+the logic stops and `0x08000304` dims the picture, and `0x08000354` restores it on the next nonzero. It reads the buttons from the game's own `0x03004448` (new)
+and `0x03004450` (with repeats, which include the first press). It draws through `g_ws_ui_pixel_provider`, which gets coordinates of the original picture,
+set only while there is something to draw. That needs the view: with no tilemap provider the menu does not open. The options live in the game's memory, so they go in save
+states and last through rooms, and nothing else is kept but the last ground for pits. On closing with another weapon, it calls `0x08012BD8(player, weapon)` in
+place of the pause. That is safe because the guest call is made as the main step's own: `runtime_dispatch` runs it, the guest's return unwinds to the hook, and R15 is
+what the caller expects, with a yield handled as for any call. The function plays the voice and returns 1, so a step runs.
+
+- A replaced function's return must take the call off the runtime's stack (`runtime_call_should_return`), as a guest's return does, and `msa::guest_return` now does it. An outer
+  return cleans up for most, but `0x08006418` is called by the main step, which never returns, so each frame with the menu open left one call there. At 1,024 the runtime aborts:
+  about 17 seconds. `savestate_save` writes the stack's depth at offset 0xF0 of the file, which is how this was measured.
+- Hit boxes: `box_drawn` replaces `0x0805E98C`, so no sprites are used, and the return address tells the kind (`0x0805D799` push, `0x0805E90B` body, the rest attack). Each is drawn
+  into `g_box_pixels` at the next sprite copy, `0x08000A74`, as that is when the picture of that step goes on screen, and the provider looks each pixel up.
+- Go to: the level manager is the actor at `0x02000100`. Its data has what it loaded at `+6` and `+7`, and in its state `0x08009318` it loads what `0x0300228A` (mission) and `0x0300228B`
+  (part) say, unless the part is 0xFF, once `0x08009944` says both players can leave. That is what the ways out do, through `0x08009734`. `0x0300228F` is which way in, and 0 is
+  the first. `0x08009944` says no in some vehicles, as in the air battle, so the menu replaces it while it waits. The index 5 of the mission table has 50 parts, named 6-01 to 6-50, "no title".
+  Index 5 part 43 starts the player over a pit with way in 0, and part 13 sends the player to part 11 by itself. Indexes 6 to 11 are left out: they have very few parts, and their
+  first byte says they are of another kind (not researched).
+
+Weapons (read from the ROM): `0x0807ED5C`, 16 bytes each, 19 of them: `+0` id, `+1` family, `+4`/`+6` ammo and more ammo, `+8` voice, `+0xA`/`+0xC` the same with a card
+(`+0xE`, through `0x08007BB4`). The player's data is at `[0x020048A0 + 0xCC]` = `0x02000010`: `+0x5D` weapon, `+0x5F` grenades, `+0x62` ammo (s16, -1 is infinite, and at 0 `0x080154D4` goes back
+to the pistol). The HUD keeps copies at `0x02004970`. Items give weapons through `0x080590EC` on, in the order 5, 2, 3, 4, 6, 13, 12, 15, 14. Fired one by one, those are: heavy machine gun, shotgun,
+rocket launcher, flame shot, laser, iron lizard, an exploding rocket taken for the super grenade, enemy chaser, drop shot. These names come from what each looks like (`inferred`). Weapons 1, 7 to 11 and 16 to 18 have no item, and fire plain bullets or nothing.
 
 ## Status
 
@@ -181,20 +263,116 @@ Parts, all in `src/mods/view.cpp` (`play_320x224.cmd` shows it, `play.cmd` stays
 6. Done: the player's walls follow the canvas, staying 16 pixels from its edges (live, Mission 1: the
    tank's fight, the helicopter's, the level start, where x 16 still has ground). See `0x0800E7F4` below.
 7. Done: the canvas stays still in a jump. See below.
+8. Done: anything on the canvas can hit and be hit. See the hit grid below.
+9. Done: animated areas of the map show in the margins. See the background engine below.
 
-Known problems are listed in `CHANGELOG.md`. The user played Missions 1 and 2 at 320x224 and found it
-stable; `tools/walk.py` cannot pass the climb at 384x1024, so use the states of those sessions.
+Known problems are listed in `CHANGELOG.md`, and what comes after the camera in `ROADMAP.md`. The user played
+Missions 1 to 3 at 320x224; `tools/walk.py` cannot pass the climb at 384x1024, so use the states of those
+sessions. Their recordings have a `.replay.state` every 600 frames, which also finds real targets and
+scenes: list the actors of every state, instead of building a scene by moving them.
 
-Worlds seen, as width x height: Mission 1: 2416x240, 384x1024 (climb, no far layer), 1536x208, 496x176
-(boss). Mission 2: 2560x640, 1984x288, 512x176 (a hidden room and the boss, which has 3 layers).
+The game's levels (read from the ROM, each one entered with `MSA_WARP`). `0x08008E70(mission)` returns a mission,
+from pointers at `0x083CD2D0` (0 to 5), `0x083CD2E8` (6 to 8) and `0x083CD2F4` (9 to 11): `+4` is its list of parts,
+0x24 bytes each, ended by 0xFFFF, with `+2` a level number and `+4` a name left in by the developers. `0x08009090`
+loads the one at `0x0300228A` (mission) and `0x0300228B` (part). The table of levels is at `0x0809CB04`, 0x24 bytes
+each: a header (`+4` world width and height, `+0xC` the regions of its first layer), the script at `+8`, the camera
+zones at `+0xC` and, it seems, the song at `+0x10`. Parts by mission, as width x height:
+
+- 0, Mission 1: 2416x240, 1536x208, 496x176 (boss), 256x176, 256x176 (the boat scene), 384x1024 (climb, no far layer).
+- 1, Mission 2: 2560x640, 1984x288, 512x176 (boss, 3 layers), 512x176 (a hidden room).
+- 2, Mission 3: 1744x512, 1488x672, 512x192 (train boss), 384x176, 256x176, 512x176, 1472x496, 256x176, 256x176,
+  2048x224 (waterfall and water).
+- 3, Mission 4: 2448x256, 1328x1024, 2016x1088, 528x176 (airship boss, in a layer), 256x176, 976x816 (under water).
+- 4, Mission 5, 26 parts, mostly 288x176 to 1248x256 rooms. Part 14 is 256x320 (a boss made of 3 layers), 15 is
+  480x480, 16 is 2048x176 (the bridge), 22 is 512x256 (air battle: the sky loops), 23 is 352x2016 (parachute), 24
+  is 3072x256 and 25 is 512x192.
+- 5: over 40 small rooms named `6-01` and so on. How they are reached is not known yet.
+- 6 and 7: the attract demos. 8: How to Play. 9 to 11: named development tests.
+
+Camera zones (`tools/zones.py`). Each level has a list of them: a rectangle the player can be in, and the box the
+game's camera stays in meanwhile. `0x08008BC0` looks the player up each step with `0x08000E4C(x, y)` and keeps the box
+at `[0x03002274]`, read by `0x080088FC`. A camera lock from a script (`0x0802F6C4`) just swaps the list, at
+`[0x03004434]`, for one at `0x03002648` with a zero-size box. So the ROM says what the GBA could ever show in each place,
+and where its designers stopped the camera before running out of art:
+
+- Sideways, the canvas shows no more than the zone if that is wider than the canvas (`canvas_left_for`). Mission 4's
+  fortress is 2016 wide, but only its top floors go past 1680: without this, the view showed 40 pixels of nothing at
+  the end of each corridor. This also moves walls, which are 16 pixels from the canvas, but they were already there on
+  the GBA at those places. If the zone is narrower, as in every camera lock, the canvas is centered as before.
+- The canvas's offset from the camera eases by `kLeftStep` per step in `frame()`, for when a zone changes. `logic_canvas`
+  uses where it is going, with no easing, so the game's behavior depends only on the game's own state.
+- Up and down, the same applies if the zone is at least 224 tall. If not, the art decides, as described below: most
+  zones are shorter than the canvas, and the rows past them in Mission 1 hold art worth seeing.
+
+Narrow rooms, 256 and 288 wide, are common in Mission 5. They draw at 320x224, centered, and reflect past their sides:
+walls and floors go on with no seam. Their logic follows the canvas too: objects, shots, hits and the player's walls, which
+are 16 pixels from the canvas as everywhere else (`move_inside_view`). The game's map reflects as well, in `map_read`, as
+a hook on `0x08000EC4`, so that the player and anything placed out there have ground. In level 40, the final battle
+(`kFinalBattleRegions`), it also skips the room's outermost columns: they are walls its whole height (flags `0x80CB` at x 0
+and `0x80CA` at x 248), which the GBA's screen never got to. Measured there: the player walks from x -16 to x 272, and walks
+off the ends of the platforms on both sides. No other room may skip them, see the stairs below. A layer can be narrower than its
+room, as the back of the boss in Mission 5 part 14 is, so each one reflects at its own width. The boat scene stays at 240x160
+(`kBoatSceneRegions`): its open landscape shows the reflection. One room, Mission 5 part 8, has a zone that shows 8 pixels
+more than its world says, so the view takes the larger of both.
+
+Most of these rooms have walls of their own, in the map, that were already inside the GBA's reach, so these are the limits now.
+The 288-wide rooms of Mission 5 have `0x80CA` and `0x00CA` at x 240 and 248, which stop the player at x 247 (measured in part 3), and
+`0x81CB` at x 24, which the player walks through (high byte `0x81`: `0x0800A044` reads it as nothing if `0x030044F8` is set).
+
+The final boss's lasers (read from the ROM) go by fixed places in its room, not by the screen. Those it scatters, every 16 steps of its blue
+eye (`0x0806F80C` calls `0x0806FD10`, to state `0x0806FDF4`, then `0x0806FEA8`), bounce at x 16 and x 232, by negating their speed sideways. Those
+it sweeps to both sides, if bit 2 of the boss's flags is set (`0x0806FAA8`, state `0x0806FB98`, then `0x0806FC4C`), go away past x -16 and x 256. They now do this at 8 pixels
+inside the canvas and 16 past it. No hook can reach these tests, in the middle of a block, so `laser_bounce_test` and `laser_away_test` make
+the position read as x 128 from the start of the block, and `laser_tested` puts it back at the start of the blocks they lead to. Measured
+from a recorded state: x -28 to 283 for the first, where it was 13 to 234, and -48 to 303 for the second, where it was -16 to 255, this one by setting
+that bit, as no recording was at hand with it on. No other side limit is built in the boss's code, from `0x0806E000` to `0x08070B00`. The
+lasers still go away over y 240 and y 320, which the view does not show in the attacks with no platforms.
+
+The way out of a room is an actor of type 0x70 (`0x0805AEAC`, read from the ROM), and it counts in a group, so `tools/rush.py` must
+leave it alone. Its record has the level, the part, and a box from its position. When the player touches the box, `0x0805AF28`
+takes the controls away (`0x080097E4` clears bit 0x10 of `0x0300228D`), `0x080032A4` walks the player to its x, and it
+goes to that level (`0x08009734`) on touching a smaller box, or after 60 steps. A player lower than `0x08008C48(x)`, from
+pairs at `[0x03002270]`, has fallen in a pit: state `0x08016BB9` waits for that bit and takes the life. So one who falls while
+walking out waits forever. It happened on the stairs at the end of Mission 5 part 10, which go down to its way out at x 284, y 13,
+when `map_x` read another column for the last one: seen, in a test, as the game standing still with the player gone. On the original
+code, and now, the player walks down to x 285, y 9, and leaves.
+
+Standing on something can read another map (read from the ROM): `0x0800A044` calls `0x08000EC4` if the actor's ground
+(`0x03004590 + 0x20`) is `0x03004530` or `0x030044B0`, and otherwise `0x0800F908(ground, x, y)`, on a small map at `ground + 0x28`.
+Those grounds are up to 8 bodies of 0x58 bytes at `0x030022B8`, added by `0x0800F58C(actor, dx, dy, shape)`, as the platforms of
+the final battle do. Past the sides of that map, `0x0800F8B0` returns `0x58`, which seems to mean nothing there. These must
+not reflect: an actor on one has its local position relative to it (seen: local x -10 on the body at x 88 read as x 78 in the world).
+
+Floors also go on below the bottom of the world, if solid, as they do below art that ends earlier (`margin_tile`). This
+removes a 24-row black band under every 176-tall level with no far layer. A layer the game moves on its own (`+0x822`
+is not 0) whose map is wider than its world loops, as the sky of the air battle does, by adding to its position until
+it jumps back by 256, so it counts as a far layer for drawing. The airship and the boss layers also have that offset,
+but their maps are not wider than the world: those must not repeat. The picture must not follow a layer that loops: the
+view took the 40-pixel swing of that sky for the camera, so `place_view` goes by the game's camera there (`picture_x`).
+
+A layer can move with the camera sideways but slower up and down (`far_up_and_down`). Two do, of all parts: the back of the final battle
+(ratio 0x100, 0x80, 256x240 in a world 320 tall) and the sky of the parachute room in Mission 5 part 23 (0x100, 0x2E, 352x496). The game's
+position for it is for the original picture, so it slid on the canvas at each jump, by up to 7 rows in the final battle, and its rows could run
+out: in that battle its map goes on with other pictures past row 240, after a blank row that showed as a black band at the bottom of the
+view. `place_far_layers` now places it up and down as it does far layers, which depends only on the canvas, and leaves it alone sideways.
+The back of the final battle does not move at all (`kFinalBattleBackRegions`), at the user's request. Measured on a jump, with the picture
+of the back: 0 rows in all frames.
 
 Vertical position of the canvas (`next_canvas_top`). The game's camera follows jumps: it rose 31 rows
 in one, measured live. The canvas has 64 rows to spare, so it stays still and the original picture moves
-inside it. It eases, 1 pixel per frame, towards keeping the player's feet at canvas row 160, where they
-are when the game's camera has settled, using the ground they last stood on; a jump changes nothing. It
-only jumps with the picture when the picture would leave it, as in a long fall. This position is state kept
-by the mod, so it must not feed the game's logic: `logic_canvas` counts all 64 rows above and below the
-picture as on screen.
+inside it. It aims to keep the player's feet at canvas row 160, where they are when the game's camera has
+settled, using the ground they last stood on, or lower in a fall; a jump changes nothing. It goes there on
+its own: each step it tries to cover half the distance, its speed grows by at most 2 pixels per step and slows
+down freely, so it starts and ends softly. It only moves with the picture when the picture would leave it.
+This position is state kept by the mod, so it must not feed the game's logic: `logic_canvas` counts all 64
+rows above and below the picture as on screen.
+
+It only moves on frames that show a new step, detected by `0x0800092C` having seen `0x03002B00` change. The
+`frame()` right after that hook is the one where the camera and the sprites change. Sprites on the canvas are
+`world - canvas top`, and their world position changes only then, so a canvas moving every frame shakes them
+by as much as it moved: 7 pixels each way in the fall into Mission 3. The hook on `0x080003F8` instead of this
+one is a frame early, and shakes them just as much. The body's position changes one frame before it shows, so
+do not measure this from body positions: use `tools/framechanges.py`.
 
 A world is as tall as its tallest part, so the canvas also stays above the lowest art of the columns in
 view (`column_art_bottom`). Mission 2's 1984x288 only reaches 288 in columns 42 to 67; the rest ends at 176
@@ -209,11 +387,17 @@ whole line must be solid: ground goes on, while a net or logs do not, which matt
 still moving towards its place. Below only applies if the art goes past the original picture, or it would
 float under a gap the picture shows.
 
-When the game writes its scroll registers: `0x0800092C`, called from `0x080003F8`, copies them from a
-shadow at `0x03000210`, with no fixed moment. `frame()` runs when line 227 wraps to 0, and line 0 is drawn
-960 cycles later. A write between those two made the margins disagree with the picture for one frame, so
-`margin_tile` reads the registers while drawing (`g_io`). Far layers' `shift_x/y` still come from `frame()`:
-they stay right within a pixel or two, since the scroll they add to is the live one.
+When the game writes its scroll registers: `0x0800092C`, called from `0x080003F8`, copies them from a shadow at
+`0x03000210`, after the rest of its vertical blank work, so late. On the ledge at camera 440,8 in Mission 3, measured in a
+jump, 58 of 65 writes came on lines 212 to 227 and 7 on lines 0 to 2, because a camera move brings in new rows of the
+map. `frame()` runs when line 227 wraps to 0, and line 0 and all the rows around the picture are drawn 960 cycles later.
+The picture is placed by `g_ws_native_view_top` and drawn with the live scroll, so a write after `frame()` moved all of it by what
+the camera moved, for one frame (the user saw it; `tools/framechanges.py` shows it as a big change on an in-between frame).
+So `scroll_part_written` runs on the blocks right after each write (`0x08000974`, `0x0800099A`, for each layer) and, if the line
+is under 160, places the view again with the canvas where it is. `scroll_written`, on the return (`0x08000442`), moves the canvas
+if the first line is not over, and otherwise leaves that for the next frame. `margin_tile` also reads the registers while
+drawing (`g_io`), since the renderer takes the row inside each tile from them. Far layers' `shift_x/y` come from the last
+placing.
 
 Far layers (`place_far_layers`). The hardware scroll of a far layer comes from the game's camera. Added
 to the picture's place in the canvas, it made the layer slide against the level: in a jump the level
@@ -243,13 +427,27 @@ coordinates for logic have **Y growing up**: `layer_y = world_height - 160 - cam
 - `0x0805B860(record)` decides if a map object appears: its spot must enter a box of 168x128 half-size
   around the middle of the screen, and not be inside one of 136x96. Objects used to be born 288 pixels
   right of the camera; the boxes now grow with the canvas, so they are born 328 right of it. Their
-  position in the world is the same, they just exist earlier.
+  position in the world is the same, they just exist earlier. Except those that count in a group, as a fight waits for
+  them: they keep the original boxes. See how fights end, below.
 - `0x08008D98(actor, box)` is the screen plus 32 pixels (160 callers): shots, debris, effects. Most
   remove the actor when it is outside.
 - `0x08008CA8` is the screen plus 240 or 160 pixels, already wider than the canvas: left alone.
 - `0x0805C1AC(actor)` is the screen plus 64 pixels, for actors not coming back. It also removes the
   actors that start boss fights: leaving it at the old size made the tank fight vanish, silently.
 - `0x0802A75C` and `0x0802A708(actor, x, y)` are the player's shots.
+- `0x0805D890(actor, &position, &size)` is the hit grid's box test. It is called by `0x0805E018(actor, attack)`,
+  which tests attacks (158 callers), and `0x0805E654(actor)`, which registers a target. It rejected boxes
+  outside x -32..287 and y 0..159 from the camera, so shots flew through what the canvas showed. It outputs
+  `position = (column * 8) << 16 | row * 8` and `size = columns << 16 | rows`, as offsets into tables at
+  `0x030049A0` and `0x03004B60` (swapped by `0x03004D9C`): 10 columns of 8-byte masks, then 5 rows at +0x50.
+  Those sizes cannot change, so the replacement covers x -160..479 and y -96..223 with cells of 64 instead of
+  32. The grid only chooses which boxes `0x0805DBE0` compares exactly, so this just compares a few more, and
+  the speed bench did not change. `0x0805DB08` applies damage: `+0xA8` minus the damage, `+0xBC |= 0x80` when dead.
+  A different grid, `0x0805EE40` and `0x0805EF10` with `0x03004DB0`, is read by enemy behavior, not by hits.
+  How this was tested: type 0xB9 (state `0x0805AB25`) is a still breakable object that takes damage from any
+  shot, and it can be held anywhere by writing its body, unlike a soldier, which goes into a falling state with
+  no hurt box. Real ones over the old area, with the player moved under them, and one held below it with
+  the tank firing down: only the new code hits. Held inside the old area, both do.
 - State `0x0805C2E8` (object types 1 to 5 and 7) has its own limits, widened as immediates. State
   `0x0802F89C` has limits of 248 and 208 pixels, wide enough already.
 - Not changed: `0x08007620`, an on-screen helper for some enemies, and about 200 reads of the camera
@@ -264,6 +462,51 @@ list with no box test. That is how the tank (type 0x4E, state `0x08057309`) appe
 the canvas. Moving it 40 pixels right breaks the fight: the ground drops at about x 1030, and the tank
 gets stuck behind that step. So this stays until there is a better idea, such as easing the canvas
 to the left during a lock.
+
+How fights end (read from the ROM, and checked on the state of the place where the user got stuck). A lock's actor
+(state `0x0802F7D8`) waits for `actor+0xBD`, which its script actor sets when the script ends, and then restores the zones.
+The script (`0x0802EB10`, one record per opcode: 5 waits on an expression, 6 waits some frames, 8 spawns) usually waits on
+a counter: opcode 5 with `83 00 99 A0` means `counter[3] == 0`. There are 12 counters at `0x030047D0`. `0x0802EE08` adds 1 to the
+one in byte 2 of the record, whether it is a forced spawn or a map object, and keeps the group at `actor+0xC5`.
+`0x0802E638(actor, group)` moves an actor to another group. So a map object in a group that appears before a lock counts for
+that lock, and if it is past what the locked camera shows, nobody can kill it and the fight never ends. That is what
+happened at camera 1604 in Mission 3 part 9, with a type 0x16 at x 1920: on the GBA it appears at camera + 288, after the
+lock, but with the box of the canvas it appeared at camera + 328, before it. So `object_appears` leaves grouped records to the
+original code, and `actor_far_away` removes grouped actors at the original limits, unless the canvas shows that place.
+`tools/rush.py` looks for this kind of problem. Its way of finishing an enemy, which is not a real death, is out of
+its group and into state `0x0802EC30`: setting `+0xA8` and `+0xBC` as `0x0805DB08` does is ignored by most enemies.
+
+Such forced spawns are why some enemies pop in inside the canvas: placed for a screen of 240x160, just past
+its edge. Their list from replaying a whole session, by type and state, in Missions 1 to 3 (x and y from the
+camera, where they are not obvious):
+
+- From above, fixed: `place_object` raises them up to `kExtraRows`, by hooking `0x08009F20(body, parent, x, y)` where the
+  spawner calls it (return address `0x0802EEFD`, r5 the new actor), when placed 150 or more over the camera and in view. A
+  pure function of game state, by type, as measured over tours of Missions 1 to 5: 0x0C, 0x11, 0x5C and 0xBF fall
+  (about 40 pixels in 30 frames), 0x28 are parachutists (27 in 30), and 0x72 (`0x08062C01`) are the warriors with feathers
+  of Mission 3. Not 0x2C, 0x62 and 0x66, placed just as high but fixed. Rarer ones (0x0F, 0x10, 0x16, 0x1B, 0x1C, 0x29, 0x40, 0x45)
+  were not measured. They stop short of anything in the game's map, or they would land on an upper floor out of
+  reach: `0x08000EC4(?, x, y)` reads it, at 8-pixel tiles, from a table at chunk `+0x10` of the first layer. `map_flags_at` is
+  the same read, and it matches: flags under the feet in 189 of 189 samples of the player on the ground, and in 16 of 1,015
+  in the air.
+- From the sides: `move_walker_out` starts forced spawns (`actor+0x51`) of the types in `walker_half_width` past the side
+  of the canvas, when the script placed them past the side of the GBA's screen but in view. It only goes as far as the
+  ground goes on within `kStepHeight` per map tile (`walkable_until`), by the game's map, and stays below the height they are placed
+  at: in Mission 5 part 11 a ramp rises to the right, and soldiers moved up it were under it, fell out of the world and
+  counted as dead. A tank only moves if it gets all the way out: Mission 1's is placed on a ledge (ground 78, 86, 78, then 38, per
+  tile), and moved along it, it never came in. Each enemy's own rules can wait for the original screen, so `bring_back_walkers`
+  puts one that has not come into view in `kWalkerPatience` frames back where the script placed it. That table is the one
+  piece of game logic here that depends on state not in the game's memory. Last pass over 51 parts with `tools/rush.py` and a log of
+  each forced spawn: 72 placed like this, 60 moved, 53 of those in view within 60 frames, and the rest tanks (0x43, 0x4E), at most
+  123 frames, so `bring_back_walkers` did not act once. Left as they are: 0xD2
+  (`0x08035445`), 0x5C (`0x0804F1F9`), 0x4D (`0x080355B5`) and others not measured. Not forced, on first pass: 0x62 and 0x83.
+- The two rooms the user reported, both in Mission 5. Part 6: the first tank (type 0x44 at x 152) is a map object already
+  there when the room starts, as on the GBA, and when it dies the script sends the second (0x43 at x 8, which is what looked
+  like coming from nowhere) and a soldier from above (0x11). Part 9: the script waits for group 8, the shelf (0x8A at x 224), then
+  sends 0x2D, 0x2D and 0x0C at x 269 to 274, through the door behind it.
+- A warrior (0x71) retreats after attacking and waits in `0x08063069` until the player is within 47 pixels. In Mission 3 part 4
+  that is at x -32, the edge of the canvas, so `tools/rush.py` counts all of a narrow room's canvas as reachable, or
+  it reports that fight as a lock that never ends.
 
 The game's background engine (read from the ROM; checked: recomputing the visible cells from the
 level data matched the game's shadow maps, 704 of 704 entries in both layers):
@@ -280,6 +523,15 @@ level data matched the game's shadow maps, 704 of 704 entries in both layers):
   and `0x08001A78` is the same with Y measured from the bottom, called from `0x08008C00`.
 - World sizes seen: title and menus 240x160, boat intro 256x176, Mission 1 2416x240 (BG1 cells
   x 0..150, y 6..14; BG2 cells x 0..67, y 0..10, parallax ratio 99/51).
+- Animated areas: up to 16 of 0x20 bytes at `0x03000860`, their count at `0x03000A60`. `+0` layer index,
+  `+2/+4/+6/+8` x0, y0, x1, y1 in cells, `+0xC` script position, `+0x10` pointer to the current frame's source x and
+  y as big-endian u16, `+0x18` script start. `0x080013DC` adds one (callers `0x0800188E`, `0x0806216A`), `0x08001428`
+  steps them, and `0x080014A8` copies only cells the original picture can show, through `0x08001258`. A frame
+  names other cells in the same chunk: the source is `(y - region.y0 + dy) * width + (x - region.x0 + dx)`, with
+  `dx = source_x - x0`, `dy = source_y - y0`. Later areas win. The script moves on with the logic, a frame before the map
+  on screen shows it, so `scroll_written` keeps a copy of each frame's pointer. `level_tile` applies this, since it reads the
+  level data and not the game's shadow map. Mission 3's waterfall has 5: water at cells x 0..127, y 10..13, and
+  falls of 4 by 7 cells at x 4, 12, 36 and 120.
 
 Mission 1 video setup, read live: mode 0, DISPCNT 0x1740 (BG0, BG1, BG2, OBJ, 1D sprites). BG0 is
 the HUD (map base 28, priority 0); BG1 the level (map base 30, priority 1); BG2 the far background
@@ -288,4 +540,5 @@ the HUD (map base 28, priority 0); BG1 the level (map base 30, priority 1); BG2 
 `tools/ana.py` disassembles the ROM and finds literal uses and callers. `logs/states/` holds saved
 states to skip the route; load them with the TCP command `savestate_load`.
 
-Not started: two players. `MegaManX4Recomp` is the reference for co-op.
+Not started: two players. `MegaManX4Recomp` is the reference for co-op. `ROADMAP.md` has the user's list of
+improvements, ordered from easiest to hardest, with what is known of each.

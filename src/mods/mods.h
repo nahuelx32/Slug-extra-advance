@@ -42,9 +42,11 @@ using ReplaceFn = bool (*)(std::uint32_t pc, ArmCpuState* cpu);
 void before(std::uint32_t pc, BeforeFn fn);
 void replace(const char* id, std::uint32_t pc, ReplaceFn fn);
 
-// For a ReplaceFn: resume the caller, like the guest's own return.
+// For a ReplaceFn: resume the caller, like the guest's own return, which also takes the call off the runtime's
+// stack of calls. A caller that never returns, as the game's main step, would otherwise fill it, and the runtime aborts.
 inline void guest_return(ArmCpuState* cpu) {
     cpu->R[15] = cpu->R[14] & ~1u;
+    runtime_call_should_return(cpu->R[15]);
 }
 
 std::uint8_t read8(std::uint32_t addr);

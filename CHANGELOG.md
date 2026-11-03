@@ -8,14 +8,167 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 ## Known problems
 
 - The tank in Mission 1 pops in at the right edge of the view. Its script places it just past the GBA's
-  screen, and moving it further breaks the fight (it gets stuck behind a step in the ground).
-- Animated or destroyed map cells do not show in the margins, only inside the original picture.
+  screen, on a ledge that ends 24 pixels further on. Moved along the ledge, it did not come in by itself.
+- Some enemies placed by a script just past the GBA's screen still pop in at the sides of the view: where the ground
+  does not go on out there, and types not measured yet. The list is in `CLAUDE.md`.
+- Map cells changed by something other than the game's animated areas, such as destroyed walls, have not
+  been checked in the margins.
 - A sprite part over 32 pixels tall that shows only at the very top or bottom of the view is not drawn,
   because the GBA's sprite position has too few bits to tell which of the two it is.
-- Each enemy's own rules still use the original screen, so one in the margin may wait before acting.
-- Seen so far: Missions 1 and 2. Missions 3 to 5 and Tyra have not been checked.
+- Each enemy's own rules still use the original screen, so one in the margin may wait before acting. In Mission 3, a warrior
+  that retreats can wait half out of the view at its left edge until the player gets closer.
+- Played so far: Missions 1 to 5, with the changes in "After playing Missions 4 and 5". Tyra has not been checked.
+
+## 2026-11-03
+
+### Test menu
+
+- Added: a test menu, in levels. Select opens it (Right Shift on the keyboard, Back on the player's pad), with the game paused and dimmed.
+  Up and Down choose a line, Left, Right or A change it, and Select, B or Start go back to the game. It has Invincible, Infinite grenades,
+  Infinite ammo and Weapon, with the ten weapons the game's items give. The three options are the game's own debug options, left in the ROM, so
+  they also cover vehicles (read from the ROM, not tried). `MSA_DISABLE=cheats` turns it off, and `play.cmd` keeps it off.
+  Measured with no window: 900 frames under the final boss's lasers take the life from 50 to 0 with nothing on, and with it on the life stays at 50
+  and the player is not even knocked back. Firing and 4 grenades take the count from 100 to 84 and from 10 to 6 with nothing on, and nothing with them on.
+  The options last through rooms. Select does nothing in the game's own pause, and Start closes the menu without opening it. Not played yet.
+- Added: Invincible also covers falling in a pit, which the game's option does not: the player goes back to the last ground they stood on.
+  Measured by placing the player under the pit's line: back on the ground with it on, and dead with it off.
+- The names of the weapons come from what each one looks like when fired. Super grenade is the least sure.
+- Added: Hit boxes in the menu: red for what hits, green for what can be hit, yellow for what pushes. The game has this option too, but
+  draws four corners, all alike, so here they are outlines. Checked in pictures, with the player, soldiers, the final boss and its lasers.
+- Added: Go to in the menu, to jump to any part of the six missions: Left and Right change the part, L and R the mission, and A goes. The sixth is the 50
+  rooms the developers call 6-xx, which come after Mission 5 in the ROM. Numbers are as in `play_320x224.cmd`, with the mission from 1. It asks the game as its
+  ways out do, also from inside a vehicle. Measured by going through all 102 parts with it: each one loads, with the player in it.
+  The exception is Mission 6 part 43, which starts over a pit, so the player falls and the game says Mission Failed. Part 13 of it takes the player back to part 11 by itself.
+- Fixed: the menu made the game close after being open for about 17 seconds, in the first version of it. Each frame open left one call on the runtime's stack of calls,
+  and it aborted when that filled up. This was in how all replaced functions return, but the others are called by something that returns and cleans up. Measured: the stack stays
+  at 0 calls through 25 uses of each part of the menu, and with the menu open for 6,000 frames, where it grew by one each frame.
+
+### The final battle, after playing it
+
+- Changed: the final boss's lasers go by the view. Those it scatters bounced at the sides of the GBA's screen, and now bounce at the sides of the
+  view. Those it sweeps to both sides went away just past those same sides, and now cross the whole view. Measured from the player's recording,
+  with the sweeping ones turned on by hand: the first go from x -28 to 283, where they went from 13 to 234, and the second from -48 to 303, where they
+  went from -16 to 255. Not played yet.
+- Fixed: the blue layer at the back of the final battle slid on every jump, by up to 7 rows, as the far layers of other levels did before. Now it does
+  not move at all, jumping or climbing, at the player's request. The steel and the floor still rise with the view when the player climbs
+  the platforms, as the boss's eye is out of the view from below. Measured on a jump: 7 rows before, 0 in all frames now. Not played yet.
+- Fixed: the same slide in the sky of the parachute room of Mission 5, the only other layer of this kind. It keeps its slow movement as the
+  view goes down. Checked in pictures.
+- Changed: the black band of the final battle is now avoided by where that layer sits, not by reflecting it.
 
 ## 2026-11-02
+
+### After playing Missions 4 and 5
+
+- Added: a faster CPU, so the game no longer slows down in busy scenes. The GBA's CPU ran out of time there. Now its
+  instructions take a quarter of the time against the screen, the sound and the timers, which keep their real rate, so
+  the game's speed stays the same. `MSA_DISABLE=overclock` turns it off, and `play.cmd` keeps the GBA's speed. Measured on the
+  player's recording of Mission 4: a stretch that did 104 steps of the game's logic in 240 frames now does the normal
+  120. Measured with a bench: it costs nothing, 966 frames per second against 911. Not played yet.
+- Fixed: the view swung back and forth every 3 seconds in the air battle of Mission 5. The game moves that sky on its
+  own and loops it, and the view took its position for the camera. Measured over the fight: the picture stays at
+  the same place in the view, where it moved up to 40 pixels each way. Not played yet.
+- Fixed: rooms narrower than the view still had the GBA's limits. This is what the final battle of Mission 5 showed: shots
+  cut off before the top of the view and at its sides, invisible walls, and no way to walk off the end of a platform.
+  Those rooms now follow the view in all of that. Walls are 16 pixels from the edges of the view, as everywhere else, and
+  the player can walk on the reflection at the sides. The final battle also has walls of its own at the ends of the room,
+  which the GBA's screen never got to, and those no longer count. Measured in that battle: the player walks from x -16 to x
+  272, where the GBA allowed 24 to 232, and walks off the outer ends of the platforms on both sides, down to the floor. In
+  the 288-wide rooms it goes from x 0 to the room's own walls, as the door at x 247 in most. Not played yet.
+- Fixed: a black band at the bottom of the view in the final battle, with the camera at mid height, found while checking
+  the above. The layer at the back of that room ran out at its own bottom. It now reflects there, as other far layers do.
+  Checked on the same frames before and after: the band is gone, with no seam.
+- Changed: soldiers and tanks that a fight's script placed just past the side of the GBA's screen appeared out of nowhere
+  in the view. They now start past the side of the view and walk in, as far as the ground goes on out there. In narrow
+  rooms they walk on the reflection the view shows. A tank only does this if it can get all the way out of view. Reported
+  by playing, in two rooms of Mission 5: the second tank of one, which comes when the first dies (the first is already
+  there when the room starts, as on the GBA), and the soldiers behind the shelf of the other. Checked in pictures: the tank
+  comes in by the left edge, and the soldiers by the door at the right edge. Measured over 51 parts of the five missions with
+  `tools/rush.py`: of 72 enemies placed like this, 60 were moved, and 53 of those are in view within a second. The other 7
+  are tanks, in 2 seconds at most. Not played yet.
+
+### Scenery that jumped for one frame
+
+- Fixed: the whole picture jumped up or down for a single frame during some jumps, as on the ledge at the start of Mission
+  3, reported by playing. When the game has a lot to do, as when the camera brings in new rows of the map, it writes
+  the scroll just after the view was placed for that frame, so the picture was drawn with one and placed with the other.
+  The view is now placed again on each of those writes. Measured on the player's recording, in the same jump: 5 frames
+  were off by 4, 4, 1, 3 and 6 rows, and now none is. Not played yet.
+- Still there: on those late frames, part of a torch in the margins can change a frame after the rest of it (739 pixels, once in that jump).
+
+### A fight that could never end
+
+- Fixed: the game got stuck in a fight in the waterfall part of Mission 3, with no enemies in sight, reported by
+  playing. The wider view made objects appear 40 pixels earlier, so one soldier appeared past where the camera stops for
+  that fight. The fight waits for its group of enemies to die, and that one was out of reach, waiting for the
+  original screen to get to it. Caused by the wider view since its first version. Objects that count in a group now
+  appear and leave as on the GBA. Checked from the player's recording: the same spot, which stayed locked, now
+  starts its fight, ends it and goes on to the train boss.
+- Added: `tools/rush.py`, which goes through a part finishing every enemy in view and reports any lock that never
+  ends. Run on all parts of the five missions: none is held by anything out of reach. The one it flags, the air
+  battle in Mission 5, is held by the boss, which is in view. Where it fell in water or a pit it did not get to the end.
+  It walks only to the right, so it stays in rooms whose way out is on the left.
+
+### Missions 4 and 5, checked with no window
+
+All of this also applies to the other missions. Nobody has played Missions 4 and 5 with it yet: they were toured from
+any part with a new testing shortcut, walking and fighting with the player kept alive, and each level was also seen whole
+on a grid. Nothing crashed, and the fights seen ran as they should: the train in Mission 3, the airship in Mission 4, and
+the big machine and the air battle in Mission 5. No tour reached the end of a mission.
+
+- Fixed: bands of nothing at the end of corridors, as in the fortress of Mission 4. A world is as wide as its widest
+  part, and the view went past where the original camera stopped. Each level has zones in the ROM saying where the
+  camera can go, and the view now shows no more than that if it can. When a zone changes, the view glides there.
+- Fixed: a black band of 24 rows under the floor in levels only 176 tall, which most of Mission 5 is. The floor now
+  goes on down, as it already did in other places.
+- Changed: rooms narrower than the view, common in Mission 5, showed the small 240x160 picture with black around it.
+  They now fill the view, and reflect past their sides, which looks seamless on walls and floors. The player's walls there
+  stay as in the original game, so the reflected sides cannot be walked on. This also reaches the small rooms of
+  Missions 1, 3 and 4. The boat scene at the start of the game stays as it was: the reflection showed in its open
+  landscape.
+- Fixed: black pieces at the edges of the air battle in Mission 5, whose sky moves on its own. It now goes on.
+- Fixed: soldiers and parachutists appeared in mid-air at the top of the view, as the warriors with feathers did in
+  Mission 3. Their scripts place them just over the GBA's screen, which the view shows. Those seen falling now start
+  higher, unless the game's map has a floor there, where they would stay out of reach. Measured in Missions 3, 4 and 5:
+  none of 124 was born in that top band, and the parachutists now enter by the top edge. Enemies that pop in at the sides
+  stay as they were.
+- Fixed: water and other animated map areas changed in the margins a frame before the picture next to them.
+  Measured: 13 of 60 in-between frames changed, by about 2,400 pixels, and now none does.
+- Added: `play_320x224.cmd 3:0` goes straight to any part of the game, counting missions and parts from 0, whichever
+  one is chosen in the menus (`MSA_WARP`). Also `tools/tour.py`, `tools/scan.py` and `tools/zones.py`.
+
+### Gamepad controls
+
+- Added: a `[gamepad]` section in `keybinds.ini`, to put any GBA button on any control of the pad, triggers and
+  sticks included, with several controls per button. Change the file and start the game again: `play.cmd` and
+  `play_320x224.cmd` now copy it next to the exe each time, so nothing needs a rebuild. A wrong name is reported
+  in the console and ignored. Measured with a virtual pad, control by control: the shipped layout and a different
+  one both reach the right buttons, and nothing else does. Not tried with a real pad.
+- Added: the left stick moves too, as well as the D-pad.
+- Noted: the triggers were already doing something nobody chose, from the framework: the left one goes back a
+  second and the right one runs the game at 4x. They stay, now written in the file as `rewind` and `fast_forward`. A
+  control given to a game button stops doing that. Measured: left trigger as L no longer rewinds.
+
+### Shots, camera shake, water and enemies from the sky, after playing Mission 3
+
+- Fixed: shots and grenades went through anything past the GBA's screen. The game finds what hits what
+  with a grid that left out every box outside the original area around its camera. The grid now covers
+  the whole view, so this also works the other way: enemies past the old area can hit the player. Measured
+  on recorded states against the old code, with heights from the bottom of the GBA's screen, which is 160
+  tall: breakable objects at 168, 175 and 190 take damage now and did not before; one held at -24 takes
+  damage now and did not before, and held at 30, inside the old area, it takes damage in both.
+- Fixed: the camera shook and moved abruptly in long falls, as on entering Mission 3. The view moved in
+  rigid steps tied to the game's camera. It now speeds up and slows down on its own, and only moves on the
+  frames where the game shows a new step of its logic, every other frame. Moving it in between shook
+  sprites against the level, by 7 pixels in that fall (found while testing this change). Measured in that
+  fall: steps of 2, 3, 6, 7, 10, 11 and 14 pixels at the start and 16, 11, 5, 2, 2, 1 at the end, and none
+  of the 55 frames in between has a single changed pixel. Not played yet.
+- Fixed: waterfalls and water were cut at the edge of the original picture. The game copies animated areas
+  of the map only where its screen can show them, and the margins now apply them too. Measured with a map
+  of the pixels that change over time: a vertical cut at the old edge before, none now.
+- Changed: the warriors with feathers in Mission 3 start 64 pixels higher, above the view, so they fall
+  in instead of appearing in the sky. Checked on a recorded state. Only this enemy was moved.
+- Added: `tools/framechanges.py` and `tools/inputlag.py`, `ROADMAP.md` with the planned improvements.
 
 ### View fixes after playing Missions 1 and 2
 

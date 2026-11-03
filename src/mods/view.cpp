@@ -8,7 +8,9 @@
 // follow the canvas. Each enemy's own tests are left alone: they still act by the original screen.
 #include "mods.h"
 
+#include "gba_bus.h"
 #include "gba_ppu.h"
+#include "runtime_bus_bridge.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -33,10 +35,14 @@ constexpr std::uint32_t kLayerX = 0x08u;  // Position of the layer, after parall
 constexpr std::uint32_t kLayerY = 0x0Au;
 constexpr std::uint32_t kLayerId = 0x0Cu;  // Hardware background number minus one, or -1.
 constexpr std::uint32_t kLayerRegions = 0x10u;
+constexpr std::uint32_t kBoatSceneRegions = 0x08098124u;
+constexpr std::uint32_t kFinalBattleRegions = 0x080998F0u;
+constexpr std::uint32_t kFinalBattleBackRegions = 0x08099908u;
 constexpr std::uint32_t kLayerWorldWidth = 0x81Au;
 constexpr std::uint32_t kLayerWorldHeight = 0x81Cu;
 constexpr std::uint32_t kLayerRatioX = 0x81Eu;  // Parallax, where 0x100 moves with the camera.
 constexpr std::uint32_t kLayerRatioY = 0x820u;
+constexpr std::uint32_t kLayerOffsetX = 0x822u;  // What the game adds to the position on its own.
 
 // A region: x0, y0, x1, y1 in 16x16 cells (s16), then a pointer to its chunk.
 constexpr std::uint32_t kRegionSize = 12u;
@@ -45,6 +51,7 @@ constexpr std::uint32_t kRegionChunk = 8u;
 constexpr std::uint32_t kChunkWidth = 4u;
 constexpr std::uint32_t kChunkCellTiles = 8u;
 constexpr std::uint32_t kChunkCells = 12u;
+constexpr std::uint32_t kChunkMapFlags = 16u;
 
 // The camera for the game's logic, and the position it last checked map objects against.
 constexpr std::uint32_t kCameraX = 0x0300443Au;
@@ -53,8 +60,18 @@ constexpr std::uint32_t kLastCameraX = 0x03002BA2u;
 constexpr std::uint32_t kLastCameraY = 0x03002BA6u;
 constexpr std::uint32_t kFirstObjectPass = 0x03004838u;
 // Actors and the bodies they point to.
+constexpr std::uint32_t kActorType = 0x04u;
+constexpr std::uint32_t kActorState = 0x08u;
+constexpr std::uint32_t kFreeActorState = 0x080040A9u;
+constexpr std::uint32_t kActorForced = 0x51u;  // Set on those a script places with no test of the screen.
 constexpr std::uint32_t kActorFlip = 0x27u;
 constexpr std::uint32_t kActorBody = 0xA4u;
+// The game's fights wait for groups of actors to die: 0x0802EE08 counts them in one of 12 counters at 0x030047D0,
+// from byte 2 of the object's record, and keeps the group here. Others have 0xFF.
+constexpr std::uint32_t kActorGroup = 0xC5u;
+constexpr std::uint32_t kRecordGroup = 2u;
+constexpr std::uint8_t kLastGroup = 0x0Bu;
+constexpr std::uint32_t kBodyLocalX = 0x00u;
 constexpr std::uint32_t kBodyFixedX = 0x14u;  // 16.16; the next two are their whole parts.
 constexpr std::uint32_t kBodyFixedY = 0x18u;
 constexpr std::uint32_t kBodyX = 0x16u;
@@ -76,10 +93,29 @@ constexpr std::uint32_t kMoveFreeY = 0x030044E0u;
 constexpr std::uint32_t kCameraFixedX = 0x03004438u;  // 16.16; kCameraX and kCameraY are whole parts.
 constexpr std::uint32_t kCameraFixedY = 0x0300443Cu;
 
+// Animated areas of the map: a rectangle of cells and a script of frames, each naming other cells of
+// the same chunk. Layer index, x0, y0, x1, y1 as s16, and at +0x10 a pointer to the current frame's
+// source x and y, as big-endian u16.
+constexpr std::uint32_t kAnimatedAreas = 0x03000860u;
+constexpr std::uint32_t kAnimatedCount = 0x03000A60u;
+constexpr std::uint32_t kAnimatedSize = 0x20u;
+constexpr std::uint32_t kAnimatedFrame = 0x10u;
+constexpr int kAnimatedMax = 16;
+
+// How the canvas moves vertically, in sixteenths of a pixel and steps of the game.
+constexpr int kTopUnit = 16;
+constexpr int kTopEaseSteps = 2;      // It tries to cover this fraction of the distance each step.
+constexpr int kTopAcceleration = 32;  // Two pixels per step, per step.
+// How fast the picture can slide sideways inside the canvas, in pixels per step of the game. More than the
+// camera moves, so that the canvas can stand still at a limit.
+constexpr int kLeftStep = 6;
+
 struct Layer {
     bool active = false;
     bool parallax = false;
+    bool far_up_and_down = false;  // Moves with the camera sideways, but slower up and down.
     std::uint32_t regions = 0;
+    int index = 0;  // In the game's array of layers.
     int x = 0, y = 0;
     int cell_x0 = 0, cell_y0 = 0, cell_x1 = 0, cell_y1 = 0;
     int shift_x = 0, shift_y = 0;  // From the hardware's position to the canvas's, for far layers.
@@ -89,11 +125,17 @@ Layer g_layers[4];  // By hardware background number.
 int g_native_left = kCenteredLeft;
 int g_native_top = kCenteredTop;
 int g_canvas_top = 0;
-int g_player_feet = 0;  // The row of the ground the player last stood on, from the top of the world.
+int g_left_offset = -kCenteredLeft;  // Where the canvas starts sideways, from the camera.
+int g_top_position = 0;  // The same, with its fraction: see kTopUnit.
+int g_top_speed = 0;
+bool g_new_step = false;  // This frame shows a new step of the game: see next_canvas_top.
+std::uint32_t g_animated_frames[kAnimatedMax];  // Each animated area's frame, as this frame shows it.
+int g_ground_top = 0;  // Where the canvas wants to be for the ground the player last stood on.
 int g_world_width = 0;
 int g_world_height = 0;
 bool g_scrolling_world = false;
 const std::uint8_t* g_io = nullptr;  // The live hardware registers.
+std::uint64_t g_frame_count = 0;
 
 // How far down each map column of the level has art, once known. See column_art_bottom().
 constexpr int kMapColumns = 512;
@@ -108,6 +150,21 @@ int s16(std::uint32_t addr) {
 int wrap(int value, int size) {
     const int rest = value % size;
     return rest < 0 ? rest + size : rest;
+}
+
+// The game copies animated areas into its map only where the original picture can show them.
+void animated_cell_shift(const Layer& layer, int cell_x, int cell_y, int* shift_x, int* shift_y) {
+    const int count = std::min<int>(msa::read16(kAnimatedCount), kAnimatedMax);
+    for (int i = 0; i < count; ++i) {
+        const std::uint32_t area = kAnimatedAreas + static_cast<std::uint32_t>(i) * kAnimatedSize;
+        if (s16(area) != layer.index) continue;
+        const int x0 = s16(area + 2u), y0 = s16(area + 4u);
+        if (cell_x < x0 || cell_x > s16(area + 6u) || cell_y < y0 || cell_y > s16(area + 8u)) continue;
+        // No break: later areas win, as the game copies them later.
+        const std::uint32_t frame = g_animated_frames[i];
+        *shift_x = ((msa::read8(frame) << 8) | msa::read8(frame + 1u)) - x0;
+        *shift_y = ((msa::read8(frame + 2u) << 8) | msa::read8(frame + 3u)) - y0;
+    }
 }
 
 std::uint16_t level_tile(const Layer& layer, int tile_x, int tile_y) {
@@ -127,13 +184,15 @@ std::uint16_t level_tile(const Layer& layer, int tile_x, int tile_y) {
     int cell_x = tile_x >> 1;
     const int cell_y = tile_y >> 1;
     if (layer.parallax) cell_x = layer.cell_x0 + wrap(cell_x - layer.cell_x0, layer.cell_x1 - layer.cell_x0 + 1);
+    int shift_x = 0, shift_y = 0;
+    animated_cell_shift(layer, cell_x, cell_y, &shift_x, &shift_y);
     for (std::uint32_t region = layer.regions;; region += kRegionSize) {
         const std::uint32_t chunk = msa::read32(region + kRegionChunk);
         if (chunk == 0u) return 0u;
         const int x0 = s16(region), y0 = s16(region + 2u), x1 = s16(region + 4u), y1 = s16(region + 6u);
         if (cell_x < x0 || cell_x > x1 || cell_y < y0 || cell_y > y1) continue;
-        const std::uint32_t index = static_cast<std::uint32_t>(cell_y - y0) * msa::read16(chunk + kChunkWidth) +
-                                    static_cast<std::uint32_t>(cell_x - x0);
+        const std::uint32_t index = static_cast<std::uint32_t>(cell_y - y0 + shift_y) * msa::read16(chunk + kChunkWidth) +
+                                    static_cast<std::uint32_t>(cell_x - x0 + shift_x);
         const std::uint16_t cell = msa::read16(msa::read32(chunk + kChunkCells) + index * 2u);
         const std::uint32_t tiles = msa::read32(chunk + kChunkCellTiles) + (cell & 0x0FFFu) * 8u;
         const std::uint32_t corner = static_cast<std::uint32_t>((tile_y & 1) * 2 + (tile_x & 1));
@@ -205,32 +264,41 @@ int cell_edge_pixels(int bg, const Layer& layer, int column, int row, bool botto
 int margin_tile(int bg, int hw_x, int screen_y, std::uint16_t* out_entry) {
     if (bg < 1 || bg > 3 || !g_layers[bg].active) return gba::kWsTilemapUnavailable;
     const Layer& layer = g_layers[bg];
-    // The scroll as it is now: the game can write it after frame() read it, while the first line
-    // has not been drawn yet, and the margins must match the picture next to them.
+    // The scroll as it is now, as the renderer takes the pixels inside each tile from it.
     const std::uint32_t scroll = 0x10u + static_cast<std::uint32_t>(bg) * 4u;
     const int layer_y = unwrap_scroll(layer.y, g_io[scroll + 2u]);
-    const int world_x = unwrap_scroll(layer.x, g_io[scroll]) + hw_x;
+    int world_x = unwrap_scroll(layer.x, g_io[scroll]) + hw_x;
     const int world_y = layer_y + screen_y;
+    // A room narrower than the canvas reflects past its sides, as far layers do past their top and bottom.
+    // A layer can be narrower than the room too.
+    std::uint16_t flip = 0u;
+    if (!layer.parallax && g_scrolling_world && g_world_width < kWidth) {
+        const int size = std::min(g_world_width, (layer.cell_x1 + 1) * kCellSize);
+        const int place = wrap(world_x, 2 * size);
+        world_x = place < size ? place : 2 * size - 1 - place;
+        if (place >= size) flip = 0x0400u;
+    }
     if (!layer.parallax) {
-        // A region's map can hold more than the world shows, such as another part of a scene.
-        if (world_x < 0 || world_x >= g_world_width || world_y >= g_world_height) return gba::kWsTilemapUnavailable;
+        if (world_x < 0 || world_x >= g_world_width) return gba::kWsTilemapUnavailable;
         // Past the art of this column, what the edge of the map cut goes on: its last row of cells
         // repeats. Above the world, anything that touches the edge, such as tree trunks. Below the art,
         // only solid ground, as a net or some logs would look wrong repeated, and only if the original
-        // picture did not already show where it ends.
+        // picture did not already show where it ends. A region's map can hold more than the world
+        // shows, such as another part of a scene, so the world ends the art too.
         const int column = world_x / kCellSize;
-        const int art_bottom = column_art_bottom(layer, column);
+        const int art_bottom = std::min(column_art_bottom(layer, column), g_world_height);
         const bool above = world_y < 0;
         const bool below = !above && art_bottom != 0 && world_y >= art_bottom && art_bottom >= layer_y + kNativeHeight;
         if (above || below) {
             const int row = above ? 0 : art_bottom / kCellSize - 1;
             const int solid = cell_edge_pixels(bg, layer, column, row, below);
             if (above ? solid == 0 : solid < 16) return gba::kWsTilemapUnavailable;
-            *out_entry = level_tile(layer, world_x >> 3, row * 2 + wrap(world_y >> 3, 2));
+            *out_entry = level_tile(layer, world_x >> 3, row * 2 + wrap(world_y >> 3, 2)) ^ flip;
             return gba::kWsTilemapReplace;
         }
+        if (world_y >= g_world_height) return gba::kWsTilemapUnavailable;
     }
-    *out_entry = level_tile(layer, world_x >> 3, world_y >> 3);
+    *out_entry = level_tile(layer, world_x >> 3, world_y >> 3) ^ flip;
     return gba::kWsTilemapReplace;
 }
 
@@ -304,11 +372,35 @@ void read_layer_bounds(Layer& layer) {
     }
 }
 
-// Where the canvas goes along one axis, given the camera and the size of the world.
-int canvas_start(int camera, int world, int canvas, int native) {
-    if (world <= canvas) return (world - canvas) / 2;
-    const int centered = camera - (canvas - native) / 2;
-    return std::clamp(centered, 0, world - canvas);
+// What the game's camera can show now, with Y growing down. Each level has zones in the ROM (see tools/zones.py),
+// and this points to x, y, width and height of the box the camera stays in, in the current one. Y grows up there,
+// and the box goes down from y. Some boxes have a negative size.
+constexpr std::uint32_t kCameraZone = 0x03002274u;
+
+struct Seen {
+    int left, right, top, bottom;
+};
+
+Seen seen_in_zone(int world_width, int world_height) {
+    const std::uint32_t zone = msa::read32(kCameraZone);
+    if (zone == 0u) return {0, world_width, 0, world_height};
+    const int x = s16(zone), y = s16(zone + 2u);
+    return {x, x + std::max(s16(zone + 4u), 0) + kNativeWidth, world_height - y - kNativeHeight,
+            world_height - y + std::max(s16(zone + 6u), 0)};
+}
+
+// One room's zone shows more than its world says. The rest of what its map holds stays hidden.
+int shown_width(int world_width, int world_height) {
+    return world_width <= kNativeWidth ? world_width : std::max(world_width, seen_in_zone(world_width, world_height).right);
+}
+
+// Where the canvas goes sideways. It stays in the world, and shows no more than the camera's zone if that is
+// wider than the canvas: worlds are as wide as their widest part, and past a zone there is often nothing.
+int canvas_left_for(int camera_x, int world_width, int world_height) {
+    if (world_width <= kWidth) return (world_width - kWidth) / 2;
+    const Seen seen = seen_in_zone(world_width, world_height);
+    const int low = std::min(seen.left, seen.right - kWidth), high = std::max(seen.left, seen.right - kWidth);
+    return std::clamp(std::clamp(camera_x - kCenteredLeft, low, high), 0, world_width - kWidth);
 }
 
 // What the game's logic counts as on screen follows the canvas too: objects appear past its edges
@@ -325,9 +417,10 @@ bool logic_canvas(int camera_x, int camera_y, LogicCanvas* canvas) {
         const std::uint32_t base = kLayers + i * kLayerSize;
         const int id = s16(base + kLayerId);
         if (id < 0 || id > 2 || msa::read16(base + kLayerRatioX) != 0x100u) continue;
-        const int width = msa::read16(base + kLayerWorldWidth);
-        if (width < kWidth) return false;
-        canvas->left = canvas_start(camera_x, width, kWidth, kNativeWidth);
+        const int height = msa::read16(base + kLayerWorldHeight);
+        const int width = shown_width(msa::read16(base + kLayerWorldWidth), height);
+        if (width <= kNativeWidth || msa::read32(base + kLayerRegions) == kBoatSceneRegions) return false;
+        canvas->left = canvas_left_for(camera_x, width, height);
         canvas->right = canvas->left + kWidth;
         canvas->bottom = camera_y - kExtraRows;
         canvas->top = camera_y + kNativeHeight + kExtraRows;
@@ -343,7 +436,11 @@ bool current_canvas(LogicCanvas* canvas) {
 // 0x0805B860(record): whether a map object appears now. It appears when its spot enters a box around
 // the middle of the screen, unless the spot is already inside a smaller box, which is what keeps
 // objects from appearing in view. On the game's first pass anything in the box appears.
+//
+// An object that counts in a group appears when it did on the GBA. Appearing earlier, it can be past where
+// the camera stops for a fight that waits for its group, and out of reach that fight never ends.
 bool object_appears(std::uint32_t, ArmCpuState* cpu) {
+    if (msa::read8(cpu->R[0] + kRecordGroup) <= kLastGroup) return false;
     LogicCanvas now, last;
     if (!current_canvas(&now) || !logic_canvas(s16(kLastCameraX), s16(kLastCameraY), &last)) return false;
     const int x = s16(cpu->R[0] + 4u), y = s16(cpu->R[0] + 6u);
@@ -380,10 +477,19 @@ bool box_outside_view(std::uint32_t, ArmCpuState* cpu) {
 }
 
 // 0x0805C1AC(actor): whether an actor is over 64 pixels past the screen and not coming back. Its
-// callers remove the actor, and that includes the actors that start events such as boss fights.
+// callers remove the actor, and that includes the actors that start events such as boss fights. One that
+// counts in a group goes where it went on the GBA, or it could keep a fight waiting from past the canvas.
 bool actor_far_away(std::uint32_t, ArmCpuState* cpu) {
     LogicCanvas canvas;
     if (!current_canvas(&canvas)) return false;
+    if (msa::read8(cpu->R[0] + kActorGroup) <= kLastGroup) {
+        constexpr int kOutOfView = 8;
+        const int camera_x = s16(kCameraX), camera_y = s16(kCameraY);
+        canvas.left = std::min(camera_x, canvas.left + 64 - kOutOfView);
+        canvas.right = std::max(camera_x + kNativeWidth, canvas.right - 64 + kOutOfView);
+        canvas.bottom = std::min(camera_y, canvas.bottom + 64 - kOutOfView);
+        canvas.top = std::max(camera_y + kNativeHeight, canvas.top - 64 + kOutOfView);
+    }
     const std::uint32_t body = msa::read32(cpu->R[0] + kActorBody);
     const int x = s16(body + kBodyX), y = s16(body + kBodyY);
     const auto moved = [body](std::uint32_t now, std::uint32_t before) {
@@ -423,6 +529,282 @@ bool shot_outside_view(std::uint32_t, ArmCpuState* cpu) {
     return true;
 }
 
+// 0x0805D890(actor, position, size): the game finds what hits what with a grid around the screen, of
+// 10 columns and 5 rows, in masks of which boxes touch each. This turns a box, x and y from the camera
+// and width and height, into offsets of its first column and row and how many more it touches. Boxes
+// outside x -32..287 and y 0..159 are left out of the grid, so nothing there can hit or be hit.
+// The grid covers the canvas in any of its places, with 64-pixel cells instead of 32: they only
+// choose which boxes to compare exactly, so this just compares a few more.
+bool clip_hit_box(std::uint32_t, ArmCpuState* cpu) {
+    LogicCanvas canvas;
+    if (!current_canvas(&canvas)) return false;
+    constexpr int kLeft = -160, kRight = 479, kBottom = -96, kTop = 223, kCell = 64, kOffset = 8;
+    const std::uint32_t position = cpu->R[1], size = cpu->R[2];
+    const int x = s16(position), y = s16(position + 2u);
+    const int right = x + s16(size), top = y + s16(size + 2u);
+    if (x > kRight || right < kLeft || y > kTop || top < kBottom) {
+        cpu->R[0] = 1u;
+    } else {
+        const int column = (std::max(x, kLeft) - kLeft) / kCell, row = (std::max(y, kBottom) - kBottom) / kCell;
+        const int last_column = (std::min(right, kRight) - kLeft) / kCell;
+        const int last_row = (std::min(top, kTop) - kBottom) / kCell;
+        msa::write32(position, static_cast<std::uint32_t>((column * kOffset) << 16 | row * kOffset));
+        msa::write32(size, static_cast<std::uint32_t>((last_column - column) << 16 | (last_row - row)));
+        cpu->R[0] = 0u;
+    }
+    msa::guest_return(cpu);
+    return true;
+}
+
+// Past the sides of a room narrower than the canvas, what it shows is its reflection. Things can stand on that too,
+// so that they can come in from out of view: 0x08000EC4(?, x, y), which reads the game's map, sees it reflected. The final
+// battle of Mission 5 has walls in its outermost columns, which the GBA's screen never got to, so it skips those. Other rooms
+// must not: the stairs at the end of Mission 5 part 10, for one, need their last column to get the player to the way out.
+constexpr int kMapTile = 8;
+
+int map_x(int x) {
+    const int world = msa::read16(kLayers + kLayerWorldWidth);
+    if (world >= kWidth || world <= kNativeWidth) return x;
+    const int place = wrap(x, 2 * world);
+    const int reflected = place < world ? place : 2 * world - 1 - place;
+    if (msa::read32(kLayers + kLayerRegions) != kFinalBattleRegions) return reflected;
+    return std::clamp(reflected, kMapTile, world - 1 - kMapTile);
+}
+
+void map_read(std::uint32_t) {
+    g_cpu.R[1] = static_cast<std::uint32_t>(map_x(static_cast<std::int16_t>(g_cpu.R[1])));
+}
+
+// What the game's map says about a point, with Y growing up, as 0x08000EC4 reads it: 0 if nothing is there.
+// In the first layer's chunks, a table has an entry for each column of 8-pixel tiles, which counts from
+// that entry to the flags of the column's first tile.
+std::uint16_t map_flags_at(int x, int y) {
+    x = map_x(x);
+    const int row = msa::read16(kLayers + kLayerWorldHeight) - 1 - y;
+    for (std::uint32_t region = msa::read32(kLayers + kLayerRegions);; region += kRegionSize) {
+        const std::uint32_t chunk = msa::read32(region + kRegionChunk);
+        if (chunk == 0u) return 0u;
+        const int x0 = s16(region), y0 = s16(region + 2u);
+        if ((x >> 4) < x0 || (x >> 4) > s16(region + 4u) || (row >> 4) < y0 || (row >> 4) > s16(region + 6u)) continue;
+        const std::uint32_t map = msa::read32(chunk + kChunkMapFlags);
+        if (map == 0u) return 0u;
+        const std::uint32_t column = map + static_cast<std::uint32_t>((x >> 3) - x0 * 2) * 2u;
+        return msa::read16(column + static_cast<std::uint32_t>((row >> 3) - y0 * 2 + msa::read16(column)) * 2u);
+    }
+}
+
+// Some enemies drop in: their script places them just over the GBA's screen, which the canvas shows, so they
+// appeared in the air. They now start higher and fall from there, as far as the game's map has nothing they would
+// land on. This is in the game's spawner (0x0802EE08), where r5 is the new actor, on placing it with
+// 0x08009F20(body, parent, x, y). Only types seen falling are here: others, placed just as high, are fixed things.
+constexpr std::uint32_t kSpawnerPlacesObject = 0x0802EEFDu;
+constexpr int kDropsInFrom = 150;  // From the camera.
+
+bool drops_in(int type) {
+    switch (type) {
+        case 0x0C: case 0x11:  // Soldiers.
+        case 0x28:             // Parachutists.
+        case 0x5C: case 0xBF:
+        case 0x72:             // Warriors with feathers, in Mission 3.
+            return true;
+        default:
+            return false;
+    }
+}
+
+void raise_drop(int x, int y, int height) {
+    if (height < kDropsInFrom || height >= kNativeHeight + kExtraRows) return;
+    int raise = 0;
+    while (raise < kExtraRows && map_flags_at(x, y + raise + 8) == 0u) raise += 8;
+    g_cpu.R[3] += static_cast<std::uint32_t>(raise) << 16;
+}
+
+// Others walk in: a fight's script places them just past the side of the GBA's screen, which the canvas shows, so
+// they appeared out of nowhere. They now start past the side of the canvas, as far as the ground goes on at the same
+// height. If one has not come into view after a while, because its own rules wait for something, it goes back to where
+// the script put it: see bring_back_walkers().
+constexpr int kWalkerHalfWidth = 32;
+constexpr int kTankHalfWidth = 56;
+constexpr int kStepHeight = 12;
+constexpr int kWalkersKept = 16;
+constexpr std::uint64_t kWalkerPatience = 180u;  // Frames.
+
+struct Walker {
+    std::uint32_t actor;
+    std::int32_t from_x;
+    std::uint64_t since;
+};
+
+Walker g_walkers[kWalkersKept];
+
+int walker_half_width(int type) {
+    switch (type) {
+        case 0x0C: case 0x10: case 0x11:  // Soldiers.
+        case 0x1C: case 0x2D:
+        case 0x71:                        // Warriors with feathers, in Mission 3.
+            return kWalkerHalfWidth;
+        case 0x43: case 0x4E: case 0x55:  // Tanks and other machines.
+            return kTankHalfWidth;
+        default:
+            return 0;
+    }
+}
+
+// How far from x towards `to` the ground goes on, in steps of a map tile, while it stays below y: past that, what is placed
+// at y would be under a ramp, and fall out of the world, as in Mission 5 part 11. Y grows up.
+int walkable_until(int x, int y, int to) {
+    const auto ground_under = [](int column, int from_y) {
+        for (int below = 0; below < 64; below += 4) {
+            if (map_flags_at(column, from_y - below) != 0u) return from_y - below;
+        }
+        return -1;
+    };
+    int ground = ground_under(x, y);
+    if (ground < 0) return x;
+    const int step = to > x ? kMapTile : -kMapTile;
+    int reached = x;
+    for (int column = x + step; step > 0 ? column <= to : column >= to; column += step) {
+        const int next = ground_under(column, ground + kStepHeight);
+        if (next < 0 || next > y || std::abs(next - ground) > kStepHeight) break;
+        ground = next;
+        reached = column;
+    }
+    return reached;
+}
+
+void move_walker_out(int type, std::uint32_t actor, int x, int y, const LogicCanvas& canvas) {
+    const int half_width = walker_half_width(type);
+    if (half_width == 0 || msa::read8(actor + kActorForced) == 0u) return;
+    const int camera_x = s16(kCameraX);
+    int to = x;
+    if (x < camera_x && x + half_width > canvas.left) to = canvas.left - half_width;
+    else if (x > camera_x + kNativeWidth && x - half_width < canvas.right) to = canvas.right + half_width;
+    if (to == x) return;
+    const int reached = walkable_until(x, y, to);
+    if (reached == x) return;
+    // A tank part of the way out still pops in, and Mission 1's stops moving on the ledge that would hold it.
+    if (half_width == kTankHalfWidth && std::abs(to - reached) >= kMapTile) return;
+    for (Walker& walker : g_walkers) {
+        if (walker.actor != 0u) continue;
+        walker = {actor, static_cast<std::int32_t>(g_cpu.R[2]), g_frame_count};
+        g_cpu.R[2] += static_cast<std::uint32_t>(reached - x) << 16;
+        return;
+    }
+}
+
+void bring_back_walkers() {
+    LogicCanvas canvas;
+    if (!current_canvas(&canvas)) {
+        for (Walker& walker : g_walkers) walker.actor = 0u;
+        return;
+    }
+    for (Walker& walker : g_walkers) {
+        if (walker.actor == 0u) continue;
+        const std::uint32_t body = msa::read32(walker.actor + kActorBody);
+        const int x = s16(body + kBodyX);
+        if (msa::read32(walker.actor + kActorState) == kFreeActorState || (x >= canvas.left && x < canvas.right)) {
+            walker.actor = 0u;
+        } else if (g_frame_count - walker.since > kWalkerPatience) {
+            msa::write32(body + kBodyLocalX, static_cast<std::uint32_t>(walker.from_x));
+            msa::write32(body + kBodyFixedX, static_cast<std::uint32_t>(walker.from_x));
+            walker.actor = 0u;
+        }
+    }
+}
+
+void place_object(std::uint32_t) {
+    if (g_cpu.R[14] != kSpawnerPlacesObject) return;
+    LogicCanvas canvas;
+    if (!current_canvas(&canvas)) return;
+    const std::uint32_t actor = g_cpu.R[5];
+    const int type = msa::read16(actor + kActorType);
+    const int x = static_cast<std::int32_t>(g_cpu.R[2]) >> 16, y = static_cast<std::int32_t>(g_cpu.R[3]) >> 16;
+    const int height = y - s16(kCameraY);
+    if (drops_in(type)) raise_drop(x, y, height);
+    if (height < kDropsInFrom) move_walker_out(type, actor, x, y, canvas);
+}
+
+// The final boss's lasers go by fixed places in its room, for the GBA's screen. Those it scatters (0x0806FEA8) bounce at x 16
+// and x 232, and those it sweeps to the sides (0x0806FC4C) go away past x -16 and x 256. They now go by the canvas. The game's tests
+// are in the middle of a block, out of reach of a hook, so the position reads as a place inside them while they run,
+// and goes back right after, in the block each one leads to.
+constexpr std::int32_t kInsideLaserTests = 128 << 16;
+constexpr int kLaserBounceMargin = 8;
+constexpr int kLaserAwayMargin = 16;
+
+std::uint32_t g_tested_laser = 0u;  // Its body, while the game tests it.
+std::int32_t g_tested_laser_x = 0;
+
+void laser_bounce_test(std::uint32_t) {
+    LogicCanvas canvas;
+    if (!current_canvas(&canvas)) return;
+    const std::uint32_t body = msa::read32(g_cpu.R[0] + kActorBody);
+    const std::int32_t x = static_cast<std::int32_t>(msa::read32(body + kBodyLocalX));
+    g_tested_laser = body;
+    g_tested_laser_x = std::clamp(x, (canvas.left + kLaserBounceMargin) * 65536, (canvas.right - kLaserBounceMargin) * 65536);
+    // Past the limits of the canvas it is past the game's too: the game bounces it and places it at its own limit.
+    if (x == g_tested_laser_x) msa::write32(body + kBodyLocalX, kInsideLaserTests);
+}
+
+void laser_away_test(std::uint32_t) {
+    LogicCanvas canvas;
+    if (!current_canvas(&canvas)) return;
+    const std::uint32_t body = msa::read32(g_cpu.R[7] + kActorBody);
+    const std::int32_t x = static_cast<std::int32_t>(msa::read32(body + kBodyLocalX));
+    if (x < (canvas.left - kLaserAwayMargin) * 65536 || x > (canvas.right + kLaserAwayMargin) * 65536) return;
+    g_tested_laser = body;
+    g_tested_laser_x = x;
+    msa::write32(body + kBodyLocalX, kInsideLaserTests);
+}
+
+void laser_tested(std::uint32_t) {
+    if (g_tested_laser == 0u) return;
+    msa::write32(g_tested_laser + kBodyLocalX, static_cast<std::uint32_t>(g_tested_laser_x));
+    g_tested_laser = 0u;
+}
+
+// The game's logic adds one to this counter each time it runs, every other frame. Then 0x0800092C writes
+// the scroll registers, right after the sprites, so the next frame shows that step. While the game is
+// paused it writes them every frame, with nothing new.
+constexpr std::uint32_t kLogicSteps = 0x03002B00u;
+constexpr std::uint32_t kAfterScrollWritten = 0x08000442u;  // The return from it, in 0x080003F8.
+constexpr std::uint32_t kAfterScrollXWritten = 0x08000974u;  // Inside it, for each layer.
+constexpr std::uint32_t kAfterScrollYWritten = 0x0800099Au;
+
+void place_view();
+
+// 0x0800092C, on entering it. The logic moved on before this, and the map on screen only now has what it did.
+void map_updated(std::uint32_t) {
+    for (int i = 0; i < kAnimatedMax; ++i) {
+        g_animated_frames[i] = msa::read32(kAnimatedAreas + static_cast<std::uint32_t>(i) * kAnimatedSize + kAnimatedFrame);
+    }
+}
+
+int scan_line() {
+    return gbarecomp::active_bus()->io().read8(gba::IoReg::VCOUNT);
+}
+
+void scroll_written(std::uint32_t) {
+    static std::uint16_t last_step = 0u;
+    const std::uint16_t step = msa::read16(kLogicSteps);
+    g_new_step = step != last_step;
+    last_step = step;
+    // Past the first line, the rows around the picture are drawn: the canvas moves on the next frame instead.
+    if (g_io != nullptr && scan_line() == 0) place_view();
+}
+
+// The game writes the scroll in the vertical blank, before frame(). When it has a lot to do, as when a camera move
+// brings in new rows of the map, it writes it after frame(), with the frame being drawn. The picture has to be placed
+// for each new value at once, or all of it jumps for a frame by what the camera moved. Between writes the canvas
+// stays where it is, which keeps the world in the same place wherever the first lines are in that.
+void scroll_part_written(std::uint32_t) {
+    if (g_io == nullptr || scan_line() >= kNativeHeight) return;
+    const bool new_step = g_new_step;
+    g_new_step = false;
+    place_view();
+    g_new_step = new_step;
+}
+
 // Keeps a moved position inside limits from the camera, without pushing back what is already out.
 bool limit_move(std::uint32_t from, std::uint32_t to, std::int32_t camera, int low, int size) {
     const std::int32_t start = static_cast<std::int32_t>(msa::read32(from)) - camera;
@@ -445,8 +827,9 @@ bool move_inside_view(std::uint32_t, ArmCpuState* cpu) {
     msa::write32(moved_y, msa::read32(moved_y) + msa::read32(y));
     bool limited = false;
     if (msa::read8(kMoveFreeX) == 0u) {
+        // A room narrower than the canvas goes on past its sides as a reflection, for the game's map too (map_x).
         limited |= limit_move(x, moved_x, static_cast<std::int32_t>(msa::read32(kCameraFixedX)),
-                              canvas.left - s16(kCameraX) + s16(kPlayerMoveBox), kWidth - 2 * s16(kPlayerMoveBox));
+                              canvas.left + s16(kPlayerMoveBox) - s16(kCameraX), kWidth - 2 * s16(kPlayerMoveBox));
     }
     if (msa::read8(kMoveFreeY) == 0u) {
         limited |= limit_move(y, moved_y, static_cast<std::int32_t>(msa::read32(kCameraFixedY)),
@@ -474,28 +857,67 @@ int override_immediate(std::uint32_t pc, std::uint32_t original, std::uint32_t* 
 }
 
 // Where the canvas goes vertically. A jump moves the game's camera, but the canvas has rows to spare
-// for that: it stays still and the original picture moves inside it. It only follows the ground the
-// player stands on, gently, or moves when the picture would otherwise leave it.
+// for that: it stays still and the original picture moves inside it. It follows the ground the player
+// stands on and goes down with a fall, speeding up and slowing down on its own instead of taking
+// the game's camera's steps, so a long fall does not start with a jerk. It only moves with the camera
+// outright when the picture would otherwise leave it.
+//
+// It moves only on frames that show a new step of the game. Sprites move then, so moving the canvas in
+// between would shake them against it by as much as it moved.
 //
 // A world is as tall as its tallest part, so often nothing was drawn below the columns in view. The
 // canvas then rises until its bottom edge meets the art: above the world there is still the far layer.
 int next_canvas_top(int camera_y, int canvas_left, int world_height, const Layer& level, bool has_far_layer,
-                    bool new_world) {
+                    bool new_world, bool new_step) {
     int art_bottom = 0;
     for (int x = canvas_left; x < canvas_left + kWidth + kCellSize; x += kCellSize)
         art_bottom = std::max(art_bottom, column_art_bottom(level, std::min(x, canvas_left + kWidth - 1) / kCellSize));
     if (art_bottom == 0 || art_bottom > world_height) art_bottom = world_height;
     int max_top = art_bottom - kHeight;
     if (max_top < 0 && !has_far_layer) max_top = std::min(0, (world_height - kHeight) / 2);
-    const int min_top = std::min(0, max_top);
+    int min_top = std::min(0, max_top);
+    // As sideways: no more than the camera's zone shows, if that is taller than the canvas.
+    const Seen seen = seen_in_zone(g_world_width, world_height);
+    if (seen.bottom - seen.top >= kHeight) {
+        max_top = std::min(max_top, seen.bottom - kHeight);
+        min_top = std::min(std::max(min_top, seen.top), max_top);
+    }
 
-    if (new_world)
-        g_player_feet = camera_y + kNativeHeight - 32;
-    else if ((msa::read8(kPlayerActor + kActorFlip) & kOnGround) != 0u)
-        g_player_feet = world_height - s16(msa::read32(kPlayerActor + kActorBody) + kBodyY);
-    const int wanted = std::clamp(g_player_feet - kPlayerRow, min_top, max_top);
-    const int top = new_world ? wanted : g_canvas_top + std::clamp(wanted - g_canvas_top, -1, 1);
-    return std::clamp(top, camera_y - kExtraRows, camera_y);
+    const int centered = camera_y - kCenteredTop;
+    if (new_world) {
+        g_ground_top = centered;
+    } else if ((msa::read8(kPlayerActor + kActorFlip) & kOnGround) != 0u) {
+        const int feet = world_height - s16(msa::read32(kPlayerActor + kActorBody) + kBodyY);
+        g_ground_top = std::max(feet - kPlayerRow, centered);
+    } else {
+        g_ground_top = std::max(g_ground_top, centered);  // Down with a fall, but not up with a jump.
+    }
+    const int wanted = std::clamp(g_ground_top, min_top, max_top) * kTopUnit;
+
+    if (new_world) {
+        g_top_position = wanted;
+        g_top_speed = 0;
+    } else if (new_step) {
+        // Only starting is limited: slowing down follows the distance left, so it ends softly.
+        const int distance = wanted - g_top_position;
+        const int speed = distance / kTopEaseSteps;
+        const bool slowing = (speed >= 0) == (g_top_speed >= 0) && std::abs(speed) < std::abs(g_top_speed);
+        g_top_speed = slowing ? speed : g_top_speed + std::clamp(speed - g_top_speed, -kTopAcceleration, kTopAcceleration);
+        g_top_position += g_top_speed;
+        if ((distance >= 0) != (wanted - g_top_position >= 0)) {  // Went past it.
+            g_top_position = wanted;
+            g_top_speed = 0;
+        }
+    }
+    const int highest = (camera_y - kExtraRows) * kTopUnit, lowest = camera_y * kTopUnit;
+    if (g_top_position < highest) {
+        g_top_position = highest;
+        g_top_speed = std::max(g_top_speed, 0);
+    } else if (g_top_position > lowest) {
+        g_top_position = lowest;
+        g_top_speed = std::min(g_top_speed, 0);
+    }
+    return (g_top_position + kTopUnit / 2) >> 4;
 }
 
 // Where a far layer starts for a canvas at some place in the world. The game's ratios make a layer's
@@ -518,28 +940,30 @@ void place_far_layers(int camera_x, int camera_y) {
         const int id = s16(base + kLayerId);
         if (id < 0 || id > 2) continue;
         Layer& layer = g_layers[id + 1];
-        if (!layer.active || !layer.parallax) continue;
+        if (!layer.active || (!layer.parallax && !layer.far_up_and_down)) continue;
         const int ratio_x = msa::read16(base + kLayerRatioX), ratio_y = msa::read16(base + kLayerRatioY);
         layer.shift_x = g_native_left - ((camera_x * ratio_x) >> 8) +
                         far_layer_start(camera_x - g_native_left, kWidth, g_world_width,
                                         msa::read16(base + kLayerWorldWidth), ratio_x, kCenteredLeft);
-        layer.shift_y = g_native_top - ((camera_y * ratio_y) >> 8) +
-                        far_layer_start(g_canvas_top, kHeight, g_world_height, msa::read16(base + kLayerWorldHeight),
-                                        ratio_y, kCenteredTop);
+        const int layer_height = msa::read16(base + kLayerWorldHeight);
+        // The back of the final battle of Mission 5 stays still, at the player's request.
+        const int start_y = layer.regions == kFinalBattleBackRegions
+                                ? (layer_height - kHeight) / 2
+                                : far_layer_start(g_canvas_top, kHeight, g_world_height, layer_height, ratio_y, kCenteredTop);
+        layer.shift_y = g_native_top - ((camera_y * ratio_y) >> 8) + start_y;
         if (layer.shift_x != 0 || layer.shift_y != 0) mapped |= 1u << (id + 1);
     }
     gba::g_ws_bg_xy_provider_layers = mapped;
 }
 
-void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
-    const auto io16 = [&info](std::uint32_t offset) {
-        return static_cast<std::uint16_t>(info.io[offset] | (info.io[offset + 1u] << 8));
+void place_view() {
+    const auto io16 = [](std::uint32_t offset) {
+        return static_cast<std::uint16_t>(g_io[offset] | (g_io[offset + 1u] << 8));
     };
     const std::uint16_t dispcnt = io16(0x00u);
-    g_io = info.io;
     bool has_world = false, has_far_layer = false;
     const Layer* level = nullptr;
-    int camera_x = 0, camera_y = 0, world_width = 0, world_height = 0;
+    int camera_x = 0, camera_y = 0, picture_x = 0, world_width = 0, world_height = 0;
     for (Layer& layer : g_layers) layer.active = false;
     for (std::uint32_t i = 0; i < 3u; ++i) {
         const std::uint32_t base = kLayers + i * kLayerSize;
@@ -552,16 +976,26 @@ void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
         read_layer_bounds(layer);
         if (layer.cell_x1 < layer.cell_x0) continue;
         layer.active = true;
-        layer.parallax = msa::read16(base + kLayerRatioX) != 0x100u;
+        const bool follows_camera = msa::read16(base + kLayerRatioX) == 0x100u;
+        // The game can also move a layer on its own. If its map is wider than the world, it loops, as the
+        // sky of the air battle does, so past the map it goes on as a far layer does. Others, such as an
+        // airship in the background or a boss, end where they end.
+        const bool loops = s16(base + kLayerOffsetX) != 0 &&
+                           (layer.cell_x1 + 1) * kCellSize > msa::read16(base + kLayerWorldWidth);
+        layer.parallax = !follows_camera || loops;
+        layer.far_up_and_down = follows_camera && msa::read16(base + kLayerRatioY) != 0x100u;
+        layer.index = static_cast<int>(i);
         const std::uint32_t scroll = 0x10u + static_cast<std::uint32_t>(bg) * 4u;
         layer.x = unwrap_scroll(s16(base + kLayerX), io16(scroll) & 0xFFu);
         layer.y = unwrap_scroll(s16(base + kLayerY), io16(scroll + 2u) & 0xFFu);
-        has_far_layer = has_far_layer || layer.parallax;
-        if (!has_world && !layer.parallax) {
+        has_far_layer = has_far_layer || !follows_camera;
+        if (!has_world && follows_camera) {
             has_world = true;
             level = &layer;
             camera_x = layer.x;
             camera_y = layer.y;
+            // The picture does not move with a layer that the game moves on its own: sprites go by the camera.
+            picture_x = loops ? s16(kCameraX) : camera_x;
             world_width = msa::read16(base + kLayerWorldWidth);
             world_height = msa::read16(base + kLayerWorldHeight);
         }
@@ -572,7 +1006,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
         logged_width = world_width;
         logged_height = world_height;
         std::fprintf(stderr, "[view] frame %llu: world %dx%d camera %d,%d\n",
-                     static_cast<unsigned long long>(info.frame_count), world_width, world_height, camera_x, camera_y);
+                     static_cast<unsigned long long>(g_frame_count), world_width, world_height, camera_x, camera_y);
         for (int bg = 1; bg < 4; ++bg) {
             const Layer& layer = g_layers[bg];
             if (layer.active)
@@ -580,17 +1014,22 @@ void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
                              layer.cell_x1, layer.cell_y0, layer.cell_y1, layer.parallax ? 1 : 0, layer.regions);
         }
     }
+    world_width = shown_width(world_width, world_height);
     g_world_width = world_width;
     g_world_height = world_height;
-    // Menus and small scenes have nothing to show around the original picture: black around them.
-    g_scrolling_world = has_world && world_width >= kWidth;
+    // Menus have nothing to show around the original picture: black around them. The boat at the start of the
+    // game stays as it was too: it is a scene, and its open landscape shows the reflection at the sides.
+    g_scrolling_world = has_world && world_width > kNativeWidth && level->regions != kBoatSceneRegions;
     gba::g_ws_pillarbox = g_scrolling_world ? 0 : 1;
     gba::g_ws_bg_xy_provider = g_scrolling_world ? map_layer : nullptr;
     if (g_scrolling_world) {
-        // The picture stays inside the canvas, also when an earthquake takes it out of the world.
-        const int canvas_left = std::clamp(canvas_start(camera_x, world_width, kWidth, kNativeWidth),
-                                           camera_x - (kWidth - kNativeWidth), camera_x);
-        g_canvas_top = next_canvas_top(camera_y, canvas_left, world_height, *level, has_far_layer, new_world);
+        // The picture stays inside the canvas, also when an earthquake takes it out of the world. A new
+        // zone can change where the canvas goes at once, so it glides there.
+        const int wanted = std::clamp(canvas_left_for(picture_x, world_width, world_height) - picture_x, kNativeWidth - kWidth, 0);
+        if (new_world) g_left_offset = wanted;
+        else if (g_new_step) g_left_offset += std::clamp(wanted - g_left_offset, -kLeftStep, kLeftStep);
+        const int canvas_left = camera_x + g_left_offset;
+        g_canvas_top = next_canvas_top(camera_y, canvas_left, world_height, *level, has_far_layer, new_world, g_new_step);
         g_native_left = camera_x - canvas_left;
         g_native_top = camera_y - g_canvas_top;
         place_far_layers(camera_x, camera_y);
@@ -600,6 +1039,14 @@ void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     }
     gba::g_ws_native_view_left = g_native_left;
     gba::g_ws_native_view_top = g_native_top;
+    g_new_step = false;
+}
+
+void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
+    g_io = info.io;
+    g_frame_count = info.frame_count;
+    place_view();
+    bring_back_walkers();
 }
 
 void geometry(gbarecomp::ViewGeometry* view, int, int) {
@@ -629,6 +1076,19 @@ void install() {
     msa::replace("view_shot_inside", 0x0802A75Cu, shot_inside_view);
     msa::replace("view_shot_outside", 0x0802A708u, shot_outside_view);
     msa::replace("view_move_inside", 0x0800E7F4u, move_inside_view);
+    msa::replace("view_hit_box", 0x0805D890u, clip_hit_box);
+    msa::before(0x08009F20u, place_object);
+    msa::before(0x08000EC4u, map_read);
+    msa::before(0x0806FEA8u, laser_bounce_test);
+    msa::before(0x0806FEE0u, laser_tested);  // It bounced.
+    msa::before(0x0806FF98u, laser_tested);  // It did not.
+    msa::before(0x0806FCC8u, laser_away_test);
+    msa::before(0x0806FCECu, laser_tested);  // It goes away.
+    msa::before(0x0806FCF8u, laser_tested);  // It goes on.
+    msa::before(0x0800092Cu, map_updated);
+    msa::before(kAfterScrollWritten, scroll_written);
+    msa::before(kAfterScrollXWritten, scroll_part_written);
+    msa::before(kAfterScrollYWritten, scroll_part_written);
 }
 
 }  // namespace

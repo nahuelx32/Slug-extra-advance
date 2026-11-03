@@ -37,6 +37,40 @@ def request(port, payload):
     return json.loads(data)
 
 
+class Session:
+    """One connection for many requests, much faster than request(). The game serves one client at a
+    time, so request() waits while a session is open: use only the session until it is closed."""
+
+    def __init__(self, port):
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=120)
+        self.pending = b""
+
+    def batch(self, payloads):
+        self.sock.sendall("".join(json.dumps(payload) + "\n" for payload in payloads).encode())
+        replies = []
+        for _ in payloads:
+            while b"\n" not in self.pending:
+                chunk = self.sock.recv(1 << 20)
+                if not chunk:
+                    raise SystemExit("the game closed the connection")
+                self.pending += chunk
+            line, self.pending = self.pending.split(b"\n", 1)
+            replies.append(json.loads(line))
+        return replies
+
+    def request(self, payload):
+        return self.batch([payload])[0]
+
+    def run(self, frames, value=NONE):
+        reply = self.request({"cmd": "run_frames", "n": frames, "keyinput": value})
+        if not reply.get("ok"):
+            raise SystemExit(f"run_frames stopped: {reply}")
+        return reply["frame"]
+
+    def close(self):
+        self.sock.close()
+
+
 def keyinput(names):
     value = NONE
     for name in names.split("+"):

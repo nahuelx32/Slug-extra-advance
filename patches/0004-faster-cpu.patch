@@ -1,0 +1,44 @@
+diff --git a/src/runtime/runtime_bus_bridge.cpp b/src/runtime/runtime_bus_bridge.cpp
+index fa45091..53b6648 100644
+--- a/src/runtime/runtime_bus_bridge.cpp
++++ b/src/runtime/runtime_bus_bridge.cpp
+@@ -727,6 +727,19 @@ static inline void recompute_event_budget(gba::GbaBus* bus, gba::GbaPpu* ppu) {
+     g_event_budget = static_cast<long long>(h);
+ }
+ 
++// A faster CPU, for a game whose logic runs out of time in busy scenes. With this
++// shift, what the CPU and DMA do takes less time against the devices, which keep
++// their real rate. 0 is the real machine. Not part of a saved state.
++extern "C" { uint32_t g_runtime_cpu_shift = 0; }
++
++static inline uint32_t faster_cpu_cycles(uint32_t cycles) {
++    static uint32_t spare = 0;
++    spare += cycles;
++    const uint32_t whole = spare >> g_runtime_cpu_shift;
++    spare &= (1u << g_runtime_cpu_shift) - 1u;
++    return whole;
++}
++
+ // Charge DMA-stolen bus cycles (accumulated by the GbaIo DMA loops) to the
+ // master clock and advance devices for that window — i.e. model cycle-stealing.
+ // Called OUTSIDE tick_devices (end of runtime_tick for timed/FIFO DMA; after a
+@@ -736,6 +749,10 @@ static inline void drain_dma_steal(gba::GbaBus* bus, gba::GbaPpu* ppu) {
+     if (!bus || !ppu) return;
+     uint32_t cyc = bus->io().take_dma_steal_cycles();
+     if (cyc == 0) return;
++    if (g_runtime_cpu_shift != 0) {
++        cyc = faster_cpu_cycles(cyc);
++        if (cyc == 0) return;
++    }
+     cyc_probe("dma_steal", cyc);
+     g_runtime_cycles += cyc;
+     if (g_in_device_tick) {
+@@ -821,6 +838,8 @@ extern "C" void runtime_tick(uint32_t cycles) {
+     // instruction.
+     if (g_host_service_hook) account_host_service_instructions(1);
+ 
++    if (g_runtime_cpu_shift != 0) cycles = faster_cpu_cycles(cycles);
++
+     cyc_probe("tick", cycles);
+     g_runtime_cycles += cycles;
+     // Lazy device catch-up: advance the master clock every instruction (cheap),

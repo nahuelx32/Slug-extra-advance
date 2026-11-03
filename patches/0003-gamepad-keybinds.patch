@@ -1,0 +1,177 @@
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index 514d403..3ffe07f 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -115,6 +115,41 @@ constexpr int assist_pad_axis(int code, bool positive) {
+     return 100 + code * 2 + (positive ? 1 : 0);
+ }
+ 
++constexpr int pad_button(SDL_GameControllerButton button) {
++    return 1 + static_cast<int>(button);
++}
++
++// Controller inputs one GBA button can read at once, as assist_pad_down reads them.
++constexpr int kPadBindsPerButton = 4;
++
++// keybinds.ini [gamepad] values, by position on an Xbox pad as SDL names them.
++const struct { const char* name; int binding; } kPadInputs[] = {
++    { "a", pad_button(SDL_CONTROLLER_BUTTON_A) },
++    { "b", pad_button(SDL_CONTROLLER_BUTTON_B) },
++    { "x", pad_button(SDL_CONTROLLER_BUTTON_X) },
++    { "y", pad_button(SDL_CONTROLLER_BUTTON_Y) },
++    { "lb", pad_button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) },
++    { "rb", pad_button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) },
++    { "lt", assist_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, true) },
++    { "rt", assist_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, true) },
++    { "back", pad_button(SDL_CONTROLLER_BUTTON_BACK) },
++    { "start", pad_button(SDL_CONTROLLER_BUTTON_START) },
++    { "l3", pad_button(SDL_CONTROLLER_BUTTON_LEFTSTICK) },
++    { "r3", pad_button(SDL_CONTROLLER_BUTTON_RIGHTSTICK) },
++    { "dpad_up", pad_button(SDL_CONTROLLER_BUTTON_DPAD_UP) },
++    { "dpad_down", pad_button(SDL_CONTROLLER_BUTTON_DPAD_DOWN) },
++    { "dpad_left", pad_button(SDL_CONTROLLER_BUTTON_DPAD_LEFT) },
++    { "dpad_right", pad_button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) },
++    { "stick_up", assist_pad_axis(SDL_CONTROLLER_AXIS_LEFTY, false) },
++    { "stick_down", assist_pad_axis(SDL_CONTROLLER_AXIS_LEFTY, true) },
++    { "stick_left", assist_pad_axis(SDL_CONTROLLER_AXIS_LEFTX, false) },
++    { "stick_right", assist_pad_axis(SDL_CONTROLLER_AXIS_LEFTX, true) },
++    { "right_stick_up", assist_pad_axis(SDL_CONTROLLER_AXIS_RIGHTY, false) },
++    { "right_stick_down", assist_pad_axis(SDL_CONTROLLER_AXIS_RIGHTY, true) },
++    { "right_stick_left", assist_pad_axis(SDL_CONTROLLER_AXIS_RIGHTX, false) },
++    { "right_stick_right", assist_pad_axis(SDL_CONTROLLER_AXIS_RIGHTX, true) },
++};
++
+ bool assist_pad_down(SDL_GameController* controller, int binding) {
+     if (!controller || !SDL_GameControllerGetAttached(controller)) return false;
+     if (binding > 0 && binding < 100) {
+@@ -491,6 +526,19 @@ struct Backend {
+     // GBA KEYINPUT bit (0..9) per bound SDL scancode; seeded from the
+     // built-in defaults, overridden by keybinds.ini [player1].
+     SDL_Scancode bind_sc[10] = {};      // indexed by GBA KEYINPUT bit
++    // The same for a controller; overridden by keybinds.ini [gamepad].
++    int          pad_bind[10][kPadBindsPerButton] = {
++        { pad_button(SDL_CONTROLLER_BUTTON_A) },
++        { pad_button(SDL_CONTROLLER_BUTTON_B) },
++        { pad_button(SDL_CONTROLLER_BUTTON_BACK) },
++        { pad_button(SDL_CONTROLLER_BUTTON_START) },
++        { pad_button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) },
++        { pad_button(SDL_CONTROLLER_BUTTON_DPAD_LEFT) },
++        { pad_button(SDL_CONTROLLER_BUTTON_DPAD_UP) },
++        { pad_button(SDL_CONTROLLER_BUTTON_DPAD_DOWN) },
++        { pad_button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) },
++        { pad_button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) },
++    };
+     HotkeyBind   hotkeys[HK_COUNT];     // [KeyMap] bindings
+     SDL_Scancode assist_key[2] = {
+         SDL_SCANCODE_1, SDL_SCANCODE_2
+@@ -1208,6 +1256,32 @@ const struct { const char* name; int bit; } kBindKeys[] = {
+     { "r", 8 }, { "l", 9 },
+ };
+ 
++// Reads a keybinds.ini [gamepad] value into `out`, a list of input names.
++// "none" or an empty value leaves nothing bound.
++template <std::size_t N>
++void parse_pad_inputs(const char* key, const char* value, int (&out)[N]) {
++    std::fill(std::begin(out), std::end(out), 0);
++    std::size_t count = 0;
++    const std::string text = value;
++    std::size_t at = 0;
++    while (at < text.size()) {
++        const std::size_t end = std::min(text.find_first_of(" \t,", at), text.size());
++        const std::string name = text.substr(at, end - at);
++        at = end + 1;
++        if (name.empty() || SDL_strcasecmp(name.c_str(), "none") == 0) continue;
++        int binding = 0;
++        for (const auto& input : kPadInputs) {
++            if (SDL_strcasecmp(name.c_str(), input.name) == 0) binding = input.binding;
++        }
++        if (binding == 0 || count == N) {
++            std::fprintf(stderr, "[gbarecomp:input] keybinds.ini [gamepad] %s: ignoring \"%s\"\n",
++                         key, name.c_str());
++            continue;
++        }
++        out[count++] = binding;
++    }
++}
++
+ // config.ini [KeyMap] key names, in HostHotkey order, with the same defaults
+ // recomp-ui's hotkey panel displays for the GBA catalog.
+ const char* const kHotkeyNames[HK_COUNT] = {
+@@ -2841,6 +2915,27 @@ void HostWindow::load_input_config(const char* dir,
+         }
+     });
+ 
++    // keybinds.ini [gamepad]: the same names, with controller inputs as values,
++    // plus the assist tools, whose [Launcher] bindings come later and win.
++    ini_scan_section((base + "keybinds.ini").c_str(), "gamepad",
++                     [b](const char* key, const char* val) {
++        for (const auto& bk : kBindKeys) {
++            if (SDL_strcasecmp(key, bk.name) != 0) continue;
++            parse_pad_inputs(key, val, b->pad_bind[bk.bit]);
++            return;
++        }
++        int assist[1] = {0};
++        if (SDL_strcasecmp(key, "rewind") == 0) {
++            parse_pad_inputs(key, val, assist);
++            b->assist_pad[0] = assist[0];
++        } else if (SDL_strcasecmp(key, "fast_forward") == 0) {
++            parse_pad_inputs(key, val, assist);
++            b->assist_pad[1] = assist[0];
++        } else {
++            std::fprintf(stderr, "[gbarecomp:input] keybinds.ini [gamepad]: unknown \"%s\"\n", key);
++        }
++    });
++
+     // config.ini [KeyMap] (keycode names with Ctrl+/Alt+/Shift+ prefixes).
+     ini_scan_section((base + "config.ini").c_str(), "KeyMap",
+                      [b](const char* key, const char* val) {
+@@ -2871,6 +2966,14 @@ void HostWindow::load_input_config(const char* dir,
+         else if (SDL_strcasecmp(key, "assist_fast_pad") == 0)
+             b->assist_pad[1] = std::atoi(val);
+     });
++
++    // A control given to a game button stops working as an assist tool: rewinding
++    // while firing is never what was meant. They default to the triggers.
++    for (int& assist : b->assist_pad) {
++        for (const auto& inputs : b->pad_bind) {
++            if (std::find(std::begin(inputs), std::end(inputs), assist) != std::end(inputs)) assist = 0;
++        }
++    }
+ }
+ 
+ bool HostWindow::assist_tools_enabled() const {
+@@ -3479,27 +3582,14 @@ HostWindow::Events HostWindow::pump() {
+     }
+ 
+     // SDL's standard controller vocabulary maps naturally to the ten GBA
+-    // inputs. Keyboard and controller are additive so either can be used at
+-    // any time, including while testing motion.
++    // inputs, and keybinds.ini [gamepad] can change it. Keyboard and controller
++    // are additive so either can be used at any time, including while testing motion.
+     if (b->controller && SDL_GameControllerGetAttached(b->controller)) {
+-        const struct {
+-            int bit;
+-            SDL_GameControllerButton button;
+-        } pad_map[] = {
+-            {0, SDL_CONTROLLER_BUTTON_A},
+-            {1, SDL_CONTROLLER_BUTTON_B},
+-            {2, SDL_CONTROLLER_BUTTON_BACK},
+-            {3, SDL_CONTROLLER_BUTTON_START},
+-            {4, SDL_CONTROLLER_BUTTON_DPAD_RIGHT},
+-            {5, SDL_CONTROLLER_BUTTON_DPAD_LEFT},
+-            {6, SDL_CONTROLLER_BUTTON_DPAD_UP},
+-            {7, SDL_CONTROLLER_BUTTON_DPAD_DOWN},
+-            {8, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER},
+-            {9, SDL_CONTROLLER_BUTTON_LEFTSHOULDER},
+-        };
+-        for (const auto& binding : pad_map) {
+-            if (SDL_GameControllerGetButton(b->controller, binding.button))
+-                keys &= static_cast<uint16_t>(~(1u << binding.bit));
++        for (int bit = 0; bit < 10; ++bit) {
++            for (int binding : b->pad_bind[bit]) {
++                if (assist_pad_down(b->controller, binding))
++                    keys &= static_cast<uint16_t>(~(1u << bit));
++            }
+         }
+     }
+     if (b->touch_controls) {
