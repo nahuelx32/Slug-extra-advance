@@ -10,5 +10,5 @@ set "PATH=C:\msys64\mingw64\bin;%PATH%"
 set "GBARECOMP_SELFHEAL_RECOMPILE=0"
 set "GBARECOMP_MISS_FRAG=logs\misses_play.toml.frag"
 set "GBARECOMP_COVERAGE_JSON=logs\coverage_play.json"
-set "MSA_DISABLE=view,overclock,cheats,low_lag,better_sound,palettes,scenery,tank_steps,own_palettes,sprite_art"
+set "MSA_DISABLE=view,overclock,cheats,low_lag,better_sound,palettes,scenery,tank_steps,own_palettes,sprite_art,arcade_life"
 build\MetalSlugAdvanceRecomp.exe --config game.toml

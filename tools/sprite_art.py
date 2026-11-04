@@ -250,6 +250,198 @@ def add_flame_sets(sets, sequences):
         sequences[name] = range(1, len(flame))
 
 
+# For src/mods/arcade.cpp, build/arcade_art.bin. The signs are cells in a row, 1 pixel of white between them, on flat green or cyan, as the player's sheets have them.
+SIGNS = {"in": "ingreso tanque.png", "out": "out tanque.png", "p1": "player 1 en la cabeza.png"}
+ARCADE_TARGET = os.path.join(ROOT, "build", "arcade_art.bin")
+NUMBERS = "numeros.png"  # In the order 1 to 9, and 0.
+# That sheet has the shape of the 8 in the player's picture of the arcade, pixel by pixel, with greens where the picture has blues, and they chose the picture's. Other colors stay as a sheet has them.
+# The last green is in the 2, the 5 and the 7, and not in the 8, so its blue is not from the picture: it goes up as the others do.
+NUMBER_COLORS = {(0xC0, 0xC8, 0xC0): (0xC8, 0xD8, 0xF8), (0xA0, 0xA8, 0xA0): (0xA0, 0xB0, 0xD0), (0x80, 0x90, 0x80): (0x80, 0x98, 0xB0), (0x60, 0x70, 0x68): (0x68, 0x80, 0x98),
+                 (0x40, 0x58, 0x48): (0x48, 0x60, 0x78), (0x28, 0x40, 0x30): (0x30, 0x48, 0x60)}
+# The same 5 by 7 letters as the test menu's, for what the player's sheets do not have.
+LETTERS = {
+    " ": (0, 0, 0, 0, 0, 0, 0), "A": (0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11), "C": (0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E), "E": (0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F),
+    "I": (0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E), "N": (0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11), "O": (0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E), "P": (0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10),
+    "R": (0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11), "S": (0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E), "T": (0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04), "U": (0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E),
+}
+# From light to dark down a letter, from the colors of the numbers.
+LETTER_COLORS = [(0xF8, 0xF8, 0xF8)] + list(NUMBER_COLORS.values())
+
+
+def color_code(rgb):
+    return 0x8000 | (rgb[0] >> 3) | (rgb[1] >> 3) << 5 | (rgb[2] >> 3) << 10
+
+
+def cut_signs(path):
+    """Each cell's picture, with left and top from the middle of the cell's bottom."""
+    pixels = np.array(Image.open(path).convert("RGB")).astype(np.uint16)
+    white = (pixels == 255).all(axis=2)
+    green = (pixels[:, :, 0] == 0) & (pixels[:, :, 1] == 248) & (pixels[:, :, 2] == 0)
+    cyan = (pixels[:, :, 0] == 0) & (pixels[:, :, 1] == 255) & (pixels[:, :, 2] == 255)
+    art = ~(white | green | cyan)
+    height, width = art.shape
+    lines = [x for x in range(width) if white[:, x].all()]
+    edges = [-1] + lines + [width]
+    cels = []
+    for left, right in zip(edges, edges[1:]):
+        if right - left < 3:
+            continue
+        ys, xs = np.nonzero(art[:, left + 1:right])
+        x0, x1, y0, y1 = int(xs.min()) + left + 1, int(xs.max()) + left + 2, int(ys.min()), int(ys.max()) + 1
+        codes = 0x8000 | pixels[y0:y1, x0:x1, 0] >> 3 | pixels[y0:y1, x0:x1, 1] >> 3 << 5 | pixels[y0:y1, x0:x1, 2] >> 3 << 10
+        codes = np.where(art[y0:y1, x0:x1], codes, 0).astype(np.uint16)
+        cels.append((x0 - (left + 1 + right) // 2, y0 - height, x1 - x0, y1 - y0, codes))
+    return cels
+
+
+def cut_numbers(path):
+    """The numbers from 0 to 9, each around its middle."""
+    pixels = np.array(Image.open(path).convert("RGBA")).astype(np.uint16)
+    for old, new in NUMBER_COLORS.items():
+        pixels[(pixels[:, :, :3] == old).all(axis=2), :3] = new
+    art = pixels[:, :, 3] >= 128
+    frames = cut_row(art, 0, art.shape[0], 60)
+    if len(frames) != 10:
+        print(f"sprite_art: {NUMBERS} has {len(frames)} numbers, and has to have 10")
+        return []
+    top = min(frame[1] for frame in frames)
+    bottom = max(frame[3] for frame in frames)
+    cels = []
+    for x0, y0, x1, y1 in frames[9:] + frames[:9]:
+        codes = 0x8000 | pixels[y0:y1, x0:x1, 0] >> 3 | pixels[y0:y1, x0:x1, 1] >> 3 << 5 | pixels[y0:y1, x0:x1, 2] >> 3 << 10
+        codes = np.where(art[y0:y1, x0:x1], codes, 0).astype(np.uint16)
+        cels.append((-(x1 - x0) // 2, y0 - (top + bottom) // 2, x1 - x0, y1 - y0, codes))
+    return cels
+
+
+def text_cel(text, scale):
+    """A line of letters, with a black edge, around its middle."""
+    width = (len(text) * 6 - 1) * scale + 2
+    height = 7 * scale + 2
+    codes = np.zeros((height, width), dtype=np.uint16)
+    solid = np.zeros((height, width), dtype=bool)
+    for i, letter in enumerate(text):
+        for row, bits in enumerate(LETTERS[letter]):
+            for column in range(5):
+                if bits >> (4 - column) & 1:
+                    x = 1 + i * 6 * scale + column * scale
+                    y = 1 + row * scale
+                    solid[y:y + scale, x:x + scale] = True
+                    codes[y:y + scale, x:x + scale] = color_code(LETTER_COLORS[row])
+    edge = np.zeros_like(solid)
+    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        edge |= np.roll(np.roll(solid, dy, axis=0), dx, axis=1)
+    codes[edge & ~solid] = color_code((0, 0, 0))
+    return [(-width // 2, -height // 2, width, height, codes)]
+
+
+# The player's own animations: frames in a row on a flat background, with the feet on one line. Both sheets are in Walter's colors, and Tyra's come from them, entry by entry of their palettes.
+PLAYER_SHEETS = {"shot": "muerte por proyectiles.png", "sky": "animacion de reaparicion.png"}
+WALTER, TYRA = 0x000, 0x003
+# From the player's picture of the arcade's continue, where it has the game behind: white to blue, with the black that touches them. The title keeps the place it has there, from the middle of that screen, 304 by 224.
+CONTINUE_PICTURE = "hud continue.png"
+PICTURE_MIDDLE = (152, 112)
+PICTURE_TEXTS = {"title": ((70, 56, 234, 86), True), "press": ((194, 4, 288, 26), False)}
+TITLE_ABOVE_MIDDLE = 41  # Of what the tool writes when that picture is not there.
+LETTER_FILL = {(0xF8, 0xF8, 0xF8), (0xE8, 0xE8, 0xF8), (0xD0, 0xD0, 0xF8), (0xB8, 0xB0, 0xF8), (0xA0, 0x98, 0xF8), (0x88, 0x80, 0xF8), (0x70, 0x60, 0xF8)}
+
+
+def palette_with_changes(palette_id):
+    """A player's colors, from the ROM, with what palettes.txt changes in them."""
+    colors = [color[:3] for color in sprites.palette(palette_id)]
+    path = os.path.join(ROOT, "palettes.txt")
+    if os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
+            fields = line.split("#")[0].split()
+            if len(fields) == 17 and fields[0] == f"{palette_id:03X}":
+                for i, field in enumerate(fields[1:]):
+                    if field != "-":
+                        colors[i] = tuple(bytes.fromhex(field))
+    return colors
+
+
+def cut_player_sheet(path, recolor=None):
+    """Each frame around the middle of its cell, with the feet at 0. recolor: a color for each color in the sheet."""
+    pixels = np.array(Image.open(path).convert("RGB"))
+    art = (pixels != pixels[0, 0]).any(axis=2)
+    frames = cut_row(art, 0, art.shape[0], 60)
+    feet = int(np.median([frame[3] for frame in frames]))
+    cels = []
+    for x0, y0, x1, y1 in frames:
+        codes = np.zeros((y1 - y0, x1 - x0), dtype=np.uint16)
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                if art[y, x]:
+                    color = tuple(int(v) for v in pixels[y, x])
+                    codes[y - y0, x - x0] = color_code(recolor[color] if recolor else color)
+        cels.append((-(x1 - x0) // 2, y0 - feet, x1 - x0, y1 - y0, codes))
+    return cels
+
+
+def walter_to_tyra(path):
+    """For each color in a sheet, the color of Tyra's palette at the entry of Walter's nearest to it."""
+    walter, tyra = palette_with_changes(WALTER), palette_with_changes(TYRA)
+    pixels = np.array(Image.open(path).convert("RGB")).reshape(-1, 3)
+    recolor = {}
+    for color in {tuple(int(v) for v in rgb) for rgb in pixels}:
+        entry = min(range(1, 16), key=lambda i: sum((a - b) ** 2 for a, b in zip(walter[i], color)))
+        recolor[color] = tyra[entry]
+    return recolor
+
+
+def cut_picture_text(path, box, in_place):
+    """The letters in a box of a picture of the game, around their middle or from the picture's."""
+    x0, y0, x1, y1 = box
+    pixels = np.array(Image.open(path).convert("RGB"))[y0:y1, x0:x1]
+    fill = np.zeros(pixels.shape[:2], dtype=bool)
+    for color in LETTER_FILL:
+        fill |= (pixels == color).all(axis=2)
+    near = np.zeros_like(fill)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            near |= np.roll(np.roll(fill, dy, axis=0), dx, axis=1)
+    art = fill | (near & (pixels == 0).all(axis=2))
+    ys, xs = np.nonzero(art)
+    top, bottom, left, right = int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1
+    block = pixels[top:bottom, left:right].astype(np.uint16)
+    codes = 0x8000 | block[:, :, 0] >> 3 | block[:, :, 1] >> 3 << 5 | block[:, :, 2] >> 3 << 10
+    codes = np.where(art[top:bottom, left:right], codes, 0).astype(np.uint16)
+    if in_place:
+        return [(x0 + left - PICTURE_MIDDLE[0], y0 + top - PICTURE_MIDDLE[1], right - left, bottom - top, codes)]
+    return [(-(right - left) // 2, -(bottom - top) // 2, right - left, bottom - top, codes)]
+
+
+def write_arcade_art():
+    """Each set goes in if its sheet is there."""
+    sets = {}
+    for name, sheet in SIGNS.items():
+        path = os.path.join(ART, sheet)
+        if os.path.exists(path):
+            sets[name] = cut_signs(path)
+    path = os.path.join(ART, NUMBERS)
+    if os.path.exists(path):
+        sets["digits"] = cut_numbers(path)
+    sets["title"] = [(left, top - TITLE_ABOVE_MIDDLE, width, height, codes) for left, top, width, height, codes in text_cel("CONTINUE", 3)]
+    sets["press"] = text_cel("PRESS START", 1)
+    path = os.path.join(ART, CONTINUE_PICTURE)
+    if os.path.exists(path):
+        for name, (box, in_place) in PICTURE_TEXTS.items():
+            sets[name] = cut_picture_text(path, box, in_place)
+    for name, sheet in PLAYER_SHEETS.items():
+        path = os.path.join(ART, sheet)
+        if os.path.exists(path):
+            sets[name] = cut_player_sheet(path)
+            sets[name + "_t"] = cut_player_sheet(path, walter_to_tyra(path))
+    with open(ARCADE_TARGET, "wb") as f:
+        f.write(b"MSAA" + struct.pack("<I", len(sets)))
+        for name, cels in sets.items():
+            f.write(name.encode().ljust(8, b"\0") + struct.pack("<I", len(cels)))
+            for left, top, width, height, image in cels:
+                f.write(struct.pack("<hhHH", left, top, width, height))
+                f.write(image.astype("<u2").tobytes())
+    print("arcade art:", ", ".join(f"{name} {len(cels)}" for name, cels in sets.items()))
+
+
 def preview(path, sets):
     height = 8
     placed = []
@@ -286,6 +478,7 @@ def preview(path, sets):
 
 
 def main():
+    write_arcade_art()
     sets = {}
     for name, spec in SETS.items():
         path = os.path.join(ART, spec["sheet"]) if "sheet" in spec else SHEET

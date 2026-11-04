@@ -15,7 +15,32 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
   been checked in the margins.
 - Each enemy's own rules still use the original screen, so one in the margin may wait before acting. In Mission 3, a warrior
   that retreats can wait half out of the view at its left edge until the player gets closer.
-- Played so far: all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions and the recolored helicopter, tanks, swimmer and mine, which they approved. The player has not said about the rest of what came after that.
+- Played so far: all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved. The player has not said about the rest of what came after that.
+
+## 2026-11-04
+
+### The arcade's look for lives, continue, the fall and the drop
+
+- Changed: lives are a number, `1UP=2` in place of the word LIFE, in the HUD's own layer, as the arcade's: those left after this one. The bar is empty on foot, also as the arcade's, and riding it has the vehicle's life, in the game's orange. `U`, `P` and `=` are drawn from the player's picture, in the colors of the HUD's digits, and the HUD's own digits serve for the rest. With `arcade_life` off the HUD is the game's.
+- Changed: the numbers of the continue turn: each narrows around its middle for its last 10 frames, and the next widens for its first 10. `CONTINUE?` and `PUSH START` are cut from the player's picture `hud continue.png`, and the title and the number are in the places they have there.
+- Added: the player's `muerte por proyectiles.png` in place of the game's death, for all deaths for now, going back along the floor and waiting in the air on a frame that flies. The player's `animacion de reaparicion.png` for coming back, dropping from the sky, with no control and no harm for its 14 steps, and the blink and `P1` after it. Tyra has both in her colors, from Walter's, with Walter's shapes.
+- Changed: the numbers of the continue are in the blues of the player's picture, by their choice, and their sheet stays as it is. In a picture of the game the 8 is the same as the arcade's in all its 1683 pixels and the title in its 1389, at 5 bits a channel. The 2, the 5 and the 7 have 9 pixels of a green that the 8 does not have, whose blue is worked out from the others.
+- Changed: the HUD is off the edges of the screen in levels, at the player's request, so that it breathes, in the new `[hud]` of `settings.ini`: `down`, which the player set to 7 after looking at it in play, `left` 7, and `panel_down` 4 more for the panel, beside the soldier's picture, which stays. Measured in a picture of the game: the picture's rim at 7,7 and the panel's edge from 34,11. With both at 0, at 0,7 and from 27,7. With the camera off the HUD is the game's. The pause's window, on the same layer, goes with the soldier's picture.
+- Added: `msa::write32` writes VRAM too.
+- Measured with no window: the count ended by frame 602, looking every 10. Pictures of a natural death in Mission 1 part 0, of a death in the air, and of staying in the tank of Mission 2 part 0, as Walter, and as Tyra, whom the same route picks with RIGHT. The HUD on foot and riding. The rule cases of before, on this build: pit, tank stay and out, parts, and the continues down to Mission Failed and its continue. Tiles 0x3A to 0x3F are empty in the first part of all six missions, with the feature off, where LIFE is as always. The windowed path, with no window and keys from a trace, ran 9000 frames in Mission 1 part 0, with 5 comebacks, and Mission 2 part 0, and ended well. Not played. A frame's time in the fall and the drop, how far back the player goes, and the time of the turn are by eye.
+- Read: the player's SoundFont has instruments only, no effects and no voices: `ROADMAP.md`, item 11.
+
+### Arcade rules: one hit kills, lives, continues and signs on the vehicles
+
+- Added: `arcade_life` in `settings.ini`, with `lives` and `continues` in `[arcade]`, 3 and 3 for now. One hit kills. The player comes back on the floor they last stood on, blinking for 3 seconds, with the pistol and 10 grenades, and the `P1` from the player's sheet overhead. `play.cmd` keeps it off.
+- Added: a continue when lives run out. The game stops and dims, CONTINUE and the player's big numbers count from 9, and START brings the player back with all the lives. When it runs out, or with no continues left, the game's own Mission Failed comes, and its continue starts lives and continues anew.
+- Added: lives show in the life bar, each as a fifth of it, as the game's own bar has room for 5 of its hits. Riding, the bar has the vehicle's life as always.
+- Added: the player's `IN` over a free tank or plane, and `OUT` over a vehicle with no life. The game already gave a tank with no life 96 steps, about 3 seconds, before blowing up, with the jump button to get out. Staying in used to throw the player out unhurt, and now it costs a life, as the sign says.
+- Where there is no floor to go by, as falling with the parachute, the part starts again. Losing the plane is no death, as before: in the air battle the player falls to the parachute's part.
+- Measured with no window: a hit from a soldier in Mission 1 part 0 kills at once. Three deaths, then the continue, START, three more, the same with START, three more and Mission Failed, and its continue gives all the lives back. A pit in Mission 2 part 1 brings the player back to the last floor before it. In the tank of Mission 2 part 0, with its life written to 0, staying in costs a life, and the jump button gets out unhurt. Lives go on from Mission 1 part 0 to part 1. The parachute's part starts again each time, counting right. Pictures show the signs, including `IN` on the plane of Mission 5 part 25, from a recording. The windowed path, with no window and keys from a trace, ran 9000 frames in Mission 1 part 0 and Mission 2 part 0 and ended well. Not played. The time of a sign's frames and the number of lives are by eye, and how the bar works as lives is for the player to judge.
+- The third family of vehicle code has its `OUT` state but no known free state, as no recording has it, so no `IN`.
+- `tools/rush.py` and the like need `MSA_DISABLE=arcade_life`.
+- The player's choices: the normal explosion looks right, the soldiers' grenade stays gray and the flame shot stays the game's, for now. The fire bomb was played, and approved. `ROADMAP.md` has their order from here.
 
 ## 2026-11-03
 

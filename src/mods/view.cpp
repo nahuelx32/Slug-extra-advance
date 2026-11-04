@@ -125,6 +125,12 @@ struct Layer {
 };
 
 Layer g_layers[4];  // By hardware background number.
+// The HUD on the canvas, in pixels, from settings.ini: below its top, and off its left, and how much lower its panel goes than the soldier's picture.
+int g_hud_down = 7, g_hud_left = 7, g_hud_panel_down = 4;
+bool g_hud_panel_on = false;
+// The panel starts at column 3 of the HUD's map, with this tile at the corner, and has its first 3 rows: 0x08029558 writes it from the map at 0x0808569D to the buffer at 0x0200B3B0.
+constexpr std::uint32_t kHudPanelCorner = 0x0200B3B6u, kHudPanelCornerTile = 0x064u;
+constexpr int kHudPanelLeft = 24, kHudPanelBottom = 24;
 int g_native_left = kCenteredLeft;
 int g_native_top = kCenteredTop;
 int g_canvas_top = 0;
@@ -308,9 +314,10 @@ int margin_tile(int bg, int hw_x, int screen_y, std::uint16_t* out_entry) {
 
 int map_layer(int bg, int x, int y, int* source_x, int* source_y) {
     if (bg == 0) {
-        // The HUD keeps to the canvas's corner, whatever the picture's place inside the canvas.
-        *source_x = x + g_native_left;
-        *source_y = y + g_native_top;
+        // The HUD keeps to the canvas's corner, whatever the picture's place inside the canvas, a little in from its edges. The rest of this layer, as the pause's window, goes with the soldier's picture.
+        *source_x = x + g_native_left - g_hud_left;
+        *source_y = y + g_native_top - g_hud_down;
+        if (g_hud_panel_on && *source_x >= kHudPanelLeft && *source_y - g_hud_panel_down < kHudPanelBottom) *source_y -= g_hud_panel_down;
         const bool inside = *source_x >= 0 && *source_x < kNativeWidth && *source_y >= 0 && *source_y < kNativeHeight;
         return inside ? 1 : -1;
     }
@@ -1106,6 +1113,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     g_io = info.io;
     g_frame_count = info.frame_count;
     place_view();
+    g_hud_panel_on = (msa::read16(kHudPanelCorner) & 0x3FFu) == kHudPanelCornerTile;
     bring_back_walkers();
 }
 
@@ -1124,6 +1132,13 @@ void configure(gbarecomp::RunOptions& opts) {
 }
 
 void install() {
+    const auto hud_setting = [](const char* key, int* value, int most) {
+        const std::string text = msa::setting(key);
+        if (!text.empty()) *value = std::clamp(std::atoi(text.c_str()), 0, most);
+    };
+    hud_setting("hud.down", &g_hud_down, kExtraRows);
+    hud_setting("hud.panel_down", &g_hud_panel_down, kExtraRows);
+    hud_setting("hud.left", &g_hud_left, kWidth - kNativeWidth);
     gba::g_ws_tilemap_provider = margin_tile;
     gba::g_ws_authored_margin_layers = 1;
     gba::g_ws_bg_xy_provider_layers = 0x1u;
@@ -1171,6 +1186,10 @@ bool view_layer_row(int bg, int y, ViewLayerRow* row) {
     row->wrap_left = layer.cell_x0 * kCellSize;
     row->wrap_width = layer.parallax ? (layer.cell_x1 - layer.cell_x0 + 1) * kCellSize : 0;
     return true;
+}
+
+std::uint16_t map_flags_at(int x, int y) {
+    return ::map_flags_at(x, y);
 }
 
 }  // namespace msa

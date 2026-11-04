@@ -69,6 +69,7 @@ Shown g_built[kMostBlasts], g_shown[kMostBlasts];
 int g_built_count = 0, g_shown_count = 0;
 std::uint16_t g_levels[3][32];
 bool g_faded = false;
+int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;  // arcade.cpp draws this way too.
 
 std::uint16_t current_part() {
     return msa::read16(msa::read32(kGameData) + kGameDataPart);
@@ -165,7 +166,7 @@ void palettes_sent(std::uint32_t) {
 }
 
 int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
-    if (index >= g_shown_count) return 0;
+    if (index >= g_shown_count) return g_next_painter ? g_next_painter(index - g_shown_count, y, span) : 0;
     const Shown& shown = g_shown[index];
     const int line = y - shown.top;
     if (line >= 0 && line < shown.cel->height) {
@@ -236,6 +237,7 @@ void install() {
     msa::before(kSortedToOamBuffer, sorted_to_oam_buffer);
     msa::before(kBufferToOam, buffer_to_oam);
     msa::before(kSendPalettes, palettes_sent);
+    g_next_painter = gba::g_ws_obj_paint_row;
     gba::g_ws_obj_paint_row = paint_row;
 }
 

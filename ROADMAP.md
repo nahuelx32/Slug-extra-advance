@@ -2,13 +2,34 @@
 
 What the player wants next, ordered from easiest to hardest. The order and the difficulty are estimates and
 will change as each item is researched. What is marked as read, measured or available comes from the ROM,
-a test or the framework's code. Nothing here has started.
+a test or the framework's code. Each item says what is done.
 
 Rules set by the player:
 
 - The camera comes first: it has to be finished in every level before the rest.
 - Many of these changes can be turned on and off, so the original experience stays available.
 - The game keeps its 320x224 size at any window or screen resolution.
+
+## Next steps
+
+Where things stand at the end of 2026-11-04, in the player's order. The rest of this file has the detail of each item.
+
+1. Play the arcade rules with `play_320x224.cmd`: one hit, the fall, the drop from the sky, the continue and its numbers, and `IN` and `OUT` on the tank, as Walter and as Tyra. The player has seen `1UP=n` in play and placed the HUD, and has not said anything about the rest yet. What comes out of this goes first.
+2. The times that are by eye, all in `src/mods/arcade.cpp`, if the player measures them in the arcade, as with the grenade: a frame of the fall (`kStepsForADeathFrame`, 2 steps), how far back it goes (`kDeathSlide`, 45 pixels), the drop and its crouch (`kStepsOfTheDrop`, 14 steps, a frame each until the last), the turn of a number (`kFramesOfTheTurn`, 10 frames each way) and a frame of the signs (`kStepsForASignFrame`, 2 steps).
+3. The menu, item 10, with the selector of item 8. The game's pause goes with it: its window is on the HUD's layer, anchored to the corner, so it is not in the middle of the wide view.
+4. Sound effects, little by little: an effect's number and a file in its place (item 11).
+5. The music, last (item 11). The player's SoundFont is something to try for it.
+
+Along the way, as the player has time:
+
+- Scenery painted by hand (item 16) and Neo Geo sprites, as enemies that today are only palettes (item 14).
+- Other deaths, as a knife or an explosion, if the player leaves their sheets. All deaths use the shot's for now, and whether the game can tell them apart has to be researched first.
+- Sheets of Tyra for the fall and the drop, if the player wants them: she has Walter's shapes in her colors.
+
+Small things left:
+
+- `IN` for the third family of vehicles, whose free state is not known, as no recording has it. A recording with one would tell.
+- If this is ever published: `src/mods/arcade.cpp` has the shapes of U, P and = copied from the player's picture of the arcade, three letters of 8 by 8. Everything else taken from pictures stays in `art/`, out of git.
 
 ## First: finish the camera
 
@@ -47,18 +68,15 @@ Also to do: the port's sound is mono. The host opens one channel, and the mixer'
 
 ### 6. Arcade life: one hit kills, then respawn
 
-Known: life is at `actor+0xA8` (starts at 50, drops by 10), `0x0805DB08` applies damage, and the game has a
-Mission Failed screen. To research: the player's death state, what ends the mission, how to bring the player
-back in place with the blinking they already get after a hit, and how to show lives instead of the life bar.
+Done on 2026-11-04, for the player to try: `arcade_life` in `settings.ini`, and `lives` in `[arcade]` there (`CLAUDE.md`, "Arcade rules"). The player falls with the arcade's animation and drops from the sky in place, on a floor, blinking, with `P1` overhead, and if there is no floor to go by, the part starts again. Lives show as `1UP=n` in place of the word LIFE, at the player's request, with the bar empty on foot, as the arcade's. To do: other deaths, if the player leaves their sheets and the game can tell them apart.
 
 ### 7. Continues
 
-Needs item 6. The game's Mission Failed screen may do most of it, since the mission can already be retried:
-what it offers has to be checked, and a limit on continues added.
+Done on 2026-11-04, for the player to try: `continues` in `[arcade]`. A count from 9 with the player's big numbers, which turn as the arcade's, over the stopped game, and START. After that comes the game's own Mission Failed, whose continue starts the lives anew.
 
 ### 8. Selector of lives, difficulty and continues
 
-Easy once items 6, 7 and 10 exist. The game already asks for difficulty in a new file.
+Easy once item 10 exists, as lives and continues are two numbers now. The game already asks for difficulty in a new file.
 
 ### 9. Better colors
 
@@ -67,7 +85,7 @@ Two different jobs:
 - A color adjustment of the whole picture, in the last step of the renderer: easy, and a good first try.
 - Replacing specific palettes: works since 2026-11-03, and what is left is art work, which can go little by little. `palettes` in `settings.ini` applies `palettes.txt` over the copy of the ROM in memory, off until
   the player tries it. All the palettes of sprites come from one table, by an id. Each has 15 colors plus the transparent one, and a color has 32 levels per channel. Sprites of the same id share them, and so does anything else that uses it.
-  From the player's sheet in `paletas/` it has Walter, Tyra, the tribal, and the green, yellow, blue and red soldiers, and the green one with a shield. The helicopter, the tank, the boss tank, the swimmer and the mine go by a painted sprite each, from `art/sprites` to `art/palettes` (`CLAUDE.md`, "Who has which palette"), and wait for the player's colors. The sheet's third row for the green and red soldiers is left out too, until the player says: those entries are the grenade, which is gray, and that row is orange. Its shield soldiers in red, blue and yellow have no palette in the game. Colors are in RRGGBB by entry, so they can be edited by hand. Nothing here limits them to the sheet's.
+  From the player's sheet in `paletas/` it has Walter, Tyra, the tribal, and the green, yellow, blue and red soldiers, and the green one with a shield. The helicopter, the tank, the boss tank, the swimmer and the mine go by a painted sprite each, from `art/sprites` to `art/palettes` (`CLAUDE.md`, "Who has which palette"), and wait for the player's colors. The sheet's third row for the green and red soldiers is left out too: those entries are the grenade, which is gray, and that row is orange. The player keeps it gray for now. Its shield soldiers in red, blue and yellow have no palette in the game. Colors are in RRGGBB by entry, so they can be edited by hand. Nothing here limits them to the sheet's.
 
 The player wants to get close to the Neo Geo's colors, for enemies and for levels. Levels have palettes of their own, in their tile sets, and none of their 746 is in the table of ids. Measured from the ROM: each cell of 16 pixels takes one of the 16 palettes for backgrounds, of 15 colors each. A level loads 2 to 11 of them (9 in the middle one), its cells use 1 to 9 (4 in the middle one), and it has 19 to 88 different colors (63 in the middle one), of the 240 the hardware has room for. Ways to go, which can be used together:
 
@@ -94,6 +112,10 @@ The player's idea, not decided: a screen at 1920x1080 with the game scaled insid
 - Changing where the game's rectangle goes, as a menu with the game small in a corner, needs a small patch too (`compute_presentation_layout`).
 
 ### 11. Replacing music tracks, with a switch between original and new
+
+The player leaves the music for last, as the simplest. Sound effects come before it, little by little, as the game's bank repeats sounds: an effect's number and a file in its place. They go through the same function, with numbers over 17.
+
+The player has a SoundFont, `Metal_Slug.sf2`, on their desktop, read on 2026-11-04: 53 MB, from 2011, by Txai, with SynthFont Viena. 10 instruments and 361 samples at 44100 Hz: piano, 2 guitars, strings, choir, French horn, brass, orchestra hits, timpani and drums, with a sample named `ms1 march snare`. No effects and no voices, so it does not help with those. It does not look taken from the arcade's chip, with 44100 Hz and a sample for each note (inferred). It could serve the music: m4a songs are notes and instruments, so the game's notes could be played or rendered with these. Not tried. It is someone else's work: not to be shared with the project.
 
 The way in is known (`CLAUDE.md`, "Sound"): all songs start through one function, `0x08071FA8`, with a number. The music is numbers 1 to 17, on one player, and the rest of the 151 are sound effects and voices on others. So replacing that function for the music, by the number and with
 a file for it, leaves the sound effects as they are. Measured: it asks for 7 in Mission 1, 9 in Mission 2 and 11 in Mission 4, as the table of levels says. The level's number comes from the table, so each one can have its own by part.
@@ -131,7 +153,7 @@ followed by its tiles (`CLAUDE.md`, "Graphics"). Two ways, which can go together
 
 - In the game's format, 15 colors and the same shapes: change the tiles in the copy of the ROM in memory, as the palettes do. No limit but those, and no new renderer work. To do: a tool from PNG back to tiles, and a way to go through all the frames (they are found by logging them in play, as the animation tables were not researched). Tiles written like this were not tried yet.
 - With any colors and size: draw from a PNG in place of the GBA's tiles. Works since 2026-11-03 for the normal explosion and the grenade's, with the Neo Geo's from the player's sheet (`sprite_art` in `settings.ini`, and `CLAUDE.md`, "Sprites drawn from pictures"). The game's frames are not drawn at all, so nothing had to be traced, and the picture can last longer than they do without the game noticing. The grenades have their places from a GIF of the Neo Geo game, after the player saw them wobble, and their time from what the player measured in the arcade. The normal explosions have no such reference yet. The framework's internal resolution does not help: it says it adds no detail to sprites.
-  To do for explosions: the mine's of the sheet, and the flame shot, whose new sheet is the game's own art, so it waits for the player to say. For other things the same way needs a line in `RULES` and the art, if one picture can stand for a run of the game's frames, as with anything that only has to play and end. What has to follow the game frame by frame, as a character, needs a picture for each frame, drawn where the game says: not tried. Hit boxes stay the game's in any case.
+  To do for explosions: the mine's of the sheet. The flame shot stays the game's for now, by the player's choice, as the new sheet is that same art. The normal explosions look right to the player as they are. The rest goes little by little: enemies that today are only new palettes can have whole animations later. For other things the same way needs a line in `RULES` and the art, if one picture can stand for a run of the game's frames, as with anything that only has to play and end. What has to follow the game frame by frame, as a character, needs a picture for each frame, drawn where the game says: not tried. Hit boxes stay the game's in any case.
 
 ### 16. Filling parts of the scenery by hand
 
@@ -154,6 +176,8 @@ The hardest by far. Known:
 - Size reference: Mega Man X4's co-op on PSXRecomp is about 10,000 lines of mod and 10,000 of tests.
 
 ## Suggested order
+
+The player's order, on 2026-11-04: lives and continues (6, 7), then the menu (10, with 8), sound effects little by little, and the music last. Scenery and Neo Geo sprites go on along the way, as the player has time. What follows was the first estimate.
 
 Camera, then 1, 2 and 3 together, as a first release with the camera finished (done, with 4). Then 5, which is cheap and felt
 at once; 6, 7, 10 and 8, which change how the game plays; 9 and 11 at any time, as they depend on nobody. Reading PNGs comes before 10's bars, 14 and 16, which share it, and 16 is the place to try it, as the player needs it for the view. Last,

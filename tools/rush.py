@@ -2,7 +2,7 @@
 """Rush through a part of the game with no window, to find camera locks that never end.
 
 Start the game going straight to that part:
-  MSA_WARP=3:0 build/MetalSlugAdvanceRecomp.exe --config game.toml --save-path <temp> --tcp 19870
+  MSA_DISABLE=arcade_life MSA_WARP=3:0 build/MetalSlugAdvanceRecomp.exe --config game.toml --save-path <temp> --tcp 19870
 Then, with PYTHONPATH=tools: rush.py [--state STATE] [--steps N] [--patience N]
 
 Walks right, keeps the player and the tank alive, and finishes every enemy that counts in a group of the

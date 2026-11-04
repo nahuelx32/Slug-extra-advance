@@ -142,13 +142,14 @@ void load_settings(const char* exe) {
     std::fprintf(stderr, "[msa] settings from %s\n", path.string().c_str());
 }
 
+std::string setting(const char* key) {
+    const auto found = g_settings.find(key);
+    return found == g_settings.end() ? std::string() : found->second;
+}
+
 std::vector<char*> arguments_with_settings(int argc, char** argv) {
     // Kept for as long as the game runs. They go before the command line's, which win.
     static std::vector<std::string> added;
-    const auto setting = [](const char* key) {
-        const auto found = g_settings.find(key);
-        return found == g_settings.end() ? std::string() : found->second;
-    };
     if (const std::string mode = setting("window.fullscreen"); !mode.empty()) added.push_back("--fullscreen=" + mode);
     if (const std::string scale = setting("window.scale"); !scale.empty()) {
         added.push_back("--scale");
@@ -220,7 +221,7 @@ std::uint32_t read32(std::uint32_t addr) {
 }
 
 void write32(std::uint32_t addr, std::uint32_t value) {
-    if (addr >= 0x04000000u) return;
+    if (addr >= 0x04000000u && (addr < 0x06000000u || addr >= 0x06018000u)) return;
     std::uint8_t* p = const_cast<std::uint8_t*>(guest_ptr(addr, 4u));
     if (!p) return;
     p[0] = static_cast<std::uint8_t>(value);

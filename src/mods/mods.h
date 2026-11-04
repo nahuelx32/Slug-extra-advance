@@ -7,7 +7,7 @@
 //   msa::replace(pc, fn)      run fn instead of the guest function at pc (any function listed in
 //                             game.toml as [[mod_function_hook]], which is every known function).
 //   msa::read8/16/32(addr)    read guest memory (EWRAM, IWRAM, VRAM, ROM) without side effects.
-//   msa::write32(addr, value) write guest EWRAM or IWRAM without side effects.
+//   msa::write32(addr, value) write guest EWRAM, IWRAM or VRAM without side effects.
 //   and the PPU's g_ws_* providers (gba_ppu.h) and g_rom_read32_override (gba_bus.h).
 //
 // settings.ini, next to the exe, turns features on and off with a line in [features]. Running with
@@ -43,6 +43,10 @@ void configure_features(gbarecomp::RunOptions& opts);
 std::vector<char*> arguments_with_settings(int argc, char** argv);
 // Where a file next to the exe is.
 std::string next_to_exe(const char* name);
+// A line of settings.ini, as "section.key", or empty if it is not there.
+std::string setting(const char* key);
+// What the game's map says about a point, with Y growing up: 0 if nothing is there. From view.cpp.
+std::uint16_t map_flags_at(int x, int y);
 
 // Where a row of the view falls in a background layer: its pixel of column x is at x + x_at_zero of row world_y, in the world's
 // coordinates. If wrap_width is not 0, the layer repeats that many columns from wrap_left on. False if the view is not showing
