@@ -4,10 +4,11 @@ rem interpreter and is listed in logs\misses_play.toml.frag when the window clos
 cd /d "%~dp0"
 copy /y keybinds.ini build\keybinds.ini >nul
 copy /y settings.ini build\settings.ini >nul
+copy /y palettes.txt build\palettes.txt >nul
 if exist gamecontrollerdb.txt copy /y gamecontrollerdb.txt build\gamecontrollerdb.txt >nul
 set "PATH=C:\msys64\mingw64\bin;%PATH%"
 set "GBARECOMP_SELFHEAL_RECOMPILE=0"
 set "GBARECOMP_MISS_FRAG=logs\misses_play.toml.frag"
 set "GBARECOMP_COVERAGE_JSON=logs\coverage_play.json"
-set "MSA_DISABLE=view,overclock,cheats,low_lag"
+set "MSA_DISABLE=view,overclock,cheats,low_lag,better_sound,palettes,scenery,tank_steps,own_palettes,sprite_art"
 build\MetalSlugAdvanceRecomp.exe --config game.toml

@@ -1,0 +1,93 @@
+--- a/src/gba/gba_ppu.h
++++ b/src/gba/gba_ppu.h
+@@ -339,6 +339,19 @@
+ // coordinates. Return nonzero to submit RGB555 above the scene. Native 240x160
+ // rendering never calls this provider.
+ extern "C" int (*g_ws_ui_pixel_provider)(int x, int y, std::uint16_t* color);
++// Optional pixels drawn by hand for a background layer, at the layer's place among the others and instead of
++// its tiles. For row y in native-origin coordinates, the pixel of column x is pixels[x + x_at_zero], wrapping
++// by width if repeats is set. With 0x8000 set it is drawn, with only other bits the layer's tile is hidden
++// there, and 0 leaves the layer as it is. If levels is set, red, green and blue go through it, as a game's
++// fade does to its palettes, each already in its place in a color. Native 240x160 rendering never calls this.
++struct WsBgPaintRow {
++    const std::uint16_t* pixels;
++    int width;
++    int x_at_zero;
++    int repeats;
++    const std::uint16_t (*levels)[32];
++};
++extern "C" int (*g_ws_bg_paint_row)(int layer, int y, WsBgPaintRow* row);
+ // Optional enhancement for affine backgrounds in expanded rendering. The
+ // global switch is presentation configuration; the provider lets a game
+ // authorize only known-safe layers and scenes.
+--- a/src/gba/gba_ppu.cpp
++++ b/src/gba/gba_ppu.cpp
+@@ -42,6 +42,7 @@
+ extern "C" int (*g_ws_bg_xy_provider)(int, int, int, int*, int*) = nullptr;
+ extern "C" unsigned g_ws_bg_xy_provider_layers = 0xFu;
+ extern "C" int (*g_ws_ui_pixel_provider)(int, int, std::uint16_t*) = nullptr;
++extern "C" int (*g_ws_bg_paint_row)(int, int, WsBgPaintRow*) = nullptr;
+ extern "C" int g_ws_affine_filter_enabled = 0;
+ extern "C" int (*g_ws_affine_filter_provider)(int, int) = nullptr;
+ extern "C" int g_ws_authored_margin_layers = 0;
+@@ -1682,8 +1683,12 @@
+         top[x].target2 = (second_targets & (1u << 5)) != 0;
+         top[x].valid = true;
+     }
++    // While a layer's tiles go in: the pixels where what g_ws_bg_paint_row gave takes their place.
++    int paint_layer = -1;
++    uint8_t paint_hides[GbaPpu::kMaxRenderWidth];
+     auto submit = [&](uint32_t x, uint16_t color, int key, uint8_t layer,
+                       bool target1, bool target2) {
++        if (layer == paint_layer && paint_hides[x]) return;
+         if (hd) hd->submit(x, color, key, layer, target1, target2);
+         PixelCandidate cand;
+         cand.color = color;
+@@ -1732,6 +1737,37 @@
+         uint32_t height_px = height_tiles * 8u;
+         uint32_t block_cols = width_tiles / 32u;
+         const int candidate_key = static_cast<int>(bg_priority * 256u + 128u + layer);
++        paint_layer = -1;
++        WsBgPaintRow paint{};
++        if (g_ws_bg_paint_row && g_ws_bg_paint_row(static_cast<int>(layer), y, &paint) && paint.pixels && paint.width > 0) {
++            const bool target1 = (first_targets & (1u << layer)) != 0;
++            const bool target2 = (second_targets & (1u << layer)) != 0;
++            for (uint32_t x = 0; x < out_w; ++x) {
++                paint_hides[x] = 0;
++                const int hx = static_cast<int>(x) - static_cast<int>(ox);
++                int at = hx + paint.x_at_zero;
++                if (paint.repeats) {
++                    at %= paint.width;
++                    if (at < 0) at += paint.width;
++                } else if (at < 0 || at >= paint.width) {
++                    continue;
++                }
++                const uint16_t color = paint.pixels[at];
++                if (color == 0) continue;
++                const bool authored_margin = g_ws_authored_margin_layers &&
++                    (!native_row || hx < 0 || hx >= static_cast<int>(kVanW));
++                if (!layer_enabled(x, layer) && !authored_margin) continue;
++                paint_hides[x] = 1;
++                if (native_equivalent) *native_equivalent = false;
++                if ((color & 0x8000u) != 0 && useful(x, candidate_key)) {
++                    uint16_t drawn = color & 0x7FFFu;
++                    if (paint.levels)
++                        drawn = paint.levels[0][drawn & 31u] | paint.levels[1][(drawn >> 5) & 31u] | paint.levels[2][drawn >> 10];
++                    submit(x, drawn, candidate_key, static_cast<uint8_t>(layer), blend_enabled(x) && target1, target2);
++                }
++            }
++            paint_layer = static_cast<int>(layer);
++        }
+         WsBgXSpan x_spans[8];
+         int x_span_count = 0, x_span_index = 0;
+         if constexpr (Ordered) {
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -1380,6 +1380,7 @@
+     gba::g_ws_bg_x_provider_layers = 0xFu;
+     gba::g_ws_bg_xy_provider = nullptr;
+     gba::g_ws_bg_xy_provider_layers = 0xFu;
++    gba::g_ws_bg_paint_row = nullptr;
+     gba::g_ws_affine_filter_enabled = 0;
+     gba::g_ws_affine_filter_provider = nullptr;
+     gba::g_ws_authored_margin_layers = 0;

@@ -24,3 +24,9 @@ game.toml.new
 
 # Python
 __pycache__/
+
+# Art made from the game's sprites
+paletas/
+
+# Pictures exported from the game, and art made on them
+art/

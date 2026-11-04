@@ -1,0 +1,244 @@
+// Sprites drawn from pictures in place of the game's, with any size and colors and as many frames as the pictures have. tools/sprite_art.py makes sprite_art.bin, next to the exe,
+// from sheets in art/sprites. The game's own goes on as always, for damage and all: only its frames are not drawn, and the picture plays where they are, for as long as it lasts, which
+// can be longer than they do, staying where they last were. It goes among the sprites by the depth the game gave them, and fades with them. It needs the camera, view, as it draws in its canvas.
+#include "mods.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <fstream>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "gba_ppu.h"
+
+namespace {
+
+// 0x080026DC(frame, x, y, ...) draws all of the frames of actors and others. On the stack: +4 the slot of the palette, +0xC the horizontal flip, +0x14 the scale, +0x20 the priority, +0x28 the depth.
+constexpr std::uint32_t kDrawFrame = 0x080026DCu;
+constexpr std::uint32_t kSlotRecords = 0x030019C0u, kSlotRecordSize = 0x14u, kSlotRecordPalette = 0xCu;
+// From these places it draws an actor's frame, and has the actor in r8.
+constexpr std::uint32_t kAfterActorDrawn = 0x0801191Fu, kAfterActorDrawnFromSet = 0x080119E7u;
+constexpr std::uint32_t kActorState = 8u;
+constexpr std::uint32_t kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu;
+constexpr std::uint32_t kStep = 0x03002B00u;  // Counts the game's steps, and stops in the pause.
+constexpr std::uint32_t kGameData = 0x020001CCu, kGameDataPart = 6u;
+constexpr std::uint32_t kSpriteList = 0x03000D90u, kSpriteListSize = 12u, kSpriteListDepth = 8u;
+constexpr std::uint32_t kSpriteCount = 0x03000C80u;
+constexpr std::uint32_t kSpritesBeingBuilt = 0x03000C88u;
+constexpr std::uint32_t kSortedToOamBuffer = 0x080028E4u, kBufferToOam = 0x08002B00u;
+constexpr std::uint32_t kFade = 0x030020B0u, kSendPalettes = 0x08003B64u;  // See scenery.cpp.
+constexpr int kMostBlasts = 48;
+constexpr int kAlsoSameRun = 3;  // Steps an actor can go without drawing and still be in the same run of frames.
+
+struct Cel {
+    int left = 0, top = 0, width = 0, height = 0;  // From where the game's frame goes.
+    std::vector<std::uint16_t> pixels;
+};
+
+struct Rule {
+    std::vector<std::uint32_t> frames, palettes;
+    std::uint32_t scale = 0;
+    std::int32_t hflip = -1;              // The flip it has to be drawn with, or any.
+    std::uint32_t once = 0;               // Going back to an earlier frame is not a new start.
+    std::vector<std::uint32_t> states;    // The actor's, if it has to be in one of these.
+    std::vector<std::uint32_t> sequence;  // The cel of each step of the game.
+    std::vector<Cel> cels;                // None: the frames are not drawn, and nothing plays.
+};
+
+// One picture playing.
+struct Blast {
+    const Rule* rule;
+    std::uint32_t actor;
+    int x, y, camera_x, camera_y;
+    int priority, depth;
+    std::uint16_t born, last_drawn;
+    std::uint16_t part;
+    int last_index;
+};
+
+struct Shown {
+    const Cel* cel;
+    int left, top, key;
+};
+
+std::vector<Rule> g_rules;
+std::map<std::uint32_t, std::vector<const Rule*>> g_rules_of_frame;
+std::vector<Blast> g_blasts;
+Shown g_built[kMostBlasts], g_shown[kMostBlasts];
+int g_built_count = 0, g_shown_count = 0;
+std::uint16_t g_levels[3][32];
+bool g_faded = false;
+
+std::uint16_t current_part() {
+    return msa::read16(msa::read32(kGameData) + kGameDataPart);
+}
+
+int s16(std::uint32_t addr) {
+    return static_cast<std::int16_t>(msa::read16(addr));
+}
+
+bool drawing(std::uint32_t, ArmCpuState* cpu) {
+    const auto found = g_rules_of_frame.find(cpu->R[0]);
+    if (found == g_rules_of_frame.end() || !gba::g_ws_obj_attr_y_provider) return false;
+    const std::uint32_t sp = cpu->R[13];
+    const std::uint32_t slot = msa::read32(sp + 4u) & 15u;
+    const std::uint32_t palette = msa::read16(kSlotRecords + slot * kSlotRecordSize + kSlotRecordPalette);
+    const std::uint32_t scale = msa::read32(sp + 0x14u) & 0xFFFFu;
+    const std::int32_t hflip = msa::read32(sp + 0xCu) != 0u ? 1 : 0;
+    const std::uint32_t actor = cpu->R[14] == kAfterActorDrawn || cpu->R[14] == kAfterActorDrawnFromSet ? cpu->R[8] : 0u;
+    const std::uint32_t state = actor != 0u ? msa::read32(actor + kActorState) : 0u;
+    const Rule* rule = nullptr;
+    for (const Rule* candidate : found->second) {
+        if (scale < candidate->scale || (rule && candidate->scale <= rule->scale)) continue;
+        if (candidate->hflip >= 0 && candidate->hflip != hflip) continue;
+        if (std::find(candidate->palettes.begin(), candidate->palettes.end(), palette) == candidate->palettes.end()) continue;
+        if (!candidate->states.empty() && std::find(candidate->states.begin(), candidate->states.end(), state) == candidate->states.end()) continue;
+        rule = candidate;
+    }
+    if (!rule) return false;
+    if (rule->cels.empty()) {
+        cpu->R[0] = 0u;
+        msa::guest_return(cpu);
+        return true;
+    }
+
+    const int index = static_cast<int>(std::find(rule->frames.begin(), rule->frames.end(), cpu->R[0]) - rule->frames.begin());
+    const std::uint16_t step = msa::read16(kStep);
+    const auto same = std::find_if(g_blasts.begin(), g_blasts.end(), [&](const Blast& blast) {
+        return actor != 0u && blast.actor == actor && blast.rule == rule && (rule->once != 0u || index >= blast.last_index) && static_cast<std::uint16_t>(step - blast.last_drawn) <= kAlsoSameRun;
+    });
+    if (same != g_blasts.end()) {
+        same->last_index = index;
+        same->last_drawn = step;
+        same->x = static_cast<std::int16_t>(cpu->R[1]);
+        same->y = static_cast<std::int16_t>(cpu->R[2]);
+        same->camera_x = s16(kCameraX);
+        same->camera_y = s16(kCameraY);
+    } else {
+        if (static_cast<int>(g_blasts.size()) >= kMostBlasts) g_blasts.erase(g_blasts.begin());
+        g_blasts.push_back({rule, actor, static_cast<std::int16_t>(cpu->R[1]), static_cast<std::int16_t>(cpu->R[2]), s16(kCameraX), s16(kCameraY),
+                            static_cast<int>(msa::read32(sp + 0x20u) & 3u), static_cast<int>(msa::read32(sp + 0x28u) & 0xFFFFu), step, step, current_part(), index});
+    }
+    cpu->R[0] = 0u;  // No tiles of a frame to load.
+    msa::guest_return(cpu);
+    return true;
+}
+
+// When the sprites of this step are done, as view.cpp has it: each goes to OAM in order of depth, the greatest first.
+void sorted_to_oam_buffer(std::uint32_t) {
+    const std::uint16_t step = msa::read16(kStep);
+    const std::uint16_t part = current_part();
+    const int camera_x = s16(kCameraX), camera_y = s16(kCameraY);
+    const int count = msa::read8(kSpriteCount);
+    g_built_count = 0;
+    // One that has played stays while its actor goes on drawing, or that would be a new start.
+    g_blasts.erase(std::remove_if(g_blasts.begin(), g_blasts.end(), [&](const Blast& blast) {
+        return blast.part != part || (static_cast<std::uint16_t>(step - blast.born) >= blast.rule->sequence.size() && static_cast<std::uint16_t>(step - blast.last_drawn) > kAlsoSameRun);
+    }), g_blasts.end());
+    for (const Blast& blast : g_blasts) {
+        const std::uint16_t age = static_cast<std::uint16_t>(step - blast.born);
+        if (age >= blast.rule->sequence.size()) continue;
+        const Cel& cel = blast.rule->cels[blast.rule->sequence[age]];
+        int in_front = 0;
+        for (int entry = 0; entry < count; ++entry) {
+            if (msa::read16(kSpriteList + static_cast<std::uint32_t>(entry) * kSpriteListSize + kSpriteListDepth) > blast.depth) ++in_front;
+        }
+        g_built[g_built_count++] = {&cel, blast.x - (camera_x - blast.camera_x) + cel.left, blast.y + (camera_y - blast.camera_y) + cel.top, blast.priority * 256 + std::min(in_front, 127)};
+    }
+}
+
+void buffer_to_oam(std::uint32_t) {
+    if (msa::read32(kSpritesBeingBuilt) != 0u) return;
+    std::copy(g_built, g_built + g_built_count, g_shown);
+    g_shown_count = g_built_count;
+}
+
+void palettes_sent(std::uint32_t) {
+    g_faded = false;
+    for (std::uint32_t channel = 0; channel < 3u; ++channel) {
+        const int added = static_cast<std::int16_t>(msa::read16(kFade + channel * 2u)) >> 8;
+        g_faded = g_faded || added != 0;
+        for (int level = 0; level < 32; ++level)
+            g_levels[channel][level] = static_cast<std::uint16_t>(std::clamp(level + added, 0, 31) << (channel * 5u));
+    }
+}
+
+int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
+    if (index >= g_shown_count) return 0;
+    const Shown& shown = g_shown[index];
+    const int line = y - shown.top;
+    if (line >= 0 && line < shown.cel->height) {
+        span->pixels = shown.cel->pixels.data() + static_cast<std::size_t>(line) * shown.cel->width;
+        span->x = shown.left;
+        span->width = shown.cel->width;
+        span->key = shown.key;
+        span->levels = g_faded ? g_levels : nullptr;
+    }
+    return 1;
+}
+
+std::uint32_t read_u32(std::ifstream& file) {
+    std::uint32_t value = 0;
+    file.read(reinterpret_cast<char*>(&value), sizeof(value));
+    return value;
+}
+
+void read_list(std::ifstream& file, std::vector<std::uint32_t>& list) {
+    list.resize(read_u32(file));
+    file.read(reinterpret_cast<char*>(list.data()), static_cast<std::streamsize>(list.size() * sizeof(std::uint32_t)));
+}
+
+bool load() {
+    std::ifstream file(msa::next_to_exe("sprite_art.bin"), std::ios::binary);
+    char magic[4] = {};
+    if (!file.read(magic, 4) || std::string(magic, 4) != "MSAX") return false;
+    g_rules.resize(read_u32(file));
+    std::size_t cels = 0;
+    for (Rule& rule : g_rules) {
+        read_list(file, rule.frames);
+        read_list(file, rule.palettes);
+        rule.scale = read_u32(file);
+        rule.hflip = static_cast<std::int32_t>(read_u32(file));
+        rule.once = read_u32(file);
+        read_list(file, rule.states);
+        read_list(file, rule.sequence);
+        rule.cels.resize(read_u32(file));
+        for (Cel& cel : rule.cels) {
+            std::int16_t place[2];
+            std::uint16_t size[2];
+            file.read(reinterpret_cast<char*>(place), sizeof(place));
+            file.read(reinterpret_cast<char*>(size), sizeof(size));
+            cel.left = place[0];
+            cel.top = place[1];
+            cel.width = size[0];
+            cel.height = size[1];
+            cel.pixels.resize(static_cast<std::size_t>(cel.width) * cel.height);
+            file.read(reinterpret_cast<char*>(cel.pixels.data()), static_cast<std::streamsize>(cel.pixels.size() * 2u));
+        }
+        cels += rule.cels.size();
+    }
+    if (!file) {
+        std::fprintf(stderr, "[msa] sprite_art: its file ends too soon\n");
+        g_rules.clear();
+        return false;
+    }
+    for (const Rule& rule : g_rules) {
+        for (const std::uint32_t frame : rule.frames) g_rules_of_frame[frame].push_back(&rule);
+    }
+    std::fprintf(stderr, "[msa] sprite_art: %u kinds, %u frames\n", static_cast<unsigned>(g_rules.size()), static_cast<unsigned>(cels));
+    return true;
+}
+
+void install() {
+    if (!load()) return;
+    msa::replace("sprite_art_draw", kDrawFrame, drawing);
+    msa::before(kSortedToOamBuffer, sorted_to_oam_buffer);
+    msa::before(kBufferToOam, buffer_to_oam);
+    msa::before(kSendPalettes, palettes_sent);
+    gba::g_ws_obj_paint_row = paint_row;
+}
+
+}  // namespace
+
+MSA_FEATURE(sprite_art, "sprite_art", nullptr, install, nullptr);

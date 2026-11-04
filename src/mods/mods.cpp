@@ -58,6 +58,7 @@ int replacement_entry(std::uint32_t addr, int, ArmCpuState* cpu) {
 
 // settings.ini, as "section.key" and value. See load_settings().
 std::map<std::string, std::string> g_settings;
+std::filesystem::path g_exe_folder;
 
 std::string trimmed(const std::string& text) {
     const std::size_t first = text.find_first_not_of(" \t\r");
@@ -114,9 +115,14 @@ int register_feature(const Feature& feature) {
     return 0;
 }
 
+std::string next_to_exe(const char* name) {
+    return (g_exe_folder / name).string();
+}
+
 void load_settings(const char* exe) {
+    g_exe_folder = std::filesystem::path(exe).parent_path();
     const char* chosen = std::getenv("MSA_SETTINGS");
-    const std::filesystem::path path = chosen ? std::filesystem::path(chosen) : std::filesystem::path(exe).parent_path() / "settings.ini";
+    const std::filesystem::path path = chosen ? std::filesystem::path(chosen) : g_exe_folder / "settings.ini";
     std::ifstream file(path);
     if (!file) {
         std::fprintf(stderr, "[msa] no settings in %s\n", path.string().c_str());

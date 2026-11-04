@@ -237,6 +237,7 @@ int column_art_bottom(const Layer& level, int column) {
             }
         }
     }
+    bottom = std::max(bottom, msa::painted_bottom(level.regions, column));
     g_column_art[column] = static_cast<std::int16_t>(bottom);
     return bottom;
 }
@@ -478,14 +479,26 @@ bool current_canvas(LogicCanvas* canvas) {
     return logic_canvas(s16(kCameraX), s16(kCameraY), canvas);
 }
 
+constexpr int kOutOfCanvas = 8;  // How far past the canvas an actor that counts in a group can be.
+
 // 0x0805B860(record): whether a map object appears now. It appears when its spot enters a box around
 // the middle of the screen, unless the spot is already inside a smaller box, which is what keeps
 // objects from appearing in view. On the game's first pass anything in the box appears.
 //
 // An object that counts in a group appears when it did on the GBA. Appearing earlier, it can be past where
-// the camera stops for a fight that waits for its group, and out of reach that fight never ends.
+// the camera stops for a fight that waits for its group, and out of reach that fight never ends. But where the
+// canvas is held at the start of a room it shows more than that, so on entering a room one in the canvas appears
+// at once, as it is in reach, and actor_far_away keeps it. Otherwise it would come out of nowhere in plain view.
 bool object_appears(std::uint32_t, ArmCpuState* cpu) {
-    if (msa::read8(cpu->R[0] + kRecordGroup) <= kLastGroup) return false;
+    if (msa::read8(cpu->R[0] + kRecordGroup) <= kLastGroup) {
+        LogicCanvas canvas;
+        if (msa::read8(kFirstObjectPass) == 0u || !current_canvas(&canvas)) return false;
+        const int x = s16(cpu->R[0] + 4u), y = s16(cpu->R[0] + 6u);
+        if (x < canvas.left - kOutOfCanvas || x > canvas.right + kOutOfCanvas || std::abs(y - (s16(kCameraY) + kNativeHeight / 2)) > 0x80) return false;
+        cpu->R[0] = 1u;
+        msa::guest_return(cpu);
+        return true;
+    }
     LogicCanvas now, last;
     if (!current_canvas(&now) || !logic_canvas(s16(kLastCameraX), s16(kLastCameraY), &last)) return false;
     const int x = s16(cpu->R[0] + 4u), y = s16(cpu->R[0] + 6u);
@@ -528,12 +541,11 @@ bool actor_far_away(std::uint32_t, ArmCpuState* cpu) {
     LogicCanvas canvas;
     if (!current_canvas(&canvas)) return false;
     if (msa::read8(cpu->R[0] + kActorGroup) <= kLastGroup) {
-        constexpr int kOutOfView = 8;
         const int camera_x = s16(kCameraX), camera_y = s16(kCameraY);
-        canvas.left = std::min(camera_x, canvas.left + 64 - kOutOfView);
-        canvas.right = std::max(camera_x + kNativeWidth, canvas.right - 64 + kOutOfView);
-        canvas.bottom = std::min(camera_y, canvas.bottom + 64 - kOutOfView);
-        canvas.top = std::max(camera_y + kNativeHeight, canvas.top - 64 + kOutOfView);
+        canvas.left = std::min(camera_x, canvas.left + 64 - kOutOfCanvas);
+        canvas.right = std::max(camera_x + kNativeWidth, canvas.right - 64 + kOutOfCanvas);
+        canvas.bottom = std::min(camera_y, canvas.bottom + 64 - kOutOfCanvas);
+        canvas.top = std::max(camera_y + kNativeHeight, canvas.top - 64 + kOutOfCanvas);
     }
     const std::uint32_t body = msa::read32(cpu->R[0] + kActorBody);
     const int x = s16(body + kBodyX), y = s16(body + kBodyY);
@@ -1145,5 +1157,22 @@ void install() {
 }
 
 }  // namespace
+
+namespace msa {
+
+bool view_layer_row(int bg, int y, ViewLayerRow* row) {
+    if (bg < 1 || bg > 3 || !g_layers[bg].active || !g_scrolling_world || g_io == nullptr) return false;
+    const Layer& layer = g_layers[bg];
+    const bool placed = (gba::g_ws_bg_xy_provider_layers & (1u << bg)) != 0u;  // See place_far_layers.
+    const std::uint32_t scroll = 0x10u + static_cast<std::uint32_t>(bg) * 4u;
+    row->regions = layer.regions;
+    row->x_at_zero = unwrap_scroll(layer.x, g_io[scroll]) + (placed ? layer.shift_x : 0);
+    row->world_y = unwrap_scroll(layer.y, g_io[scroll + 2u]) + y + (placed ? layer.shift_y : 0);
+    row->wrap_left = layer.cell_x0 * kCellSize;
+    row->wrap_width = layer.parallax ? (layer.cell_x1 - layer.cell_x0 + 1) * kCellSize : 0;
+    return true;
+}
+
+}  // namespace msa
 
 MSA_FEATURE(view, "view", configure, install, frame);

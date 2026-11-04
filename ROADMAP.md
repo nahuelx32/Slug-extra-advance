@@ -40,10 +40,10 @@ What is left is that the logic runs at 30 Hz, so a button can wait for the next 
 
 ### 5. Better sound from the same music
 
-Available: the framework has `mp2k_shadow`, which renders this game's kind of sound engine again at 65536 Hz
-without its 8-bit limit, turned on with `[audio].shadow` or `GBARECOMP_AUDIO_SHADOW=1`. Measured: it recognizes
-this ROM ("ARMED") but reports 0 driver ticks in our build, so it does not play yet. Finding out why comes
-first. If the cause is small, this becomes easy.
+There is no music chip as such: the GBA has two sample channels, which the game's engine (m4a, or MP2K) mixes in software into 8 bits, and four simple channels (squares, wave and noise).
+Done on 2026-11-03, off until the player compares it by ear: `better_sound` in `settings.ini`. The framework's mixer renders the same notes and samples again without the 8-bit limit. It did not run
+because it only works at 65536 Hz, and the game leaves the sound at its default, 32768. Measured with no window, over 67 s: 3,999 driver ticks, none stale, no going back to the real mix, and its own check lets it play 79% of the time.
+Also to do: the port's sound is mono. The host opens one channel, and the mixer's left and right are joined before it. The GBA has stereo on headphones, so that is lost. It needs a patch of the audio path.
 
 ### 6. Arcade life: one hit kills, then respawn
 
@@ -65,23 +65,39 @@ Easy once items 6, 7 and 10 exist. The game already asks for difficulty in a new
 Two different jobs:
 
 - A color adjustment of the whole picture, in the last step of the renderer: easy, and a good first try.
-- Replacing specific palettes by catching when the game loads them: medium to program, and then long art
-  work, which can go little by little.
+- Replacing specific palettes: works since 2026-11-03, and what is left is art work, which can go little by little. `palettes` in `settings.ini` applies `palettes.txt` over the copy of the ROM in memory, off until
+  the player tries it. All the palettes of sprites come from one table, by an id. Each has 15 colors plus the transparent one, and a color has 32 levels per channel. Sprites of the same id share them, and so does anything else that uses it.
+  From the player's sheet in `paletas/` it has Walter, Tyra, the tribal, and the green, yellow, blue and red soldiers, and the green one with a shield. The helicopter, the tank, the boss tank, the swimmer and the mine go by a painted sprite each, from `art/sprites` to `art/palettes` (`CLAUDE.md`, "Who has which palette"), and wait for the player's colors. The sheet's third row for the green and red soldiers is left out too, until the player says: those entries are the grenade, which is gray, and that row is orange. Its shield soldiers in red, blue and yellow have no palette in the game. Colors are in RRGGBB by entry, so they can be edited by hand. Nothing here limits them to the sheet's.
+
+The player wants to get close to the Neo Geo's colors, for enemies and for levels. Levels have palettes of their own, in their tile sets, and none of their 746 is in the table of ids. Measured from the ROM: each cell of 16 pixels takes one of the 16 palettes for backgrounds, of 15 colors each. A level loads 2 to 11 of them (9 in the middle one), its cells use 1 to 9 (4 in the middle one), and it has 19 to 88 different colors (63 in the middle one), of the 240 the hardware has room for. Ways to go, which can be used together:
+
+- Levels, same art with other colors: works since 2026-11-03, with lines by level and palette in `palettes.txt`, from the list in `art/levels/level_palettes.txt`. Fades and animations keep working. Each color of the art still becomes one color, so it does not add shades. Most palettes are shared by several levels, and palettes of a level repeat colors: level 10's walls are in its palettes 0 and 1, so changing only 0 leaves a block around each torch. `tools/palettes_from_art.py` takes the colors from a recolored copy of a layer in `art/palettes`, so what is left is choosing them.
+- Levels, any color at any pixel: `scenery` (item 16) has no palettes at all. A whole layer can be painted again, at about 1% of speed, and what the game animates can be left as it is, with the way above for its colors.
+- Enemies: any 15 colors for each id work now. More shades than that means another way of drawing them: item 14.
+- Past 32 levels per channel: it would take changing colors in the renderer (not researched). The Neo Geo's colors have 5 bits per channel and a shared bit for darker, as far as known about that hardware and not measured here, so 32 levels land within half a level of them.
+
+The art itself is the GBA's, with fewer shades and more dithering than the Neo Geo's, and only painting changes that.
 
 ### 10. Own menu: information, switches, audio, resolution, controls
 
-A menu drawn by the port over the game, without touching the game's own screens. This covers "everything
+A menu drawn by the port, without touching the game's own screens. This covers "everything
 configurable from the interface", and it grows with each feature. The framework has an optional interface
 (`GBARECOMP_RUNTIME_UI`, with ImGui), which comes from a project that is not in our copy: check if it can be had,
 or draw our own. Its in-game menu already has an "Enhanced audio" item, which is a good sign. `src/mods/cheats.cpp` already draws a
-simple one for testing, with `g_ws_ui_pixel_provider` and its own font, so drawing our own is shown to work.
+simple one for testing, with `g_ws_ui_pixel_provider` and its own font, inside the 320x224.
+
+The player's idea, not decided: a screen at 1920x1080 with the game scaled inside it, and art or information in bars at the sides. Read from the code, it fits how the host works, as the window is already apart from the game's picture:
+
+- The game stays 320x224 and the window copies it to a rectangle. At 1920x1080 today that is 1540x1078 at x 190, a scale of 4.81, which makes pixels uneven. A whole 4 times is 1280x896, with bars of 320 at the sides and 92 above and below. Whichever it is, that is a choice to offer.
+- `opts.host_overlay` is a layer the port can draw on each frame in the window's real pixels, after the game's picture and in front of it: rectangles, lines, circles. So bars and a menu can be real 1080p, not 320x224.
+- What it lacks: pictures and text. Text needs the interface above, and it has no way to draw an image, so it needs a small patch and something to read PNGs, such as stb_image (one public domain file, not in the project). The same is needed for items 14 and 16.
+- Changing where the game's rectangle goes, as a menu with the game small in a corner, needs a small patch too (`compute_presentation_layout`).
 
 ### 11. Replacing music tracks, with a switch between original and new
 
-To research: where the game asks for a song, around the sound engine at `0x08071xxx`. The table of levels seems to
-hold each level's song number at `+0x10` (read: 7 for Mission 1, 9 for Mission 2, 4 for bosses). Available:
-`gba/mod_audio.h` plays a stream from a mod, but in mono at 65536 Hz, so stereo needs a change or another way
-out. A decoder is also needed, such as stb_vorbis. The tracks themselves have to be provided.
+The way in is known (`CLAUDE.md`, "Sound"): all songs start through one function, `0x08071FA8`, with a number. The music is numbers 1 to 17, on one player, and the rest of the 151 are sound effects and voices on others. So replacing that function for the music, by the number and with
+a file for it, leaves the sound effects as they are. Measured: it asks for 7 in Mission 1, 9 in Mission 2 and 11 in Mission 4, as the table of levels says. The level's number comes from the table, so each one can have its own by part.
+To do: `gba/mod_audio.h` plays a stream from a mod, but in mono at 65536 Hz, so it needs the stereo of item 5. Something to read the files, such as stb_vorbis (one public domain file, not in the project). Following the game's stop, pause and fade calls, which are next to it. Loop points. The tracks themselves have to be provided.
 
 ## Hard
 
@@ -108,12 +124,22 @@ original game for each option. For levels the door is known: the test menu's Go 
 To research for this: going around the title and Base Camp from the start, what a new game sets up (character, difficulty, the save), and coming back to the menu when a
 mission ends or fails. If that works, this item shrinks a lot and joins item 10.
 
-### 14. Better effects and sprites, uncompressed
+### 14. Better effects and sprites
 
-A new sprite has to be recognized, by where the game takes its frame from in the ROM (the sprite drawers
-are known, `CLAUDE.md` part 4), and drawn by the port in place of the GBA's tiles, with no limit of colors or memory.
-That is new renderer work plus art for every frame. The framework's internal resolution does not help: it says
-it adds no detail to sprites. Self-contained effects such as explosions are the place to start.
+Sprites in the ROM are not compressed, which makes this much easier than feared. Measured: `tools/sprites.py` draws them straight from the ROM, 216 frames of one walk through Mission 4 part 0, with soldiers, parachutes, explosions and logos. A frame is a list of parts
+followed by its tiles (`CLAUDE.md`, "Graphics"). Two ways, which can go together:
+
+- In the game's format, 15 colors and the same shapes: change the tiles in the copy of the ROM in memory, as the palettes do. No limit but those, and no new renderer work. To do: a tool from PNG back to tiles, and a way to go through all the frames (they are found by logging them in play, as the animation tables were not researched). Tiles written like this were not tried yet.
+- With any colors and size: draw from a PNG in place of the GBA's tiles. Works since 2026-11-03 for the normal explosion and the grenade's, with the Neo Geo's from the player's sheet (`sprite_art` in `settings.ini`, and `CLAUDE.md`, "Sprites drawn from pictures"). The game's frames are not drawn at all, so nothing had to be traced, and the picture can last longer than they do without the game noticing. The grenades have their places from a GIF of the Neo Geo game, after the player saw them wobble, and their time from what the player measured in the arcade. The normal explosions have no such reference yet. The framework's internal resolution does not help: it says it adds no detail to sprites.
+  To do for explosions: the mine's of the sheet, and the flame shot, whose new sheet is the game's own art, so it waits for the player to say. For other things the same way needs a line in `RULES` and the art, if one picture can stand for a run of the game's frames, as with anything that only has to play and end. What has to follow the game frame by frame, as a character, needs a picture for each frame, drawn where the game says: not tried. Hit boxes stay the game's in any case.
+
+### 16. Filling parts of the scenery by hand
+
+What the player wants for places that never existed for the new view, as the bottom of a platform or a wall that ends. The way in works (`CLAUDE.md`, "Art drawn by hand on a level"): `tools/levels.py` exports each layer of the 102 levels as a picture in the world's coordinates, and a copy painted in `art/scenery` changes that layer, with `scenery` in `settings.ini`. What is left is the painting, and what comes out of it:
+
+- Rips the player already has may not line up with these pictures, or may have the layers together. To be seen with one of them. A tool can find where a rip fits, as the check against the game did.
+- It is only a picture. New floors or walls need the collision map changed, which is known now (`CLAUDE.md`, "Collision"), and `tank_steps.cpp` shows how to change it for one kind of actor. Columns of that map can be shared, so it is changed when read, not in the copy of the ROM (inferred from its format, not measured).
+- In the game's format, new map cells and tiles keep to the level's 16-color palettes and to the 64 KB for backgrounds of the GBA's video memory. With this picture there is no reason to try it, unless art has to follow the game's palettes or animated cells.
 
 ### 15. Two players: one Walter, the other Tyra, chosen before the level
 
@@ -130,5 +156,5 @@ The hardest by far. Known:
 ## Suggested order
 
 Camera, then 1, 2 and 3 together, as a first release with the camera finished (done, with 4). Then 5, which is cheap and felt
-at once; 6, 7, 10 and 8, which change how the game plays; 9 and 11 at any time, as they depend on nobody; and
-last 12, 14, 13 and 15, each one a project of its own.
+at once; 6, 7, 10 and 8, which change how the game plays; 9 and 11 at any time, as they depend on nobody. Reading PNGs comes before 10's bars, 14 and 16, which share it, and 16 is the place to try it, as the player needs it for the view. Last,
+12, 13 and 15, each one a project of its own.

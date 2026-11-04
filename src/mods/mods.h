@@ -15,6 +15,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "runtime.h"
@@ -40,6 +41,21 @@ void load_settings(const char* exe);
 void configure_features(gbarecomp::RunOptions& opts);
 // The command line with what settings.ini says for the window, ended by a null.
 std::vector<char*> arguments_with_settings(int argc, char** argv);
+// Where a file next to the exe is.
+std::string next_to_exe(const char* name);
+
+// Where a row of the view falls in a background layer: its pixel of column x is at x + x_at_zero of row world_y, in the world's
+// coordinates. If wrap_width is not 0, the layer repeats that many columns from wrap_left on. False if the view is not showing
+// that layer. From view.cpp.
+struct ViewLayerRow {
+    std::uint32_t regions;
+    int x_at_zero;
+    int world_y;
+    int wrap_left, wrap_width;
+};
+bool view_layer_row(int bg, int y, ViewLayerRow* row);
+// How far down the art drawn by hand goes in a column of 16 pixels of a layer, in pixels, or 0 if it has none. From scenery.cpp.
+int painted_bottom(std::uint32_t regions, int column);
 
 using BeforeFn = void (*)(std::uint32_t pc);
 // Returning false declines: the CPU changes are discarded and the next feature's replacement of the same function

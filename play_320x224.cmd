@@ -4,6 +4,19 @@ rem An argument goes straight to a part of the game: 3:0 is the first part of Mi
 cd /d "%~dp0"
 copy /y keybinds.ini build\keybinds.ini >nul
 copy /y settings.ini build\settings.ini >nul
+rem The pictures in art turn into what the game reads, with the Python that the libraries in .pylib are built for. A double click may not have python on its PATH.
+set "PY=py -3.14"
+%PY% --version >nul 2>&1 || set "PY=python"
+%PY% --version >nul 2>&1 && goto python_found
+echo Python was not found, so what changed in art\palettes, art\scenery and art\sprites does not reach the game.
+pause
+goto python_done
+:python_found
+if exist art\palettes %PY% -I tools\palettes_from_art.py
+if exist art\scenery (%PY% -I tools\scenery.py) else if exist build\scenery rmdir /s /q build\scenery
+%PY% -I tools\sprite_art.py
+:python_done
+copy /y palettes.txt build\palettes.txt >nul
 if exist gamecontrollerdb.txt copy /y gamecontrollerdb.txt build\gamecontrollerdb.txt >nul
 if not "%~1"=="" set "MSA_WARP=%~1"
 set "PATH=C:\msys64\mingw64\bin;%PATH%"

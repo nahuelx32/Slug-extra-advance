@@ -1,0 +1,70 @@
+--- a/src/gba/gba_ppu.h
++++ b/src/gba/gba_ppu.h
+@@ -352,6 +352,18 @@
+     const std::uint16_t (*levels)[32];
+ };
+ extern "C" int (*g_ws_bg_paint_row)(int layer, int y, WsBgPaintRow* row);
++// Optional sprites drawn by hand, none of them in OAM. For row y in native-origin coordinates and index 0 and up, it fills span while
++// it returns nonzero, and a span with no width has nothing on this row. Its pixels start at column x of those coordinates, and are drawn
++// where 0x8000 is set. key is its place among sprites and layers, priority * 256 plus a place in OAM, and it goes in front of the sprite
++// with the same key. levels is as in WsBgPaintRow. Native 240x160 rendering never calls this.
++struct WsObjPaintSpan {
++    const std::uint16_t* pixels;
++    int x;
++    int width;
++    int key;
++    const std::uint16_t (*levels)[32];
++};
++extern "C" int (*g_ws_obj_paint_row)(int index, int y, WsObjPaintSpan* span);
+ // Optional enhancement for affine backgrounds in expanded rendering. The
+ // global switch is presentation configuration; the provider lets a game
+ // authorize only known-safe layers and scenes.
+--- a/src/gba/gba_ppu.cpp
++++ b/src/gba/gba_ppu.cpp
+@@ -43,6 +43,7 @@
+ extern "C" unsigned g_ws_bg_xy_provider_layers = 0xFu;
+ extern "C" int (*g_ws_ui_pixel_provider)(int, int, std::uint16_t*) = nullptr;
+ extern "C" int (*g_ws_bg_paint_row)(int, int, WsBgPaintRow*) = nullptr;
++extern "C" int (*g_ws_obj_paint_row)(int, int, WsObjPaintSpan*) = nullptr;
+ extern "C" int g_ws_affine_filter_enabled = 0;
+ extern "C" int (*g_ws_affine_filter_provider)(int, int) = nullptr;
+ extern "C" int g_ws_authored_margin_layers = 0;
+@@ -2347,6 +2348,28 @@
+     }
+ 
+     GBA_RENDER_PHASE_MARK(profile, WideObjects);
++    if (g_ws_obj_paint_row && (dispcnt & 0x1000u)) {
++        // Before the sprites in OAM: the first one in with a key stays in front.
++        const bool target2 = (second_targets & (1u << 4)) != 0;
++        WsObjPaintSpan span{};
++        for (int index = 0; g_ws_obj_paint_row(index, y, &span); ++index) {
++            for (int i = 0; i < span.width; ++i) {
++                const uint16_t color = span.pixels[i];
++                const int x = span.x + i + static_cast<int>(ox);
++                if ((color & 0x8000u) == 0 || x < 0 || x >= static_cast<int>(out_w)) continue;
++                if (!useful(static_cast<uint32_t>(x), span.key)) continue;
++                const bool authored_margin = g_ws_authored_margin_layers &&
++                    (!native_row || x < static_cast<int>(ox) || x >= static_cast<int>(ox) + static_cast<int>(kVanW));
++                if (!layer_enabled(static_cast<uint32_t>(x), 4) && !authored_margin) continue;
++                if (native_equivalent) *native_equivalent = false;
++                uint16_t drawn = color & 0x7FFFu;
++                if (span.levels)
++                    drawn = span.levels[0][drawn & 31u] | span.levels[1][(drawn >> 5) & 31u] | span.levels[2][drawn >> 10];
++                submit(static_cast<uint32_t>(x), drawn, span.key, 4, false, target2);
++            }
++            span = WsObjPaintSpan{};
++        }
++    }
+     if ((native_row || g_ws_obj_attr_y_provider) && (dispcnt & 0x1000u)) {
+         constexpr uint32_t obj_tile_base = 0x10000u;
+         bool obj_1d_mapping = (dispcnt & 0x0040u) != 0;
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -1381,6 +1381,7 @@
+     gba::g_ws_bg_xy_provider = nullptr;
+     gba::g_ws_bg_xy_provider_layers = 0xFu;
+     gba::g_ws_bg_paint_row = nullptr;
++    gba::g_ws_obj_paint_row = nullptr;
+     gba::g_ws_affine_filter_enabled = 0;
+     gba::g_ws_affine_filter_provider = nullptr;
+     gba::g_ws_authored_margin_layers = 0;
