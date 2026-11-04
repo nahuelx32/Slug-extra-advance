@@ -1,0 +1,301 @@
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -49,6 +49,12 @@
+ 
+ // The name of the pad in use, for the game's own menus. Empty with none.
+ extern "C" { char g_host_pad_name[64] = ""; }
++// The kind of that pad, for the game's own menus to show its buttons: 0 with none, 1 with the names of an Xbox pad, 2 a PlayStation's, 3 a Switch's.
++extern "C" { int g_host_pad_family = 0; }
++// If a pad was the last thing touched, and not the keyboard.
++extern "C" { int g_host_pad_touched_last = 0; }
++// While it is not 0, the GBA's A and B come from the menus' own OK and BACK, and not from what plays. The game's menus set it.
++extern "C" { int g_host_menu_controls = 0; }
+ 
+ #if defined(__ANDROID__)
+ #include <atomic>
+@@ -551,6 +557,13 @@
+         assist_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, true),
+         assist_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, true),
+     };
++    int          assist_pad_asked[2] = {};  // What the file says, which a game button may be taking.
++    // OK and BACK while g_host_menu_controls says so: keybinds.ini menu_ok and menu_back.
++    SDL_Scancode menu_key[2] = { SDL_SCANCODE_K, SDL_SCANCODE_J };
++    int          menu_pad[2] = {
++        pad_button(SDL_CONTROLLER_BUTTON_A),
++        pad_button(SDL_CONTROLLER_BUTTON_B),
++    };
+     bool         assist_tools = true;
+     int          assist_fast_forward_multiplier = 4;
+     bool         assist_rewind_was_down = false;
+@@ -626,6 +639,22 @@
+     return true;
+ }
+ 
++int pad_family(SDL_GameController* controller) {
++    switch (SDL_GameControllerGetType(controller)) {
++        case SDL_CONTROLLER_TYPE_PS3:
++        case SDL_CONTROLLER_TYPE_PS4:
++        case SDL_CONTROLLER_TYPE_PS5:
++            return 2;
++        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO:
++        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
++        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
++        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
++            return 3;
++        default:
++            return 1;
++    }
++}
++
+ // Any pad connected works, one at a time: the one in use is the last one that did something.
+ void use_game_controller(Backend* b, SDL_GameController* controller) {
+     if (b->controller == controller) return;
+@@ -638,7 +667,10 @@
+     b->controller_id = -1;
+     b->controller_gyro = false;
+     g_host_pad_name[0] = '\0';
++    g_host_pad_family = 0;
+     if (!controller) return;
++    g_host_pad_family = pad_family(controller);
++    g_host_pad_touched_last = 1;
+     SDL_Joystick* joystick = SDL_GameControllerGetJoystick(controller);
+     b->controller_id = joystick ? SDL_JoystickInstanceID(joystick) : -1;
+ #if SDL_VERSION_ATLEAST(2, 0, 14)
+@@ -702,8 +734,10 @@
+ }
+ 
+ void game_controller_touched(Backend* b, SDL_JoystickID id) {
+-    if (SDL_GameController* pad = SDL_GameControllerFromInstanceID(id))
++    if (SDL_GameController* pad = SDL_GameControllerFromInstanceID(id)) {
+         use_game_controller(b, pad);
++        g_host_pad_touched_last = 1;
++    }
+ }
+ 
+ void open_device_gyro(Backend* b) {
+@@ -2531,6 +2565,8 @@
+     std::fflush(stderr);
+ }
+ 
++static Backend* g_controls_backend = nullptr;
++
+ void HostWindow::close() {
+     if (!impl_) { open_ = false; return; }
+     auto* b = static_cast<Backend*>(impl_);
+@@ -2540,6 +2576,7 @@
+     if (b->bridge_ready) rab_free(&b->bridge);
+     if (b->audio_mtx) SDL_DestroyMutex(b->audio_mtx);
+     close_game_controllers(b);
++    if (g_controls_backend == b) g_controls_backend = nullptr;
+     if (b->device_gyro) SDL_SensorClose(b->device_gyro);
+ #if defined(__ANDROID__)
+     // The process outlives a game session (a launcher Activity can keep it),
+@@ -2931,6 +2968,18 @@
+     }
+ }
+ 
++// A control given to a game button stops working as an assist tool: rewinding
++// while firing is never what was meant. They default to the triggers.
++static void keep_assist_pads_apart(Backend* b) {
++    for (int i = 0; i < 2; ++i) {
++        b->assist_pad[i] = b->assist_pad_asked[i];
++        for (const auto& inputs : b->pad_bind) {
++            if (std::find(std::begin(inputs), std::end(inputs), b->assist_pad[i]) != std::end(inputs))
++                b->assist_pad[i] = 0;
++        }
++    }
++}
++
+ void HostWindow::load_input_config(const char* dir,
+                                    bool assist_tools_default,
+                                    int fast_forward_multiplier_default) {
+@@ -2950,6 +2999,8 @@
+             b->bind_sc[bk.bit] = sc;   // "None"/unknown => unbound (UNKNOWN)
+             return;
+         }
++        if (SDL_strcasecmp(key, "menu_ok") == 0) b->menu_key[0] = scancode_from_name(val);
++        else if (SDL_strcasecmp(key, "menu_back") == 0) b->menu_key[1] = scancode_from_name(val);
+     });
+ 
+     // keybinds.ini [gamepad]: the same names, with controller inputs as values,
+@@ -2968,6 +3019,12 @@
+         } else if (SDL_strcasecmp(key, "fast_forward") == 0) {
+             parse_pad_inputs(key, val, assist);
+             b->assist_pad[1] = assist[0];
++        } else if (SDL_strcasecmp(key, "menu_ok") == 0) {
++            parse_pad_inputs(key, val, assist);
++            b->menu_pad[0] = assist[0];
++        } else if (SDL_strcasecmp(key, "menu_back") == 0) {
++            parse_pad_inputs(key, val, assist);
++            b->menu_pad[1] = assist[0];
+         } else {
+             std::fprintf(stderr, "[gbarecomp:input] keybinds.ini [gamepad]: unknown \"%s\"\n", key);
+         }
+@@ -3008,13 +3065,126 @@
+     if (SDL_GameControllerAddMappingsFromFile((base + "gamecontrollerdb.txt").c_str()) > 0)
+         open_game_controllers(b);
+ 
+-    // A control given to a game button stops working as an assist tool: rewinding
+-    // while firing is never what was meant. They default to the triggers.
+-    for (int& assist : b->assist_pad) {
+-        for (const auto& inputs : b->pad_bind) {
+-            if (std::find(std::begin(inputs), std::end(inputs), assist) != std::end(inputs)) assist = 0;
++    std::copy(std::begin(b->assist_pad), std::end(b->assist_pad), std::begin(b->assist_pad_asked));
++    keep_assist_pads_apart(b);
++    g_controls_backend = b;
++}
++
++// The controls, for the game's options menu, which changes them as the game runs. Buttons are GBA KEYINPUT bits, keys go
++// by SDL's names and a pad's controls by the names of keybinds.ini. With no window there are none, and these say so.
++extern "C" const char* host_key_of(int bit) {
++    if (!g_controls_backend || bit < 0 || bit >= 10) return "";
++    return SDL_GetScancodeName(g_controls_backend->bind_sc[bit]);
++}
++
++// All its controls, separated by spaces, until the next call.
++extern "C" const char* host_pad_of(int bit) {
++    static std::string names;
++    names.clear();
++    if (!g_controls_backend || bit < 0 || bit >= 10) return "";
++    for (int binding : g_controls_backend->pad_bind[bit]) {
++        for (const auto& input : kPadInputs) {
++            if (binding == 0 || binding != input.binding) continue;
++            if (!names.empty()) names += ' ';
++            names += input.name;
++        }
++    }
++    return names.c_str();
++}
++
++// What OK, 0, and BACK, 1, are on in the menus.
++extern "C" const char* host_menu_key(int which) {
++    if (!g_controls_backend || which < 0 || which > 1) return "";
++    return SDL_GetScancodeName(g_controls_backend->menu_key[which]);
++}
++
++extern "C" const char* host_menu_pad(int which) {
++    if (!g_controls_backend || which < 0 || which > 1) return "";
++    for (const auto& input : kPadInputs) {
++        if (input.binding == g_controls_backend->menu_pad[which]) return input.name;
++    }
++    return "";
++}
++
++// If another button has that key, it takes this one's, so that none goes without.
++extern "C" void host_set_key(int bit, const char* name) {
++    Backend* b = g_controls_backend;
++    if (!b || bit < 0 || bit >= 10) return;
++    const SDL_Scancode key = scancode_from_name(name);
++    if (key == SDL_SCANCODE_UNKNOWN) return;
++    const SDL_Scancode old = b->bind_sc[bit];
++    for (SDL_Scancode& other : b->bind_sc) {
++        if (other == key) other = old;
++    }
++    b->bind_sc[bit] = key;
++}
++
++// That one control for the button. A button left with none by this takes what this one had.
++extern "C" void host_set_pad(int bit, const char* name) {
++    Backend* b = g_controls_backend;
++    if (!b || bit < 0 || bit >= 10) return;
++    int binding = 0;
++    for (const auto& input : kPadInputs) {
++        if (SDL_strcasecmp(name, input.name) == 0) binding = input.binding;
++    }
++    if (binding == 0) return;
++    int old[kPadBindsPerButton];
++    std::copy(std::begin(b->pad_bind[bit]), std::end(b->pad_bind[bit]), std::begin(old));
++    std::fill(std::begin(b->pad_bind[bit]), std::end(b->pad_bind[bit]), 0);
++    b->pad_bind[bit][0] = binding;
++    for (int other = 0; other < 10; ++other) {
++        if (other == bit) continue;
++        auto& inputs = b->pad_bind[other];
++        auto* kept = std::remove(std::begin(inputs), std::end(inputs), binding);
++        if (kept == std::end(inputs)) continue;
++        std::fill(kept, std::end(inputs), 0);
++        if (inputs[0] == 0) std::copy(std::begin(old), std::end(old), std::begin(inputs));
++    }
++    keep_assist_pads_apart(b);
++}
++
++static bool key_is_free_for_a_button(const Backend* b, SDL_Scancode key) {
++    // Escape quits, F1 to F12 are states and the like, and the system's own keys are not the game's.
++    if (key == SDL_SCANCODE_ESCAPE || (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12) ||
++        key == SDL_SCANCODE_LGUI || key == SDL_SCANCODE_RGUI)
++        return false;
++    if (SDL_GetScancodeName(key)[0] == '\0') return false;
++    for (const SDL_Scancode assist : b->assist_key) {
++        if (key == assist) return false;
++    }
++    const SDL_Keycode code = SDL_GetKeyFromScancode(key);
++    for (const HotkeyBind& hotkey : b->hotkeys) {
++        if (hotkey.key == code && hotkey.mods == 0) return false;
++    }
++    // Directions, Start and Select stay as they are: there would be no way to move in this menu.
++    for (int bit = 0; bit < 10; ++bit) {
++        if (b->bind_sc[bit] == key && bit != 0 && bit != 1 && bit != 8 && bit != 9) return false;
++    }
++    return true;
++}
++
++// A key being held that a game button can take, or null.
++extern "C" const char* host_key_down() {
++    const Backend* b = g_controls_backend;
++    if (!b) return nullptr;
++    const Uint8* keys = SDL_GetKeyboardState(nullptr);
++    for (int key = SDL_SCANCODE_A; key < SDL_NUM_SCANCODES; ++key) {
++        const SDL_Scancode scancode = static_cast<SDL_Scancode>(key);
++        if (keys[key] && key_is_free_for_a_button(b, scancode)) return SDL_GetScancodeName(scancode);
++    }
++    return nullptr;
++}
++
++// A control being held on the pad in use that a game button can take, or null.
++extern "C" const char* host_pad_down() {
++    const Backend* b = g_controls_backend;
++    if (!b || !b->controller) return nullptr;
++    for (const char* name : {"a", "b", "x", "y", "lb", "rb", "lt", "rt", "l3", "r3"}) {
++        for (const auto& input : kPadInputs) {
++            if (SDL_strcasecmp(name, input.name) == 0 && assist_pad_down(b->controller, input.binding)) return input.name;
+         }
+     }
++    return nullptr;
+ }
+ 
+ bool HostWindow::assist_tools_enabled() const {
+@@ -3373,6 +3543,8 @@
+             game_controller_touched(b, e.cbutton.which);
+         } else if (e.type == SDL_CONTROLLERAXISMOTION && std::abs(e.caxis.value) >= 16000) {
+             game_controller_touched(b, e.caxis.which);
++        } else if (e.type == SDL_KEYDOWN) {
++            g_host_pad_touched_last = 0;
+         }
+ #if SDL_VERSION_ATLEAST(2,0,4)
+         if (e.type == SDL_RENDER_DEVICE_RESET || e.type == SDL_RENDER_TARGETS_RESET) {
+@@ -3626,8 +3798,11 @@
+     // rebindable table (keybinds.ini; defaults in kDefaultBinds).
+     const Uint8* ks = SDL_GetKeyboardState(nullptr);
+     uint16_t keys = 0x03FFu;  // all released
++    // In the menus A and B are OK and BACK, on controls of their own, and R and L give way if they share one.
++    const bool in_menus = g_host_menu_controls != 0;
+     for (int bit = 0; bit < 10; ++bit) {
+-        SDL_Scancode sc = b->bind_sc[bit];
++        SDL_Scancode sc = in_menus && bit <= 1 ? b->menu_key[bit] : b->bind_sc[bit];
++        if (in_menus && bit >= 8 && (sc == b->menu_key[0] || sc == b->menu_key[1])) continue;
+         if (sc != SDL_SCANCODE_UNKNOWN && ks[sc])
+             keys &= static_cast<uint16_t>(~(1u << bit));
+     }
+@@ -3637,7 +3812,13 @@
+     // are additive so either can be used at any time, including while testing motion.
+     if (b->controller && SDL_GameControllerGetAttached(b->controller)) {
+         for (int bit = 0; bit < 10; ++bit) {
++            if (in_menus && bit <= 1) {
++                if (assist_pad_down(b->controller, b->menu_pad[bit]))
++                    keys &= static_cast<uint16_t>(~(1u << bit));
++                continue;
++            }
+             for (int binding : b->pad_bind[bit]) {
++                if (in_menus && bit >= 8 && (binding == b->menu_pad[0] || binding == b->menu_pad[1])) continue;
+                 if (assist_pad_down(b->controller, binding))
+                     keys &= static_cast<uint16_t>(~(1u << bit));
+             }

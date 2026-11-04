@@ -82,6 +82,7 @@ constexpr int kWeaponCount = static_cast<int>(sizeof(kWeapons) / sizeof(kWeapons
 
 enum Line { kLineInvincible, kLineGrenades, kLineAmmo, kLineWeapon, kLineHitBoxes, kLineGoTo, kItems };
 
+bool g_on = false;
 bool g_open = false;
 int g_line = 0;
 int g_weapon = 0;  // In kWeapons.
@@ -227,6 +228,7 @@ std::uint64_t g_boxes_frame = 0u, g_frame = 0u;
 std::uint16_t g_box_pixels[kBoxesHeight][kBoxesWidth];
 
 bool box_drawn(std::uint32_t, ArmCpuState* cpu) {
+    if (!g_on) return false;
     if (g_hit_box_count < kMaxHitBoxes) {
         const std::uint32_t actor = cpu->R[0], box = cpu->R[1];
         int x = static_cast<std::int16_t>(msa::read16(box)), y = static_cast<std::int16_t>(msa::read16(box + 2u));
@@ -258,6 +260,7 @@ void plot_box_pixel(int x, int y, std::uint16_t color) {
 }
 
 void sprites_copied(std::uint32_t) {
+    if (!g_on) return;
     const int step = msa::read16(kLogicSteps);
     if (step == g_boxes_step) return;
     g_boxes_step = step;
@@ -350,6 +353,7 @@ void ask_for_level() {
 
 // 0x08009944: whether both players can leave, which is what the manager waits for. Not in some vehicles, or dead.
 bool players_can_leave(std::uint32_t, ArmCpuState* cpu) {
+    if (!g_on) return false;
     if (!g_level_asked) return false;
     cpu->R[0] = 1u;
     msa::guest_return(cpu);
@@ -377,6 +381,7 @@ bool close_menu(ArmCpuState* cpu) {
 
 // 0x08006418: the game's pause, once a frame in a level. Returning 0 holds the logic back and dims the picture.
 bool pause_step(std::uint32_t, ArmCpuState* cpu) {
+    if (!g_on) return false;
     const int pressed = msa::read16(kButtonsPressed);
     if (!g_open) {
         if ((pressed & kButtonSelect) == 0 || gba::g_ws_tilemap_provider == nullptr ||
@@ -416,6 +421,7 @@ std::int32_t g_ground_x = 0, g_ground_y = 0;
 std::uint32_t g_ground_regions = 0u;
 
 bool fell_in_pit(std::uint32_t, ArmCpuState* cpu) {
+    if (!g_on) return false;
     const std::uint32_t regions = msa::read32(kFirstRegions);
     if ((options() & kInvincible) == 0u || g_ground_regions != regions) return false;
     const std::uint32_t body = msa::read32(kPlayerActor + kActorBody);
@@ -455,6 +461,15 @@ void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     g_ground_regions = msa::read32(kFirstRegions);
 }
 
+// With it off, what it had turned on goes off too, or the player would stay invincible with no way to change it.
+void changed(bool on) {
+    g_on = on;
+    if (on) return;
+    g_open = false;
+    gba::g_ws_ui_pixel_provider = nullptr;
+    msa::write32(kDebugOptions, msa::read32(kDebugOptions) & 0xFFFF0000u);
+}
+
 void install() {
     msa::replace("cheats_menu", 0x08006418u, pause_step);
     msa::replace("cheats_pit", kFellInPit, fell_in_pit);
@@ -466,4 +481,4 @@ void install() {
 
 }  // namespace
 
-MSA_FEATURE(cheats, "cheats", nullptr, install, frame);
+MSA_LIVE_FEATURE(cheats, "cheats", nullptr, install, frame, changed);

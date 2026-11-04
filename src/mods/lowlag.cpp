@@ -68,6 +68,8 @@ void save_state(const State& state) {
                              static_cast<std::uint32_t>(state.test_at) << 16 | static_cast<std::uint32_t>(state.flags) << 24);
 }
 
+bool g_on = false;
+
 int scan_line() {
     return gbarecomp::active_bus()->io().read8(gba::IoReg::VCOUNT);
 }
@@ -77,12 +79,14 @@ bool other_loop() {
 }
 
 void vertical_blank(std::uint32_t) {
+    if (!g_on) return;
     State state = load_state();
     ++state.blanks;
     save_state(state);
 }
 
 void logic_starts(std::uint32_t) {
+    if (!g_on) return;
     State state = load_state();
     state.logic_at = state.blanks;
     state.flags |= kLogicRan;
@@ -90,7 +94,7 @@ void logic_starts(std::uint32_t) {
 }
 
 bool read_buttons(std::uint32_t, ArmCpuState* cpu) {
-    if (cpu->R[14] != kStepRead) return false;
+    if (!g_on || cpu->R[14] != kStepRead) return false;
     State state = load_state();
     const bool later = !other_loop() && msa::read8(cpu->R[7] + kRunning) != 0u;
     state.flags = later ? state.flags | kButtonsLater : state.flags & ~kButtonsLater;
@@ -101,6 +105,7 @@ bool read_buttons(std::uint32_t, ArmCpuState* cpu) {
 }
 
 bool wait_for_blank(std::uint32_t, ArmCpuState* cpu) {
+    if (!g_on) return false;
     const int line = scan_line();
     if (cpu->R[14] == kStartWait) {
         // The logic ended in the same vertical blank it started in.
@@ -125,7 +130,7 @@ bool run_before_pause_test(ArmCpuState* cpu, std::uint32_t target) {
 }
 
 bool before_pause_test(std::uint32_t, ArmCpuState* cpu) {
-    if (cpu->R[14] != kStepPauseTest) return false;
+    if (!g_on || cpu->R[14] != kStepPauseTest) return false;
     State state = load_state();
     if ((state.flags & kButtonsLater) == 0u) return false;
     const bool ran = (state.flags & kLogicRan) != 0u;
@@ -137,8 +142,14 @@ bool before_pause_test(std::uint32_t, ArmCpuState* cpu) {
     return run_before_pause_test(cpu, kReadButtons);
 }
 
+// The waits it leaves off can come back between one step and the next. Nothing that was kept counts from a change on.
+void changed(bool on) {
+    g_on = on;
+    g_runtime_late_input = on ? 1u : 0u;
+    save_state({0u, 0u, 0u, 0u});
+}
+
 void install() {
-    g_runtime_late_input = 1u;
     msa::before(kVerticalBlank, vertical_blank);
     msa::before(kLogicStarts, logic_starts);
     msa::replace("lowlag_read", kReadButtons, read_buttons);
@@ -148,4 +159,4 @@ void install() {
 
 }  // namespace
 
-MSA_FEATURE(lowlag, "low_lag", nullptr, install, nullptr);
+MSA_LIVE_FEATURE(lowlag, "low_lag", nullptr, install, nullptr, changed);

@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from PIL import Image, ImageDraw
 
+import button_icons
 import sprites
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -442,6 +443,68 @@ def write_arcade_art():
     print("arcade art:", ", ".join(f"{name} {len(cels)}" for name, cels in sets.items()))
 
 
+# For src/mods/interface.cpp, build/interface_art.bin, from the player's sheet of the Neo Geo's letters: doubled, with a green back in each cell, between magenta lines.
+INTERFACE_TARGET = os.path.join(ROOT, "build", "interface_art.bin")
+LETTERS_SHEET = "letras.png"
+# Where its first cell is, the size of a letter, and how many rows of the sheet come before code 0x20. A row has 16 letters, by their codes, and the cells are 2 pixels apart.
+FONTS = {"small": (414, 34, 8, 8, 2), "big": (16, 630, 16, 16, 1), "tall": (670, 630, 8, 16, 1)}
+# The pieces of a window, in a row: top, bottom, left, right, and the four corners.
+BORDER = (844, 352, 8)
+LETTERS_BACK = ((0, 0x68, 0), (255, 0, 255))
+
+
+def sheet_cell(pixels, x, y, width, height):
+    """A cell's picture, at its real size, as RGB555 with 0x8000 where it draws."""
+    cell = pixels[y:y + height * 2:2, x:x + width * 2:2].astype(np.uint16)
+    solid = np.ones(cell.shape[:2], dtype=bool)
+    for color in LETTERS_BACK:
+        solid &= (cell != color).any(axis=2)
+    codes = 0x8000 | cell[:, :, 0] >> 3 | cell[:, :, 1] >> 3 << 5 | cell[:, :, 2] >> 3 << 10
+    return np.where(solid, codes, 0).astype(np.uint16)
+
+
+def button_icon_pictures():
+    """The buttons of each pad, by rows and columns. The sheet is written once, and from then on it is the player's to paint over."""
+    path = os.path.join(ART, button_icons.SHEET)
+    if not os.path.exists(path):
+        button_icons.sheet().save(path)
+    pixels = np.array(Image.open(path).convert("RGBA")).astype(np.uint16)
+    pictures = []
+    for row in range(len(button_icons.ROWS)):
+        for column in range(len(button_icons.COLUMNS)):
+            cell = pixels[row * button_icons.CELL:(row + 1) * button_icons.CELL, column * button_icons.CELL:(column + 1) * button_icons.CELL]
+            codes = 0x8000 | cell[:, :, 0] >> 3 | cell[:, :, 1] >> 3 << 5 | cell[:, :, 2] >> 3 << 10
+            pictures.append(np.where(cell[:, :, 3] >= 128, codes, 0).astype(np.uint16))
+    return pictures
+
+
+def write_interface_art():
+    """"MSAI", u32 sets. A set: 8 bytes of name, u16 width, u16 height, u32 pictures, then the pictures' u16. A font has those of codes 0x20 to 0x7F."""
+    path = os.path.join(ART, LETTERS_SHEET)
+    if not os.path.exists(path):
+        if os.path.exists(INTERFACE_TARGET):
+            os.remove(INTERFACE_TARGET)
+        return
+    pixels = np.array(Image.open(path).convert("RGB"))
+    sets = {}
+    for name, (x0, y0, width, height, rows_before) in FONTS.items():
+        pictures = []
+        for code in range(0x20, 0x80):
+            row = (code >> 4) - 2 + rows_before
+            pictures.append(sheet_cell(pixels, x0 + (code & 15) * (width * 2 + 2), y0 + row * (height * 2 + 2), width, height))
+        sets[name] = (width, height, pictures)
+    x0, y0, count = BORDER
+    sets["border"] = (8, 8, [sheet_cell(pixels, x0 + i * 18, y0, 8, 8) for i in range(count)])
+    sets["icons"] = (button_icons.CELL, button_icons.CELL, button_icon_pictures())
+    with open(INTERFACE_TARGET, "wb") as f:
+        f.write(b"MSAI" + struct.pack("<I", len(sets)))
+        for name, (width, height, pictures) in sets.items():
+            f.write(name.encode().ljust(8, b"\0") + struct.pack("<HHI", width, height, len(pictures)))
+            for picture in pictures:
+                f.write(picture.astype("<u2").tobytes())
+    print("interface art:", ", ".join(f"{name} {len(value[2])}" for name, value in sets.items()))
+
+
 def preview(path, sets):
     height = 8
     placed = []
@@ -479,6 +542,7 @@ def preview(path, sets):
 
 def main():
     write_arcade_art()
+    write_interface_art()
     sets = {}
     for name, spec in SETS.items():
         path = os.path.join(ART, spec["sheet"]) if "sheet" in spec else SHEET

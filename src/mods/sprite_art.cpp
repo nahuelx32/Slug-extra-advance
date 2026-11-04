@@ -70,6 +70,7 @@ int g_built_count = 0, g_shown_count = 0;
 std::uint16_t g_levels[3][32];
 bool g_faded = false;
 int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;  // arcade.cpp draws this way too.
+bool g_on = false;
 
 std::uint16_t current_part() {
     return msa::read16(msa::read32(kGameData) + kGameDataPart);
@@ -80,6 +81,7 @@ int s16(std::uint32_t addr) {
 }
 
 bool drawing(std::uint32_t, ArmCpuState* cpu) {
+    if (!g_on) return false;
     const auto found = g_rules_of_frame.find(cpu->R[0]);
     if (found == g_rules_of_frame.end() || !gba::g_ws_obj_attr_y_provider) return false;
     const std::uint32_t sp = cpu->R[13];
@@ -231,6 +233,11 @@ bool load() {
     return true;
 }
 
+void changed(bool on) {
+    g_on = on;
+    if (!on) g_blasts.clear();
+}
+
 void install() {
     if (!load()) return;
     msa::replace("sprite_art_draw", kDrawFrame, drawing);
@@ -243,4 +250,4 @@ void install() {
 
 }  // namespace
 
-MSA_FEATURE(sprite_art, "sprite_art", nullptr, install, nullptr);
+MSA_LIVE_FEATURE(sprite_art, "sprite_art", nullptr, install, nullptr, changed);

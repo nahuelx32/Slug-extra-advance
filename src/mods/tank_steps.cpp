@@ -25,9 +25,11 @@ constexpr int kFirstRampRow = 24, kLastRampRow = 40, kStripRow = 48, kHighWallFi
 // Together, 16 pixels wide and 8 tall. The lowest bit is the slope that goes down to the right.
 constexpr std::uint32_t kSlopeLow = 0x00E8u, kSlopeHigh = 0x00ECu;
 
+bool g_on = false;
+
 // At the end of 0x08000EC4, which reads the map: r7 has the word, r12 the x and r5 the row from the top.
 void map_word(std::uint32_t) {
-    if (msa::read32(kFirstLayerRegions) != kLevelRegions) return;
+    if (!g_on || msa::read32(kFirstLayerRegions) != kLevelRegions) return;
     const int x = static_cast<int>(g_cpu.R[12] & 0xFFFFu) & ~7;
     const int y = (kWorldHeight - 1 - static_cast<int>(g_cpu.R[5] & 0xFFFFu)) & ~7;
     if (x < kFirstColumn || y < kFirstRampRow || y > kHighWallLastRow) return;
@@ -57,6 +59,10 @@ void install() {
     msa::before(0x08000F64u, map_word);
 }
 
+void changed(bool on) {
+    g_on = on;
+}
+
 }  // namespace
 
-MSA_FEATURE(tank_steps, "tank_steps", nullptr, install, nullptr);
+MSA_LIVE_FEATURE(tank_steps, "tank_steps", nullptr, install, nullptr, changed);

@@ -14,16 +14,15 @@ Rules set by the player:
 
 Where things stand at the end of 2026-11-04, in the player's order. The rest of this file has the detail of each item.
 
-1. Play the arcade rules with `play_320x224.cmd`: one hit, the fall, the drop from the sky, the continue and its numbers, and `IN` and `OUT` on the tank, as Walter and as Tyra. The player has seen `1UP=n` in play and placed the HUD, and has not said anything about the rest yet. What comes out of this goes first.
-2. The times that are by eye, all in `src/mods/arcade.cpp`, if the player measures them in the arcade, as with the grenade: a frame of the fall (`kStepsForADeathFrame`, 2 steps), how far back it goes (`kDeathSlide`, 45 pixels), the drop and its crouch (`kStepsOfTheDrop`, 14 steps, a frame each until the last), the turn of a number (`kFramesOfTheTurn`, 10 frames each way) and a frame of the signs (`kStepsForASignFrame`, 2 steps).
-3. The menu, item 10, with the selector of item 8. The game's pause goes with it: its window is on the HUD's layer, anchored to the corner, so it is not in the middle of the wide view.
-4. Sound effects, little by little: an effect's number and a file in its place (item 11).
-5. The music, last (item 11). The player's SoundFont is something to try for it.
+1. Done on 2026-11-04: the player played the arcade rules and found them right. Its times feel natural to them as they are, so they stay: a frame of the fall (`kStepsForADeathFrame`, 2 steps), how far back it goes (`kDeathSlide`, 45 pixels), the drop and its crouch (`kStepsOfTheDrop`, 14 steps, a frame each until the last), the turn of a number (`kFramesOfTheTurn`, 10 frames each way) and a frame of the signs (`kStepsForASignFrame`, 2 steps), all in `src/mods/arcade.cpp`.
+2. The new interface, in progress: a new skin over the game's menus, as the player chose, at 320x224 and for now with no art of its own at the back. Done on 2026-11-04, for the player to try: the options menu with all the improvements, the pause, File Select with its questions, Base Camp with its lists, Soldier Select's back, Mission Failed's choices, button icons for each pad, and changing jump, fire and grenade in the options (`CLAUDE.md`, "The interface"). Next: backgrounds of the player's own behind them, the map, the mission's start, "You got a card" and the mission's end.
+3. Sound effects, little by little: an effect's number and a file in its place (item 11). The player will try them later.
+4. The music, last (item 11). The player's SoundFont is something to try for it, also later.
 
 Along the way, as the player has time:
 
 - Scenery painted by hand (item 16) and Neo Geo sprites, as enemies that today are only palettes (item 14).
-- Other deaths, as a knife or an explosion, if the player leaves their sheets. All deaths use the shot's for now, and whether the game can tell them apart has to be researched first.
+- Other deaths, as an explosion, if the player leaves their sheets: the class of what hit is known (`CLAUDE.md`, "What hits"). A knife and the air have the game's own, by the player's choice.
 - Sheets of Tyra for the fall and the drop, if the player wants them: she has Walter's shapes in her colors.
 
 Small things left:
@@ -68,15 +67,15 @@ Also to do: the port's sound is mono. The host opens one channel, and the mixer'
 
 ### 6. Arcade life: one hit kills, then respawn
 
-Done on 2026-11-04, for the player to try: `arcade_life` in `settings.ini`, and `lives` in `[arcade]` there (`CLAUDE.md`, "Arcade rules"). The player falls with the arcade's animation and drops from the sky in place, on a floor, blinking, with `P1` overhead, and if there is no floor to go by, the part starts again. Lives show as `1UP=n` in place of the word LIFE, at the player's request, with the bar empty on foot, as the arcade's. To do: other deaths, if the player leaves their sheets and the game can tell them apart.
+Done on 2026-11-04, for the player to try: `arcade_life` in `settings.ini`, and `lives` in `[arcade]` there (`CLAUDE.md`, "Arcade rules"). The player falls with the arcade's animation and drops from the sky in place, on a floor, blinking, with `P1` overhead, and if there is no floor to go by, the part starts again. Lives show as `1UP=n` in place of the word LIFE, at the player's request, with the bar empty on foot, as the arcade's. Played and approved. A knife and a death in the air keep the game's own frames, at the player's request.
 
 ### 7. Continues
 
-Done on 2026-11-04, for the player to try: `continues` in `[arcade]`. A count from 9 with the player's big numbers, which turn as the arcade's, over the stopped game, and START. After that comes the game's own Mission Failed, whose continue starts the lives anew.
+Done on 2026-11-04, played and approved: `continues` in `[arcade]`. A count from 9 with the player's big numbers, which turn as the arcade's, over the stopped game, and START. After that comes the game's own Mission Failed, whose continue starts the lives anew.
 
 ### 8. Selector of lives, difficulty and continues
 
-Easy once item 10 exists, as lives and continues are two numbers now. The game already asks for difficulty in a new file.
+Lives and continues are in the options menu since 2026-11-04. The game asks for difficulty in a new file, and that stays.
 
 ### 9. Better colors
 
@@ -98,11 +97,17 @@ The art itself is the GBA's, with fewer shades and more dithering than the Neo G
 
 ### 10. Own menu: information, switches, audio, resolution, controls
 
-A menu drawn by the port, without touching the game's own screens. This covers "everything
+The player chose on 2026-11-04 a new skin over the game's menus, with their logic, in place of menus of its own: `CLAUDE.md`, "The interface". What follows is from before that. A menu drawn by the port, without touching the game's own screens. This covers "everything
 configurable from the interface", and it grows with each feature. The framework has an optional interface
 (`GBARECOMP_RUNTIME_UI`, with ImGui), which comes from a project that is not in our copy: check if it can be had,
 or draw our own. Its in-game menu already has an "Enhanced audio" item, which is a good sign. `src/mods/cheats.cpp` already draws a
 simple one for testing, with `g_ws_ui_pixel_provider` and its own font, inside the 320x224.
+
+What there is to replace, seen in pictures from a new file: logos, title, File Select (3 files, Option, Delete, Copy), Difficulty (a window on it, Normal and Hard), Soldier Select, the scene on the boat, Base Camp (Mission, Card, Prisoner, Save, Quit, and "Proceed?"), the map, the mission's start, the pause (Continue, Back to camp), the mission's end and Mission Failed. Base Camp's Card and Prisoner, and File Select's Option, have not been opened yet. All are the GBA's 240x160 in the middle of the canvas.
+
+Measured with a picture over the whole canvas, through `g_ws_obj_paint_row`, on the title, File Select, Difficulty, Soldier Select, a level and the pause. By its key it goes in front of everything (0), under the text of BG0 only (256), under that and the game's frames, in place of its background (512), or behind all that (768). So the same layers the game has can be left over a new picture. It stays inside the 240x160, as `view.cpp` turns on `g_ws_pillarbox` for those screens, which is what paints the black at the sides: a switch to change per screen, not tried. To read for each screen that keeps its logic: where it has its cursor.
+
+The player left the Neo Geo's fonts in `art/sprites/letras.png`, with large letters for titles too, and those are the ones in use.
 
 The player's idea, not decided: a screen at 1920x1080 with the game scaled inside it, and art or information in bars at the sides. Read from the code, it fits how the host works, as the window is already apart from the game's picture:
 

@@ -29,9 +29,13 @@ struct Feature {
     void (*configure)(gbarecomp::RunOptions& opts);
     // After the runtime cleared its seams: install hooks and providers. May be null.
     void (*install)();
-    // At the start of every emulated frame. May be null.
+    // At the start of every emulated frame, while it is on. May be null.
     void (*frame)(const gbarecomp::ExtendedViewFrameInfo& info);
-    bool off = false;  // From settings.ini or MSA_DISABLE, when the game starts.
+    // Not null if it can change as the game runs, from the options menu. It installs even if it starts off, and this
+    // tells it how it is then, with no machine yet, and at each change.
+    void (*changed)(bool on) = nullptr;
+    bool off = false;      // From settings.ini or MSA_DISABLE when the game starts, and from then on by set_feature.
+    bool removed = false;  // By MSA_DISABLE: it is not there at all.
 };
 
 int register_feature(const Feature& feature);
@@ -45,6 +49,22 @@ std::vector<char*> arguments_with_settings(int argc, char** argv);
 std::string next_to_exe(const char* name);
 // A line of settings.ini, as "section.key", or empty if it is not there.
 std::string setting(const char* key);
+// Changes a line of settings.ini, for what reads it from now on and in the file, keeping the rest of the file as it is. That is the file
+// the game read, and the one in the folder above it if it is there, as the play scripts copy that one over it at each start.
+void save_setting(const char* key, const std::string& value);
+// Counts those changes, for what keeps a setting in a variable.
+unsigned settings_version();
+// The same for a line of keybinds.ini, which the host only reads when the game starts. A test, with MSA_SETTINGS, does not write the player's: MSA_KEYBINDS=path says which file it may.
+void save_keybind(const char* section, const char* name, const std::string& value);
+bool feature_on(const char* name);
+bool feature_exists(const char* name);
+// If it can change as the game runs.
+bool feature_live(const char* name);
+void set_feature(const char* name, bool on);
+// The interface draws on all of the canvas, also on the screens that have black around the original picture. From view.cpp.
+void set_canvas_open(bool open);
+// If the continue's picture is up. From arcade.cpp.
+bool continue_on_screen();
 // What the game's map says about a point, with Y growing up: 0 if nothing is there. From view.cpp.
 std::uint16_t map_flags_at(int x, int y);
 
@@ -86,3 +106,5 @@ void write32(std::uint32_t addr, std::uint32_t value);
 
 #define MSA_FEATURE(ident, name, configure_fn, install_fn, frame_fn) \
     static const int ident##_registered = msa::register_feature({name, configure_fn, install_fn, frame_fn})
+#define MSA_LIVE_FEATURE(ident, name, configure_fn, install_fn, frame_fn, changed_fn) \
+    static const int ident##_registered = msa::register_feature({name, configure_fn, install_fn, frame_fn, changed_fn})

@@ -22,6 +22,14 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if ((bias & kResolution) != kResolution65536) bus->io().write16(kSoundBias, static_cast<std::uint16_t>((bias & ~kResolution) | kResolution65536));
 }
 
+// The game's own mix, at the rate it leaves.
+void changed(bool on) {
+    gba::GbaBus* bus = gbarecomp::active_bus();
+    if (on || !bus) return;
+    bus->audio().set_shadow_enabled(false);
+    bus->io().write16(kSoundBias, static_cast<std::uint16_t>(bus->audio().debug_soundbias() & ~kResolution));
+}
+
 }  // namespace
 
-MSA_FEATURE(sound, "better_sound", nullptr, nullptr, frame);
+MSA_LIVE_FEATURE(sound, "better_sound", nullptr, nullptr, frame, changed);

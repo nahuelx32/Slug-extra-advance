@@ -8,10 +8,10 @@ extern "C" std::uint32_t g_runtime_cpu_shift;
 
 namespace {
 
-void install() {
-    g_runtime_cpu_shift = 3u;
+void changed(bool on) {
+    g_runtime_cpu_shift = on ? 3u : 0u;
 }
 
 }  // namespace
 
-MSA_FEATURE(overclock, "overclock", nullptr, install, nullptr);
+MSA_LIVE_FEATURE(overclock, "overclock", nullptr, nullptr, nullptr, changed);

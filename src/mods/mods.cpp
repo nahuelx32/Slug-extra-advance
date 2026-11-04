@@ -6,6 +6,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -59,6 +60,8 @@ int replacement_entry(std::uint32_t addr, int, ArmCpuState* cpu) {
 // settings.ini, as "section.key" and value. See load_settings().
 std::map<std::string, std::string> g_settings;
 std::filesystem::path g_exe_folder;
+std::vector<std::filesystem::path> g_settings_files;
+unsigned g_settings_version = 0u;
 
 std::string trimmed(const std::string& text) {
     const std::size_t first = text.find_first_not_of(" \t\r");
@@ -66,21 +69,84 @@ std::string trimmed(const std::string& text) {
     return text.substr(first, text.find_last_not_of(" \t\r") - first + 1);
 }
 
-bool is_disabled(const char* name) {
+bool in_disable_list(const char* name) {
     if (const char* list = std::getenv("MSA_DISABLE")) {
         const std::string wrapped = "," + std::string(list) + ",";
         if (wrapped.find("," + std::string(name) + ",") != std::string::npos) return true;
     }
+    return false;
+}
+
+bool off_in_settings(const char* name) {
     const auto setting = g_settings.find(std::string("features.") + name);
     return setting != g_settings.end() && setting->second == "0";
+}
+
+Feature* find_feature(const char* name) {
+    for (Feature& feature : features()) {
+        if (std::strcmp(feature.name, name) == 0) return &feature;
+    }
+    return nullptr;
+}
+
+// The line of that key in its section changes, and all the rest stays, comments and line ends. If it is not there, it goes at the end of the section, or of the file with a new one.
+void write_setting(const std::filesystem::path& path, const std::string& section, const std::string& name, const std::string& value) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return;
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+    const std::string end = text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
+    std::vector<std::string> lines;
+    for (std::size_t at = 0; at < text.size();) {
+        const std::size_t stop = text.find('\n', at);
+        std::string line = text.substr(at, stop == std::string::npos ? std::string::npos : stop - at);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        lines.push_back(line);
+        if (stop == std::string::npos) break;
+        at = stop + 1u;
+    }
+    std::string current;
+    std::size_t last_in_section = std::string::npos;
+    bool done = false;
+    for (std::size_t i = 0; i < lines.size() && !done; ++i) {
+        const std::string bare = trimmed(lines[i].substr(0, lines[i].find('#')));
+        if (bare.size() > 2 && bare.front() == '[' && bare.back() == ']') {
+            current = bare.substr(1, bare.size() - 2);
+            if (current == section) last_in_section = i;
+        } else if (current == section) {
+            if (!bare.empty() || (!lines[i].empty() && lines[i].find('#') != std::string::npos)) last_in_section = i;
+            const std::size_t equals = bare.find('=');
+            if (equals != std::string::npos && trimmed(bare.substr(0, equals)) == name) {
+                lines[i] = name + " = " + value;
+                done = true;
+            }
+        }
+    }
+    if (!done) {
+        if (last_in_section != std::string::npos) {
+            lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(last_in_section) + 1, name + " = " + value);
+        } else {
+            lines.push_back("");
+            lines.push_back("[" + section + "]");
+            lines.push_back(name + " = " + value);
+        }
+    }
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        out << lines[i];
+        if (i + 1u < lines.size() || text.empty() || text.back() == '\n') out << end;
+    }
 }
 
 // The runtime clears its seams when it starts, so hooks go in from its callbacks.
 void install_features() {
     if (g_installed) return;
     g_installed = true;
-    for (const Feature& feature : features())
-        if (feature.install && !feature.off) feature.install();
+    for (const Feature& feature : features()) {
+        const bool live = feature.changed && !feature.removed;
+        if (feature.install && (!feature.off || live)) feature.install();
+        if (live) feature.changed(!feature.off);
+    }
     if (!g_before_fns.empty()) g_runtime_fn_entry_hook = entry_hook;
 }
 
@@ -123,6 +189,12 @@ void load_settings(const char* exe) {
     g_exe_folder = std::filesystem::path(exe).parent_path();
     const char* chosen = std::getenv("MSA_SETTINGS");
     const std::filesystem::path path = chosen ? std::filesystem::path(chosen) : g_exe_folder / "settings.ini";
+    g_settings_files.push_back(path);
+    if (!chosen) {
+        std::error_code error;
+        const std::filesystem::path above = g_exe_folder.parent_path() / "settings.ini";
+        if (std::filesystem::exists(above, error)) g_settings_files.push_back(above);
+    }
     std::ifstream file(path);
     if (!file) {
         std::fprintf(stderr, "[msa] no settings in %s\n", path.string().c_str());
@@ -147,6 +219,51 @@ std::string setting(const char* key) {
     return found == g_settings.end() ? std::string() : found->second;
 }
 
+void save_setting(const char* key, const std::string& value) {
+    g_settings[key] = value;
+    ++g_settings_version;
+    const std::string whole(key);
+    const std::size_t dot = whole.find('.');
+    if (dot == std::string::npos) return;
+    for (const std::filesystem::path& path : g_settings_files) write_setting(path, whole.substr(0, dot), whole.substr(dot + 1u), value);
+}
+
+unsigned settings_version() {
+    return g_settings_version;
+}
+
+void save_keybind(const char* section, const char* name, const std::string& value) {
+    if (const char* chosen = std::getenv("MSA_KEYBINDS")) {
+        write_setting(chosen, section, name, value);
+    } else if (!std::getenv("MSA_SETTINGS")) {
+        write_setting(g_exe_folder / "keybinds.ini", section, name, value);
+        write_setting(g_exe_folder.parent_path() / "keybinds.ini", section, name, value);
+    }
+}
+
+bool feature_on(const char* name) {
+    const Feature* feature = find_feature(name);
+    return feature && !feature->off;
+}
+
+bool feature_exists(const char* name) {
+    const Feature* feature = find_feature(name);
+    return feature && !feature->removed;
+}
+
+bool feature_live(const char* name) {
+    const Feature* feature = find_feature(name);
+    return feature && feature->changed && !feature->removed;
+}
+
+void set_feature(const char* name, bool on) {
+    Feature* feature = find_feature(name);
+    if (!feature || !feature->changed || feature->removed || feature->off == !on) return;
+    feature->off = !on;
+    feature->changed(on);
+    std::fprintf(stderr, "[msa] feature %s: %s now\n", feature->name, on ? "on" : "off");
+}
+
 std::vector<char*> arguments_with_settings(int argc, char** argv) {
     // Kept for as long as the game runs. They go before the command line's, which win.
     static std::vector<std::string> added;
@@ -167,7 +284,8 @@ void configure_features(gbarecomp::RunOptions& opts) {
     opts.extended_view_init = on_extended_view_init;
     opts.extended_view_frame = on_frame;
     for (Feature& feature : features()) {
-        feature.off = is_disabled(feature.name);
+        feature.removed = in_disable_list(feature.name);
+        feature.off = feature.removed || off_in_settings(feature.name);
         std::fprintf(stderr, "[msa] feature %s: %s\n", feature.name, feature.off ? "off" : "on");
         if (feature.configure && !feature.off) feature.configure(opts);
     }

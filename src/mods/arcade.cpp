@@ -31,7 +31,8 @@ constexpr std::uint32_t kDoesNothing = 0x08013A11u;  // A state, the game's own,
 constexpr std::uint32_t kNormalBomb = 1u;
 constexpr std::uint32_t kBombsAfterDying = 10u;
 
-constexpr std::uint32_t kDamage = 0x0805DB08u;          // (attacker, target, ?, ?, damage on the stack)
+constexpr std::uint32_t kDamage = 0x0805DB08u;          // (attacker, target, attack's record, ?, damage on the stack)
+constexpr std::uint32_t kAttackClass = 0x08u, kClassKnife = 2u;  // In the record: the player's own knife and the soldiers' are of this class.
 constexpr std::uint32_t kDyingOnGround = 0x08016D54u;   // State: a timer, and when it ends the mark that ends the mission.
 constexpr std::uint32_t kDyingOutOfView = 0x08016E84u;  // State: the same mark, and takes the actor away.
 constexpr std::uint32_t kDyingOnGroundState = 0x08016D55u, kDyingInAirState = 0x08016D89u;  // As the actor has them.
@@ -64,6 +65,9 @@ constexpr std::uint32_t kDying = 0x08016C05u;      // The player's state: what c
 constexpr int kVehicleHeight = 44;
 constexpr int kOutHigher = 8;  // The sign with no life is as tall, with its letters at the bottom.
 constexpr int kPlayerHeight = 38;
+// The level manager, while the mission's end plays, with its big letters (0x08009404 on). No signs then.
+constexpr std::uint32_t kLevelManager = 0x02000100u;
+constexpr std::uint32_t kMissionOverStates[] = {0x08009461u, 0x08009499u, 0x08009501u, 0x08009545u};
 constexpr int kStepsForASignFrame = 2;
 constexpr int kStepsOfP1 = 75;
 
@@ -79,9 +83,8 @@ constexpr std::uint32_t kDrawFrame = 0x080026DCu, kAfterActorDrawn = 0x0801191Fu
 constexpr std::uint32_t kActorPriority = 0x2Fu;
 constexpr std::uint32_t kSpriteList = 0x03000D90u, kSpriteListSize = 12u, kSpriteListDepth = 8u, kSpriteCount = 0x03000C80u;
 
-// The fall when shot: a frame of the sheet for this many steps, staying on the last one until the game's own time of it ends (48 steps, 0x08016D55).
+// The fall when shot on the ground: a frame of the sheet for this many steps, staying on the last one until the game's own time of it ends (48 steps, 0x08016D55). A knife and a death in the air have the game's own.
 constexpr int kStepsForADeathFrame = 2;
-constexpr std::size_t kDeathFrameInAir = 5;  // The player goes on with the rest of the sheet on landing.
 // How far back the player goes on arriving at each frame of the sheet, by eye. The game's own death stays in place.
 constexpr int kDeathSlide[] = {0, 0, 1, 3, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 2, 1, 0, 0, 0};
 constexpr int kFeetCanClimb = 4, kFeetCanDrop = 6;
@@ -90,7 +93,7 @@ constexpr int kStepsOfTheDrop = 14;
 
 // The HUD. Its map is written to this buffer, 64 bytes a row, which goes to VRAM when the byte says so (0x08028DE4 and 0x08028D9C). Row 0 of its panel has the word LIFE in tiles 0x68 to 0x6A, from column 5.
 constexpr std::uint32_t kHudMap = 0x0200B3B0u, kHudMapChanged = 0x0200C3B0u, kHudTiles = 0x0600C000u, kHudDigits = 0x0808B070u;
-constexpr std::uint32_t kLifeColumn = 5u, kLifeTile = 0x68u, kPanelPalette = 0xE000u;
+constexpr std::uint32_t kLifeColumn = 5u, kLifeTile = 0x68u, kPanelEmptyTile = 0x60u, kPanelPalette = 0xE000u;
 constexpr std::uint32_t kFreeTile = 0x3Au;  // After the digits: nothing in the ROM loads tiles from here to 0x3F.
 constexpr std::uint32_t kTileWords = 8u;
 constexpr std::uint32_t kPanelEdge = 0x22222222u;  // The first row of the tiles of that row of the panel.
@@ -133,7 +136,8 @@ int g_spare = 2, g_continues_left = 3;
 bool g_continue_on = false, g_revive_now = false, g_game_over = false, g_level_asked = false, g_caught_inside = false;
 int g_continue_frames = 0;
 int g_p1_until = -1;
-bool g_entering = false, g_fall_on = false;
+bool g_on = false;
+bool g_entering = false, g_fall_on = false, g_by_knife = false, g_died_in_air = false;
 int g_enter_steps = 0;
 std::size_t g_fall_frame = 0u;
 int g_fall_steps = 0, g_fall_x = 0, g_fall_y = 0, g_fall_look = 0;
@@ -164,10 +168,18 @@ const PlayerArt& player_art() {
     return g_art[msa::read8(player_data()) != 0u ? 1 : 0];
 }
 
+int setting_number(const char* key, int otherwise) {
+    const std::string value = msa::setting(key);
+    return value.empty() ? otherwise : std::atoi(value.c_str());
+}
+
+// Those numbers count from each new mission, also when they change in the options menu.
 void new_mission() {
+    g_lives = std::max(setting_number("arcade.lives", 3), 1);
+    g_continues = setting_number("arcade.continues", 3);
     g_spare = g_lives - 1;
     g_continues_left = g_continues;
-    g_continue_on = g_revive_now = g_game_over = g_entering = false;
+    g_continue_on = g_revive_now = g_game_over = g_entering = g_by_knife = g_died_in_air = false;
     g_screen_count = 0;
     g_p1_until = -1;
     std::fprintf(stderr, "[msa] arcade: lives and continues anew\n");
@@ -175,9 +187,12 @@ void new_mission() {
 
 // Any hit is the last: the game goes on as for the one that takes the last of the life.
 void damage_coming(std::uint32_t) {
-    if (g_cpu.R[1] != kPlayer) return;
+    if (!g_on || g_cpu.R[1] != kPlayer) return;
     if ((msa::read32(g_cpu.R[13] + 4u) & 0xFFFFu) == 0u || (msa::read8(kPlayer + kActorFlags) & (kFlagDead | kFlagSafe)) != 0u) return;
     write16(kPlayer + kActorLife, 1u);
+    const std::uint32_t attack_class = msa::read16(g_cpu.R[2] + kAttackClass);
+    g_by_knife = attack_class == kClassKnife;
+    std::fprintf(stderr, "[msa] arcade: hit by class %u\n", attack_class);
 }
 
 // 0x08008C48(x): how low the player can go at x, from pairs of an x and a y.
@@ -303,6 +318,7 @@ bool revive(ArmCpuState* cpu) {
     int x = 0, y = 0;
     const std::uint32_t data = player_data();
     const std::uint32_t flags = msa::read16(kLevelFlags);
+    g_by_knife = g_died_in_air = false;
     const bool on_foot = (flags & 0x48u) == 0u;
     const bool placed = on_foot && place_to_come_back(&x, &y);
 
@@ -379,18 +395,19 @@ bool dying_on_ground(std::uint32_t, ArmCpuState* cpu) {
         msa::guest_return(cpu);
         return true;
     }
-    if (msa::read32(msa::read32(cpu->R[0] + kActorData) + kDataTimer) != 1u) return false;
+    if (!g_on || msa::read32(msa::read32(cpu->R[0] + kActorData) + kDataTimer) != 1u) return false;
     return death_over(cpu);
 }
 
 bool dying_out_of_view(std::uint32_t, ArmCpuState* cpu) {
-    return death_over(cpu);
+    return g_on && death_over(cpu);
 }
 
 void show_lives();
 
 // While the continue counts down, the logic stops, as in the game's pause, with the picture dimmed.
 bool pause_step(std::uint32_t, ArmCpuState* cpu) {
+    if (!g_on) return false;
     show_lives();  // This is once a frame and only in a level: other screens can have other tiles where the HUD's are.
     if (!g_continue_on) return false;
     if ((msa::read16(kButtonsPressed) & kButtonStart) != 0) {
@@ -426,7 +443,7 @@ void level_loading(std::uint32_t) {
 
 // On foot the bar is empty, as the arcade's. Riding, it has the vehicle's life, and the game draws it orange.
 void life_bar_value(std::uint32_t) {
-    if (g_cpu.R[14] != kAfterLifeBarValue || msa::read16(kVehicle) != 0u) return;
+    if (!g_on || g_cpu.R[14] != kAfterLifeBarValue || msa::read16(kVehicle) != 0u) return;
     g_cpu.R[0] = 0u;
     g_cpu.R[1] = 50u;
 }
@@ -480,10 +497,12 @@ void add_sign(const Cels& set, int step, int x, int bottom) {
     g_built[g_built_count++] = {&cel, x + cel.left, bottom + cel.top, kKeyWorld};
 }
 
+// Only for what is shot at the player on the ground. One who dies in the air lands in the same state, with the game's own frames.
 bool player_falling() {
-    if ((msa::read8(kPlayer + kActorFlags) & kFlagDead) == 0u) return false;
+    if (!g_on || (msa::read8(kPlayer + kActorFlags) & kFlagDead) == 0u) return false;
     const std::uint32_t state = msa::read32(kPlayer + kActorState);
-    return (state == kDyingOnGroundState || state == kDyingInAirState) && !player_art().shot[0].empty();
+    if (state == kDyingInAirState) g_died_in_air = true;
+    return state == kDyingOnGroundState && !g_by_knife && !g_died_in_air && !player_art().shot[0].empty();
 }
 
 // The game's own frames of the player give way to the sheet's.
@@ -534,11 +553,10 @@ void add_fall(int camera_x, int camera_y) {
         g_fall_look = msa::read8(kPlayer + kActorFlip) & 1u;
     }
     const Cels& cels = player_art().shot[g_fall_look];
-    const bool in_air = msa::read32(kPlayer + kActorState) == kDyingInAirState;
-    if (++g_fall_steps >= kStepsForADeathFrame && g_fall_frame + 1u < cels.size() && !(in_air && g_fall_frame >= kDeathFrameInAir)) {
+    if (++g_fall_steps >= kStepsForADeathFrame && g_fall_frame + 1u < cels.size()) {
         g_fall_steps = 0;
         ++g_fall_frame;
-        if (!in_air && g_fall_frame < std::size(kDeathSlide)) slide_back(kDeathSlide[g_fall_frame], x, y);
+        if (g_fall_frame < std::size(kDeathSlide)) slide_back(kDeathSlide[g_fall_frame], x, y);
     }
     add_player_cel(cels[g_fall_frame], x + g_fall_x - camera_x, 160 - (y + g_fall_y - camera_y));
 }
@@ -556,13 +574,15 @@ void sorted_to_oam_buffer(std::uint32_t) {
         return true;
     };
     int x = 0, y = 0;
-    for (std::uint32_t i = 0u; i < kPoolSize; ++i) {
-        const std::uint32_t actor = kPool + i * kActorSize;
-        const std::uint32_t state = msa::read32(actor + kActorState);
-        const bool free_one = in_list(kFreeStates, state), no_life = in_list(kNoLifeStates, state);
-        if ((free_one || no_life) && on_screen(actor, &x, &y)) add_sign(free_one ? g_in : g_out, step, x, y - kVehicleHeight - (free_one ? 0 : kOutHigher));
+    if (g_on && !in_list(kMissionOverStates, msa::read32(kLevelManager + kActorState))) {
+        for (std::uint32_t i = 0u; i < kPoolSize; ++i) {
+            const std::uint32_t actor = kPool + i * kActorSize;
+            const std::uint32_t state = msa::read32(actor + kActorState);
+            const bool free_one = in_list(kFreeStates, state), no_life = in_list(kNoLifeStates, state);
+            if ((free_one || no_life) && on_screen(actor, &x, &y)) add_sign(free_one ? g_in : g_out, step, x, y - kVehicleHeight - (free_one ? 0 : kOutHigher));
+        }
+        if (step < g_p1_until && msa::read16(kVehicle) == 0u && on_screen(kPlayer, &x, &y)) add_sign(g_p1, step, x, y - kPlayerHeight);
     }
-    if (step < g_p1_until && msa::read16(kVehicle) == 0u && on_screen(kPlayer, &x, &y)) add_sign(g_p1, step, x, y - kPlayerHeight);
     if (player_falling()) {
         add_fall(camera_x, camera_y);
     } else {
@@ -608,7 +628,7 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
 
 // In the game a tank that blows up throws out whoever stayed in it, unhurt. Here staying in is a life, as the sign says.
 void tank_blows(std::uint32_t) {
-    g_caught_inside = msa::read16(kVehicle) == (g_cpu.R[0] & 0xFFFFu);
+    g_caught_inside = g_on && msa::read16(kVehicle) == (g_cpu.R[0] & 0xFFFFu);
 }
 
 // A number as wide as it is at this point of its second, around its middle.
@@ -714,14 +734,19 @@ bool load_art() {
     return static_cast<bool>(file);
 }
 
-int setting_number(const char* key, int otherwise) {
-    const std::string value = msa::setting(key);
-    return value.empty() ? otherwise : std::atoi(value.c_str());
+// Off, the word LIFE comes back. The rest of what it changed is only while it is on, as the bar's value.
+void changed(bool on) {
+    g_on = on;
+    if (on) return;
+    g_screen_count = 0;
+    g_continue_on = false;
+    const std::uint32_t first = kHudMap + kLifeColumn * 2u;
+    if (msa::read16(first) != (kPanelPalette | kFreeTile)) return;
+    for (std::uint32_t column = 0u; column < 5u; ++column) write16(first + column * 2u, kPanelPalette | (column < 3u ? kLifeTile + column : kPanelEmptyTile));
+    write8(kHudMapChanged, 0xFFu);
 }
 
 void install() {
-    g_lives = std::max(setting_number("arcade.lives", 3), 1);
-    g_continues = setting_number("arcade.continues", 3);
     new_mission();
     const bool art = load_art();
     std::fprintf(stderr, "[msa] arcade: %d lives, %d continues, %s\n", g_lives, g_continues, art ? "with its pictures" : "no pictures");
@@ -744,4 +769,8 @@ void install() {
 
 }  // namespace
 
-MSA_FEATURE(arcade_life, "arcade_life", nullptr, install, frame);
+bool msa::continue_on_screen() {
+    return g_continue_on;
+}
+
+MSA_LIVE_FEATURE(arcade_life, "arcade_life", nullptr, install, frame, changed);

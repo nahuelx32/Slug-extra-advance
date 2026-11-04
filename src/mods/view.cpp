@@ -128,6 +128,8 @@ Layer g_layers[4];  // By hardware background number.
 // The HUD on the canvas, in pixels, from settings.ini: below its top, and off its left, and how much lower its panel goes than the soldier's picture.
 int g_hud_down = 7, g_hud_left = 7, g_hud_panel_down = 4;
 bool g_hud_panel_on = false;
+unsigned g_hud_settings_seen = ~0u;
+bool g_canvas_open = false;
 // The panel starts at column 3 of the HUD's map, with this tile at the corner, and has its first 3 rows: 0x08029558 writes it from the map at 0x0808569D to the buffer at 0x0200B3B0.
 constexpr std::uint32_t kHudPanelCorner = 0x0200B3B6u, kHudPanelCornerTile = 0x064u;
 constexpr int kHudPanelLeft = 24, kHudPanelBottom = 24;
@@ -1087,7 +1089,7 @@ void place_view() {
     // Menus have nothing to show around the original picture: black around them. The boat at the start of the
     // game stays as it was too: it is a scene, and its open landscape shows the reflection at the sides.
     g_scrolling_world = has_world && world_width > kNativeWidth && level->regions != kBoatSceneRegions;
-    gba::g_ws_pillarbox = g_scrolling_world ? 0 : 1;
+    gba::g_ws_pillarbox = g_scrolling_world || g_canvas_open ? 0 : 1;
     gba::g_ws_bg_xy_provider = g_scrolling_world ? map_layer : nullptr;
     if (g_scrolling_world) {
         // The picture stays inside the canvas, also when an earthquake takes it out of the world. A new
@@ -1109,7 +1111,20 @@ void place_view() {
     g_new_step = false;
 }
 
+// They can change as the game runs, in the options menu.
+void read_hud_settings() {
+    const auto hud_setting = [](const char* key, int* value, int most) {
+        const std::string text = msa::setting(key);
+        if (!text.empty()) *value = std::clamp(std::atoi(text.c_str()), 0, most);
+    };
+    hud_setting("hud.down", &g_hud_down, kExtraRows);
+    hud_setting("hud.panel_down", &g_hud_panel_down, kExtraRows);
+    hud_setting("hud.left", &g_hud_left, kWidth - kNativeWidth);
+    g_hud_settings_seen = msa::settings_version();
+}
+
 void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
+    if (g_hud_settings_seen != msa::settings_version()) read_hud_settings();
     g_io = info.io;
     g_frame_count = info.frame_count;
     place_view();
@@ -1132,13 +1147,6 @@ void configure(gbarecomp::RunOptions& opts) {
 }
 
 void install() {
-    const auto hud_setting = [](const char* key, int* value, int most) {
-        const std::string text = msa::setting(key);
-        if (!text.empty()) *value = std::clamp(std::atoi(text.c_str()), 0, most);
-    };
-    hud_setting("hud.down", &g_hud_down, kExtraRows);
-    hud_setting("hud.panel_down", &g_hud_panel_down, kExtraRows);
-    hud_setting("hud.left", &g_hud_left, kWidth - kNativeWidth);
     gba::g_ws_tilemap_provider = margin_tile;
     gba::g_ws_authored_margin_layers = 1;
     gba::g_ws_bg_xy_provider_layers = 0x1u;
@@ -1190,6 +1198,14 @@ bool view_layer_row(int bg, int y, ViewLayerRow* row) {
 
 std::uint16_t map_flags_at(int x, int y) {
     return ::map_flags_at(x, y);
+}
+
+}  // namespace msa
+
+namespace msa {
+
+void set_canvas_open(bool open) {
+    g_canvas_open = open;
 }
 
 }  // namespace msa

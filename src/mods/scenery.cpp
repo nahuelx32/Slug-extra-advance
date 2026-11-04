@@ -73,7 +73,10 @@ void load(const std::filesystem::path& path) {
     }
 }
 
+bool g_on = false;
+
 int paint_row(int bg, int y, gba::WsBgPaintRow* row) {
+    if (!g_on) return 0;
     msa::ViewLayerRow layer;
     if (!msa::view_layer_row(bg, y, &layer)) return 0;
     const auto found = g_paints.find(layer.regions);
@@ -107,11 +110,16 @@ void install() {
     msa::before(kSendPalettes, palettes_sent);
 }
 
+void changed(bool on) {
+    g_on = on;
+}
+
 }  // namespace
 
 namespace msa {
 
 int painted_bottom(std::uint32_t regions, int column) {
+    if (!g_on) return 0;
     const auto found = g_paints.find(regions);
     if (found == g_paints.end() || column < 0 || column >= static_cast<int>(found->second.bottoms.size())) return 0;
     return found->second.bottoms[static_cast<std::size_t>(column)];
@@ -119,4 +127,4 @@ int painted_bottom(std::uint32_t regions, int column) {
 
 }  // namespace msa
 
-MSA_FEATURE(scenery, "scenery", nullptr, install, nullptr);
+MSA_LIVE_FEATURE(scenery, "scenery", nullptr, install, nullptr, changed);
