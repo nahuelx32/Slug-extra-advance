@@ -88,7 +88,7 @@ constexpr std::uint8_t kOnGround = 0x80u;
 // has settled: the game keeps them 32 rows up from the bottom of its 160.
 constexpr int kPlayerRow = kCenteredTop + kNativeHeight - 32;
 // The move in the game's physics: its work area holds x and y, then their velocities (all 16.16).
-constexpr std::uint32_t kMoveArea = 0x03004590u;
+constexpr std::uint32_t kMoveArea = 0x03004590u, kMoveActor = 0x28u;
 constexpr std::uint32_t kMoveBox = 0x03004500u;        // Pointer to x, y, width, height, from the camera.
 constexpr std::uint32_t kPlayerMoveBox = 0x083CDB48u;  // 16, -16, 208, 168: the only box in use.
 constexpr std::uint32_t kMoveFreeX = 0x03004508u;
@@ -136,12 +136,15 @@ constexpr int kHudPanelLeft = 24, kHudPanelRight = 144, kHudPanelBottom = 24;
 int g_native_left = kCenteredLeft;
 int g_native_top = kCenteredTop;
 int g_canvas_top = 0;
+int g_canvas_left = 0;
+int g_level_x = 0, g_level_y = 0;  // Where the level's layer is, as the game has it now.
 int g_left_offset = -kCenteredLeft;  // Where the canvas starts sideways, from the camera.
 int g_top_position = 0;  // The same, with its fraction: see kTopUnit.
 int g_top_speed = 0;
 bool g_new_step = false;  // This frame shows a new step of the game: see next_canvas_top.
 std::uint32_t g_animated_frames[kAnimatedMax];  // Each animated area's frame, as this frame shows it.
 int g_ground_top = 0;  // Where the canvas wants to be for the ground the player last stood on.
+constexpr int kUpperFeetRow = 48;  // With two soldiers in view, how far down the canvas the feet of the higher one are at least, so that it is seen.
 int g_world_width = 0;
 int g_world_height = 0;
 bool g_scrolling_world = false;
@@ -273,14 +276,8 @@ int cell_edge_pixels(int bg, const Layer& layer, int column, int row, bool botto
     return solid;
 }
 
-int margin_tile(int bg, int hw_x, int screen_y, std::uint16_t* out_entry) {
-    if (bg < 1 || bg > 3 || !g_layers[bg].active) return gba::kWsTilemapUnavailable;
-    const Layer& layer = g_layers[bg];
-    // The scroll as it is now, as the renderer takes the pixels inside each tile from it.
-    const std::uint32_t scroll = 0x10u + static_cast<std::uint32_t>(bg) * 4u;
-    const int layer_y = unwrap_scroll(layer.y, g_io[scroll + 2u]);
-    int world_x = unwrap_scroll(layer.x, g_io[scroll]) + hw_x;
-    const int world_y = layer_y + screen_y;
+// What a layer has at a place of its own, with picture_top the row where the original picture starts. False if it has nothing.
+bool layer_entry(int bg, const Layer& layer, int world_x, int world_y, int picture_top, std::uint16_t* out_entry) {
     // A room narrower than the canvas reflects past its sides, as far layers do past their top and bottom.
     // A layer can be narrower than the room too.
     std::uint16_t flip = 0u;
@@ -291,7 +288,7 @@ int margin_tile(int bg, int hw_x, int screen_y, std::uint16_t* out_entry) {
         if (place >= size) flip = 0x0400u;
     }
     if (!layer.parallax) {
-        if (world_x < 0 || world_x >= g_world_width) return gba::kWsTilemapUnavailable;
+        if (world_x < 0 || world_x >= g_world_width) return false;
         // Past the art of this column, what the edge of the map cut goes on: its last row of cells
         // repeats. Above the world, anything that touches the edge, such as tree trunks. Below the art,
         // only solid ground, as a net or some logs would look wrong repeated, and only if the original
@@ -300,18 +297,28 @@ int margin_tile(int bg, int hw_x, int screen_y, std::uint16_t* out_entry) {
         const int column = world_x / kCellSize;
         const int art_bottom = std::min(column_art_bottom(layer, column), g_world_height);
         const bool above = world_y < 0;
-        const bool below = !above && art_bottom != 0 && world_y >= art_bottom && art_bottom >= layer_y + kNativeHeight;
+        const bool below = !above && art_bottom != 0 && world_y >= art_bottom && art_bottom >= picture_top + kNativeHeight;
         if (above || below) {
             const int row = above ? 0 : art_bottom / kCellSize - 1;
             const int solid = cell_edge_pixels(bg, layer, column, row, below);
-            if (above ? solid == 0 : solid < 16) return gba::kWsTilemapUnavailable;
+            if (above ? solid == 0 : solid < 16) return false;
             *out_entry = level_tile(layer, world_x >> 3, row * 2 + wrap(world_y >> 3, 2)) ^ flip;
-            return gba::kWsTilemapReplace;
+            return true;
         }
-        if (world_y >= g_world_height) return gba::kWsTilemapUnavailable;
+        if (world_y >= g_world_height) return false;
     }
     *out_entry = level_tile(layer, world_x >> 3, world_y >> 3) ^ flip;
-    return gba::kWsTilemapReplace;
+    return true;
+}
+
+int margin_tile(int bg, int hw_x, int screen_y, std::uint16_t* out_entry) {
+    if (bg < 1 || bg > 3 || !g_layers[bg].active) return gba::kWsTilemapUnavailable;
+    const Layer& layer = g_layers[bg];
+    // The scroll as it is now, as the renderer takes the pixels inside each tile from it.
+    const std::uint32_t scroll = 0x10u + static_cast<std::uint32_t>(bg) * 4u;
+    const int layer_y = unwrap_scroll(layer.y, g_io[scroll + 2u]);
+    const int world_x = unwrap_scroll(layer.x, g_io[scroll]) + hw_x;
+    return layer_entry(bg, layer, world_x, layer_y + screen_y, layer_y, out_entry) ? gba::kWsTilemapReplace : gba::kWsTilemapUnavailable;
 }
 
 int map_layer(int bg, int x, int y, int* source_x, int* source_y) {
@@ -899,7 +906,8 @@ bool move_inside_view(std::uint32_t, ArmCpuState* cpu) {
     msa::write32(moved_x, msa::read32(moved_x) + msa::read32(x));
     msa::write32(moved_y, msa::read32(moved_y) + msa::read32(y));
     bool limited = false;
-    if (msa::read8(kMoveFreeX) == 0u) {
+    // Who the view has left out has no walls: it has to be able to get back, or go elsewhere.
+    if (msa::read8(kMoveFreeX) == 0u && !msa::left_out_moves(msa::read32(kMoveArea + kMoveActor))) {
         // A room narrower than the canvas goes on past its sides as a reflection, for the game's map too (map_x).
         limited |= limit_move(x, moved_x, static_cast<std::int32_t>(msa::read32(kCameraFixedX)),
                               canvas.left + s16(kPlayerMoveBox) - s16(kCameraX), kWidth - 2 * s16(kPlayerMoveBox));
@@ -960,9 +968,14 @@ int next_canvas_top(int camera_y, int canvas_left, int world_height, const Layer
     }
 
     const int centered = camera_y - kCenteredTop;
-    const std::uint32_t followed = msa::followed_soldier();
+    std::uint32_t followed = 0u, also = 0u;
+    msa::followed_soldiers(&followed, &also);
     if (new_world) {
         g_ground_top = centered;
+    } else if (also != 0u) {
+        // Two: by the ground of the lower one, as for one, and higher if the other one would not be seen.
+        const int one = world_height - msa::soldier_ground(0), other = world_height - msa::soldier_ground(1);
+        g_ground_top = std::min(std::max(std::max(one, other) - kPlayerRow, centered), std::min(one, other) - kUpperFeetRow);
     } else if (followed != 0u && (msa::read8(followed + kActorFlip) & kOnGround) != 0u) {
         const int feet = world_height - s16(msa::read32(followed + kActorBody) + kBodyY);
         g_ground_top = std::max(feet - kPlayerRow, centered);
@@ -1007,6 +1020,14 @@ int far_layer_start(int canvas, int canvas_size, int world, int layer_size, int 
     return (((canvas + centered) * ratio) >> 8) - centered;
 }
 
+// Where a far layer starts up and down for a canvas at some row of the world.
+int far_layer_start_y(const Layer& layer, std::uint32_t base, int canvas_top) {
+    const int layer_height = msa::read16(base + kLayerWorldHeight);
+    // The back of the final battle of Mission 5 stays still, at the player's request.
+    if (layer.regions == kFinalBattleBackRegions) return (layer_height - kHeight) / 2;
+    return far_layer_start(canvas_top, kHeight, g_world_height, layer_height, msa::read16(base + kLayerRatioY), kCenteredTop);
+}
+
 // The game places far layers from its camera, for the original picture. On the canvas they must
 // depend only on where the canvas is, or they slide when the picture moves inside it. The hardware's
 // scroll is the camera times the ratio, plus whatever else the game adds to the layer, which stays.
@@ -1022,12 +1043,7 @@ void place_far_layers(int camera_x, int camera_y) {
         layer.shift_x = g_native_left - ((camera_x * ratio_x) >> 8) +
                         far_layer_start(camera_x - g_native_left, kWidth, g_world_width,
                                         msa::read16(base + kLayerWorldWidth), ratio_x, kCenteredLeft);
-        const int layer_height = msa::read16(base + kLayerWorldHeight);
-        // The back of the final battle of Mission 5 stays still, at the player's request.
-        const int start_y = layer.regions == kFinalBattleBackRegions
-                                ? (layer_height - kHeight) / 2
-                                : far_layer_start(g_canvas_top, kHeight, g_world_height, layer_height, ratio_y, kCenteredTop);
-        layer.shift_y = g_native_top - ((camera_y * ratio_y) >> 8) + start_y;
+        layer.shift_y = g_native_top - ((camera_y * ratio_y) >> 8) + far_layer_start_y(layer, base, g_canvas_top);
         if (layer.shift_x != 0 || layer.shift_y != 0) mapped |= 1u << (id + 1);
     }
     gba::g_ws_bg_xy_provider_layers = mapped;
@@ -1105,6 +1121,9 @@ void place_view() {
         if (new_world) g_left_offset = wanted;
         else if (g_new_step) g_left_offset += std::clamp(wanted - g_left_offset, -kLeftStep, kLeftStep);
         const int canvas_left = camera_x + g_left_offset;
+        g_canvas_left = canvas_left;
+        g_level_x = camera_x;
+        g_level_y = camera_y;
         // The boat's scene only gets here with art, whose sky goes on above the world: the canvas shows that, and ends where the sea ends, rather than repeat its last row.
         g_canvas_top = next_canvas_top(camera_y, canvas_left, world_height, *level, has_far_layer || level->regions == kBoatSceneRegions, new_world, g_new_step);
         g_native_left = camera_x - canvas_left;
@@ -1207,6 +1226,71 @@ bool view_layer_row(int bg, int y, ViewLayerRow* row) {
 
 std::uint16_t map_flags_at(int x, int y) {
     return ::map_flags_at(x, y);
+}
+
+// Reads the level's data, as margin_tile does, and places far layers as for a canvas around this place, so it does not depend on the real one. Sprites are not in it.
+void level_window(int left, int y_of_first_row, int width, int height, std::uint16_t* pixels) {
+    constexpr std::uint32_t kBackgroundColors = 0x03001EA8u;
+    std::fill(pixels, pixels + static_cast<std::ptrdiff_t>(width) * height, static_cast<std::uint16_t>(msa::read16(kBackgroundColors) | 0x8000u));
+    if (g_io == nullptr || !g_scrolling_world) return;
+    const int top = g_world_height - y_of_first_row;
+    const int canvas_left = left + width / 2 - kWidth / 2, canvas_top = top + height / 2 - kHeight / 2;
+    for (int priority = 3; priority >= 0; --priority) {
+        for (int bg = 3; bg >= 1; --bg) {
+            const Layer& layer = g_layers[bg];
+            const std::uint32_t control = 0x08u + static_cast<std::uint32_t>(bg) * 2u;
+            if (!layer.active || (g_io[control] & 3) != priority) continue;
+            const std::uint32_t characters = 0x06000000u + ((g_io[control] >> 2) & 3u) * 0x4000u;
+            const bool wide_colors = (g_io[control] & 0x80u) != 0u;
+            // A layer the game moves on its own keeps that, and a far one goes by this window as it does by the canvas.
+            int first_x = left + layer.x - g_level_x, first_y = top + layer.y - g_level_y;
+            if ((gba::g_ws_bg_xy_provider_layers & (1u << bg)) != 0u) {
+                const std::uint32_t base = kLayers + static_cast<std::uint32_t>(layer.index) * kLayerSize;
+                const int world_width = msa::read16(base + kLayerWorldWidth), ratio_x = msa::read16(base + kLayerRatioX);
+                first_x = layer.x - g_native_left + layer.shift_x - far_layer_start(g_canvas_left, kWidth, g_world_width, world_width, ratio_x, kCenteredLeft) +
+                          far_layer_start(canvas_left, kWidth, g_world_width, world_width, ratio_x, kCenteredLeft) + left - canvas_left;
+                first_y = layer.y - g_native_top + layer.shift_y - far_layer_start_y(layer, base, g_canvas_top) + far_layer_start_y(layer, base, canvas_top) + top - canvas_top;
+            }
+            PaintedLayer paint;
+            const bool painted = painted_layer(layer.regions, &paint);
+            const int art_left = layer.cell_x0 * kCellSize, art_width = (layer.cell_x1 - layer.cell_x0 + 1) * kCellSize;
+            for (int row = 0; row < height; ++row) {
+                const int y = first_y + row;
+                int tile_x = 0x7FFFFFFF;
+                std::uint16_t entry = 0u;
+                bool has_entry = false;
+                for (int column = 0; column < width; ++column) {
+                    std::uint16_t& pixel = pixels[static_cast<std::ptrdiff_t>(row) * width + column];
+                    const int x = first_x + column;
+                    if (painted) {
+                        const int along = (layer.parallax ? art_left + wrap(x - art_left, art_width) : x) - paint.left, line = y - paint.top;
+                        const std::uint16_t art = along >= 0 && along < paint.width && line >= 0 && line < paint.height ? paint.pixels[static_cast<std::ptrdiff_t>(line) * paint.width + along] : static_cast<std::uint16_t>(0u);
+                        if ((art & 0x8000u) != 0u) pixel = art;
+                        if (art != 0u) continue;
+                    }
+                    if ((x >> 3) != tile_x) {
+                        tile_x = x >> 3;
+                        // Far enough up that what is under the art goes on, as it does under the picture.
+                        has_entry = layer_entry(bg, layer, x, y, -0x4000, &entry);
+                    }
+                    if (!has_entry) continue;
+                    const std::uint32_t tile = entry & 0x3FFu;
+                    const std::uint32_t along = static_cast<std::uint32_t>((entry & 0x0400u) != 0u ? 7 - (x & 7) : x & 7), line = static_cast<std::uint32_t>((entry & 0x0800u) != 0u ? 7 - (y & 7) : y & 7);
+                    std::uint32_t color = kBackgroundColors;
+                    if (wide_colors) {
+                        const std::uint32_t value = msa::read8(characters + tile * 64u + line * 8u + along);
+                        if (value == 0u) continue;
+                        color += value * 2u;
+                    } else {
+                        const std::uint32_t byte = msa::read8(characters + tile * 32u + line * 4u + along / 2u), value = (along & 1u) != 0u ? byte >> 4 : byte & 15u;
+                        if (value == 0u) continue;
+                        color += static_cast<std::uint32_t>(entry >> 12) * 32u + value * 2u;
+                    }
+                    pixel = static_cast<std::uint16_t>(msa::read16(color) | 0x8000u);
+                }
+            }
+        }
+    }
 }
 
 }  // namespace msa

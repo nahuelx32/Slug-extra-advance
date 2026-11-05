@@ -252,7 +252,7 @@ def add_flame_sets(sets, sequences):
 
 
 # For src/mods/arcade.cpp, build/arcade_art.bin. The signs are cells in a row, 1 pixel of white between them, on flat green or cyan, as the player's sheets have them.
-SIGNS = {"in": "ingreso tanque.png", "out": "out tanque.png", "p1": "player 1 en la cabeza.png"}
+SIGNS = {"in": "ingreso tanque.png", "out": "out tanque.png", "p1": "player 1 en la cabeza.png", "p2": "player 2 en la cabeza.png"}
 ARCADE_TARGET = os.path.join(ROOT, "build", "arcade_art.bin")
 NUMBERS = "numeros.png"  # In the order 1 to 9, and 0.
 # That sheet has the shape of the 8 in the player's picture of the arcade, pixel by pixel, with greens where the picture has blues, and they chose the picture's. Other colors stay as a sheet has them.
@@ -336,8 +336,9 @@ def text_cel(text, scale):
     return [(-width // 2, -height // 2, width, height, codes)]
 
 
-# The player's own animations: frames in a row on a flat background, with the feet on one line. Both sheets are in Walter's colors, and Tyra's come from them, entry by entry of their palettes.
+# The player's own animations: frames in a row on a flat or an empty background, with the feet on one line. Walter's are in his colors. Tyra's own are in hers, and what she has no sheet for comes from his, entry by entry of their palettes.
 PLAYER_SHEETS = {"shot": "muerte por proyectiles.png", "sky": "animacion de reaparicion.png"}
+TYRA_SHEETS = {"shot": "tyra muerte.png", "sky": "tyra animacion de reaparicion.png"}
 WALTER, TYRA = 0x000, 0x003
 # From the player's picture of the arcade's continue, where it has the game behind: white to blue, with the black that touches them. The title keeps the place it has there, from the middle of that screen, 304 by 224.
 CONTINUE_PICTURE = "hud continue.png"
@@ -363,8 +364,9 @@ def palette_with_changes(palette_id):
 
 def cut_player_sheet(path, recolor=None):
     """Each frame around the middle of its cell, with the feet at 0. recolor: a color for each color in the sheet."""
-    pixels = np.array(Image.open(path).convert("RGB"))
-    art = (pixels != pixels[0, 0]).any(axis=2)
+    image = np.array(Image.open(path).convert("RGBA"))
+    pixels = image[:, :, :3]
+    art = image[:, :, 3] >= 128 if (image[:, :, 3] < 128).any() else (pixels != pixels[0, 0]).any(axis=2)
     frames = cut_row(art, 0, art.shape[0], 60)
     feet = int(np.median([frame[3] for frame in frames]))
     cels = []
@@ -429,9 +431,12 @@ def write_arcade_art():
         for name, (box, in_place) in PICTURE_TEXTS.items():
             sets[name] = cut_picture_text(path, box, in_place)
     for name, sheet in PLAYER_SHEETS.items():
-        path = os.path.join(ART, sheet)
+        path, own = os.path.join(ART, sheet), os.path.join(ART, TYRA_SHEETS[name])
         if os.path.exists(path):
             sets[name] = cut_player_sheet(path)
+        if os.path.exists(own):
+            sets[name + "_t"] = cut_player_sheet(own)
+        elif os.path.exists(path):
             sets[name + "_t"] = cut_player_sheet(path, walter_to_tyra(path))
     with open(ARCADE_TARGET, "wb") as f:
         f.write(b"MSAA" + struct.pack("<I", len(sets)))

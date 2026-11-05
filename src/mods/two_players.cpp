@@ -5,6 +5,7 @@
 // to come back on with its Start. See CLAUDE.md, "Two players".
 #include "mods.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -28,7 +29,7 @@ constexpr std::uint32_t kPrevious = 0xCu, kNext = 0x10u, kParent = 0x14u, kState
 constexpr std::uint32_t kAnimationFrame = 4u;
 constexpr std::uint32_t kBodyLocalX = 0u, kBodyX = 0x14u, kBodyY = 0x18u, kBodyLastX = 0x1Cu;
 constexpr std::uint32_t kDataCharacter = 0u, kDataIndex = 1u, kDataOver = 0xBu, kDataBlink = 0x18u, kDataBlinkOn = 0x4Au, kDataWeapons = 0x5Cu;
-constexpr std::uint32_t kOnGround = 0x80u, kIsDead = 0x80u, kIsSafe = 0x40u, kBlinking = 0x04u;
+constexpr std::uint32_t kOnGround = 0x80u, kIsDead = 0x80u, kIsSafe = 0x40u, kBlinking = 0x04u, kDataStates = 0x4Bu, kNotPlaying = 0x10u;
 constexpr std::uint32_t kBlinkSteps = 90u, kBlinkAfterStart = 45u;
 
 constexpr std::uint32_t kCurrentActor = 0x02000630u, kFreeList = 0x02004890u, kFreeCount = 0x020002A0u;
@@ -39,14 +40,15 @@ constexpr std::uint32_t kActorLoop = 0x080043BAu, kUpdateButtons = 0x0800315Cu, 
 constexpr std::uint32_t kPlayerAnew = 0x080125B8u, kSetForm = 0x08012B84u, kSetGun = 0x08012B60u, kSetGunPicture = 0x080136DCu, kLoadGun = 0x08012B2Cu, kStanding = 0x080142B0u;
 // What the level manager does to the player when it takes the controls away, as at a way out and the mission's end, and when it gives them back.
 constexpr std::uint32_t kControlsOff = 0x08012D4Cu, kControlsOn = 0x08012D84u;
-constexpr std::uint32_t kCameraSideways = 0x080086B0u, kCamera = 0x03004438u, kCameraLeast = 0x0300222Au, kCameraMost = 0x0300222Eu;
-constexpr int kCameraAhead = 0x20;
+constexpr std::uint32_t kCameraPoint = 0x08008624u, kCameraUpAndDown = 0x0800879Cu, kCameraLeastY = 0x0300222Cu, kCameraMostY = 0x03002230u;
+constexpr std::uint32_t kZones = 0x08008BC0u, kAfterZones = 0x08008BECu, kCameraZone = 0x03002274u, kZoneList = 0x03004434u, kZoneSize = 0x10u, kZoneBox = 8u;
 constexpr std::uint32_t kLevelFlags = 0x03002286u, kVehicleParts = 0x48u;
 constexpr std::uint32_t kSoldierTables = 0x083CE0E4u, kFrameTable = 0x3Cu, kGroupTable = 0x38u, kOtherTable = 0x40u;
 constexpr std::uint32_t kPlayerVehicle = 0x03004730u, kVehicleSize = 0x40u;
 // Who touches an item: see item_looked.
 constexpr std::uint32_t kItemLooks = 0x080593A4u, kAfterItemLooks = 0x08059474u, kFirstBox = 0x03004870u, kSecondBox = 0x03004878u, kWhatTouches = 0x080128A8u;
 constexpr std::uint32_t kBodyWholeX = 0x16u, kBodyWholeY = 0x1Au, kNoBox = 0x8000u;
+constexpr std::uint32_t kItemsAskForTheFirst = 0x08059538u;
 
 constexpr std::uint32_t kPlayerButtons = 0x030019B0u, kWalkScript = 0x030019B8u, kActionMasks = 0x083CD040u, kAutoFire = 0x030019A8u;
 constexpr std::uint32_t kButtonNew = 0u, kButtonHeld = 2u, kButtonMask = 4u;
@@ -63,6 +65,15 @@ constexpr std::uint32_t kKeptSecond = kKept, kKeptWanted = kKept + 4u, kKeptKeys
 constexpr std::uint32_t kKeptLives = kKept + 0x18u, kKeptHasWeapons = kKept + 0x1Cu, kKeptWeapons = kKept + 0x20u, kKeptOut = kKept + 0x28u, kKeptVehicle = kKept + 0x40u;
 // It ran out of lives, so that its Start is a continue, the steps left of its countdown, the gun it left, and how it comes in next. arcade.cpp keeps the first one's from +0x90.
 constexpr std::uint32_t kKeptWasIn = kKept + 0x80u, kKeptCount = kKept + 0x84u, kKeptGun = kKept + 0x88u, kKeptComes = kKept + 0x8Cu, kKeptLanding = kKept + 0xA0u;
+// Who the view has left out (see apart_step), for how many steps with no getting closer, and how close it has been.
+constexpr std::uint32_t kKeptLeftOut = kKept + 0xA4u, kKeptApartSteps = kKept + 0xA8u, kKeptApartBest = kKept + 0xACu;
+// The height of the ground each one last stood on, the step that changed, which of those are known, and the camera's box for both.
+constexpr std::uint32_t kKeptGroundY = kKept + 0xB0u, kKeptGroundChanged = kKept + 0xB8u, kKeptGroundKnown = kKept + 0xC0u, kKeptZone = kKept + 0xC4u;
+// The one left out is on its way down just now.
+constexpr std::uint32_t kKeptLeftFalling = kKept + 0xCCu;
+// How far apart they can be for the view to have both: on the canvas, with what they need of it, and sideways as far as the walls let them. A little closer to count as together again.
+constexpr int kFitRows = msa::kRowsInOneView, kFitColumns = 288, kFitAgain = 16;
+constexpr int kStepsOfASecond = 30;
 constexpr std::uint32_t kComesBesideFirst = 0u, kComesWhereItWas = 1u, kComesFirstTime = 2u, kComesByStart = 3u;
 constexpr int kStepsOfCountdown = 300, kStepsOfANumber = 30;  // Ten numbers. As arcade.cpp's.
 constexpr std::uint32_t kDataCameraX = 8u, kDataCameraY = 9u;  // If a player counts for the camera that way (0x0800FA88), which 0x08012640 clears.
@@ -139,7 +150,10 @@ bool sees_second(std::uint32_t actor) {
         if (msa::read16(kKeptVehicle) == low) return true;
     }
     if (is_dead(g_second_now)) return false;
-    if (is_dead(kPlayer) || msa::first_is_out()) return true;
+    // Nobody looks at who the view has left out.
+    const std::uint32_t left_out = msa::read32(kKeptLeftOut);
+    if (left_out == 2u) return false;
+    if (is_dead(kPlayer) || msa::first_is_out() || left_out == 1u) return true;
     const int x = body_x(actor);
     return std::abs(x - body_x(g_second_now)) < std::abs(x - body_x(kPlayer));
 }
@@ -235,6 +249,8 @@ void join(bool placed, int place_x, int place_y, bool by_start) {
     guest_call(kSetGun, actor);
     guest_call(kSetGunPicture, actor);
     guest_call(kLoadGun, actor);
+    // The first one may have just come in, and the game goes by this to say that a soldier is not playing yet.
+    write8(data + kDataStates, msa::read8(data + kDataStates) & ~kNotPlaying);
     const bool drops = placed && msa::second_drops(actor, place_x, place_y, by_start);
     if (!drops) guest_call(kStanding, actor);
     g_second_runs = false;
@@ -250,6 +266,100 @@ void join(bool placed, int place_x, int place_y, bool by_start) {
 int setting_number(const char* key, int otherwise) {
     const std::string text = msa::setting(key);
     return text.empty() ? otherwise : std::atoi(text.c_str());
+}
+
+constexpr std::uint32_t kStep = 0x03002B00u;
+
+// ----- When they are too far apart for one view. Each one's height goes by the ground it last stood on, or lower in a fall, so that a jump does not count, as for the canvas.
+int body_y(std::uint32_t actor) {
+    return static_cast<std::int32_t>(msa::read32(msa::read32(actor + kBody) + kBodyY)) >> 16;
+}
+
+int ground_of(int who, std::uint32_t soldier, bool riding, std::uint32_t step) {
+    const std::uint32_t place = kKeptGroundY + static_cast<std::uint32_t>(who) * 4u, bit = 1u << who, known = msa::read32(kKeptGroundKnown);
+    const int y = body_y(soldier), ground = static_cast<int>(msa::read32(place));
+    const bool is_known = (known & bit) != 0u;
+    if (is_known && !riding && (msa::read8(soldier + kFlip) & kOnGround) == 0u && y >= ground) return ground;
+    if (!is_known || y != ground) msa::write32(kKeptGroundChanged + static_cast<std::uint32_t>(who) * 4u, step);
+    msa::write32(place, static_cast<std::uint32_t>(y));
+    msa::write32(kKeptGroundKnown, known | bit);
+    return y;
+}
+
+// The one left out comes down beside the other one, as if from the sky, with no life lost and with all it has. Not while it rides: it has to get out.
+void comes_down(std::uint32_t left_out, std::uint32_t second) {
+    msa::write32(kKeptLeftOut, 0u);
+    std::fprintf(stderr, "[msa] two players: %s comes down\n", left_out == 1u ? "the first one" : "the second one");
+    if (left_out == 1u) {
+        msa::first_comes_down();
+        return;
+    }
+    int x = body_x(kPlayer), y = body_y(kPlayer);
+    msa::place_to_come_back(1, &x, &y);
+    const std::uint32_t data = msa::read32(second + kData);
+    g_second_now = second;
+    g_second_runs = true;
+    const bool drops = msa::second_drops(second, x, y, true, true);
+    if (!drops) guest_call(kStanding, second);
+    g_second_runs = false;
+    if (!drops) {
+        write16(data + kDataBlink, kBlinkAfterStart);
+        write8(data + kDataBlinkOn, kBlinking);
+    }
+}
+
+// Each step with the second one in. While they fit, the camera goes by both. When they do not, it stays with the higher one, the player's choice: who climbs keeps it, and who falls does not take it. The other one is left out, which is not a wall for anyone: that one can get back on its own, as long as it gets closer, or its Start or the time brings it up or down to the other one.
+void apart_step(std::uint32_t second, std::uint32_t fresh, bool playing) {
+    const bool first_plays = !msa::first_is_out() && !is_dead(kPlayer) && !msa::first_entering();
+    const bool second_plays = !is_dead(second) && !msa::second_entering();
+    if (!playing || !first_plays || !second_plays) {
+        msa::write32(kKeptLeftOut, 0u);
+        msa::write32(kKeptGroundKnown, 0u);
+        return;
+    }
+    const std::uint32_t step = msa::read16(kStep);
+    const bool first_rides = msa::read16(kPlayerVehicle) != 0u, second_rides = msa::read16(kKeptVehicle) != 0u;
+    const int first_ground = ground_of(0, kPlayer, first_rides, step);
+    const int second_ground = ground_of(1, second, second_rides, step);
+    const bool first_in_air = !first_rides && (msa::read8(kPlayer + kFlip) & kOnGround) == 0u;
+    const bool second_in_air = !second_rides && (msa::read8(second + kFlip) & kOnGround) == 0u;
+    const int rows = std::abs(first_ground - second_ground), columns = std::abs(body_x(kPlayer) - body_x(second));
+    const std::uint32_t left_out = msa::read32(kKeptLeftOut);
+    if (left_out == 0u) {
+        if (rows <= kFitRows && columns <= kFitColumns) return;
+        const std::uint32_t who = first_ground >= second_ground ? 2u : 1u;
+        msa::write32(kKeptLeftOut, who);
+        msa::write32(kKeptLeftFalling, 0u);
+        msa::write32(kKeptApartSteps, 0u);
+        msa::write32(kKeptApartBest, static_cast<std::uint32_t>(rows + columns));
+        std::fprintf(stderr, "[msa] two players: apart by %d rows and %d columns, %s left out\n", rows, columns, who == 1u ? "the first one" : "the second one");
+        return;
+    }
+    if (rows <= kFitRows - kFitAgain && columns <= kFitColumns - kFitAgain) {
+        msa::write32(kKeptLeftOut, 0u);
+        std::fprintf(stderr, "[msa] two players: together again\n");
+        return;
+    }
+    // Its Start, or the time, is no way out of a pit.
+    const bool falling = (left_out == 1u ? first_in_air : second_in_air) && msa::read32(kKeptGroundChanged + (left_out - 1u) * 4u) == step;
+    msa::write32(kKeptLeftFalling, falling ? 1u : 0u);
+    // Going through a way out, nobody stays behind, and the game could not go on if that one fell in a pit on the way.
+    const bool rides = msa::read16(left_out == 1u ? kPlayerVehicle : kKeptVehicle) != 0u;
+    if (msa::read32(kWalkScript) != 0u) {
+        if (!rides) comes_down(left_out, second);
+        return;
+    }
+    const std::uint32_t distance = static_cast<std::uint32_t>(rows + columns);
+    std::uint32_t steps = msa::read32(kKeptApartSteps) + 1u;
+    if (distance < msa::read32(kKeptApartBest)) {
+        msa::write32(kKeptApartBest, distance);
+        steps = 0u;
+    }
+    msa::write32(kKeptApartSteps, steps);
+    if (rides || falling) return;
+    const int wait = setting_number("two_players.come_down", 8) * kStepsOfASecond;
+    const bool asked = left_out == 2u && (fresh & kStart) != 0u;
+    if (asked || (wait > 0 && steps >= static_cast<std::uint32_t>(wait))) comes_down(left_out, second);
 }
 
 // Out of lives: what it leaves stays where it fell, for the time of its countdown, while the first one plays.
@@ -421,14 +531,16 @@ void buttons_update(std::uint32_t) {
             msa::write32(kKeptWeapons + 4u, msa::read32(data + kDataWeapons + 4u));
             msa::write32(kKeptHasWeapons, 1u);
         }
-        // With the first one out the camera goes by this one, also up and down, as the game has it for the first one.
-        const std::uint32_t follow = msa::first_is_out() ? 1u : 0u;
+        // The camera goes by this one too, as the game has it for the first one (0x0800FA88), which 0x08012640 and its deaths clear.
+        const std::uint32_t follow = is_dead(second) ? 0u : 1u;
         write8(data + kDataCameraX, follow);
         write8(data + kDataCameraY, follow);
         ask_hud(second);
         keep_box(second);
+        apart_step(second, fresh, playing);
         return;
     }
+    msa::write32(kKeptLeftOut, 0u);
     if (playing && (fresh & kStart) != 0u && msa::read32(kKeptWanted) == 0u) second_starts();
     // Not in a part made for a vehicle, as under water or in the air (0x080138A8).
     if (playing && msa::read32(kKeptWanted) != 0u && (msa::read16(kLevelFlags) & kVehicleParts) == 0u) come_in_if_it_can();
@@ -471,8 +583,9 @@ void for_both(std::uint32_t pc) {
 bool player_by_index(std::uint32_t, ArmCpuState* cpu) {
     if (!g_on) return false;
     if ((cpu->R[0] & 0xFFu) == 0u) {
-        // Out, the first one is not there, for them and for what items look at (0x08059524).
-        if (!msa::first_is_out()) return false;
+        // Out, the first one is not there, for them and for what items look at (0x08059524). Left out of the view it is not there for them, and it can still take what it walks on.
+        const bool left_out = msa::read32(kKeptLeftOut) == 1u && (cpu->R[14] & ~1u) != kItemsAskForTheFirst;
+        if (!msa::first_is_out() && !left_out) return false;
         msa::write32(cpu->R[1], kPlayer);
         cpu->R[0] = 0u;
         msa::guest_return(cpu);
@@ -480,7 +593,7 @@ bool player_by_index(std::uint32_t, ArmCpuState* cpu) {
     }
     if ((cpu->R[0] & 0xFFu) != 1u) return false;
     const std::uint32_t second = msa::read32(kKeptSecond);
-    if (second == 0u) return false;
+    if (second == 0u || msa::read32(kKeptLeftOut) == 2u) return false;
     msa::write32(cpu->R[1], second);
     cpu->R[0] = 1u;
     msa::guest_return(cpu);
@@ -531,15 +644,69 @@ void getting_in_picture(std::uint32_t) {
     if ((msa::read32(actor + kParent) & 0xFFFFu) == msa::read16(kKeptVehicle)) write16(actor + kTile, kSecondTile);
 }
 
-// The game's camera goes to the middle of the points it follows, which 0x08008624 keeps as a box. Sideways the second one is one of them too, as 0x0800FA6A adds the first one, ahead of where it looks.
-void camera_moves(std::uint32_t) {
+// The game's camera goes to the middle of the points it follows, which 0x08008624(x, y, flags) keeps as a box, from each soldier's moves or what it rides. Who the view has left out adds nothing.
+void camera_point(std::uint32_t) {
+    const std::uint32_t actor = msa::read32(kCurrentActor);
+    if (msa::left_out_moves(actor)) g_cpu.R[2] = 0u;
+    // Nor does the first one lying dead, with the other one playing, as the second one has its flags off then.
+    if (g_on && actor == kPlayer && is_dead(kPlayer) && msa::soldier_playing(1) != 0u) g_cpu.R[2] = 0u;
+}
+
+// While both count it goes by the middle of the two, up and down. Left as it is it wants the lowest point and the highest each in a band (0x0800879C), and with them over 80 rows apart it would not move at all.
+void camera_up_and_down(std::uint32_t) {
+    if (!g_on) return;
+    std::uint32_t one = 0u, also = 0u;
+    msa::followed_soldiers(&one, &also);
+    if (also == 0u) return;
+    const int least = static_cast<std::int16_t>(msa::read16(kCameraLeastY)), most = static_cast<std::int16_t>(msa::read16(kCameraMostY));
+    if (least > most) return;  // Nobody added a point.
+    const std::uint32_t middle = static_cast<std::uint32_t>((least + most) / 2);
+    write16(kCameraLeastY, middle);
+    write16(kCameraMostY, middle);
+}
+
+// The camera's zone goes by where "the player" is, and not while it is out of the game (0x08008BC0): by the one the view goes with, for this part of the level manager's step.
+void zones_looked(std::uint32_t) {
     if (!g_on) return;
     const std::uint32_t second = msa::read32(kKeptSecond);
-    if (second == 0u || is_dead(second) || msa::first_is_out()) return;  // Alone, it counts by itself: see buttons_update.
-    const int ahead = (msa::read8(second + kFlip) & 1u) != 0u ? -kCameraAhead : kCameraAhead;
-    const int x = body_x(second) + ahead - static_cast<std::int16_t>(msa::read16(kCamera + 2u));
-    if (x < static_cast<std::int16_t>(msa::read16(kCameraLeast))) write16(kCameraLeast, static_cast<std::uint32_t>(x));
-    if (x > static_cast<std::int16_t>(msa::read16(kCameraMost))) write16(kCameraMost, static_cast<std::uint32_t>(x));
+    if (second == 0u || (!msa::first_is_out() && msa::read32(kKeptLeftOut) != 1u)) return;
+    g_second_now = second;
+    g_second_runs = true;
+}
+
+// The zone a place is in, as 0x08000E4C says: its box, or 0.
+std::uint32_t zone_at(int x, int y) {
+    const auto s16 = [](std::uint32_t addr) { return static_cast<int>(static_cast<std::int16_t>(msa::read16(addr))); };
+    for (std::uint32_t zone = msa::read32(kZoneList); s16(zone + 4u) != -1 && s16(zone + 6u) != -1; zone += kZoneSize) {
+        const int left = s16(zone), top = s16(zone + 2u);
+        if (left <= x && x <= left + s16(zone + 4u) && y <= top && y >= top - s16(zone + 6u)) return zone + kZoneBox;
+    }
+    return 0u;
+}
+
+// With both in the view, the camera can go where the zone of either one lets it, in a box of its own: with only the first one's it could not reach the second one.
+void zones_seen(std::uint32_t) {
+    g_second_runs = false;
+    if (!g_on) return;
+    std::uint32_t one = 0u, also = 0u;
+    msa::followed_soldiers(&one, &also);
+    if (also == 0u) return;
+    const auto s16 = [](std::uint32_t addr) { return static_cast<int>(static_cast<std::int16_t>(msa::read16(addr))); };
+    const std::uint32_t kept = msa::read32(kCameraZone);
+    std::uint32_t a = zone_at(body_x(one), body_y(one)), b = zone_at(body_x(also), body_y(also));
+    if (a == 0u) a = kept;
+    if (b == 0u) b = kept;
+    if (a == 0u || b == 0u || a == b) {
+        if (a != 0u || b != 0u) msa::write32(kCameraZone, a != 0u ? a : b);
+        return;
+    }
+    const int left = std::min(s16(a), s16(b)), right = std::max(s16(a) + s16(a + 4u), s16(b) + s16(b + 4u));
+    const int top = std::max(s16(a + 2u), s16(b + 2u)), bottom = std::min(s16(a + 2u) - s16(a + 6u), s16(b + 2u) - s16(b + 6u));
+    write16(kKeptZone, static_cast<std::uint32_t>(left));
+    write16(kKeptZone + 2u, static_cast<std::uint32_t>(top));
+    write16(kKeptZone + 4u, static_cast<std::uint32_t>(right - left));
+    write16(kKeptZone + 6u, static_cast<std::uint32_t>(top - bottom));
+    msa::write32(kCameraZone, kKeptZone);
 }
 
 // ----- Its HUD, the first one's as it is, as far from the right edge as that one is from the left. See CLAUDE.md, "Two players".
@@ -751,7 +918,10 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
 }
 
 void install() {
-    msa::before(kCameraSideways, camera_moves);
+    msa::before(kCameraPoint, camera_point);
+    msa::before(kCameraUpAndDown, camera_up_and_down);
+    msa::before(kZones, zones_looked);
+    msa::before(kAfterZones, zones_seen);
     msa::before(kActorLoop, actor_runs);
     msa::before(kUpdateButtons, buttons_update);
     msa::before(kActorReset, actor_reset);
@@ -773,7 +943,8 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     ++g_frames;
     const std::uint32_t second = msa::read32(kKeptSecond);
     // Once in, its Start also pauses, from when the one that made it join is let go.
-    if (second == 0u) g_host_two_players = 1;
+    // Left out of the view, its Start brings it down, and does not pause.
+    if (second == 0u || msa::read32(kKeptLeftOut) == 2u) g_host_two_players = 1;
     else if ((~g_host_keyinput2 & kStart) == 0u) g_host_two_players = 2;
     if (second != 0u) write16(second + kTile, kSecondTile);
     // The logic stands still under the whole screen's continue, so its Start is looked at from here.
@@ -850,9 +1021,59 @@ void msa::second_starts_anew() {
     if (msa::read32(kKeptWanted) != 0u) msa::write32(kKeptLives, static_cast<std::uint32_t>(setting_number("arcade.lives", 3) - 1));
 }
 
-std::uint32_t msa::followed_soldier() {
-    if (!msa::first_is_out()) return kPlayer;
-    return msa::read32(kKeptSecond);
+void msa::followed_soldiers(std::uint32_t* soldier, std::uint32_t* also) {
+    *soldier = kPlayer;
+    *also = 0u;
+    if (!g_on) return;
+    const std::uint32_t second = msa::read32(kKeptSecond);
+    if (second == 0u) {
+        if (msa::first_is_out()) *soldier = 0u;
+        return;
+    }
+    const std::uint32_t left_out = msa::read32(kKeptLeftOut);
+    if (left_out == 2u) return;
+    const bool second_counts = !is_dead(second) && !msa::second_entering();
+    if (msa::first_is_out() || left_out == 1u || is_dead(kPlayer) || msa::first_entering()) {
+        if (second_counts) *soldier = second;
+        return;
+    }
+    if (second_counts) *also = second;
+}
+
+int msa::left_out_soldier() {
+    return g_on ? static_cast<int>(msa::read32(kKeptLeftOut)) : 0;
+}
+
+bool msa::left_out_moves(std::uint32_t actor) {
+    if (!g_on) return false;
+    const std::uint32_t left_out = msa::read32(kKeptLeftOut);
+    if (left_out == 0u) return false;
+    const std::uint32_t soldier = left_out == 1u ? kPlayer : msa::read32(kKeptSecond);
+    const std::uint32_t ridden = msa::read16(left_out == 1u ? kPlayerVehicle : kKeptVehicle);
+    return actor == soldier || (ridden != 0u && (actor & 0xFFFFu) == ridden);
+}
+
+int msa::soldier_ground(int who) {
+    const std::uint32_t soldier = who == 0 ? kPlayer : msa::read32(kKeptSecond);
+    if ((msa::read32(kKeptGroundKnown) & (1u << who)) != 0u) return static_cast<int>(msa::read32(kKeptGroundY + static_cast<std::uint32_t>(who) * 4u));
+    return soldier != 0u ? body_y(soldier) : 0;
+}
+
+bool msa::first_asks_to_come_down() {
+    if (!g_on || msa::read32(kKeptLeftOut) != 1u || msa::read32(kKeptLeftFalling) != 0u || msa::read16(kPlayerVehicle) != 0u) return false;
+    comes_down(1u, msa::read32(kKeptSecond));
+    return true;
+}
+
+std::uint32_t msa::soldier_playing(int who) {
+    if (who == 0) return msa::first_is_out() || is_dead(kPlayer) || msa::first_entering() ? 0u : kPlayer;
+    const std::uint32_t second = msa::second_soldier();
+    return second == 0u || is_dead(second) || msa::second_entering() ? 0u : second;
+}
+
+std::uint32_t msa::soldier_vehicle(int who) {
+    const std::uint32_t ridden = msa::read16(who == 0 ? kPlayerVehicle : kKeptVehicle);
+    return ridden != 0u ? 0x02000000u | ridden : 0u;
 }
 
 MSA_LIVE_FEATURE(two_players, "two_players", nullptr, install, frame, changed);

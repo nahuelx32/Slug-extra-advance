@@ -129,6 +129,14 @@ bool layer_painted(std::uint32_t regions) {
     return g_on && g_paints.count(regions) != 0u;
 }
 
+bool painted_layer(std::uint32_t regions, PaintedLayer* layer) {
+    if (!g_on) return false;
+    const auto found = g_paints.find(regions);
+    if (found == g_paints.end()) return false;
+    *layer = {found->second.pixels.data(), found->second.width, found->second.height, found->second.left, found->second.top};
+    return true;
+}
+
 }  // namespace msa
 
 MSA_LIVE_FEATURE(scenery, "scenery", nullptr, install, nullptr, changed);

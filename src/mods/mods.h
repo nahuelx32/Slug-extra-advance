@@ -90,18 +90,42 @@ bool gun_lying(std::uint32_t item, int* x, int* y);
 // A word that keeps a gun's actor, kept up to date each step: 0 once it has gone by itself, or with the view, and this if someone took it.
 constexpr std::uint32_t kGunTaken = 1u;
 void gun_step(std::uint32_t word);
-// The second one's drop from the sky, in place. False if there is no sheet for it, and then it is in place and must stand. by_start: it blinks for less.
-bool second_drops(std::uint32_t soldier, int x, int y, bool by_start);
+// The second one's drop from the sky, in place. False if there is no sheet for it, and then it is in place and must stand. by_start: it blinks for less. keeps_what_it_has: it did not die.
+bool second_drops(std::uint32_t soldier, int x, int y, bool by_start, bool keeps_what_it_has = false);
 bool second_entering();
+// The first one's, left out of the view.
+void first_comes_down();
+bool first_entering();
+// A picture kept by a feature: where it goes from its place, its size, and its pixels, by rows, with 0x8000 where they draw.
+struct Picture {
+    int left, top, width, height;
+    const std::uint16_t* pixels;
+};
+// The sign that goes over a soldier's head, as it is this step, from the middle of its bottom. who is 0 or 1.
+bool soldier_sign(int who, Picture* picture);
 // From two_players.cpp. Its actor, or 0.
 std::uint32_t second_soldier();
 std::uint32_t second_vehicle();
+// How far up and down the view can have two soldiers.
+constexpr int kRowsInOneView = 160;
+// If they are too far apart for one view, who it left out: 0 for nobody, 1 for the first one and 2 for the second one.
+int left_out_soldier();
+// If this actor is that one, or what it rides.
+bool left_out_moves(std::uint32_t actor);
+// The height of the ground a soldier last stood on, or lower in a fall, so that a jump does not count. who is 0 or 1.
+int soldier_ground(int who);
+// Its Start, if it is the one left out: true if that was taken, and it comes down to the other one.
+bool first_asks_to_come_down();
+// Who is in the game walking the world, by who: 0 if it is not, as when out of lives, dead or still in the air on its way back.
+std::uint32_t soldier_playing(int who);
+// What it rides: its actor, or 0.
+std::uint32_t soldier_vehicle(int who);
 // If the game can go on with the second one when the first one runs out.
 bool second_plays();
 bool second_holds_start();
 void second_starts_anew();
-// Who the view goes by: the first one, or the second one with the first one out. 0 if nobody is there.
-std::uint32_t followed_soldier();
+// Who the view goes by, one or both. 0 if nobody is there.
+void followed_soldiers(std::uint32_t* soldier, std::uint32_t* also);
 // A letter of the tall font of the player's sheet, 8 by 16 with 0x8000 where it draws, or null with no sheet. From interface.cpp.
 const std::uint16_t* tall_letter(char letter);
 // What the game's map says about a point, with Y growing up: 0 if nothing is there. From view.cpp.
@@ -121,6 +145,14 @@ bool view_layer_row(int bg, int y, ViewLayerRow* row);
 int painted_bottom(std::uint32_t regions, int column);
 // Whether art/scenery has something for this layer.
 bool layer_painted(std::uint32_t regions);
+// All of it, in the world's coordinates: by rows, 0x8000 and a color where it draws, 1 where it erases, 0 for nothing. False if it has none.
+struct PaintedLayer {
+    const std::uint16_t* pixels;
+    int width, height, left, top;
+};
+bool painted_layer(std::uint32_t regions, PaintedLayer* layer);
+// A picture of the level at any place of the world, with what the view would show there: width by height pixels with 0x8000 set, from column left, and with y_of_first_row its first row, with Y growing up. From view.cpp.
+void level_window(int left, int y_of_first_row, int width, int height, std::uint16_t* pixels);
 
 using BeforeFn = void (*)(std::uint32_t pc);
 // Returning false declines: the CPU changes are discarded and the next feature's replacement of the same function
