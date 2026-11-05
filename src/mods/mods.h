@@ -65,6 +65,45 @@ void set_feature(const char* name, bool on);
 void set_canvas_open(bool open);
 // If the continue's picture is up. From arcade.cpp.
 bool continue_on_screen();
+// Two players under the arcade's rules: who runs out of lives stays out while the other plays, until their Start. See CLAUDE.md, "Two players". From arcade.cpp.
+bool first_is_out();
+// The steps left of its countdown, 0 when it has ended.
+int first_countdown();
+// The gun that lands with it where it left none to land on, which only it can take, or 0.
+std::uint32_t first_landing_gun();
+// If there is a continue left, and taking one. Both players take from the same ones.
+bool any_continue();
+bool take_continue();
+// The second one's last death with the first one out: the whole screen's continue, or with none left the game's Mission Failed.
+void nobody_left();
+// Its Start while that continue is up.
+bool second_takes_big_continue();
+// Where a soldier's death leaves what it leaves, and where one can come back, by who is playing: 0 or 1. False if there is no floor to go by.
+bool place_of_death(std::uint32_t soldier, int* x, int* y);
+bool place_to_come_back(int who, int* x, int* y);
+// If the view shows that place, inside the walls it gives the player.
+bool soldier_can_be_at(int x, int y);
+// The heavy machine gun that a soldier out of lives leaves, for the time of a countdown. It gives its actor, or 0.
+std::uint32_t drop_gun(int x, int y);
+// If it is there, in view, and where.
+bool gun_lying(std::uint32_t item, int* x, int* y);
+// A word that keeps a gun's actor, kept up to date each step: 0 once it has gone by itself, or with the view, and this if someone took it.
+constexpr std::uint32_t kGunTaken = 1u;
+void gun_step(std::uint32_t word);
+// The second one's drop from the sky, in place. False if there is no sheet for it, and then it is in place and must stand. by_start: it blinks for less.
+bool second_drops(std::uint32_t soldier, int x, int y, bool by_start);
+bool second_entering();
+// From two_players.cpp. Its actor, or 0.
+std::uint32_t second_soldier();
+std::uint32_t second_vehicle();
+// If the game can go on with the second one when the first one runs out.
+bool second_plays();
+bool second_holds_start();
+void second_starts_anew();
+// Who the view goes by: the first one, or the second one with the first one out. 0 if nobody is there.
+std::uint32_t followed_soldier();
+// A letter of the tall font of the player's sheet, 8 by 16 with 0x8000 where it draws, or null with no sheet. From interface.cpp.
+const std::uint16_t* tall_letter(char letter);
 // What the game's map says about a point, with Y growing up: 0 if nothing is there. From view.cpp.
 std::uint16_t map_flags_at(int x, int y);
 
@@ -80,6 +119,8 @@ struct ViewLayerRow {
 bool view_layer_row(int bg, int y, ViewLayerRow* row);
 // How far down the art drawn by hand goes in a column of 16 pixels of a layer, in pixels, or 0 if it has none. From scenery.cpp.
 int painted_bottom(std::uint32_t regions, int column);
+// Whether art/scenery has something for this layer.
+bool layer_painted(std::uint32_t regions);
 
 using BeforeFn = void (*)(std::uint32_t pc);
 // Returning false declines: the CPU changes are discarded and the next feature's replacement of the same function

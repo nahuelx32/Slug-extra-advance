@@ -1,0 +1,90 @@
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -566,11 +566,13 @@
+         assist_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, true),
+     };
+     int          assist_pad_asked[2] = {};  // What the file says, which a game button may be taking.
+-    // OK and BACK while g_host_menu_controls says so: keybinds.ini menu_ok and menu_back.
+-    SDL_Scancode menu_key[2] = { SDL_SCANCODE_K, SDL_SCANCODE_J };
+-    int          menu_pad[2] = {
++    // While g_host_menu_controls says so, the GBA's A, B, L and R: OK, BACK and the options' tabs, keybinds.ini menu_ok, menu_back, menu_prev and menu_next.
++    SDL_Scancode menu_key[4] = { SDL_SCANCODE_K, SDL_SCANCODE_J, SDL_SCANCODE_U, SDL_SCANCODE_L };
++    int          menu_pad[4] = {
+         pad_button(SDL_CONTROLLER_BUTTON_A),
+         pad_button(SDL_CONTROLLER_BUTTON_B),
++        pad_button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER),
++        pad_button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER),
+     };
+     bool         assist_tools = true;
+     int          assist_fast_forward_multiplier = 4;
+@@ -3009,6 +3011,8 @@
+         }
+         if (SDL_strcasecmp(key, "menu_ok") == 0) b->menu_key[0] = scancode_from_name(val);
+         else if (SDL_strcasecmp(key, "menu_back") == 0) b->menu_key[1] = scancode_from_name(val);
++        else if (SDL_strcasecmp(key, "menu_prev") == 0) b->menu_key[2] = scancode_from_name(val);
++        else if (SDL_strcasecmp(key, "menu_next") == 0) b->menu_key[3] = scancode_from_name(val);
+     });
+ 
+     ini_scan_section((base + "keybinds.ini").c_str(), "player2",
+@@ -3040,6 +3044,12 @@
+         } else if (SDL_strcasecmp(key, "menu_back") == 0) {
+             parse_pad_inputs(key, val, assist);
+             b->menu_pad[1] = assist[0];
++        } else if (SDL_strcasecmp(key, "menu_prev") == 0) {
++            parse_pad_inputs(key, val, assist);
++            b->menu_pad[2] = assist[0];
++        } else if (SDL_strcasecmp(key, "menu_next") == 0) {
++            parse_pad_inputs(key, val, assist);
++            b->menu_pad[3] = assist[0];
+         } else {
+             std::fprintf(stderr, "[gbarecomp:input] keybinds.ini [gamepad]: unknown \"%s\"\n", key);
+         }
+@@ -3107,14 +3117,14 @@
+     return names.c_str();
+ }
+ 
+-// What OK, 0, and BACK, 1, are on in the menus.
++// What OK, 0, BACK, 1, and the tabs, 2 and 3, are on in the menus.
+ extern "C" const char* host_menu_key(int which) {
+-    if (!g_controls_backend || which < 0 || which > 1) return "";
++    if (!g_controls_backend || which < 0 || which > 3) return "";
+     return SDL_GetScancodeName(g_controls_backend->menu_key[which]);
+ }
+ 
+ extern "C" const char* host_menu_pad(int which) {
+-    if (!g_controls_backend || which < 0 || which > 1) return "";
++    if (!g_controls_backend || which < 0 || which > 3) return "";
+     for (const auto& input : kPadInputs) {
+         if (input.binding == g_controls_backend->menu_pad[which]) return input.name;
+     }
+@@ -3835,11 +3845,11 @@
+     // rebindable table (keybinds.ini; defaults in kDefaultBinds).
+     const Uint8* ks = SDL_GetKeyboardState(nullptr);
+     uint16_t keys = 0x03FFu;  // all released
+-    // In the menus A and B are OK and BACK, on controls of their own, and R and L give way if they share one.
++    // In the menus A, B, L and R are OK, BACK and the tabs, on controls of their own.
+     const bool in_menus = g_host_menu_controls != 0;
++    const auto menu_control = [](int bit) { return bit <= 1 ? bit : bit == 9 ? 2 : bit == 8 ? 3 : -1; };
+     for (int bit = 0; bit < 10; ++bit) {
+-        SDL_Scancode sc = in_menus && bit <= 1 ? b->menu_key[bit] : b->bind_sc[bit];
+-        if (in_menus && bit >= 8 && (sc == b->menu_key[0] || sc == b->menu_key[1])) continue;
++        SDL_Scancode sc = in_menus && menu_control(bit) >= 0 ? b->menu_key[menu_control(bit)] : b->bind_sc[bit];
+         if (sc != SDL_SCANCODE_UNKNOWN && ks[sc])
+             keys &= static_cast<uint16_t>(~(1u << bit));
+     }
+@@ -3870,13 +3880,12 @@
+     if (g_host_two_players >= 2 && (keys_two & (1u << 3)) == 0) keys &= static_cast<uint16_t>(~(1u << 3));
+     if (pad_one && SDL_GameControllerGetAttached(pad_one)) {
+         for (int bit = 0; bit < 10; ++bit) {
+-            if (in_menus && bit <= 1) {
+-                if (assist_pad_down(b->controller, b->menu_pad[bit]))
++            if (in_menus && menu_control(bit) >= 0) {
++                if (assist_pad_down(b->controller, b->menu_pad[menu_control(bit)]))
+                     keys &= static_cast<uint16_t>(~(1u << bit));
+                 continue;
+             }
+             for (int binding : b->pad_bind[bit]) {
+-                if (in_menus && bit >= 8 && (binding == b->menu_pad[0] || binding == b->menu_pad[1])) continue;
+                 if (assist_pad_down(pad_one, binding))
+                     keys &= static_cast<uint16_t>(~(1u << bit));
+             }

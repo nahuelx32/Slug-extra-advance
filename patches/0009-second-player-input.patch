@@ -1,0 +1,77 @@
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -55,6 +55,8 @@
+ extern "C" { int g_host_pad_touched_last = 0; }
+ // While it is not 0, the GBA's A and B come from the menus' own OK and BACK, and not from what plays. The game's menus set it.
+ extern "C" { int g_host_menu_controls = 0; }
++// Two players: 0 is one, 1 is that a second one can join and 2 that it is in, which the game sets. The second one's KEYINPUT, as the first one's, active low.
++extern "C" { int g_host_two_players = 0; unsigned g_host_keyinput2 = 0x3FFu; }
+ 
+ #if defined(__ANDROID__)
+ #include <atomic>
+@@ -536,6 +538,12 @@
+     // GBA KEYINPUT bit (0..9) per bound SDL scancode; seeded from the
+     // built-in defaults, overridden by keybinds.ini [player1].
+     SDL_Scancode bind_sc[10] = {};      // indexed by GBA KEYINPUT bit
++    // The second player's keys: keybinds.ini [player2].
++    SDL_Scancode bind_sc2[10] = {
++        SDL_SCANCODE_PERIOD, SDL_SCANCODE_COMMA, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_RCTRL,
++        SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN,
++        SDL_SCANCODE_SLASH, SDL_SCANCODE_SEMICOLON,
++    };
+     // The same for a controller; overridden by keybinds.ini [gamepad].
+     int          pad_bind[10][kPadBindsPerButton] = {
+         { pad_button(SDL_CONTROLLER_BUTTON_A) },
+@@ -3003,6 +3011,13 @@
+         else if (SDL_strcasecmp(key, "menu_back") == 0) b->menu_key[1] = scancode_from_name(val);
+     });
+ 
++    ini_scan_section((base + "keybinds.ini").c_str(), "player2",
++                     [b](const char* key, const char* val) {
++        for (const auto& bk : kBindKeys) {
++            if (SDL_strcasecmp(key, bk.name) == 0) b->bind_sc2[bk.bit] = scancode_from_name(val);
++        }
++    });
++
+     // keybinds.ini [gamepad]: the same names, with controller inputs as values,
+     // plus the assist tools, whose [Launcher] bindings come later and win.
+     ini_scan_section((base + "keybinds.ini").c_str(), "gamepad",
+@@ -3832,7 +3847,28 @@
+     // SDL's standard controller vocabulary maps naturally to the ten GBA
+     // inputs, and keybinds.ini [gamepad] can change it. Keyboard and controller
+     // are additive so either can be used at any time, including while testing motion.
+-    if (b->controller && SDL_GameControllerGetAttached(b->controller)) {
++    // Two players in play: the second one has the second pad connected, or the only one, and then the first one has the keyboard.
++    SDL_GameController* pad_one = b->controller;
++    SDL_GameController* pad_two = nullptr;
++    if (g_host_two_players != 0 && !in_menus) {
++        pad_one = b->pads.size() >= 2 ? b->pads[0] : nullptr;
++        pad_two = b->pads.size() >= 2 ? b->pads[1] : (b->pads.empty() ? nullptr : b->pads[0]);
++    }
++    uint16_t keys_two = 0x03FFu;
++    if (g_host_two_players != 0 && !in_menus) {
++        for (int bit = 0; bit < 10; ++bit) {
++            const SDL_Scancode sc = b->bind_sc2[bit];
++            if (sc != SDL_SCANCODE_UNKNOWN && ks[sc]) keys_two &= static_cast<uint16_t>(~(1u << bit));
++            for (int binding : b->pad_bind[bit]) {
++                if (pad_two && SDL_GameControllerGetAttached(pad_two) && assist_pad_down(pad_two, binding))
++                    keys_two &= static_cast<uint16_t>(~(1u << bit));
++            }
++        }
++    }
++    g_host_keyinput2 = keys_two;
++    // Once in, either of them can pause.
++    if (g_host_two_players >= 2 && (keys_two & (1u << 3)) == 0) keys &= static_cast<uint16_t>(~(1u << 3));
++    if (pad_one && SDL_GameControllerGetAttached(pad_one)) {
+         for (int bit = 0; bit < 10; ++bit) {
+             if (in_menus && bit <= 1) {
+                 if (assist_pad_down(b->controller, b->menu_pad[bit]))
+@@ -3841,7 +3877,7 @@
+             }
+             for (int binding : b->pad_bind[bit]) {
+                 if (in_menus && bit >= 8 && (binding == b->menu_pad[0] || binding == b->menu_pad[1])) continue;
+-                if (assist_pad_down(b->controller, binding))
++                if (assist_pad_down(pad_one, binding))
+                     keys &= static_cast<uint16_t>(~(1u << bit));
+             }
+         }

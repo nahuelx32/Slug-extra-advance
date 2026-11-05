@@ -131,7 +131,7 @@
          } else {
              std::fprintf(stderr, "[gbarecomp:input] keybinds.ini [gamepad]: unknown \"%s\"\n", key);
          }
-@@ -3008,13 +3065,126 @@
+@@ -3008,13 +3065,148 @@
      if (SDL_GameControllerAddMappingsFromFile((base + "gamecontrollerdb.txt").c_str()) > 0)
          open_game_controllers(b);
  
@@ -179,6 +179,28 @@
 +        if (input.binding == g_controls_backend->menu_pad[which]) return input.name;
 +    }
 +    return "";
++}
++
++// If the other one has it, the two swap.
++extern "C" void host_set_menu_key(int which, const char* name) {
++    Backend* b = g_controls_backend;
++    if (!b || which < 0 || which > 1) return;
++    const SDL_Scancode key = scancode_from_name(name);
++    if (key == SDL_SCANCODE_UNKNOWN) return;
++    if (b->menu_key[1 - which] == key) b->menu_key[1 - which] = b->menu_key[which];
++    b->menu_key[which] = key;
++}
++
++extern "C" void host_set_menu_pad(int which, const char* name) {
++    Backend* b = g_controls_backend;
++    if (!b || which < 0 || which > 1) return;
++    int binding = 0;
++    for (const auto& input : kPadInputs) {
++        if (SDL_strcasecmp(name, input.name) == 0) binding = input.binding;
++    }
++    if (binding == 0) return;
++    if (b->menu_pad[1 - which] == binding) b->menu_pad[1 - which] = b->menu_pad[which];
++    b->menu_pad[which] = binding;
 +}
 +
 +// If another button has that key, it takes this one's, so that none goes without.
@@ -263,7 +285,7 @@
  }
  
  bool HostWindow::assist_tools_enabled() const {
-@@ -3373,6 +3543,8 @@
+@@ -3373,6 +3565,8 @@
              game_controller_touched(b, e.cbutton.which);
          } else if (e.type == SDL_CONTROLLERAXISMOTION && std::abs(e.caxis.value) >= 16000) {
              game_controller_touched(b, e.caxis.which);
@@ -272,7 +294,7 @@
          }
  #if SDL_VERSION_ATLEAST(2,0,4)
          if (e.type == SDL_RENDER_DEVICE_RESET || e.type == SDL_RENDER_TARGETS_RESET) {
-@@ -3626,8 +3798,11 @@
+@@ -3626,8 +3820,11 @@
      // rebindable table (keybinds.ini; defaults in kDefaultBinds).
      const Uint8* ks = SDL_GetKeyboardState(nullptr);
      uint16_t keys = 0x03FFu;  // all released
@@ -285,7 +307,7 @@
          if (sc != SDL_SCANCODE_UNKNOWN && ks[sc])
              keys &= static_cast<uint16_t>(~(1u << bit));
      }
-@@ -3637,7 +3812,13 @@
+@@ -3637,7 +3834,13 @@
      // are additive so either can be used at any time, including while testing motion.
      if (b->controller && SDL_GameControllerGetAttached(b->controller)) {
          for (int bit = 0; bit < 10; ++bit) {

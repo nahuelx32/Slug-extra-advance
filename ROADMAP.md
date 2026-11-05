@@ -16,7 +16,7 @@ Where things stand at the end of 2026-11-04, in the player's order. The rest of 
 
 1. Done on 2026-11-04: the player played the arcade rules and found them right. Its times feel natural to them as they are, so they stay: a frame of the fall (`kStepsForADeathFrame`, 2 steps), how far back it goes (`kDeathSlide`, 45 pixels), the drop and its crouch (`kStepsOfTheDrop`, 14 steps, a frame each until the last), the turn of a number (`kFramesOfTheTurn`, 10 frames each way) and a frame of the signs (`kStepsForASignFrame`, 2 steps), all in `src/mods/arcade.cpp`.
 2. The new interface, in progress: a new skin over the game's menus, as the player chose, at 320x224 and for now with no art of its own at the back. Done on 2026-11-04, for the player to try: the options menu with all the improvements, the pause, File Select with its questions, Base Camp with its lists, Soldier Select's back, Mission Failed's choices, button icons for each pad, and changing jump, fire and grenade in the options (`CLAUDE.md`, "The interface"). Next: backgrounds of the player's own behind them, the map, the mission's start, "You got a card" and the mission's end.
-3. Sound effects, little by little: an effect's number and a file in its place (item 11). The player will try them later.
+3. Sound effects, little by little: an effect's number and a file in its place (item 11). The player will try them later. Done on 2026-11-04, for the player to hear: effects no longer cut each other (`more_sounds`).
 4. The music, last (item 11). The player's SoundFont is something to try for it, also later.
 
 Along the way, as the player has time:
@@ -170,14 +170,18 @@ What the player wants for places that never existed for the new view, as the bot
 
 ### 15. Two players: one Walter, the other Tyra, chosen before the level
 
-The hardest by far. Known:
+It works since 2026-11-04: `two_players`, `CLAUDE.md`, "Two players". What it did not need was what looked hardest: the game's own code for a player runs for the second one, as all of it finds "the player" by those 79 literals, which change while the second one runs. It has its HUD, its lives, its weapon from part to part, takes items, rides vehicles, frees prisoners, and leaves by the ways out. Who runs out of lives stays out while the other plays, with the arcade's countdown in its place of the HUD and a heavy machine gun to come back on, and the mission only ends when both are gone. The player played the first of those. What is left:
 
-- The player's actor is fixed at `0x020048A0`, and 79 places in the ROM load that address (read), besides those
-  that keep it in a pointer. Every enemy that looks for a target goes through something like this.
-- The camera is made for it: `0x08008624` adds points to follow and keeps their minimum and maximum (read).
-- Each player needs its own buttons. `data[1]` at `0x08013390` may be a controller index (a lead, not confirmed).
-  The host holds only one controller today.
-- It needs item 6 for each player, and a character choice before the level for both.
+- The camera when they get apart up and down. Measured: sideways the walls already stop them at 288 pixels, with the camera between them. Up and down it only follows the first one, and the other one stays out of view for good. Three ways, put to the player on 2026-11-05, with none chosen yet:
+  - Zoom out, the player's idea, with the picture at x3 so that going to x2 stays in whole pixels: 480x336 against 320x224. All that is sized to the canvas would have to grow: 34 places in `view.cpp` and the renderer, the HUD apart from the world, and the hit grid, which ends at y 223. Enemies appear by what the view shows, so to keep the game the same they would have to appear as far away also with no zoom. The art painted by hand goes as far as 320x224 reaches. It only gives 112 more rows, in levels 1024 and 2016 tall, so the other ways are needed anyway.
+  - A wall, the player's other idea: as sideways, nobody leaves the view until the other one comes. The game has it up and down, off (`0x030045C8`, 0xFF, read by `0x0800FB00`, with the limits of `0x083CDB48`: 16 under the camera and 152 over it). Upwards it works by itself. Downwards it would be a floor in the air.
+  - What was proposed: the camera goes by both while they fit, as `0x0800FA88` already can with `data+9`, and when they do not, by who moved last, and the one left out comes down from the sky beside it after a second or so, with no life lost, by `second_drops` and `revive`. It stops nobody and needs no floor in the air, and also serves who cannot get somewhere the other one got to.
+- The score and the prisoners freed on the HUD, as the arcade has them, which the player left for later.
+- The second one's fall with the sheet of `muerte por proyectiles.png`, and a `P2` over its head, with a picture for it.
+- A real air battle and parachute with two, not tried.
+- A choice of soldier before the level for both, and a button map of its own in the options.
+- Recordings with a second player, which keep only the first one's buttons.
+- Two pads of the same kind at once have not been tried with real ones.
 - Size reference: Mega Man X4's co-op on PSXRecomp is about 10,000 lines of mod and 10,000 of tests.
 
 ## Suggested order

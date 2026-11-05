@@ -25,6 +25,8 @@ extern "C" {
 extern int g_host_pad_family, g_host_pad_touched_last, g_host_menu_controls;
 const char* host_menu_key(int which);
 const char* host_menu_pad(int which);
+void host_set_menu_key(int which, const char* name);
+void host_set_menu_pad(int which, const char* name);
 const char* host_key_of(int bit);
 const char* host_pad_of(int bit);
 void host_set_key(int bit, const char* name);
@@ -40,6 +42,7 @@ constexpr std::uint16_t kDraws = 0x8000u;
 
 constexpr int kA = 0x01, kB = 0x02, kStart = 0x08, kRight = 0x10, kLeft = 0x20, kUp = 0x40, kDown = 0x80;
 constexpr int kDirections = kRight | kLeft | kUp | kDown;
+constexpr int kR = 0x100, kL = 0x200;
 constexpr int kBitA = 0, kBitB = 1, kBitStart = 3, kBitRight = 4, kBitLeft = 5, kBitR = 8, kBitL = 9;  // Of the same buttons, in KEYINPUT.
 constexpr int kRepeatFirst = 20, kRepeatEvery = 6;  // In frames, for what is held.
 
@@ -368,13 +371,17 @@ void draw_key(const std::string& label, int x, int y) {
     write(g_small, x + 4, y + 3, label);
 }
 
-// What a menu asks for. Its A and B are OK and BACK, on controls of their own.
+// What a menu asks for. Its A, B, L and R are OK, BACK and the tabs, on controls of their own.
+int menu_control_of(int bit) {
+    return bit == kBitA ? 0 : bit == kBitB ? 1 : bit == kBitL ? 2 : bit == kBitR ? 3 : -1;
+}
+
 std::string key_of_button(int bit) {
-    return key_label(bit == kBitA || bit == kBitB ? host_menu_key(bit) : host_key_of(bit));
+    return key_label(menu_control_of(bit) >= 0 ? host_menu_key(menu_control_of(bit)) : host_key_of(bit));
 }
 
 std::string pad_of_button(int bit) {
-    return first_word(bit == kBitA || bit == kBitB ? host_menu_pad(bit) : host_pad_of(bit));
+    return first_word(menu_control_of(bit) >= 0 ? host_menu_pad(menu_control_of(bit)) : host_pad_of(bit));
 }
 
 int button_width(int bit) {
@@ -415,28 +422,38 @@ void draw_hints(int middle, int y, std::initializer_list<Hint> hints) {
 
 // ----- Changing the controls: jump, fire and grenade, on whatever is touched next, the pad in use or the keyboard.
 
-constexpr const char* kButtonNames[] = {"a", "b", "select", "start", "right", "left", "up", "down", "r", "l"};  // In keybinds.ini, by bit.
+// In keybinds.ini: the GBA's buttons, by bit, and then the menus' own, which a row says as these numbers.
+constexpr const char* kControlNames[] = {"a", "b", "select", "start", "right", "left", "up", "down", "r", "l", "menu_ok", "menu_back"};
+constexpr int kMenuOk = 10, kMenuBack = 11, kControls = 12;
 constexpr int kListenFrames = 300;
 int g_listening = -1;  // The button a row is waiting for.
 int g_listen_left = 0;
 bool g_listen_armed = false;
-std::string g_saved_keys[10], g_saved_pads[10];
+std::string g_saved_keys[kControls], g_saved_pads[kControls];
+
+std::string key_of_control(int control) {
+    return control >= kMenuOk ? host_menu_key(control - kMenuOk) : host_key_of(control);
+}
+
+std::string pad_of_control(int control) {
+    return control >= kMenuOk ? host_menu_pad(control - kMenuOk) : host_pad_of(control);
+}
 
 void remember_controls() {
-    for (int bit = 0; bit < 10; ++bit) {
-        g_saved_keys[bit] = host_key_of(bit);
-        g_saved_pads[bit] = host_pad_of(bit);
+    for (int control = 0; control < kControls; ++control) {
+        g_saved_keys[control] = key_of_control(control);
+        g_saved_pads[control] = pad_of_control(control);
     }
 }
 
 // Only the lines that changed: a swap may take another button with it.
 void save_controls() {
-    for (int bit = 0; bit < 10; ++bit) {
-        const std::string key = host_key_of(bit), pad = host_pad_of(bit);
-        if (key != g_saved_keys[bit]) msa::save_keybind("player1", kButtonNames[bit], key);
-        if (pad != g_saved_pads[bit]) msa::save_keybind("gamepad", kButtonNames[bit], pad);
-        g_saved_keys[bit] = key;
-        g_saved_pads[bit] = pad;
+    for (int control = 0; control < kControls; ++control) {
+        const std::string key = key_of_control(control), pad = pad_of_control(control);
+        if (key != g_saved_keys[control]) msa::save_keybind("player1", kControlNames[control], key);
+        if (pad != g_saved_pads[control]) msa::save_keybind("gamepad", kControlNames[control], pad);
+        g_saved_keys[control] = key;
+        g_saved_pads[control] = pad;
     }
 }
 
@@ -447,6 +464,10 @@ void default_controls() {
         host_set_key(control.bit, control.key);
         host_set_pad(control.bit, control.pad);
     }
+    host_set_menu_key(0, "K");
+    host_set_menu_key(1, "J");
+    host_set_menu_pad(0, "a");
+    host_set_menu_pad(1, "b");
     save_controls();
 }
 
@@ -458,10 +479,12 @@ void listen_step() {
         // What opened it has to be let go first.
         g_listen_armed = !key && !pad;
     } else if (pad) {
-        host_set_pad(g_listening, pad);
+        if (g_listening >= kMenuOk) host_set_menu_pad(g_listening - kMenuOk, pad);
+        else host_set_pad(g_listening, pad);
         done = true;
     } else if (key) {
-        host_set_key(g_listening, key);
+        if (g_listening >= kMenuOk) host_set_menu_key(g_listening - kMenuOk, key);
+        else host_set_key(g_listening, key);
         done = true;
     }
     if (!done) return;
@@ -470,12 +493,12 @@ void listen_step() {
     g_wait_release = true;
 }
 
-void draw_controls_of(int bit, int y) {
-    const std::string label = key_label(host_key_of(bit));
+void draw_controls_of(int control, int y) {
+    const std::string label = key_label(key_of_control(control));
     const int x = 248 - key_width(label);
     draw_key(label, x, y);
     const Family family = family_of_the_pad();
-    if (family != Family::Keyboard) draw_pad_icon(first_word(host_pad_of(bit)), family, x - kIconSize - kHintGap, y);
+    if (family != Family::Keyboard) draw_pad_icon(first_word(pad_of_control(control)), family, x - kIconSize - kHintGap, y);
 }
 
 // ----- The options menu.
@@ -484,6 +507,7 @@ enum class Kind { Section, OnOff, Number, Choice, Control, Action };
 enum class When { Now, NextMission, Restart };
 
 constexpr const char* kWindowModes[] = {"WINDOW", "BORDER", "FULL"};
+constexpr const char* kSecondSoldiers[] = {"WALTER", "TYRA"};
 constexpr const char* kIconChoices[] = {"AUTO", "XBOX", "PLAYSTATION", "SWITCH", "KEYBOARD"};
 
 struct Row {
@@ -502,17 +526,21 @@ Row g_rows[] = {
     {"Jump", "a", Kind::Control, When::Now, kBitA, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
     {"Fire", "b", Kind::Control, When::Now, kBitB, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
     {"Grenade", "r", Kind::Control, When::Now, kBitR, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
+    {"Menu OK", "menu_ok", Kind::Control, When::Now, kMenuOk, 0, 0, "To choose in all the menus. If the other menu button has the new one, the two swap."},
+    {"Menu BACK", "menu_back", Kind::Control, When::Now, kMenuBack, 0, 0, "To go back in all the menus. If the other menu button has the new one, the two swap."},
     {"Auto fire", "game.auto_fire", Kind::OnOff, When::Now, 0, 1, 0, "Hold the fire button to keep firing."},
     {"Button icons", "game.button_icons", Kind::Choice, When::Now, 0, 4, 0, "Which buttons the menus show. AUTO goes by what was touched last.", kIconChoices},
-    {"Default controls", "", Kind::Action, When::Now, 0, 0, 0, "Jump, fire and grenade as they came, on the pad and the keyboard."},
-    {"GAME", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
+    {"Default controls", "", Kind::Action, When::Now, 0, 0, 0, "Jump, fire, grenade and the menu buttons as they came, on the pad and the keyboard."},
+    {"GAMEPLAY", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
     {"Arcade rules", "features.arcade_life", Kind::OnOff, When::Now, 0, 1, 1, "One hit kills, lives, continues and the signs on vehicles. Off, the game's life bar."},
     {"Lives", "arcade.lives", Kind::Number, When::NextMission, 1, 9, 3, "How many lives a mission starts with."},
     {"Continues", "arcade.continues", Kind::Number, When::NextMission, -1, 9, 3, "How many continues a mission has. INF is as many as you want."},
     {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
+    {"Two players (test)", "features.two_players", Kind::OnOff, When::Now, 0, 1, 0, "A second soldier joins with Start on another control. With one pad, player one has the keys."},
+    {"Second soldier", "two_players.soldier", Kind::Choice, When::NextMission, 0, 1, 1, "Who the second player is, from the next time they join.", kSecondSoldiers},
     {"Test menu on Select", "features.cheats", Kind::OnOff, When::Now, 0, 1, 1, "Invincible, weapons, hit boxes and going to any part."},
-    {"PICTURE", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
-    {"Arcade camera", "features.view", Kind::OnOff, When::Restart, 0, 1, 1, "320x224. Off, 240x160 and the game's own menus. To get this menu back, edit settings.ini."},
+    {"VIDEO", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
+    {"Arcade camera", "features.view", Kind::OnOff, When::Restart, 0, 1, 1, "320x224. Off, 240x160 and no menus: settings.ini turns it on."},
     {"Art painted on levels", "features.scenery", Kind::OnOff, When::Now, 0, 1, 1, "What art/scenery changes in the levels."},
     {"New colors", "features.palettes", Kind::OnOff, When::Restart, 0, 1, 1, "The colors of palettes.txt."},
     {"Tank and mine colors", "features.own_palettes", Kind::OnOff, When::Restart, 0, 1, 1, "Palettes of their own, so palettes.txt can change them alone."},
@@ -520,18 +548,32 @@ Row g_rows[] = {
     {"HUD down", "hud.down", Kind::Number, When::Now, 0, 40, 7, "How far the HUD is from the top of the screen."},
     {"HUD panel down", "hud.panel_down", Kind::Number, When::Now, 0, 20, 4, "How much lower the panel goes than the soldier's picture."},
     {"HUD left", "hud.left", Kind::Number, When::Now, 0, 40, 7, "How far the HUD is from the left of the screen."},
+    {"AUDIO", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
+    {"Cleaner sound", "features.better_sound", Kind::OnOff, When::Now, 0, 1, 1, "The same music without the GBA's 8 bits."},
+    {"More sounds at once", "features.more_sounds", Kind::OnOff, When::Now, 0, 1, 1, "Sound effects no longer cut each other. Off, the game has 4 at a time."},
     {"SYSTEM", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
     {"Faster CPU", "features.overclock", Kind::OnOff, When::Now, 0, 1, 1, "No slowdowns in busy scenes. The game's speed stays the same."},
     {"Less input lag", "features.low_lag", Kind::OnOff, When::Now, 0, 1, 1, "Less time from a button to the picture. Works best with the faster CPU."},
-    {"Cleaner sound", "features.better_sound", Kind::OnOff, When::Now, 0, 1, 1, "The same music without the GBA's 8 bits."},
     {"Window mode", "window.fullscreen", Kind::Choice, When::Restart, 0, 2, 0, "Window, borderless or exclusive full screen. Alt+Return also changes it.", kWindowModes},
     {"Window size", "window.scale", Kind::Number, When::Restart, 1, 8, 3, "How many times the game's size, in a window."},
 };
 constexpr int kRowCount = static_cast<int>(std::size(g_rows));
-constexpr int kRowsShown = 10, kRowHeight = 16, kFirstRowY = 28;
+constexpr int kRowsShown = 8, kRowHeight = 16, kFirstRowY = 42, kTabsY = 28, kTabsApart = 8, kHelpY = 172, kOptionHintsY = 198;
 
 bool g_options_open = false;
-int g_option = 1, g_options_top = 0;
+int g_section = 0, g_option = 1;  // Rows of g_rows: the section whose tab is open, and the row chosen in it.
+
+// Where a tab's rows end: at the next section.
+int section_end(int section) {
+    int end = section + 1;
+    while (end < kRowCount && g_rows[end].kind != Kind::Section) ++end;
+    return end;
+}
+
+void open_section(int section) {
+    g_section = section;
+    g_option = section + 1;
+}
 
 const char* feature_of(const Row& row) {
     const std::string key(row.key ? row.key : "");
@@ -602,14 +644,17 @@ void options_step() {
         listen_step();
         return;
     }
-    int moved = 0;
-    if (g_repeated & kDown) moved = 1;
-    if (g_repeated & kUp) moved = -1;
-    if (moved != 0) {
-        do {
-            g_option = (g_option + moved + kRowCount) % kRowCount;
-        } while (g_rows[g_option].kind == Kind::Section);
+    if (g_pressed & kR) {
+        const int next = section_end(g_section);
+        open_section(next < kRowCount ? next : 0);
+    } else if (g_pressed & kL) {
+        int previous = g_section == 0 ? kRowCount - 1 : g_section - 1;
+        while (g_rows[previous].kind != Kind::Section) --previous;
+        open_section(previous);
     }
+    const int first = g_section + 1, count = section_end(g_section) - first;
+    if (g_repeated & kDown) g_option = first + (g_option - first + 1) % count;
+    if (g_repeated & kUp) g_option = first + (g_option - first + count - 1) % count;
     Row& row = g_rows[g_option];
     if (row.kind == Kind::Control) {
         if (g_pressed & kA) {
@@ -626,40 +671,47 @@ void options_step() {
     else if (g_repeated & kLeft) change_row(row, -1);
     else if ((g_pressed & kA) && row.kind != Kind::Number) change_row(row, 1);
     if (g_pressed & (kB | kStart)) close_options();
-    if (g_option < g_options_top + 1) g_options_top = std::max(g_option - 1, 0);
-    if (g_option >= g_options_top + kRowsShown) g_options_top = g_option - kRowsShown + 1;
 }
 
 void draw_options(bool over_the_game) {
     if (!over_the_game) plain_back();
     window(2, 2, kWidth - 4, kHeight - 4);
     write_centered(g_big, kWidth / 2, 9, "OPTIONS");
+    // The tabs, with what changes them at the sides of the title.
+    draw_button(kBitL, 14, 8);
+    draw_button(kBitR, 306 - button_width(kBitR), 8);
+    int tabs_width = -kTabsApart;
+    for (const Row& row : g_rows) {
+        if (row.kind == Kind::Section) tabs_width += static_cast<int>(std::string(row.label).size()) * g_small.width + kTabsApart;
+    }
+    int tab_x = (kWidth - tabs_width) / 2;
+    for (int index = 0; index < kRowCount; ++index) {
+        if (g_rows[index].kind != Kind::Section) continue;
+        const int width = static_cast<int>(std::string(g_rows[index].label).size()) * g_small.width;
+        write(g_small, tab_x, kTabsY, g_rows[index].label, index == g_section ? &g_yellow : &g_gray);
+        if (index == g_section) fill(tab_x, kTabsY + 9, width, 1, rgb(0xF8B800u));
+        tab_x += width + kTabsApart;
+    }
     if (g_listening < 0) {
-        // A number only goes with the sides.
-        if (g_rows[g_option].kind == Kind::Number) {
-            const Family family = family_shown();
-            const int left = button_width(kBitLeft);
-            draw_button(kBitLeft, 14, 8);
-            if (family == Family::Keyboard) draw_button(kBitRight, 14 + left + kHintGap, 8);
-            write(g_small, 14 + left + kHintGap + (family == Family::Keyboard ? button_width(kBitRight) + kHintGap : 0), 12, "SET");
-        } else {
-            draw_hint({kBitA, "SET"}, 14, 8);
-        }
-        const Hint back = {kBitB, "BACK"};
-        draw_hint(back, 306 - hint_width(back), 8);
+        // A number only goes with the sides, which on a pad are one icon.
+        const bool number = g_rows[g_option].kind == Kind::Number, both_sides = number && family_shown() == Family::Keyboard;
+        const Hint set = {number ? (both_sides ? kBitRight : kBitLeft) : kBitA, "SET"}, back = {kBitB, "BACK"};
+        const int sides = both_sides ? button_width(kBitLeft) + kHintGap : 0;
+        int x = (kWidth - sides - hint_width(set) - kHintsApart - hint_width(back)) / 2;
+        if (both_sides) draw_button(kBitLeft, x, kOptionHintsY);
+        x += sides;
+        draw_hint(set, x, kOptionHintsY);
+        draw_hint(back, x + hint_width(set) + kHintsApart, kOptionHintsY);
     }
     bool waiting = false;
     for (const Row& row : g_rows) {
         if (row.key && row.when == When::Restart && row.value != row.at_start) waiting = true;
     }
-    for (int i = 0; i < kRowsShown && g_options_top + i < kRowCount; ++i) {
-        const int index = g_options_top + i;
+    const int rows_end = section_end(g_section);
+    for (int i = 0; i < kRowsShown && g_section + 1 + i < rows_end; ++i) {
+        const int index = g_section + 1 + i;
         const Row& row = g_rows[index];
         const int y = kFirstRowY + i * kRowHeight;
-        if (row.kind == Kind::Section) {
-            write(g_small, 14, y + 6, row.label, &g_yellow);
-            continue;
-        }
         const bool chosen = index == g_option;
         const Colors* colors = chosen ? &g_yellow : nullptr;
         if (chosen) write(g_tall, 14, y, ">", &g_yellow);
@@ -676,14 +728,12 @@ void draw_options(bool over_the_game) {
         const bool pending = row.when == When::Restart && row.value != row.at_start;
         write(g_small, 252, y + 4, tag, pending ? &g_yellow : &g_gray);
     }
-    if (g_options_top > 0) write(g_small, 300, kFirstRowY, "^", &g_yellow);
-    if (g_options_top + kRowsShown < kRowCount) write(g_small, 300, kFirstRowY + (kRowsShown - 1) * kRowHeight + 8, "v", &g_yellow);
     const Row& row = g_rows[g_option];
     const char* applies = row.when == When::Now ? "Changes now." : row.when == When::NextMission ? "Changes from the next mission." : "Changes when the game starts again.";
     const std::string asked = "Press the new button or key for " + std::string(row.label) + ". This ends in " + std::to_string((g_listen_left + 59) / 60) + ".";
     const std::vector<std::string> lines = wrapped(g_listening >= 0 ? asked : std::string(row.help) + " " + applies, 36);
-    for (std::size_t i = 0; i < lines.size() && i < (waiting ? 2u : 3u); ++i) write(g_small, 14, 190 + static_cast<int>(i) * 9, lines[i], &g_gray);
-    if (waiting) write(g_small, 14, 208, "Restart the game to apply the changes.", &g_yellow);
+    for (std::size_t i = 0; i < lines.size() && i < (waiting ? 2u : 3u); ++i) write(g_small, 14, kHelpY + static_cast<int>(i) * 9, lines[i], &g_gray);
+    if (waiting) write(g_small, 14, kHelpY + 18, "Restart the game to apply the changes.", &g_yellow);
 }
 
 // ----- The pause, over the game's own, which goes on holding the logic back and the picture dim.
@@ -973,7 +1023,8 @@ Screen find_menu(std::uint32_t* state, std::uint32_t* data) {
 }
 
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
-    write_byte(kAutoFire, msa::setting("game.auto_fire") == "1" ? 1u : 0u);
+    const std::uint32_t auto_fire = msa::setting("game.auto_fire") == "1" ? 1u : 0u;
+    if (msa::read8(kAutoFire) != auto_fire) write_byte(kAutoFire, auto_fire);
     read_host_buttons();
     const bool in_level = msa::read32(kManagerState) != kFreeActor;
     std::uint32_t state = 0u, data = 0u;
@@ -1000,8 +1051,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     } else if (g_pause_open && g_pause_order < 0) {
         pause_step();
     } else if (menu == Screen::FileSelect && state == kFileList && (g_pressed & kA) && msa::read8(data + kFileCursor) == kFileOption) {
-        g_option = 1;
-        g_options_top = 0;
+        open_section(0);
         open_options();
     }
 
@@ -1081,5 +1131,13 @@ void guarded_frame(const gbarecomp::ExtendedViewFrameInfo& info) {
 }
 
 }  // namespace
+
+// With the interface off its sheet was not read.
+const std::uint16_t* msa::tall_letter(char letter) {
+    static bool looked = false;
+    if (!looked && g_tall.pixels.empty()) load_art();
+    looked = true;
+    return g_tall.pixels.empty() ? nullptr : g_tall.letter(static_cast<unsigned char>(letter));
+}
 
 MSA_FEATURE(interface, "interface", nullptr, install, guarded_frame);

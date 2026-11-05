@@ -421,7 +421,7 @@ std::int32_t g_ground_x = 0, g_ground_y = 0;
 std::uint32_t g_ground_regions = 0u;
 
 bool fell_in_pit(std::uint32_t, ArmCpuState* cpu) {
-    if (!g_on) return false;
+    if (!g_on || cpu->R[0] != kPlayerActor) return false;  // two_players.cpp's second one goes on as the game has it.
     const std::uint32_t regions = msa::read32(kFirstRegions);
     if ((options() & kInvincible) == 0u || g_ground_regions != regions) return false;
     const std::uint32_t body = msa::read32(kPlayerActor + kActorBody);

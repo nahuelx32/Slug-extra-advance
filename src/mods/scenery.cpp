@@ -125,6 +125,10 @@ int painted_bottom(std::uint32_t regions, int column) {
     return found->second.bottoms[static_cast<std::size_t>(column)];
 }
 
+bool layer_painted(std::uint32_t regions) {
+    return g_on && g_paints.count(regions) != 0u;
+}
+
 }  // namespace msa
 
 MSA_LIVE_FEATURE(scenery, "scenery", nullptr, install, nullptr, changed);

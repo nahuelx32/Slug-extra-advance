@@ -26,10 +26,29 @@ constexpr std::uint32_t kBodyFixedX = 0x14u, kBodyFixedY = 0x18u, kBodyLastX = 0
 constexpr std::uint32_t kDataIndex = 0x01u, kDataEnded = 0x0Bu, kDataTimer = 0x14u, kDataBlink = 0x18u, kDataBlinkOn = 0x4Au, kDataVisible = 0x4Bu, kDataBombType = 0x5Eu, kDataBombs = 0x5Fu;
 constexpr std::uint8_t kBlinking = 0x04u;
 constexpr int kBlinkSteps = 90;  // The game's own after a hit is 48.
+constexpr int kBlinkAfterStart = 45;  // Coming back by Start, a second and a half, as the player saw in the arcade.
 constexpr std::uint32_t kStanding = 0x080142B0u;  // (actor) To standing, with its animation.
 constexpr std::uint32_t kDoesNothing = 0x08013A11u;  // A state, the game's own, that is only a return.
+constexpr std::uint8_t kWaiting = 0x10u;  // In the data's byte kDataVisible, with that state: not in the game yet, as 0x08012640 leaves a player, which 0x08012694 takes as free to leave.
+constexpr std::uint32_t kPlayerStarts = 0x08013799u, kPlayerWaits = 0x080137C9u;  // At each part, up to its way in (0x080137EC).
 constexpr std::uint32_t kNormalBomb = 1u;
 constexpr std::uint32_t kBombsAfterDying = 10u;
+
+// The first one out of lives with the second one playing, in memory the game does not use, after two_players.cpp's, so that a saved state brings it too.
+constexpr std::uint32_t kKeptFirstOut = 0x0203E090u, kKeptFirstCount = 0x0203E094u, kKeptFirstGun = 0x0203E098u, kKeptFirstLanding = 0x0203E09Cu;
+constexpr int kStepsOfCountdown = 300;  // Ten numbers, of 30 steps each.
+constexpr std::uint32_t kPaused = 0x0300220Eu;
+constexpr std::uint32_t kUpdateButtons = 0x0800315Cu;
+constexpr std::uint32_t kAfterFirstBox = 0x080095F2u, kFirstBox = 0x03004870u, kNoBox = 0x8000u;  // What items touch, kept by 0x08059524 each step.
+constexpr int kStepsAsAGhost = 120;
+constexpr int kBesideTheOther = 20;
+
+// The heavy machine gun that a soldier out of lives leaves: an item of kind 1, as a prisoner drops one (0x08050E94). It lies, blinks for its last 36 steps and goes by itself (0x080594AC), when the countdown does.
+constexpr std::uint32_t kNewActor = 0x080041E0u, kItemsParent = 0x020001D0u, kItemStarts = 0x0805878Du, kItemLies = 0x0805A501u, kItemTaken = 0x0805A59Du, kNoActor = 0x020004E0u;
+constexpr std::uint32_t kItemKind = 0x14u, kGunKind = 1u;
+constexpr int kGunSteps = kStepsOfCountdown - 36;
+constexpr int kGunDropsFrom = 12;
+constexpr std::uint32_t kInTheAir = 0x03004460u, kBodyPlaced = 0x08009F4Cu;
 
 constexpr std::uint32_t kDamage = 0x0805DB08u;          // (attacker, target, attack's record, ?, damage on the stack)
 constexpr std::uint32_t kAttackClass = 0x08u, kClassKnife = 2u;  // In the record: the player's own knife and the soldiers' are of this class.
@@ -66,7 +85,7 @@ constexpr int kVehicleHeight = 44;
 constexpr int kOutHigher = 8;  // The sign with no life is as tall, with its letters at the bottom.
 constexpr int kPlayerHeight = 38;
 // The level manager, while the mission's end plays, with its big letters (0x08009404 on). No signs then.
-constexpr std::uint32_t kLevelManager = 0x02000100u;
+constexpr std::uint32_t kLevelManager = 0x02000100u, kManagerPlays = 0x08009319u;
 constexpr std::uint32_t kMissionOverStates[] = {0x08009461u, 0x08009499u, 0x08009501u, 0x08009545u};
 constexpr int kStepsForASignFrame = 2;
 constexpr int kStepsOfP1 = 75;
@@ -133,17 +152,26 @@ int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;
 
 int g_lives = 3, g_continues = 3;  // From settings.ini. Continues below 0: no limit.
 int g_spare = 2, g_continues_left = 3;
-bool g_continue_on = false, g_revive_now = false, g_game_over = false, g_level_asked = false, g_caught_inside = false;
+bool g_continue_on = false, g_revive_now = false, g_game_over = false, g_level_asked = false;
+bool g_caught_inside[2] = {false, false};
 int g_continue_frames = 0;
 int g_p1_until = -1;
 bool g_on = false;
-bool g_entering = false, g_fall_on = false, g_by_knife = false, g_died_in_air = false;
-int g_enter_steps = 0;
+bool g_fall_on = false, g_by_knife = false, g_died_in_air = false;
+// The drop from the sky of each soldier, and how long they blink after it.
+bool g_entering[2] = {false, false}, g_short_blink[2] = {false, false};
+int g_enter_steps[2] = {0, 0};
+bool g_comes_on_gun = false;
+int g_ghost_steps = 0;
 std::size_t g_fall_frame = 0u;
 int g_fall_steps = 0, g_fall_x = 0, g_fall_y = 0, g_fall_look = 0;
 
-std::int32_t g_floor_x = 0, g_floor_y = 0;
-std::uint32_t g_floor_regions = 0u, g_floor_parent = kOnTheMap;
+// Where each soldier last stood on the map.
+struct Floor {
+    std::int32_t x = 0, y = 0;
+    std::uint32_t regions = 0u, parent = kOnTheMap;
+};
+Floor g_floors[2];
 
 int s16(std::uint32_t addr) {
     return static_cast<std::int16_t>(msa::read16(addr));
@@ -164,8 +192,12 @@ std::uint32_t player_data() {
     return msa::read32(kPlayer + kActorData);
 }
 
+const PlayerArt& art_of(std::uint32_t soldier) {
+    return g_art[msa::read8(msa::read32(soldier + kActorData)) != 0u ? 1 : 0];
+}
+
 const PlayerArt& player_art() {
-    return g_art[msa::read8(player_data()) != 0u ? 1 : 0];
+    return art_of(kPlayer);
 }
 
 int setting_number(const char* key, int otherwise) {
@@ -179,10 +211,20 @@ void new_mission() {
     g_continues = setting_number("arcade.continues", 3);
     g_spare = g_lives - 1;
     g_continues_left = g_continues;
-    g_continue_on = g_revive_now = g_game_over = g_entering = g_by_knife = g_died_in_air = false;
+    g_continue_on = g_revive_now = g_game_over = g_by_knife = g_died_in_air = g_comes_on_gun = false;
+    g_entering[0] = g_entering[1] = g_short_blink[0] = g_short_blink[1] = false;
     g_screen_count = 0;
     g_p1_until = -1;
     std::fprintf(stderr, "[msa] arcade: lives and continues anew\n");
+}
+
+// What is in memory goes too. Not from install(), when there is no memory yet.
+void everyone_back() {
+    msa::write32(kKeptFirstOut, 0u);
+    msa::write32(kKeptFirstCount, 0u);
+    msa::write32(kKeptFirstGun, 0u);
+    msa::write32(kKeptFirstLanding, 0u);
+    msa::second_starts_anew();
 }
 
 // Any hit is the last: the game goes on as for the one that takes the last of the life.
@@ -203,11 +245,10 @@ int pit_height(int x) {
     return s16(pair + 2u);
 }
 
-// Where the player last stood on the map, not on something that moves, riding or not.
-void remember_floor() {
-    if ((msa::read8(kPlayer + kActorFlags) & kFlagDead) != 0u) return;
-    const std::uint32_t ridden = msa::read16(kVehicle);
-    const std::uint32_t actor = ridden != 0u ? 0x02000000u | ridden : kPlayer;
+// Where a soldier last stood on the map, not on something that moves, riding or not.
+void remember_floor(Floor& floor, std::uint32_t soldier, std::uint32_t ridden) {
+    if (soldier == 0u || (msa::read8(soldier + kActorFlags) & kFlagDead) != 0u) return;
+    const std::uint32_t actor = ridden != 0u ? 0x02000000u | ridden : soldier;
     if ((msa::read8(actor + kActorFlip) & kOnGround) == 0u) return;
     const std::uint32_t body = msa::read32(actor + kActorBody);
     if (body < 0x02000000u || body >= 0x02040000u) return;
@@ -216,10 +257,10 @@ void remember_floor() {
     const std::int32_t x = static_cast<std::int32_t>(msa::read32(body + kBodyFixedX));
     const std::int32_t y = static_cast<std::int32_t>(msa::read32(body + kBodyFixedY));
     if ((y >> 16) < pit_height(x >> 16)) return;
-    g_floor_x = x;
-    g_floor_y = y;
-    g_floor_parent = parent;
-    g_floor_regions = msa::read32(kFirstRegions);
+    floor.x = x;
+    floor.y = y;
+    floor.parent = parent;
+    floor.regions = msa::read32(kFirstRegions);
 }
 
 // Where the player can stand on column x, from the top of what the GBA's screen shows: free for the player's height, and over the pits' height.
@@ -239,18 +280,25 @@ bool floor_in_column(int x, int camera_y, int* floor_y) {
     return false;
 }
 
-// The last floor, if the camera still has it. If not, the nearest floor to the middle of the screen. In a part where the player has not stood on anything, as falling with a
+// If the view shows that place. Where someone is to come back, also inside the walls of the player (view.cpp), which are 16 pixels from its sides, as a soldier can well be on the way to them.
+bool in_view(int x, int y, int from_the_sides = 16) {
+    const bool wide = msa::feature_on("view");
+    const int left = s16(kCameraX) - gba::g_ws_native_view_left, top = s16(kCameraY) + 160 + gba::g_ws_native_view_top;
+    return x >= left + from_the_sides && x <= left + (wide ? 320 : 240) - from_the_sides && y <= top && y >= top - (wide ? 224 : 168);
+}
+
+// The last floor, if the view still has it. If not, the nearest floor to the middle of the screen. In a part where the player has not stood on anything, as falling with a
 // parachute, there is none to go by, and what is under the player may be nowhere the game means them to stand.
-bool place_to_come_back(int* x, int* y) {
-    if (g_floor_regions != msa::read32(kFirstRegions)) return false;
+bool place_to_come_back(Floor& floor, int* x, int* y) {
+    if (floor.regions != msa::read32(kFirstRegions)) return false;
     const int camera_x = s16(kCameraX), camera_y = s16(kCameraY);
-    const int floor_x = g_floor_x >> 16, floor_y = g_floor_y >> 16;
-    if (floor_x >= camera_x + 8 && floor_x <= camera_x + 232 && floor_y >= camera_y - 8 && floor_y <= camera_y + 160) {
+    const int floor_x = floor.x >> 16, floor_y = floor.y >> 16;
+    if (in_view(floor_x, floor_y)) {
         *x = floor_x;
         *y = floor_y;
         return true;
     }
-    g_floor_parent = kOnTheMap;
+    floor.parent = kOnTheMap;
     for (int distance = 0; distance <= 104; distance += 8) {
         for (const int side : {-1, 1}) {
             const int column = camera_x + 120 + side * distance;
@@ -263,10 +311,49 @@ bool place_to_come_back(int* x, int* y) {
     return false;
 }
 
-void put_player(int x, int y) {
-    const std::uint32_t body = msa::read32(kPlayer + kActorBody);
+// Where a soldier comes back: where it last stood, or else where the other one did, which is a place that can be reached, if the view has it. If not, as above.
+bool place_for(int who, int* x, int* y) {
+    const std::uint32_t regions = msa::read32(kFirstRegions);
+    for (const int one : {who, 1 - who}) {
+        const Floor& floor = g_floors[one];
+        if (floor.regions != regions || !in_view(floor.x >> 16, floor.y >> 16)) continue;
+        *x = floor.x >> 16;
+        *y = floor.y >> 16;
+        g_floors[who].parent = floor.parent;
+        // Not on top of the other one, and ahead of where it looks: behind it may be the way out it has just come in by, and touching that would send them both back.
+        if (one != who) {
+            const std::uint32_t other = who == 0 ? msa::second_soldier() : kPlayer;
+            const int ahead = other != 0u && (msa::read8(other + kActorFlip) & 1u) != 0u ? -kBesideTheOther : kBesideTheOther;
+            for (const int beside : {*x + ahead, *x - ahead}) {
+                if (!in_view(beside, *y) || msa::map_flags_at(beside, *y - 1) == 0u) continue;
+                *x = beside;
+                break;
+            }
+        }
+        return true;
+    }
+    return place_to_come_back(g_floors[who], x, y);
+}
+
+// Where a soldier's death leaves what it leaves: where it lies, on a floor that the view has, or else as for coming back. So after a pit, on the last floor it stood on.
+bool place_of_death(std::uint32_t soldier, int who, int* x, int* y) {
+    const std::uint32_t body = msa::read32(soldier + kActorBody);
+    const std::uint32_t parent = msa::read32(body + kBodyParent);
+    if ((msa::read8(soldier + kActorFlip) & kOnGround) != 0u && (parent == kOnTheMap || parent == kOnTheOtherMap)) {
+        const int body_x = s16(body + kBodyX), body_y = s16(body + kBodyY);
+        if (body_y >= pit_height(body_x) && in_view(body_x, body_y, 0)) {
+            *x = body_x;
+            *y = body_y;
+            return true;
+        }
+    }
+    return place_for(who, x, y);
+}
+
+void put_soldier(std::uint32_t soldier, int x, int y, std::uint32_t parent) {
+    const std::uint32_t body = msa::read32(soldier + kActorBody);
     const std::uint32_t fixed_x = static_cast<std::uint32_t>(x) << 16, fixed_y = static_cast<std::uint32_t>(y) << 16;
-    msa::write32(body + kBodyParent, g_floor_parent);
+    msa::write32(body + kBodyParent, parent);
     msa::write32(body + kBodyLocalX, fixed_x);
     msa::write32(body + kBodyFixedX, fixed_x);
     msa::write32(body + kBodyLastX, fixed_x);
@@ -290,37 +377,154 @@ void guest_call(ArmCpuState* cpu, std::uint32_t target, std::uint32_t r0, std::u
     runtime_call_cancel_return(kReturnsHere);
 }
 
-// In place of a state, as its caller expects: it takes the call off the stack of calls when it returns.
-bool stand_up(ArmCpuState* cpu) {
+// The same from the middle of anything, leaving the registers as they were. It gives what the call returned.
+std::uint32_t call_keeping(std::uint32_t target, std::uint32_t r0, std::uint32_t r1 = 0u, std::uint32_t r2 = 0u) {
+    const ArmCpuState saved = g_cpu;
+    g_cpu.R[2] = r2;
+    guest_call(&g_cpu, target, r0, r1);
+    const std::uint32_t result = g_cpu.R[0];
+    g_cpu = saved;
+    return result;
+}
+
+// In place of a state, as its caller expects: it takes the call off the stack of calls when it returns. A soldier's own state, so "the player" is that soldier for the game's code, the second one's too (two_players.cpp).
+bool stand_up(ArmCpuState* cpu, std::uint32_t soldier) {
+    const int who = soldier == kPlayer ? 0 : 1;
     const std::uint32_t back = cpu->R[14];
-    const std::uint32_t data = player_data();
-    g_entering = false;
+    const std::uint32_t data = msa::read32(soldier + kActorData);
+    g_entering[who] = false;
     // The game's blink after a hit, for longer.
-    write16(data + kDataBlink, kBlinkSteps);
+    write16(data + kDataBlink, g_short_blink[who] ? kBlinkAfterStart : kBlinkSteps);
+    g_short_blink[who] = false;
     write8(data + kDataBlinkOn, kBlinking);
     write8(data + kDataBombType, kNormalBomb);
     write8(data + kDataBombs, kBombsAfterDying);
-    g_p1_until = msa::read16(kStep) + kStepsOfP1;
-    guest_call(cpu, kSetForm, kPlayer, 1u);
-    guest_call(cpu, kSetGun, kPlayer);
-    guest_call(cpu, kSetGunPicture, kPlayer);
-    guest_call(cpu, kLoadGun, kPlayer);
-    cpu->R[0] = kPlayer;
+    if (who == 0) g_p1_until = msa::read16(kStep) + kStepsOfP1;
+    guest_call(cpu, kSetForm, soldier, 1u);
+    guest_call(cpu, kSetGun, soldier);
+    guest_call(cpu, kSetGunPicture, soldier);
+    guest_call(cpu, kLoadGun, soldier);
+    cpu->R[0] = soldier;
     cpu->R[14] = back;
     cpu->R[15] = kStanding;
     runtime_dispatch(kStanding);
     return true;
 }
 
-// What 0x080137EC does for the start of a level, less the way in, which would walk the player in from somewhere else. The player then drops from the sky, in the state of the dying player
-// on the ground, which this file replaces, or stands up at once if there is no sheet for it.
+// What 0x080137EC does for the start of a level that is needed in the middle of one, less the way in, which would walk the soldier in from somewhere else.
+void soldier_anew(std::uint32_t soldier, std::uint32_t data) {
+    write8(soldier + kActorFlags, (msa::read8(soldier + kActorFlags) & ~kFlagDead) | kFlagSafe);
+    write8(soldier + kActorFlip, msa::read8(soldier + kActorFlip) | 0x40u);
+    write16(soldier + kActorDepth, 0x8834u);
+    write16(soldier + kActorDepth2, 0x8834u);
+    msa::write32(soldier + 0xACu, 0u);
+    msa::write32(soldier + 0xC0u, 0u);
+    write8(soldier + kActorHit, 0u);
+    msa::write32(data + 0x10u, 0x08015875u);
+    write8(data + 0x02u, 0u);
+    write8(data + 0x03u, 0u);
+    write16(data + 0x1Au, 0u);
+    for (const std::uint32_t field : {0x40u, 0x41u, 0x47u, 0x48u, 0x49u, 0x4Bu, 0x4Cu, 0x4Eu, 0x4Fu}) write8(data + field, 0u);
+    write8(data + 0x4Du, 1u);
+    for (const std::uint32_t field : {0x50u, 0x52u, 0x54u}) write16(data + field, 0u);
+}
+
+bool gun_there(std::uint32_t item, int* x, int* y) {
+    if (item <= msa::kGunTaken) return false;
+    const std::uint32_t state = msa::read32(item + kActorState);
+    if (state != kItemStarts && state != kItemLies) return false;
+    if (msa::read16(msa::read32(item + kActorData) + (state == kItemLies ? kItemKind : 0u)) != kGunKind) return false;
+    const std::uint32_t body = msa::read32(item + kActorBody);
+    *x = s16(body + kBodyX);
+    *y = s16(body + kBodyY);
+    return true;
+}
+
+// As a prisoner leaves one, falling from a little over the floor: all the rest is the game's own item.
+std::uint32_t drop_gun(int x, int y) {
+    const std::uint32_t item = call_keeping(kNewActor, kItemsParent, kItemStarts, 0x10u);
+    if (item == kNoActor) return 0u;
+    const std::uint32_t data = msa::read32(item + kActorData);
+    write16(data + 0u, kGunKind);
+    write16(data + 2u, kGunSteps);
+    write16(data + 4u, 0u);
+    write16(data + 6u, 0u);
+    write16(data + 8u, 0u);
+    write16(data + 0xCu, 0xFFFFu);
+    const std::uint32_t body = msa::read32(item + kActorBody);
+    msa::write32(body + kBodyLocalX, (static_cast<std::uint32_t>(x) << 16) - msa::read32(kInTheAir + kBodyFixedX));
+    msa::write32(body + kBodyLocalY, (static_cast<std::uint32_t>(y + kGunDropsFrom) << 16) - msa::read32(kInTheAir + kBodyFixedY));
+    msa::write32(body + kBodySpeedX, 0u);
+    msa::write32(body + kBodySpeedY, 0u);
+    msa::write32(body + kBodyParent, kInTheAir);
+    call_keeping(kBodyPlaced, body);
+    std::fprintf(stderr, "[msa] arcade: a gun at %d,%d, actor %08X\n", x, y, item);
+    return item;
+}
+
+bool first_out() {
+    return msa::read32(kKeptFirstOut) != 0u;
+}
+
+// Not in the game, as the game has a player before it starts: its state is only a return, so it does not draw, move, or count for the camera or for hits.
+void hide_first() {
+    const std::uint32_t data = player_data();
+    write8(data + kDataVisible, msa::read8(data + kDataVisible) | kWaiting);
+    write8(kPlayer + kActorFlags, msa::read8(kPlayer + kActorFlags) | kFlagDead | kFlagSafe);
+    msa::write32(kPlayer + kActorState, kDoesNothing);
+}
+
+// Out of lives with the second one playing: the game goes on, and what it left stays there for the time of its countdown.
+void first_goes_out() {
+    int x = 0, y = 0;
+    const bool can = g_continues_left != 0;
+    const bool on_foot = (msa::read16(kLevelFlags) & 0x48u) == 0u;
+    const std::uint32_t gun = can && on_foot && place_of_death(kPlayer, 0, &x, &y) ? drop_gun(x, y) : 0u;
+    hide_first();
+    g_ghost_steps = 0;
+    msa::write32(kKeptFirstOut, 1u);
+    msa::write32(kKeptFirstCount, can ? static_cast<std::uint32_t>(kStepsOfCountdown) : 0u);
+    msa::write32(kKeptFirstGun, gun);
+    msa::write32(kKeptFirstLanding, 0u);
+    std::fprintf(stderr, "[msa] arcade: the first one is out, continues %d\n", g_continues_left);
+}
+
+// Its Start: through where a death ends, in the state's own step, which death_over takes.
+void first_comes_back(bool with_gun) {
+    msa::write32(kKeptFirstOut, 0u);
+    g_spare = g_lives - 1;
+    g_comes_on_gun = with_gun;
+    g_short_blink[0] = true;
+    g_revive_now = true;
+    msa::write32(kPlayer + kActorState, kDyingOnGroundState);
+    msa::write32(player_data() + kDataTimer, 1u);
+    std::fprintf(stderr, "[msa] arcade: the first one's Start, %s\n", with_gun ? "on the gun" : "no gun");
+}
+
+// The player drops from the sky, in the state of the dying player on the ground, which this file replaces, or stands up at once if there is no sheet for it. By Start, while the countdown lasted, on
+// the gun it left if it is still there. If someone took it, it has none. If it went with the view, or it could leave none, a new one lands with it, as if it had stayed.
 bool revive(ArmCpuState* cpu) {
     int x = 0, y = 0;
     const std::uint32_t data = player_data();
     const std::uint32_t flags = msa::read16(kLevelFlags);
     g_by_knife = g_died_in_air = false;
     const bool on_foot = (flags & 0x48u) == 0u;
-    const bool placed = on_foot && place_to_come_back(&x, &y);
+    msa::gun_step(kKeptFirstGun);
+    const std::uint32_t left = msa::read32(kKeptFirstGun);
+    const bool on_the_gun = on_foot && g_comes_on_gun && gun_there(left, &x, &y) && in_view(x, y, 0);
+    bool placed = on_the_gun || (on_foot && place_for(0, &x, &y));
+    if (on_the_gun) g_floors[0].parent = kOnTheMap;
+    // With no floor in view and the second one playing, the part must not start again: where that one is.
+    const std::uint32_t second = msa::second_soldier();
+    if (!placed && on_foot && second != 0u) {
+        const std::uint32_t body = msa::read32(second + kActorBody);
+        x = s16(body + kBodyX);
+        y = s16(body + kBodyY);
+        g_floors[0].parent = kOnTheMap;
+        placed = true;
+    }
+    if (placed && g_comes_on_gun && !on_the_gun && left != msa::kGunTaken) msa::write32(kKeptFirstLanding, drop_gun(x, y));
+    g_comes_on_gun = false;
 
     write16(kPlayer + kActorLife, msa::read16(data + 0x0Eu));
     write8(data + kDataEnded, 0u);
@@ -337,27 +541,14 @@ bool revive(ArmCpuState* cpu) {
         return true;
     }
 
-    put_player(x, y);
+    put_soldier(kPlayer, x, y, g_floors[0].parent);
     write16(kPlayer + 0x44u, 0u);
-    write8(kPlayer + kActorFlags, (msa::read8(kPlayer + kActorFlags) & ~kFlagDead) | kFlagSafe);
-    write8(kPlayer + kActorFlip, msa::read8(kPlayer + kActorFlip) | 0x40u);
-    write16(kPlayer + kActorDepth, 0x8834u);
-    write16(kPlayer + kActorDepth2, 0x8834u);
-    msa::write32(kPlayer + 0xACu, 0u);
-    msa::write32(kPlayer + 0xC0u, 0u);
-    write8(kPlayer + kActorHit, 0u);
-    msa::write32(data + 0x10u, 0x08015875u);
-    write8(data + 0x02u, 0u);
-    write8(data + 0x03u, 0u);
-    write16(data + 0x1Au, 0u);
-    for (const std::uint32_t field : {0x40u, 0x41u, 0x47u, 0x48u, 0x49u, 0x4Bu, 0x4Cu, 0x4Eu, 0x4Fu}) write8(data + field, 0u);
-    write8(data + 0x4Du, 1u);
-    for (const std::uint32_t field : {0x50u, 0x52u, 0x54u}) write16(data + field, 0u);
+    soldier_anew(kPlayer, data);
     write8(kPlayer + kActorPlayers, msa::read8(kPlayer + kActorPlayers) | (1u << msa::read8(data + kDataIndex)));
     std::fprintf(stderr, "[msa] arcade: back at %d,%d; %d left, continues %d\n", x, y, g_spare, g_continues_left);
-    if (player_art().sky[0].empty()) return stand_up(cpu);
-    g_entering = true;
-    g_enter_steps = 0;
+    if (player_art().sky[0].empty()) return stand_up(cpu, kPlayer);
+    g_entering[0] = true;
+    g_enter_steps[0] = 0;
     msa::write32(kPlayer + kActorState, kDyingOnGroundState);
     msa::guest_return(cpu);
     return true;
@@ -376,11 +567,24 @@ bool death_over(ArmCpuState* cpu) {
         g_revive_now = false;
         return revive(cpu);
     }
+    // Out, and it fell in a pit on its way into a new part, where nobody sees it.
+    if (first_out()) {
+        hide_first();
+        msa::guest_return(cpu);
+        return true;
+    }
     if (g_spare > 0) {
         --g_spare;
         return revive(cpu);
     }
+    if (msa::second_plays()) {
+        first_goes_out();
+        msa::guest_return(cpu);
+        return true;
+    }
     if (g_continues_left != 0) {
+        // Whatever became of the last one it left, one lands with it this time.
+        msa::write32(kKeptFirstGun, 0u);
         open_continue();
         msa::guest_return(cpu);
         return true;
@@ -390,17 +594,33 @@ bool death_over(ArmCpuState* cpu) {
 }
 
 bool dying_on_ground(std::uint32_t, ArmCpuState* cpu) {
-    if (g_entering) {
-        if (++g_enter_steps >= kStepsOfTheDrop) return stand_up(cpu);
+    if (cpu->R[0] != kPlayer) {
+        // The second one's drop from the sky. Its death is as the game has it: two_players.cpp looks at its end.
+        if (!g_entering[1] || cpu->R[0] != msa::second_soldier()) return false;
+        if (++g_enter_steps[1] >= kStepsOfTheDrop) return stand_up(cpu, cpu->R[0]);
         msa::guest_return(cpu);
         return true;
     }
+    if (g_entering[0]) {
+        if (++g_enter_steps[0] >= kStepsOfTheDrop) return stand_up(cpu, kPlayer);
+        msa::guest_return(cpu);
+        return true;
+    }
+    if (g_revive_now) return death_over(cpu);
     if (!g_on || msa::read32(msa::read32(cpu->R[0] + kActorData) + kDataTimer) != 1u) return false;
     return death_over(cpu);
 }
 
 bool dying_out_of_view(std::uint32_t, ArmCpuState* cpu) {
-    return g_on && death_over(cpu);
+    if (!g_on) return false;
+    if (cpu->R[0] != kPlayer) {
+        // The second one's mark, and not its actor taken away, which would leave nobody to tell that this cost it a life: two_players.cpp looks at the mark, and takes it away.
+        if (cpu->R[0] != msa::second_soldier()) return false;
+        write8(msa::read32(cpu->R[0] + kActorData) + kDataEnded, 0xFFu);
+        msa::guest_return(cpu);
+        return true;
+    }
+    return death_over(cpu);
 }
 
 void show_lives();
@@ -409,17 +629,35 @@ void show_lives();
 bool pause_step(std::uint32_t, ArmCpuState* cpu) {
     if (!g_on) return false;
     show_lives();  // This is once a frame and only in a level: other screens can have other tiles where the HUD's are.
-    if (!g_continue_on) return false;
-    if ((msa::read16(kButtonsPressed) & kButtonStart) != 0) {
-        if (g_continues_left > 0) --g_continues_left;
-        g_spare = g_lives - 1;
-        g_revive_now = true;
+    const std::uint32_t pressed = msa::read16(kButtonsPressed);
+    // A Start that the second one is holding is its own, which pauses (g_host_two_players).
+    const bool start = (pressed & kButtonStart) != 0 && !msa::second_holds_start();
+    if (!g_continue_on) {
+        // Out, the first one's Start is its continue and not the pause, while it has one. It is not taken from the game's own pause, as it is what closes it, or at the mission's end.
+        if (first_out() && start && msa::read8(kPaused) == 0u && msa::read32(kLevelManager + kActorState) == kManagerPlays && msa::take_continue()) {
+            first_comes_back(msa::read32(kKeptFirstCount) != 0u);
+            write16(kButtonsPressed, pressed & ~static_cast<std::uint32_t>(kButtonStart));
+        }
+        return false;
+    }
+    if (start) {
+        msa::take_continue();
         g_continue_on = false;
         g_screen_count = 0;
+        if (first_out()) {
+            first_comes_back(true);
+        } else {
+            g_spare = g_lives - 1;
+            g_revive_now = true;
+            g_comes_on_gun = true;
+            g_short_blink[0] = true;
+        }
     } else if (g_continue_frames >= 10 * kFramesForANumber) {
         g_continue_on = false;
         g_game_over = true;
         g_screen_count = 0;
+        // Out, its state is not the one that ends the mission.
+        if (first_out()) write8(player_data() + kDataEnded, 0xFFu);
         std::fprintf(stderr, "[msa] arcade: no continue\n");
         return false;
     }
@@ -437,8 +675,42 @@ bool both_can_leave(std::uint32_t, ArmCpuState* cpu) {
 }
 
 void level_loading(std::uint32_t) {
-    g_level_asked = g_entering = false;
-    if (g_game_over) new_mission();  // After Mission Failed, the game's own continue.
+    g_level_asked = g_entering[0] = g_entering[1] = g_caught_inside[0] = g_caught_inside[1] = false;
+    g_ghost_steps = 0;
+    if (!g_game_over) return;
+    // After Mission Failed, the game's own continue.
+    new_mission();
+    everyone_back();
+}
+
+// Each step while the first one is out. A new part has started it again, by the game's own way in, and it goes out as soon as it stands, so that the second one comes in beside it. It is not drawn meanwhile.
+void first_out_step(std::uint32_t) {
+    msa::gun_step(kKeptFirstGun);
+    msa::gun_step(kKeptFirstLanding);
+    if (!first_out()) return;
+    const std::uint32_t count = msa::read32(kKeptFirstCount);
+    if (count > 0u) msa::write32(kKeptFirstCount, count - 1u);
+    // With nobody to go on with, as when these are turned off in the options.
+    if (!g_on || !msa::feature_on("two_players")) {
+        first_comes_back(false);
+        return;
+    }
+    const std::uint32_t state = msa::read32(kPlayer + kActorState);
+    if (state == kDoesNothing) return;
+    // Only the first one can play a part made for a vehicle (0x080138A8), so there it comes back.
+    if ((msa::read16(kLevelFlags) & 0x48u) != 0u) {
+        msa::write32(kKeptFirstOut, 0u);
+        g_spare = g_lives - 1;
+        return;
+    }
+    if (state == kPlayerStarts || state == kPlayerWaits) return;
+    write8(kPlayer + kActorFlags, msa::read8(kPlayer + kActorFlags) | kFlagSafe);
+    if ((msa::read8(kPlayer + kActorFlip) & kOnGround) != 0u || ++g_ghost_steps > kStepsAsAGhost) hide_first();
+}
+
+// What items touch: nothing, while it is out or still in the air on its way back, when its box is not there yet. So it takes the gun on standing.
+void first_box_kept(std::uint32_t) {
+    if (first_out() || g_entering[0]) write16(kFirstBox, kNoBox);
 }
 
 // On foot the bar is empty, as the arcade's. Riding, it has the vehicle's life, and the game draws it orange.
@@ -505,10 +777,14 @@ bool player_falling() {
     return state == kDyingOnGroundState && !g_by_knife && !g_died_in_air && !player_art().shot[0].empty();
 }
 
-// The game's own frames of the player give way to the sheet's.
+// The game's own frames of the player give way to the sheet's, and a first one that is out, on its way in to a new part, is not seen.
 bool drawing(std::uint32_t, ArmCpuState* cpu) {
-    if (cpu->R[8] != kPlayer || (cpu->R[14] != kAfterActorDrawn && cpu->R[14] != kAfterActorDrawnFromSet)) return false;
-    if (!g_entering && !player_falling()) return false;
+    if (cpu->R[14] != kAfterActorDrawn && cpu->R[14] != kAfterActorDrawnFromSet) return false;
+    if (cpu->R[8] == kPlayer) {
+        if (!g_entering[0] && !player_falling() && !first_out()) return false;
+    } else if (!g_entering[1] || cpu->R[8] != msa::second_soldier()) {
+        return false;
+    }
     cpu->R[0] = 0u;  // No tiles of a frame to load.
     msa::guest_return(cpu);
     return true;
@@ -529,16 +805,16 @@ void slide_back(int pixels, int x, int y) {
     }
 }
 
-// In front of the sprites whose depth is less than the player's, as sprite_art.cpp.
-void add_player_cel(const Cel& cel, int x, int y) {
+// In front of the sprites whose depth is less than the soldier's, as sprite_art.cpp.
+void add_soldier_cel(std::uint32_t soldier, const Cel& cel, int x, int y) {
     if (g_built_count >= kMostShown) return;
-    const std::uint32_t depth = msa::read16(kPlayer + kActorDepth2);
+    const std::uint32_t depth = msa::read16(soldier + kActorDepth2);
     const int count = msa::read8(kSpriteCount);
     int in_front = 0;
     for (int entry = 0; entry < count; ++entry) {
         if (msa::read16(kSpriteList + static_cast<std::uint32_t>(entry) * kSpriteListSize + kSpriteListDepth) > depth) ++in_front;
     }
-    g_built[g_built_count++] = {&cel, x + cel.left, y + cel.top, (msa::read8(kPlayer + kActorPriority) & 3) * 256 + std::min(in_front, 127)};
+    g_built[g_built_count++] = {&cel, x + cel.left, y + cel.top, (msa::read8(soldier + kActorPriority) & 3) * 256 + std::min(in_front, 127)};
 }
 
 void add_fall(int camera_x, int camera_y) {
@@ -558,7 +834,7 @@ void add_fall(int camera_x, int camera_y) {
         ++g_fall_frame;
         if (g_fall_frame < std::size(kDeathSlide)) slide_back(kDeathSlide[g_fall_frame], x, y);
     }
-    add_player_cel(cels[g_fall_frame], x + g_fall_x - camera_x, 160 - (y + g_fall_y - camera_y));
+    add_soldier_cel(kPlayer, cels[g_fall_frame], x + g_fall_x - camera_x, 160 - (y + g_fall_y - camera_y));
 }
 
 // As sprite_art.cpp: when the sprites of a step are done, and shown with them.
@@ -588,9 +864,11 @@ void sorted_to_oam_buffer(std::uint32_t) {
     } else {
         g_fall_on = false;
     }
-    if (g_entering && on_screen(kPlayer, &x, &y)) {
-        const Cels& cels = player_art().sky[msa::read8(kPlayer + kActorFlip) & 1u];
-        add_player_cel(cels[std::min(static_cast<std::size_t>(g_enter_steps), cels.size() - 1u)], x, y);
+    for (int who = 0; who < 2; ++who) {
+        const std::uint32_t soldier = who == 0 ? kPlayer : msa::second_soldier();
+        if (!g_entering[who] || soldier == 0u || !on_screen(soldier, &x, &y)) continue;
+        const Cels& cels = art_of(soldier).sky[msa::read8(soldier + kActorFlip) & 1u];
+        add_soldier_cel(soldier, cels[std::min(static_cast<std::size_t>(g_enter_steps[who]), cels.size() - 1u)], x, y);
     }
 }
 
@@ -628,7 +906,17 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
 
 // In the game a tank that blows up throws out whoever stayed in it, unhurt. Here staying in is a life, as the sign says.
 void tank_blows(std::uint32_t) {
-    g_caught_inside = g_on && msa::read16(kVehicle) == (g_cpu.R[0] & 0xFFFFu);
+    if (!g_on) return;
+    const std::uint32_t tank = g_cpu.R[0] & 0xFFFFu;
+    if (msa::read16(kVehicle) == tank) g_caught_inside[0] = true;
+    if (msa::second_soldier() != 0u && msa::second_vehicle() == tank) g_caught_inside[1] = true;
+}
+
+void caught_inside(int who, std::uint32_t soldier) {
+    if (!g_caught_inside[who] || soldier == 0u || msa::read32(soldier + kActorState) != kThrownOut) return;
+    g_caught_inside[who] = false;
+    write16(soldier + kActorLife, 0u);
+    msa::write32(soldier + kActorState, kDying);
 }
 
 // A number as wide as it is at this point of its second, around its middle.
@@ -645,12 +933,10 @@ void turn_number(const Cel& number, int width) {
 }
 
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
-    remember_floor();
-    if (g_caught_inside && msa::read32(kPlayer + kActorState) == kThrownOut) {
-        g_caught_inside = false;
-        write16(kPlayer + kActorLife, 0u);
-        msa::write32(kPlayer + kActorState, kDying);
-    }
+    remember_floor(g_floors[0], kPlayer, msa::read16(kVehicle));
+    remember_floor(g_floors[1], msa::second_soldier(), msa::second_vehicle());
+    caught_inside(0, kPlayer);
+    caught_inside(1, msa::second_soldier());
     g_screen_count = 0;
     if (!g_continue_on) return;
     // In the middle of the view, whatever part of it the original picture is in.
@@ -740,6 +1026,7 @@ void changed(bool on) {
     if (on) return;
     g_screen_count = 0;
     g_continue_on = false;
+    if (first_out()) first_comes_back(false);
     const std::uint32_t first = kHudMap + kLifeColumn * 2u;
     if (msa::read16(first) != (kPanelPalette | kFreeTile)) return;
     for (std::uint32_t column = 0u; column < 5u; ++column) write16(first + column * 2u, kPanelPalette | (column < 3u ? kLifeTile + column : kPanelEmptyTile));
@@ -751,10 +1038,16 @@ void install() {
     const bool art = load_art();
     std::fprintf(stderr, "[msa] arcade: %d lives, %d continues, %s\n", g_lives, g_continues, art ? "with its pictures" : "no pictures");
     msa::before(kDamage, damage_coming);
-    msa::before(kPlayerAnew, [](std::uint32_t) { new_mission(); });
+    msa::before(kPlayerAnew, [](std::uint32_t) {
+        if (g_cpu.R[0] != kPlayer) return;  // Not two_players.cpp's second one.
+        new_mission();
+        everyone_back();
+    });
     msa::before(kLifeBarValue, life_bar_value);
     msa::before(kLoadLevel, level_loading);
     msa::before(kTankBlows, tank_blows);
+    msa::before(kUpdateButtons, first_out_step);
+    msa::before(kAfterFirstBox, first_box_kept);
     msa::replace("arcade_dying", kDyingOnGround, dying_on_ground);
     msa::replace("arcade_dying_out", kDyingOutOfView, dying_out_of_view);
     msa::replace("arcade_pause", kPause, pause_step, true);
@@ -771,6 +1064,95 @@ void install() {
 
 bool msa::continue_on_screen() {
     return g_continue_on;
+}
+
+bool msa::first_is_out() {
+    return first_out();
+}
+
+int msa::first_countdown() {
+    return static_cast<int>(msa::read32(kKeptFirstCount));
+}
+
+std::uint32_t msa::first_landing_gun() {
+    return msa::read32(kKeptFirstLanding);
+}
+
+bool msa::any_continue() {
+    return g_continues_left != 0;
+}
+
+bool msa::take_continue() {
+    if (g_continues_left == 0) return false;
+    if (g_continues_left > 0) --g_continues_left;
+    return true;
+}
+
+// The second one's last death with the first one out.
+void msa::nobody_left() {
+    if (g_continues_left != 0) {
+        open_continue();
+        return;
+    }
+    g_game_over = true;
+    write8(player_data() + kDataEnded, 0xFFu);
+}
+
+// The second one's Start, while the whole screen's continue is up: it goes on, and the first one stays out, with its chance over.
+bool msa::second_takes_big_continue() {
+    if (!g_continue_on || !msa::take_continue()) return false;
+    g_continue_on = false;
+    g_screen_count = 0;
+    if (!first_out()) hide_first();
+    msa::write32(kKeptFirstOut, 1u);
+    msa::write32(kKeptFirstCount, 0u);
+    return true;
+}
+
+bool msa::soldier_can_be_at(int x, int y) {
+    return in_view(x, y);
+}
+
+bool msa::place_of_death(std::uint32_t soldier, int* x, int* y) {
+    return ::place_of_death(soldier, soldier == kPlayer ? 0 : 1, x, y);
+}
+
+bool msa::place_to_come_back(int who, int* x, int* y) {
+    return place_for(who, x, y);
+}
+
+std::uint32_t msa::drop_gun(int x, int y) {
+    return ::drop_gun(x, y);
+}
+
+bool msa::gun_lying(std::uint32_t item, int* x, int* y) {
+    return gun_there(item, x, y) && in_view(*x, *y, 0);
+}
+
+void msa::gun_step(std::uint32_t word) {
+    int x = 0, y = 0;
+    const std::uint32_t gun = msa::read32(word);
+    if (gun <= kGunTaken) return;
+    // The game keeps a taken item for 3 steps in this state (0x0805A580), so this sees it, and an item that goes by itself never goes through it.
+    if (msa::read32(gun + kActorState) == kItemTaken) msa::write32(word, kGunTaken);
+    else if (!gun_there(gun, &x, &y)) msa::write32(word, 0u);
+}
+
+// In place, on the floor, up to its drop from the sky. False if there is no sheet for that, and it stands up at once.
+bool msa::second_drops(std::uint32_t soldier, int x, int y, bool by_start) {
+    const std::uint32_t data = msa::read32(soldier + kActorData);
+    put_soldier(soldier, x, y, kOnTheMap);
+    soldier_anew(soldier, data);
+    g_short_blink[1] = by_start;
+    if (art_of(soldier).sky[0].empty()) return false;
+    g_entering[1] = true;
+    g_enter_steps[1] = 0;
+    msa::write32(soldier + kActorState, kDyingOnGroundState);
+    return true;
+}
+
+bool msa::second_entering() {
+    return g_entering[1];
 }
 
 MSA_LIVE_FEATURE(arcade_life, "arcade_life", nullptr, install, frame, changed);

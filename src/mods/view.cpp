@@ -36,7 +36,7 @@ constexpr std::uint32_t kLayerX = 0x08u;  // Position of the layer, after parall
 constexpr std::uint32_t kLayerY = 0x0Au;
 constexpr std::uint32_t kLayerId = 0x0Cu;  // Hardware background number minus one, or -1.
 constexpr std::uint32_t kLayerRegions = 0x10u;
-constexpr std::uint32_t kBoatSceneRegions = 0x08098124u;
+constexpr std::uint32_t kBoatSceneRegions = 0x08098124u, kBoatSceneBackRegions = 0x0809813Cu;
 constexpr std::uint32_t kFinalBattleRegions = 0x080998F0u;
 constexpr std::uint32_t kFinalBattleBackRegions = 0x08099908u;
 constexpr std::uint32_t kForestRegions = 0x080983E8u;  // Mission 2 part 1.
@@ -127,12 +127,12 @@ struct Layer {
 Layer g_layers[4];  // By hardware background number.
 // The HUD on the canvas, in pixels, from settings.ini: below its top, and off its left, and how much lower its panel goes than the soldier's picture.
 int g_hud_down = 7, g_hud_left = 7, g_hud_panel_down = 4;
-bool g_hud_panel_on = false;
+bool g_hud_panel_on = false, g_hud_panel_gone = false;
 unsigned g_hud_settings_seen = ~0u;
 bool g_canvas_open = false;
 // The panel starts at column 3 of the HUD's map, with this tile at the corner, and has its first 3 rows: 0x08029558 writes it from the map at 0x0808569D to the buffer at 0x0200B3B0.
 constexpr std::uint32_t kHudPanelCorner = 0x0200B3B6u, kHudPanelCornerTile = 0x064u;
-constexpr int kHudPanelLeft = 24, kHudPanelBottom = 24;
+constexpr int kHudPanelLeft = 24, kHudPanelRight = 144, kHudPanelBottom = 24;
 int g_native_left = kCenteredLeft;
 int g_native_top = kCenteredTop;
 int g_canvas_top = 0;
@@ -321,6 +321,8 @@ int map_layer(int bg, int x, int y, int* source_x, int* source_y) {
         *source_y = y + g_native_top - g_hud_down;
         if (g_hud_panel_on && *source_x >= kHudPanelLeft && *source_y - g_hud_panel_down < kHudPanelBottom) *source_y -= g_hud_panel_down;
         const bool inside = *source_x >= 0 && *source_x < kNativeWidth && *source_y >= 0 && *source_y < kNativeHeight;
+        // With the first player out, its sign takes the place of its HUD: see two_players.cpp.
+        if (g_hud_panel_gone && *source_x < kHudPanelRight && *source_y < kHudPanelBottom) return -1;
         return inside ? 1 : -1;
     }
     *source_x = x + g_layers[bg].shift_x;
@@ -462,6 +464,11 @@ int canvas_left_for(int camera_x, int world_width, int world_height) {
 // and bullets fly up to them. This is computed from the game's memory at each use, unlike what
 // frame() keeps for drawing, so the game's behavior depends only on the game's own state. The canvas
 // can be anywhere around the original picture vertically, so all of that counts as on screen.
+// The boat at the start of the game is a scene, and its open landscape shows the reflection at the sides, so it stays as it was, with black around it. Art drawn on it takes that away.
+bool stays_as_it_was(std::uint32_t regions) {
+    return regions == kBoatSceneRegions && !msa::layer_painted(kBoatSceneRegions) && !msa::layer_painted(kBoatSceneBackRegions);
+}
+
 // World coordinates for logic have Y growing up from the bottom of the world.
 struct LogicCanvas {
     int left, right, bottom, top;
@@ -474,7 +481,7 @@ bool logic_canvas(int camera_x, int camera_y, LogicCanvas* canvas) {
         if (id < 0 || id > 2 || msa::read16(base + kLayerRatioX) != 0x100u) continue;
         const int height = msa::read16(base + kLayerWorldHeight);
         const int width = shown_width(msa::read16(base + kLayerWorldWidth), height);
-        if (width <= kNativeWidth || msa::read32(base + kLayerRegions) == kBoatSceneRegions) return false;
+        if (width <= kNativeWidth || stays_as_it_was(msa::read32(base + kLayerRegions))) return false;
         canvas->left = canvas_left_for(camera_x, width, height);
         canvas->right = canvas->left + kWidth;
         canvas->bottom = camera_y - kExtraRows;
@@ -953,10 +960,11 @@ int next_canvas_top(int camera_y, int canvas_left, int world_height, const Layer
     }
 
     const int centered = camera_y - kCenteredTop;
+    const std::uint32_t followed = msa::followed_soldier();
     if (new_world) {
         g_ground_top = centered;
-    } else if ((msa::read8(kPlayerActor + kActorFlip) & kOnGround) != 0u) {
-        const int feet = world_height - s16(msa::read32(kPlayerActor + kActorBody) + kBodyY);
+    } else if (followed != 0u && (msa::read8(followed + kActorFlip) & kOnGround) != 0u) {
+        const int feet = world_height - s16(msa::read32(followed + kActorBody) + kBodyY);
         g_ground_top = std::max(feet - kPlayerRow, centered);
     } else {
         g_ground_top = std::max(g_ground_top, centered);  // Down with a fall, but not up with a jump.
@@ -1086,9 +1094,8 @@ void place_view() {
     world_width = shown_width(world_width, world_height);
     g_world_width = world_width;
     g_world_height = world_height;
-    // Menus have nothing to show around the original picture: black around them. The boat at the start of the
-    // game stays as it was too: it is a scene, and its open landscape shows the reflection at the sides.
-    g_scrolling_world = has_world && world_width > kNativeWidth && level->regions != kBoatSceneRegions;
+    // Menus have nothing to show around the original picture: black around them.
+    g_scrolling_world = has_world && world_width > kNativeWidth && !stays_as_it_was(level->regions);
     gba::g_ws_pillarbox = g_scrolling_world || g_canvas_open ? 0 : 1;
     gba::g_ws_bg_xy_provider = g_scrolling_world ? map_layer : nullptr;
     if (g_scrolling_world) {
@@ -1098,7 +1105,8 @@ void place_view() {
         if (new_world) g_left_offset = wanted;
         else if (g_new_step) g_left_offset += std::clamp(wanted - g_left_offset, -kLeftStep, kLeftStep);
         const int canvas_left = camera_x + g_left_offset;
-        g_canvas_top = next_canvas_top(camera_y, canvas_left, world_height, *level, has_far_layer, new_world, g_new_step);
+        // The boat's scene only gets here with art, whose sky goes on above the world: the canvas shows that, and ends where the sea ends, rather than repeat its last row.
+        g_canvas_top = next_canvas_top(camera_y, canvas_left, world_height, *level, has_far_layer || level->regions == kBoatSceneRegions, new_world, g_new_step);
         g_native_left = camera_x - canvas_left;
         g_native_top = camera_y - g_canvas_top;
         place_far_layers(camera_x, camera_y);
@@ -1129,6 +1137,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     g_frame_count = info.frame_count;
     place_view();
     g_hud_panel_on = (msa::read16(kHudPanelCorner) & 0x3FFu) == kHudPanelCornerTile;
+    g_hud_panel_gone = g_hud_panel_on && msa::first_is_out();
     bring_back_walkers();
 }
 
