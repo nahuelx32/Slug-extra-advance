@@ -19,6 +19,7 @@ constexpr std::uint32_t kNoId = 0xFFFFu, kFlagsWhenFree = 2u, kOnItsWayOut = 0x4
 constexpr std::uint32_t kActorPalettes = 0x2Eu, kMostPalettes = 3u, kActorSlotNow = 0x26u, kActorSlots = 0x2Au;
 constexpr std::uint32_t kLetGo = 0x08003EA8u, kSendPalettes = 0x08003B64u, kFade = 0x030020B0u, kPaletteTable = 0x083CD108u;
 // All zero in 201 recorded states, from 0x0200E2B0 up. A word for each: id in the low half, and users in the high one.
+constexpr std::uint32_t kGameColors = 0x03001CA8u;  // The copy of the sprites' palettes that goes to the screen.
 constexpr std::uint32_t kExtraRecords = 0x0200E400u, kExtraColors = 0x0200E500u, kExtraCount = 48u, kFirstExtra = 16u;
 
 // Requests that found nothing at all, for the test rooms' line.
@@ -154,6 +155,11 @@ std::uint32_t msa::palette_failures() {
 std::uint32_t msa::palette_id(std::uint32_t slot) {
     if (slot >= kFirstExtra) return msa::read32(kExtraRecords + (slot - kFirstExtra) * 4u) & 0xFFFFu;
     return read16(kSlots + slot * kSlotSize + kId);
+}
+
+std::uint32_t msa::palette_colors(std::uint32_t slot) {
+    if (slot >= kFirstExtra) return kExtraColors + (slot - kFirstExtra) * 32u;
+    return kGameColors + slot * 32u;
 }
 
 std::uint32_t msa::extra_palettes_in_use() {

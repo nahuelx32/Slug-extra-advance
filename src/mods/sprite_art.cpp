@@ -84,7 +84,8 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
     const auto found = g_rules_of_frame.find(cpu->R[0]);
     if (found == g_rules_of_frame.end() || !gba::g_ws_obj_attr_y_provider) return false;
     const std::uint32_t sp = cpu->R[13];
-    const std::uint32_t slot = msa::read32(sp + 4u) & 15u;
+    // From 16 on it is one of palette_slots.cpp: cut to 4 bits it read another one, as the Walter or Tyra of slots 0 and 1 when the vulcan had filled the game's 16.
+    const std::uint32_t slot = msa::read32(sp + 4u) & 0xFFu;
     const std::uint32_t palette = msa::palette_id(slot);
     const std::uint32_t scale = msa::read32(sp + 0x14u) & 0xFFFFu;
     const std::int32_t hflip = msa::read32(sp + 0xCu) != 0u ? 1 : 0;

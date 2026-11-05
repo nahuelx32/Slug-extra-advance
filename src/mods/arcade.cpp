@@ -75,10 +75,16 @@ constexpr std::uint32_t kFirstRegions = 0x03002BC0u;
 constexpr std::uint32_t kPitHeights = 0x03002270u;
 constexpr std::uint32_t kManagerData = 0x020001CCu;
 constexpr std::uint32_t kNextLevelWord = 0x03002288u, kNextEntryWord = 0x0300228Cu;  // See cheats.cpp.
-constexpr std::uint32_t kPool = 0x02004AE0u, kPoolSize = 128u, kActorSize = 0xD0u;
 
 // The signs of vehicles, by the state of the actor. A tank with no life gives 96 steps to get out (0x0801E470), and the other two kinds do the same.
-constexpr std::uint32_t kFreeStates[] = {0x0801CF65u, 0x0801F13Du};
+// A vehicle nobody rides, and where its IN goes: ahead of its middle, the way it looks, and how high its point is, over the cabin.
+// Measured from the frames in the ROM and from where the rider sits when ridden: the plane's 12 ahead and 15 up from its body,
+// and the walker's hatch, by its dome, about 18 behind its middle, as the soldier comes up there on getting in.
+struct FreeVehicle {
+    std::uint32_t state;
+    int ahead, height;
+};
+constexpr FreeVehicle kFreeVehicles[] = {{0x0801CF65u, 0, 44}, {0x0801F13Du, 12, 38}, {0x08020A6Du, -18, 62}};
 constexpr std::uint32_t kNoLifeStates[] = {0x0801E4C9u, 0x0801F8E5u, 0x08022CD9u};
 constexpr std::uint32_t kThrownOut = 0x08015281u;  // The player's state, after 0x0801C068.
 constexpr std::uint32_t kTankBlows = 0x0801E7A8u;  // (actor) It throws out whoever is in it, unhurt.
@@ -888,11 +894,22 @@ void sorted_to_oam_buffer(std::uint32_t) {
     };
     int x = 0, y = 0;
     if (g_on && !in_list(kMissionOverStates, msa::read32(kLevelManager + kActorState))) {
-        for (std::uint32_t i = 0u; i < kPoolSize; ++i) {
-            const std::uint32_t actor = kPool + i * kActorSize;
+        for (int number = 0; number < msa::actors_made(); ++number) {
+            const std::uint32_t actor = msa::actor_at(number);
+            if (actor == 0u) continue;
             const std::uint32_t state = msa::read32(actor + kActorState);
-            const bool free_one = in_list(kFreeStates, state), no_life = in_list(kNoLifeStates, state);
-            if ((free_one || no_life) && on_screen(actor, &x, &y)) add_sign(free_one ? g_in : g_out, step, x, y - kVehicleHeight - (free_one ? 0 : kOutHigher));
+            const FreeVehicle* free_one = nullptr;
+            for (const FreeVehicle& vehicle : kFreeVehicles) {
+                if (vehicle.state == state) free_one = &vehicle;
+            }
+            const bool no_life = in_list(kNoLifeStates, state);
+            if ((!free_one && !no_life) || !on_screen(actor, &x, &y)) continue;
+            if (free_one) {
+                const int ahead = (msa::read8(actor + kActorFlip) & 1u) != 0u ? -free_one->ahead : free_one->ahead;
+                add_sign(g_in, step, x + ahead, y - free_one->height);
+            } else {
+                add_sign(g_out, step, x, y - kVehicleHeight - kOutHigher);
+            }
         }
         if (step < g_sign_until[0] && msa::read16(kVehicle) == 0u && on_screen(kPlayer, &x, &y)) add_sign(g_p1, step, x, y - kPlayerHeight);
         const std::uint32_t second = msa::second_soldier();

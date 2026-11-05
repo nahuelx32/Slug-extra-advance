@@ -15,7 +15,7 @@ constexpr std::uint32_t kPlayer = 0x020048A0u, kLevelManager = 0x02000100u, kMan
 constexpr std::uint32_t kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu;
 constexpr std::uint32_t kActorState = 8u, kActorParent = 0x14u, kActorBody = 0xA4u, kBodyX = 0x16u, kBodyY = 0x1Au;
 constexpr std::uint32_t kDrawFrame = 0x080026DCu, kAfterActorDrawn = 0x0801191Fu, kAfterActorDrawnFromSet = 0x080119E7u;
-constexpr std::uint32_t kSpritePalettes = 0x03001CA8u, kPartTiles = 0x083CCFB8u, kPartWidths = 0x083CD000u, kPartHeights = 0x083CD018u;
+constexpr std::uint32_t kPartTiles = 0x083CCFB8u, kPartWidths = 0x083CD000u, kPartHeights = 0x083CD018u;
 
 constexpr int kCanvasWidth = 320, kCanvasHeight = 224;
 constexpr int kRadius = 26, kSize = kRadius * 2 + 1;  // Its ring is in that.
@@ -89,7 +89,7 @@ bool frame_drawn(std::uint32_t, ArmCpuState* cpu) {
         const bool flip_x = (msa::read32(stack + 0xCu) & 0xFFu) != 0u, flip_y = (msa::read32(stack + 0x10u) & 0xFFu) != 0u;
         const int x = at_x - bubble.first_x, y = at_y - bubble.first_y;
         const int dx = static_cast<std::int16_t>(cpu->R[3]), dy = static_cast<std::int16_t>(msa::read32(stack));
-        bubble.building.drawn[bubble.building.count++] = {cpu->R[0], x + (flip_x ? -dx : dx), y + (flip_y ? -dy : dy), static_cast<int>(msa::read32(stack + 4u) & 0xFu), static_cast<int>(msa::read32(stack + 0x28u) & 0xFFFFu), flip_x, flip_y};
+        bubble.building.drawn[bubble.building.count++] = {cpu->R[0], x + (flip_x ? -dx : dx), y + (flip_y ? -dy : dy), static_cast<int>(msa::read32(stack + 4u) & 0xFFu), static_cast<int>(msa::read32(stack + 0x28u) & 0xFFFFu), flip_x, flip_y};
         return false;
     }
     return false;
@@ -99,7 +99,7 @@ bool frame_drawn(std::uint32_t, ArmCpuState* cpu) {
 void draw_frame(const Drawn& drawn, int origin_x, int origin_y, std::uint16_t* pixels) {
     const std::uint32_t count = msa::read8(drawn.frame);
     if (drawn.frame < 0x08000000u || count > 0x1Fu) return;
-    const std::uint32_t colors = kSpritePalettes + static_cast<std::uint32_t>(drawn.slot) * 32u;
+    const std::uint32_t colors = msa::palette_colors(static_cast<std::uint32_t>(drawn.slot));
     const std::uint32_t tiles = drawn.frame + 2u + count * 6u;
     std::uint32_t first_tile[0x20];
     std::uint32_t next_tile = 0u;

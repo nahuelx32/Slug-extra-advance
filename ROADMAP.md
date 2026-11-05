@@ -177,12 +177,27 @@ It works since 2026-11-04: `two_players`, `CLAUDE.md`, "Two players". What it di
   - A wall, the player's other idea: as sideways, nobody leaves the view until the other one comes. The game has it up and down, off (`0x030045C8`, 0xFF, read by `0x0800FB00`, with the limits of `0x083CDB48`: 16 under the camera and 152 over it). Upwards it works by itself. Downwards it would be a floor in the air.
   - What was proposed: the camera goes by both while they fit, as `0x0800FA88` already can with `data+9`, and when they do not, by who moved last, and the one left out comes down from the sky beside it after a second or so, with no life lost, by `second_drops` and `revive`. It stops nobody and needs no floor in the air, and also serves who cannot get somewhere the other one got to.
   - A bubble, the player's next idea, with a picture of the kind Mario games have: a small window at the edge of the screen with the one left out and a bit of terrain around it, until they meet. It breaks nothing, as it only draws on top, and the terrain can be read anywhere, as `margin_tile` does. But it shows where that one is and does not bring them together, and the world around it is empty, as actors live near the camera. Measured in the climb of Mission 1, with no window: 0 actors around the one far up, 5 when the camera got there, and at most 1 new actor at a time while firing up there. It walks on the floors as usual (x 72 to 162). So it needs a way out, the drop above, if the way back depends on something that only lives near the camera. Its current frame is not in memory off the view (`+4` of its animation record stays at 0), so it has to come from its animation.
-- The score and the prisoners freed on the HUD, as the arcade has them, which the player left for later.
+- The score and the prisoners freed on the HUD, as the arcade has them: item 17.
 - The air battle and the parachute with two: done on 2026-11-05 (`CHANGELOG.md`), a plane for each, waiting for both, and if one loses its plane the other one jumps, as the player proposed. Measured with no window, not played. Winning the battle with two was not reached.
 - A choice of soldier before the level for both, and a button map of its own in the options.
 - Recordings with a second player, which keep only the first one's buttons.
 - Two pads of the same kind at once have not been tried with real ones.
 - Size reference: Mega Man X4's co-op on PSXRecomp is about 10,000 lines of mod and 10,000 of tests.
+
+### 17. Score and prisoners, as the arcade has them
+
+Asked for by the player on 2026-11-05, for the arcade mode, with a description of the arcade's rules and two pictures of its mission's end. Not started. What they asked for:
+
+- Points for each player, which is why a vehicle is its rider's and what it fires is its rider's (done that day, `two_players.cpp`, `rider_of`). The arcade's rules, from what the player gave, summed up:
+  - Each hit on an enemy: 100 for a gun or a weapon, splash included (rockets, enemy chaser, bombs, a slug's cannon). A melee hit 300, or 500 in the later games. A slug's own attacks and crushing with it, 100. Enemies that come back without end, and shots that can be destroyed, give nothing.
+  - At the mission's end: the slug's bonus, by slug, if it is still alive, given as the boss blows up. Each prisoner 1,000, or 10,000 from the second on. With 10 or more freed by one player alone, 100,000 more; with two, 100,000 to whoever freed more.
+  - A continue adds 1 to the score, up to 9, to tell a one-coin clear.
+- Prisoners on the HUD: each one freed shows as a small figure in a row under that player's HUD, from 0 up to 14 figures (`art/sprites/prisionero icono.png`, also in the sheet of letters). Dying loses them, as in the arcade they are only counted at the mission's end.
+- The mission's end: once the boss is beaten, the soldiers stay in their victory pose, the screen darkens and a window shows, for each player, RECAPTURED PRISONER, 1P, the count times 10,000 and the points, counting up one by one while each one's name goes into a list under it, which scrolls to show the last one, as many as there are (30 is fine). Holding fire makes it go faster. The player's pictures show it with 8 prisoners and 80,000.
+- The names: the game already has a list of prisoners with their names, which Base Camp's Prisoner menu shows after they are freed (not researched yet: where it is in the ROM, and which one each prisoner of a level is).
+- The score itself on the HUD, over the bar, as the arcade has it (the player's pictures).
+
+What is known so far: what makes a hit is `0x0805D948` and `0x0805DB08`, with the attacker and the record of its class (`CLAUDE.md`, "What hits"), so who made the hit can be followed to a soldier by what made it. A prisoner is type 0xBF (`CLAUDE.md`, "Prisoners"). The mission's end is the level manager's states from `0x08009404` (`CLAUDE.md`, "The mission's end").
 
 ## Suggested order
 

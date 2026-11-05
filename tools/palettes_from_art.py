@@ -47,6 +47,32 @@ SPRITES = {
     "nadador": (0x016, (68, 128, 105, 173)),
     # The sheet's has holes where it is white, and the same size.
     "mina": (0x04D, [0x086FC770]),
+    # Asked for on 2026-11-05. Frames logged in play, with the palette each was drawn with (recorded states, test rooms 1 and 2), the fewest that show all its colors.
+    # A palette goes to everything that asks for it: the types logged with each are in CLAUDE.md, "Graphics".
+    "avion": (0x12A, [0x085190D2, 0x08586258]),  # The player's plane.
+    "avion_enemigo": (0x01E, [0x08695CD2, 0x086942D2]),
+    "prisionero_rubio": (0x139, [0x085F5C74, 0x085F283C]),  # The old blond one, with a beard.
+    "prisioneros": (0x1A9, [0x08796E4A]),  # Those tied up or in a cage.
+    "tanque_jugador": (0x120, [0x084A1330]),  # The player's tank as it comes.
+    "tanque_rojo": (0x122, [0x0845FF20]),  # With card 4.
+    "tanque_misiles": (0x127, [0x084CA1E8, 0x084EFE82]),  # The dark one, with card 5, the third tank of test room 1.
+    "tanque_caminante": (0x131, [0x085529D2, 0x086EF3AE]),  # The walker, with card 6.
+    "tanque_enemigo": (0x01A, [0x0867C6DE, 0x0869FCDC]),  # The gray one with a cannon, types 4F, 51, 69, 74 and CB.
+    "helicoptero_2": (0x01C, [0x08688740]),  # Not the one of Mission 1 (01D).
+    "jefe_tipo_76": (0x13D, [0x085A9CF2]),
+    "jefe_tipo_77": (0x141, [0x085AEFC4, 0x085B2A74, 0x085AF9C8]),
+    "jefe_tipo_77_2": (0x142, [0x085AEFC4, 0x085B2A74, 0x085AF9C8]),  # The same frames, in its other colors.
+    "jefe_tipo_78": (0x143, [0x085B909E, 0x085BB0C0]),
+    "jefe_tipo_79": (0x148, [0x085C70AA, 0x085C92CA]),
+    "jefe_tipo_C9": (0x1AC, [0x087AA1D6]),  # Hanging from a crane.
+    "vehiculos_chicos": (0x035, [0x086F2378, 0x086F2B44]),  # Type BA.
+    "sin_camisa_ametralladora": (0x026, [0x086B8CC8, 0x086B4830]),
+    "sin_camisa_espada": (0x00F, [0x08636B9C]),
+    "guerrero_plumas": (0x011, [0x0864409C]),  # Mission 3.
+    "soldado_naranja": (0x021, [0x0869D130]),
+    "soldado_escudo": (0x00D, [0x0862DF00, 0x086079A6]),
+    "paracaidas": (0x00B, [0x0862568E]),
+    "paracaidas_2": (0x00C, [0x0862568E]),
 }
 
 
