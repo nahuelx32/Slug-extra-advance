@@ -28,6 +28,8 @@ constexpr std::uint8_t kBlinking = 0x04u;
 constexpr int kBlinkSteps = 90;  // The game's own after a hit is 48.
 constexpr int kBlinkAfterStart = 45;  // Coming back by Start, a second and a half, as the player saw in the arcade.
 constexpr std::uint32_t kStanding = 0x080142B0u;  // (actor) To standing, with its animation.
+constexpr std::uint32_t kOnAParachute = 0x08013D78u;  // (actor) A way in from above, with a parachute (0x08016E98).
+constexpr std::uint32_t kParachuteStates[] = {0x08016F05u, 0x08016F7Du, 0x08016FADu};
 constexpr std::uint32_t kDoesNothing = 0x08013A11u;  // A state, the game's own, that is only a return.
 constexpr std::uint8_t kWaiting = 0x10u;  // In the data's byte kDataVisible, with that state: not in the game yet, as 0x08012640 leaves a player, which 0x08012694 takes as free to leave.
 constexpr std::uint32_t kPlayerStarts = 0x08013799u, kPlayerWaits = 0x080137C9u;  // At each part, up to its way in (0x080137EC).
@@ -165,7 +167,7 @@ struct Fall {
 };
 Fall g_falls[2];
 // The drop from the sky of each soldier, and how long they blink after it.
-bool g_entering[2] = {false, false}, g_short_blink[2] = {false, false}, g_keeps_what_it_has[2] = {false, false};
+bool g_entering[2] = {false, false}, g_short_blink[2] = {false, false}, g_keeps_what_it_has[2] = {false, false}, g_by_parachute[2] = {false, false};
 int g_enter_steps[2] = {0, 0};
 bool g_comes_on_gun = false;
 int g_ghost_steps = 0;
@@ -237,6 +239,8 @@ void damage_coming(std::uint32_t) {
     if (!g_on) return;
     const std::uint32_t target = g_cpu.R[1];
     if (target != kPlayer && target != msa::second_soldier()) return;
+    // Out, on its way through a part's way in, it has no picture, and nothing can hit it. The game clears this flag at its own step.
+    if (target == kPlayer && msa::read32(kKeptFirstOut) != 0u) write8(kPlayer + kActorFlags, msa::read8(kPlayer + kActorFlags) | kFlagSafe);
     if ((msa::read32(g_cpu.R[13] + 4u) & 0xFFFFu) == 0u || (msa::read8(target + kActorFlags) & (kFlagDead | kFlagSafe)) != 0u) return;
     write16(target + kActorLife, 1u);
     const std::uint32_t attack_class = msa::read16(g_cpu.R[2] + kAttackClass);
@@ -334,8 +338,11 @@ bool place_for(int who, int* x, int* y) {
             const std::uint32_t other = who == 0 ? msa::second_soldier() : kPlayer;
             const int ahead = other != 0u && (msa::read8(other + kActorFlip) & 1u) != 0u ? -kBesideTheOther : kBesideTheOther;
             for (const int beside : {*x + ahead, *x - ahead}) {
-                if (!in_view(beside, *y) || msa::map_flags_at(beside, *y - 1) == 0u) continue;
+                int top = 0;
+                // The other one on a slope has its feet under the top of the next column, which would not stop it.
+                if (!in_view(beside, *y) || msa::map_flags_at(beside, *y - 1) == 0u || !msa::floor_top(beside, *y, &top)) continue;
                 *x = beside;
+                *y = top;
                 break;
             }
         }
@@ -422,10 +429,14 @@ bool stand_up(ArmCpuState* cpu, std::uint32_t soldier) {
     guest_call(cpu, kSetGun, soldier);
     guest_call(cpu, kSetGunPicture, soldier);
     guest_call(cpu, kLoadGun, soldier);
+    // Coming back in the air beside one on its parachute, with one of its own, by the game's way in for that, which counts for the camera up and down only when it opens.
+    const std::uint32_t goes_on = g_by_parachute[who] ? kOnAParachute : kStanding;
+    if (g_by_parachute[who]) write8(data + kDataCameraY, 0u);
+    g_by_parachute[who] = false;
     cpu->R[0] = soldier;
     cpu->R[14] = back;
-    cpu->R[15] = kStanding;
-    runtime_dispatch(kStanding);
+    cpu->R[15] = goes_on;
+    runtime_dispatch(goes_on);
     return true;
 }
 
@@ -540,6 +551,7 @@ bool revive(ArmCpuState* cpu) {
         y = s16(body + kBodyY);
         g_floors[0].parent = kOnTheMap;
         placed = true;
+        g_by_parachute[0] = msa::soldier_parachuting(second);
     }
     if (placed && g_comes_on_gun && !on_the_gun && left != msa::kGunTaken) msa::write32(kKeptFirstLanding, drop_gun(x, y));
     g_comes_on_gun = false;
@@ -700,7 +712,7 @@ bool both_can_leave(std::uint32_t, ArmCpuState* cpu) {
 }
 
 void level_loading(std::uint32_t) {
-    g_level_asked = g_entering[0] = g_entering[1] = g_caught_inside[0] = g_caught_inside[1] = false;
+    g_level_asked = g_entering[0] = g_entering[1] = g_caught_inside[0] = g_caught_inside[1] = g_by_parachute[0] = g_by_parachute[1] = false;
     g_ghost_steps = 0;
     if (!g_game_over) return;
     // After Mission Failed, the game's own continue.
@@ -1214,6 +1226,29 @@ bool msa::second_drops(std::uint32_t soldier, int x, int y, bool by_start, bool 
 
 bool msa::second_entering() {
     return g_entering[1];
+}
+
+bool msa::floor_top(int x, int y, int* top) {
+    constexpr int kMostInAFloor = 16;
+    for (int rise = 0; rise <= kMostInAFloor; ++rise) {
+        if (msa::map_flags_at(x, y + rise) == 0u) {
+            *top = y + rise;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool msa::soldier_parachuting(std::uint32_t soldier) {
+    const std::uint32_t state = msa::read32(soldier + kActorState);
+    for (const std::uint32_t parachute : kParachuteStates) {
+        if (state == parachute) return true;
+    }
+    return false;
+}
+
+void msa::second_by_parachute() {
+    g_by_parachute[1] = true;
 }
 
 MSA_LIVE_FEATURE(arcade_life, "arcade_life", nullptr, install, frame, changed);

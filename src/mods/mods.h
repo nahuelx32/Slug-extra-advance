@@ -92,6 +92,13 @@ constexpr std::uint32_t kGunTaken = 1u;
 void gun_step(std::uint32_t word);
 // The second one's drop from the sky, in place. False if there is no sheet for it, and then it is in place and must stand. by_start: it blinks for less. keeps_what_it_has: it did not die.
 bool second_drops(std::uint32_t soldier, int x, int y, bool by_start, bool keeps_what_it_has = false);
+// If a soldier is coming down on a parachute, and that the second one's next drop ends on one of its own.
+bool soldier_parachuting(std::uint32_t soldier);
+// The top of the floor at a place: floors only stop what comes from above, so feet under that fall through. False if it goes on up, as a wall does.
+bool floor_top(int x, int y, int* top);
+// In the air battle, what the first one brings is a plane if it was nothing.
+void first_needs_a_plane();
+void second_by_parachute();
 bool second_entering();
 // The first one's, left out of the view.
 void first_comes_down();
@@ -165,6 +172,33 @@ void replace(const char* id, std::uint32_t pc, ReplaceFn fn, bool first = false)
 
 // For a ReplaceFn: resume the caller, like the guest's own return, which also takes the call off the runtime's
 // stack of calls. A caller that never returns, as the game's main step, would otherwise fill it, and the runtime aborts.
+// test_rooms.cpp.
+void room_wanted(int room);
+int room_now();
+const char* room_status();
+int room_how_many();
+void room_change_how_many(int change);
+void room_clear();
+// palette_slots.cpp.
+std::uint32_t palette_failures();
+std::uint32_t palette_id(std::uint32_t slot);
+std::uint32_t extra_palettes_in_use();
+// view.cpp.
+int sprites_in_front(int depth);
+int sprites_in_step();
+std::uint32_t sprites_left_out();
+// video_blocks.cpp.
+std::uint32_t blocks_in_use();
+constexpr std::uint32_t kVehicleTileFirst = 0xC8u, kVehicleTileEnd = 0x190u;
+// Tiles past the GBA's, which only the wide renderer can show, so only with the view on. The second soldier's: its frames, its parachute, and its bullets.
+bool past_the_hardware();
+constexpr std::uint32_t kSecondFramesTile = 0x14C0u, kSecondParachuteTile = kSecondFramesTile + 0x30u, kSecondBulletsTile = kSecondParachuteTile + 0x4Cu, kSecondTilesEnd = kSecondBulletsTile + 0x84u;
+// more_actors.cpp. All the actors by a number, the game's first, or -1 for one of neither.
+constexpr std::uint32_t kExtraActors = 128u, kMostActors = 128u + kExtraActors;
+int actor_number(std::uint32_t actor);
+std::uint32_t actor_at(int number);
+int actors_made();
+
 inline void guest_return(ArmCpuState* cpu) {
     cpu->R[15] = cpu->R[14] & ~1u;
     runtime_call_should_return(cpu->R[15]);

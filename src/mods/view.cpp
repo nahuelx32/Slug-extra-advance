@@ -391,6 +391,34 @@ void keep_part_y(std::uint32_t part) {
     if (index < std::size(g_part_y)) g_part_y[index] = static_cast<std::int16_t>(g_cpu.R[4]);
 }
 
+// All the parts of a step, past OAM's 128, with their whole tile and palette. The game's own list goes on for the first ones, and the renderer gets this one.
+constexpr int kMostObjs = 1024;
+constexpr std::uint32_t kLastInList = 126u;
+struct ListedObj {
+    std::uint32_t word0, word1;
+    int y;
+    std::uint16_t tile, palette, depth;
+};
+ListedObj g_listed_objs[kMostObjs];
+int g_listed_count = 0;
+gba::WsObj g_built_objs[kMostObjs], g_shown_objs[kMostObjs];
+int g_built_count = 0, g_shown_count = 0;
+std::uint32_t g_objs_left_out = 0u;
+std::uint32_t g_draw_tile = 0u, g_draw_palette = 0u;
+
+// Tiles and palettes past what OAM can say go aside, and the drawers go on as with tile and palette 0, so that what they add is what goes with this.
+void frame_being_drawn(std::uint32_t) {
+    const std::uint32_t sp = g_cpu.R[13];
+    g_draw_palette = msa::read8(sp + 4u);
+    g_draw_tile = msa::read16(sp + 8u);
+    if (g_draw_palette >= 16u) msa::write32(sp + 4u, 0u);
+    if (g_draw_tile >= 1024u) msa::write32(sp + 8u, 0u);
+}
+
+void step_starts_listing(std::uint32_t) {
+    g_listed_count = 0;
+}
+
 void first_drawer_placed(std::uint32_t) { keep_part_y(g_cpu.R[8]); }
 void second_drawer_placed(std::uint32_t) { keep_part_y(g_cpu.R[12]); }
 
@@ -399,6 +427,20 @@ void part_listed(std::uint32_t) {
     const std::uint32_t part = g_cpu.R[14] == kAfterFirstDrawerLists ? g_cpu.R[9] : msa::read32(g_cpu.R[13] + 0x40u);
     const std::uint32_t entry = msa::read8(kSpriteCount);
     if (part < std::size(g_part_y) && entry < std::size(g_listed_y)) g_listed_y[entry] = g_part_y[part];
+    // The game's list says no at 128, and the drawer gives up the rest of its frame, so it never gets there.
+    if (entry > kLastInList) msa::write32(kSpriteCount & ~3u, (msa::read32(kSpriteCount & ~3u) & ~0xFFu) | kLastInList);
+    if (g_listed_count >= kMostObjs) {
+        ++g_objs_left_out;
+        return;
+    }
+    ListedObj& listed = g_listed_objs[g_listed_count++];
+    listed.word0 = g_cpu.R[0];
+    listed.word1 = g_cpu.R[1];
+    listed.y = part < std::size(g_part_y) ? g_part_y[part] : static_cast<int>(g_cpu.R[0] & 0xFFu);
+    const std::uint32_t attr2 = g_cpu.R[1] & 0xFFFFu;
+    listed.tile = static_cast<std::uint16_t>(g_draw_tile >= 1024u ? g_draw_tile + (attr2 & 0x3FFu) : attr2 & 0x3FFu);
+    listed.palette = static_cast<std::uint16_t>(g_draw_palette >= 16u ? g_draw_palette : attr2 >> 12);
+    listed.depth = static_cast<std::uint16_t>(g_cpu.R[3]);
 }
 
 // 0x080028E4: copies the sorted list to the buffer for OAM. Each entry goes where this says.
@@ -409,11 +451,29 @@ void list_sorted(std::uint32_t) {
         const int slot = count - 1 - place;
         if (slot >= 0 && slot < static_cast<int>(std::size(g_built_y))) g_built_y[slot] = g_listed_y[entry];
     }
+    // As the game sorts: by depth, the greatest in front, and of the same depth the last one in front.
+    static int order[kMostObjs];
+    for (int index = 0; index < g_listed_count; ++index) order[index] = index;
+    std::stable_sort(order, order + g_listed_count, [](int a, int b) { return g_listed_objs[a].depth < g_listed_objs[b].depth; });
+    for (int index = 0; index < g_listed_count; ++index) {
+        const ListedObj& listed = g_listed_objs[order[g_listed_count - 1 - index]];
+        g_built_objs[index] = {static_cast<std::uint16_t>(listed.word0), static_cast<std::uint16_t>(listed.word0 >> 16), static_cast<std::uint16_t>(listed.word1),
+                               static_cast<std::int16_t>(listed.y), listed.tile, listed.palette};
+    }
+    g_built_count = g_listed_count;
 }
 
 // 0x08002B00: copies that buffer to OAM.
 void sprites_shown(std::uint32_t) {
-    if (msa::read32(kSpritesBeingBuilt) == 0u) std::copy(std::begin(g_built_y), std::end(g_built_y), std::begin(g_shown_y));
+    if (msa::read32(kSpritesBeingBuilt) != 0u) return;
+    std::copy(std::begin(g_built_y), std::end(g_built_y), std::begin(g_shown_y));
+    std::copy(g_built_objs, g_built_objs + g_built_count, g_shown_objs);
+    g_shown_count = g_built_count;
+    // On a screen that does not scroll, as the boat's, OAM says it all unless the second one is there.
+    bool past_oam = g_scrolling_world;
+    for (int index = 0; index < g_shown_count && !past_oam; ++index) past_oam = g_shown_objs[index].tile >= 1024u || g_shown_objs[index].palette >= 16u;
+    gba::g_ws_objs = past_oam ? g_shown_objs : nullptr;
+    gba::g_ws_obj_count = g_shown_count;
 }
 
 int sprite_y(int index, std::uint16_t attr0, std::uint16_t, std::uint16_t, int* y) {
@@ -1191,6 +1251,9 @@ void install() {
     msa::before(0x0800222Au, first_drawer_placed);
     msa::before(0x08002630u, second_drawer_placed);
     msa::before(0x08002A80u, part_listed);
+    msa::before(0x080029B4u, step_starts_listing);
+    msa::before(0x08001DD0u, frame_being_drawn);
+    msa::before(0x080022CCu, frame_being_drawn);
     msa::before(0x080028E4u, list_sorted);
     msa::before(0x08002B00u, sprites_shown);
     msa::before(0x08009F20u, place_object);
@@ -1302,5 +1365,22 @@ void set_canvas_open(bool open) {
 }
 
 }  // namespace msa
+
+int msa::sprites_in_front(int depth) {
+    int in_front = 0;
+    for (int index = 0; index < g_listed_count; ++index) {
+        if (g_listed_objs[index].depth > depth) ++in_front;
+    }
+    // In keys, as the renderer has them.
+    return g_listed_count > 128 ? in_front * 128 / g_listed_count : in_front;
+}
+
+int msa::sprites_in_step() {
+    return g_shown_count;
+}
+
+std::uint32_t msa::sprites_left_out() {
+    return g_objs_left_out;
+}
 
 MSA_FEATURE(view, "view", configure, install, frame);

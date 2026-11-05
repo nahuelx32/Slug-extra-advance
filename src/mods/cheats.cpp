@@ -80,7 +80,25 @@ constexpr Weapon kWeapons[] = {
 };
 constexpr int kWeaponCount = static_cast<int>(sizeof(kWeapons) / sizeof(kWeapons[0]));
 
-enum Line { kLineInvincible, kLineGrenades, kLineAmmo, kLineWeapon, kLineHitBoxes, kLineGoTo, kItems };
+enum Line { kLineInvincible, kLineGrenades, kLineAmmo, kLineWeapon, kLineHitBoxes, kLineCards, kLineGoTo, kLineRoom, kItems };
+
+// All 100 cards, by the game's bits: two for each, of which this one says you have it. Base Camp's Card menu then turns them on, as with those you find.
+constexpr std::uint32_t kCardBits = 0x0200CD70u;
+constexpr int kCardCount = 100;
+bool g_cards_given = false;
+
+void give_all_cards() {
+    for (int card = 0; card < kCardCount; ++card) {
+        const std::uint32_t where = kCardBits + static_cast<std::uint32_t>(card >> 3) * 2u, word = where & ~3u, shift = (where & 2u) * 8u;
+        msa::write32(word, msa::read32(word) | 1u << (static_cast<std::uint32_t>(card & 7) * 2u + 1u + shift));
+    }
+    g_cards_given = true;
+}
+
+// After the game's missions in Go to come the test rooms, in test_rooms.cpp.
+constexpr const char* kRoomNames[] = {"WEAPONS AND VEHICLES", "ENEMIES AND PALETTES", "SPRITES AND SHOTS"};
+constexpr int kRoomCount = static_cast<int>(sizeof(kRoomNames) / sizeof(kRoomNames[0]));
+constexpr int kBossRoomMission = 0, kBossRoomPart = 2;
 
 bool g_on = false;
 bool g_open = false;
@@ -89,8 +107,13 @@ int g_weapon = 0;  // In kWeapons.
 int g_weapon_at_open = 0;
 int g_mission = 0, g_part = 0;
 
+// Only where the room has something to set.
+int items_now() {
+    return msa::room_now() >= 2 ? kItems : kItems - 1;
+}
+
 // The menu's picture, in the view's pixels. The font is 5x7 in a cell of 6x10.
-constexpr int kColumns = 34, kRows = 11;
+constexpr int kColumns = 34, kRows = 12;
 constexpr int kCellWidth = 6, kCellHeight = 10;
 constexpr int kPanelWidth = kColumns * kCellWidth + 12, kPanelHeight = kRows * kCellHeight + 8;
 constexpr int kPanelX = (320 - kPanelWidth) / 2, kPanelY = (224 - kPanelHeight) / 2;
@@ -189,13 +212,21 @@ void write_lines() {
     g_row_color[kLineWeapon + 2] = g_line == kLineWeapon ? kColorChosen : kColorText;
     item(kLineHitBoxes, "HIT BOXES", kHitBoxes);
     // The same numbers as in MSA_WARP and CLAUDE.md, with the mission from 1. The last one has the name the game gives it.
-    if (g_mission == kDungeon) {
+    if (g_mission >= kMissionCount) {
+        std::snprintf(g_text[kLineGoTo + 2], sizeof(g_text[kLineGoTo + 2]), "%c GO TO   < %s >", g_line == kLineGoTo ? '>' : ' ', kRoomNames[g_mission - kMissionCount]);
+    } else if (g_mission == kDungeon) {
         std::snprintf(g_text[kLineGoTo + 2], sizeof(g_text[kLineGoTo + 2]), "%c GO TO   < DUNGEON PART %d >", g_line == kLineGoTo ? '>' : ' ', g_part);
     } else {
         std::snprintf(g_text[kLineGoTo + 2], sizeof(g_text[kLineGoTo + 2]), "%c GO TO   < MISSION %d PART %d >", g_line == kLineGoTo ? '>' : ' ', g_mission + 1, g_part);
     }
     g_row_color[kLineGoTo + 2] = g_line == kLineGoTo ? kColorChosen : kColorText;
-    g_text[8][0] = '\0';
+    std::snprintf(g_text[kLineCards + 2], sizeof(g_text[kLineCards + 2]), "%c GET ALL THE CARDS %s", g_line == kLineCards ? '>' : ' ', g_cards_given ? "DONE" : "");
+    g_row_color[kLineCards + 2] = g_line == kLineCards ? kColorChosen : kColorText;
+    g_text[9][0] = '\0';
+    if (msa::room_now() >= 2) {
+        std::snprintf(g_text[9], sizeof(g_text[9]), "%c ENEMIES AT ONCE  < %d >", g_line == kLineRoom ? '>' : ' ', msa::room_how_many());
+        g_row_color[9] = g_line == kLineRoom ? kColorChosen : kColorText;
+    }
     const char* help = "UP DOWN: CHOOSE  LEFT RIGHT: SET";
     const char* back = "SELECT: BACK TO THE GAME";
     if (g_line == kLineHitBoxes) help = "ATTACK RED BODY GREEN PUSH YELLOW";
@@ -203,9 +234,14 @@ void write_lines() {
         help = "LEFT RIGHT: PART  L R: MISSION";
         back = "A: GO THERE  SELECT: BACK";
     }
-    std::snprintf(g_text[9], sizeof(g_text[9]), "%s", help);
-    std::snprintf(g_text[10], sizeof(g_text[10]), "%s", back);
-    g_row_color[9] = g_row_color[10] = kColorText;
+    if (g_line == kLineRoom) {
+        help = "LEFT RIGHT: ONE  L R: TEN";
+        back = "A: TAKE THEM ALL AWAY";
+    }
+    if (g_line == kLineCards) help = "A: ON IN BASE CAMP, CARD MENU";
+    std::snprintf(g_text[10], sizeof(g_text[10]), "%s", help);
+    std::snprintf(g_text[11], sizeof(g_text[11]), "%s", back);
+    g_row_color[10] = g_row_color[11] = kColorText;
 }
 
 // The game draws its debug boxes through 0x0805E98C(actor, box), as four sprites of a corner, all alike. It gets them here instead,
@@ -281,6 +317,19 @@ void sprites_copied(std::uint32_t) {
     g_boxes_frame = g_frame;
 }
 
+// A line of what a test room has in use, under the HUD, on a dark band.
+int status_pixel(int view_x, int view_y, std::uint16_t* color) {
+    constexpr int kStatusX = 2, kStatusY = 30;
+    const char* text = msa::room_status();
+    if (text == nullptr) return 0;
+    const int column = view_x - kStatusX, row = view_y - kStatusY;
+    if (column < 0 || row < 0 || row >= 8 || column / kCellWidth >= static_cast<int>(std::strlen(text))) return 0;
+    *color = 0u;
+    const int glyph = text[column / kCellWidth] - ' ', pixel_x = column % kCellWidth;
+    if (row < 7 && pixel_x < 5 && glyph >= 0 && glyph < static_cast<int>(sizeof(kFont) / sizeof(kFont[0])) && ((kFont[glyph][row] >> (4 - pixel_x)) & 1u) != 0u) *color = kColorChosen;
+    return 1;
+}
+
 int box_pixel(int x, int y, std::uint16_t* color) {
     const int column = x + kBoxesLeft, row = y + kBoxesTop;
     if (column < 0 || row < 0 || column >= kBoxesWidth || row >= kBoxesHeight || g_box_pixels[row][column] == 0u) return 0;
@@ -292,7 +341,10 @@ int box_pixel(int x, int y, std::uint16_t* color) {
 int overlay_pixel(int x, int y, std::uint16_t* color) {
     const int panel_x = x + gba::g_ws_native_view_left - kPanelX;
     const int panel_y = y + gba::g_ws_native_view_top - kPanelY;
-    if (!g_open || panel_x < 0 || panel_y < 0 || panel_x >= kPanelWidth || panel_y >= kPanelHeight) return box_pixel(x, y, color);
+    if (!g_open || panel_x < 0 || panel_y < 0 || panel_x >= kPanelWidth || panel_y >= kPanelHeight) {
+        if (status_pixel(x + gba::g_ws_native_view_left, y + gba::g_ws_native_view_top, color) != 0) return 1;
+        return box_pixel(x, y, color);
+    }
     *color = kColorPanel;
     if (panel_x == 0 || panel_y == 0 || panel_x == kPanelWidth - 1 || panel_y == kPanelHeight - 1) {
         *color = kColorBorder;
@@ -310,6 +362,7 @@ int overlay_pixel(int x, int y, std::uint16_t* color) {
 }
 
 int part_count(int mission) {
+    if (mission >= kMissionCount) return 1;
     const std::uint32_t parts = msa::read32(msa::read32(kMissions + static_cast<std::uint32_t>(mission) * 4u) + 4u);
     int count = 0;
     while (msa::read16(parts + static_cast<std::uint32_t>(count) * kPartSize) != 0xFFFFu) ++count;
@@ -328,16 +381,20 @@ void open_menu() {
     g_mission = msa::read8(manager + 6u);
     g_part = msa::read8(manager + 7u);
     if (g_mission >= kMissionCount || g_part >= part_count(g_mission)) g_mission = g_part = 0;
+    if (msa::room_now() != 0) {
+        g_mission = kMissionCount + msa::room_now() - 1;
+        g_part = 0;
+    }
     write_lines();
 }
 
 void change_part(int change) {
     g_part += change;
     if (g_part < 0) {
-        g_mission = (g_mission + kMissionCount - 1) % kMissionCount;
+        g_mission = (g_mission + kMissionCount + kRoomCount - 1) % (kMissionCount + kRoomCount);
         g_part = part_count(g_mission) - 1;
     } else if (g_part >= part_count(g_mission)) {
-        g_mission = (g_mission + 1) % kMissionCount;
+        g_mission = (g_mission + 1) % (kMissionCount + kRoomCount);
         g_part = 0;
     }
 }
@@ -346,7 +403,10 @@ void change_part(int change) {
 bool g_level_asked = false;
 
 void ask_for_level() {
-    msa::write32(kNextLevelWord, (msa::read32(kNextLevelWord) & 0xFFFFu) | static_cast<std::uint32_t>(g_mission) << 16 | static_cast<std::uint32_t>(g_part) << 24);
+    const bool room = g_mission >= kMissionCount;
+    msa::room_wanted(room ? g_mission - kMissionCount + 1 : 0);
+    const std::uint32_t mission = room ? kBossRoomMission : static_cast<std::uint32_t>(g_mission), part = room ? kBossRoomPart : static_cast<std::uint32_t>(g_part);
+    msa::write32(kNextLevelWord, (msa::read32(kNextLevelWord) & 0xFFFFu) | mission << 16 | part << 24);
     msa::write32(kNextEntryWord, msa::read32(kNextEntryWord) & 0x00FFFFFFu);
     g_level_asked = true;
 }
@@ -393,19 +453,28 @@ bool pause_step(std::uint32_t, ArmCpuState* cpu) {
     } else if (g_line == kLineGoTo && (pressed & kButtonA) != 0) {
         ask_for_level();
         return close_menu(cpu);
+    } else if (g_line == kLineRoom && (pressed & kButtonA) != 0) {
+        msa::room_clear();
+        return close_menu(cpu);
+    } else if (g_line == kLineCards && (pressed & kButtonA) != 0) {
+        give_all_cards();
+        write_lines();
     } else {
         const int repeated = msa::read16(kButtonsRepeated);
-        if ((repeated & kButtonUp) != 0) g_line = (g_line + kItems - 1) % kItems;
-        if ((repeated & kButtonDown) != 0) g_line = (g_line + 1) % kItems;
+        if ((repeated & kButtonUp) != 0) g_line = (g_line + items_now() - 1) % items_now();
+        if ((repeated & kButtonDown) != 0) g_line = (g_line + 1) % items_now();
         const int change = ((repeated & kButtonRight) != 0 ? 1 : 0) - ((repeated & kButtonLeft) != 0 ? 1 : 0);
         if (g_line == kLineWeapon) {
             g_weapon = (g_weapon + change + kWeaponCount) % kWeaponCount;
         } else if (g_line == kLineGoTo) {
             change_part(change);
             if ((pressed & (kButtonL | kButtonR)) != 0) {
-                g_mission = (g_mission + ((pressed & kButtonR) != 0 ? 1 : kMissionCount - 1)) % kMissionCount;
+                g_mission = (g_mission + ((pressed & kButtonR) != 0 ? 1 : kMissionCount + kRoomCount - 1)) % (kMissionCount + kRoomCount);
                 g_part = 0;
             }
+        } else if (g_line == kLineRoom) {
+            msa::room_change_how_many(change + ((pressed & kButtonR) != 0 ? 10 : 0) - ((pressed & kButtonL) != 0 ? 10 : 0));
+        } else if (g_line == kLineCards) {
         } else if (change != 0 || (pressed & kButtonA) != 0) {
             toggle_option(g_line == kLineInvincible ? kInvincible : g_line == kLineGrenades ? kInfiniteGrenades : g_line == kLineAmmo ? kInfiniteAmmo : kHitBoxes);
         }
@@ -447,7 +516,7 @@ int pit_height(int x) {
 void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     g_frame = info.frame_count;
     const bool boxes = (options() & kHitBoxes) != 0u;
-    gba::g_ws_ui_pixel_provider = g_open || boxes ? overlay_pixel : nullptr;
+    gba::g_ws_ui_pixel_provider = g_open || boxes || msa::room_status() != nullptr ? overlay_pixel : nullptr;
     if (!boxes) g_hit_box_count = 0;
     if (!boxes || g_frame - g_boxes_frame > kBoxesLast) std::memset(g_box_pixels, 0, sizeof(g_box_pixels));
     if ((options() & kInvincible) == 0u || (msa::read8(kPlayerActor + kActorFlip) & kOnGround) == 0u) return;
@@ -461,6 +530,9 @@ void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     g_ground_regions = msa::read32(kFirstRegions);
 }
 
+void comes_in(std::uint32_t) {
+    if (g_on && g_cpu.R[0] == kPlayerActor) msa::first_needs_a_plane();
+}
 // With it off, what it had turned on goes off too, or the player would stay invincible with no way to change it.
 void changed(bool on) {
     g_on = on;
@@ -477,8 +549,27 @@ void install() {
     msa::before(kCopySprites, sprites_copied);
     msa::replace("cheats_leave", 0x08009944u, players_can_leave);
     msa::before(0x08009090u, level_loading);
+    msa::before(0x080137ECu, comes_in);
 }
 
 }  // namespace
+
+// On foot in the air battle a soldier never ends its walk in or lands, and it stands still for good, in the game too. Only Go to takes anyone there without a plane, so it comes with one, as 0x0800969C gives what a soldier carries to the next part.
+void msa::first_needs_a_plane() {
+    constexpr std::uint32_t kLevelManagerData = 0x020001CCu, kCarries = 0x03004490u, kGivesVehicle = 0x0800969Cu, kReturnsHere = 0xF0000001u;
+    constexpr std::uint32_t kAirBattle = 48u, kPlane = 2u;
+    if (msa::first_is_out() || msa::read16(msa::read32(msa::read32(kLevelManagerData)) + 2u) != kAirBattle || msa::read8(kCarries) != 0u) return;
+    const ArmCpuState saved = g_cpu;
+    g_cpu.R[0] = 0u;
+    g_cpu.R[1] = kPlane;
+    g_cpu.R[14] = kReturnsHere;
+    g_cpu.R[15] = kGivesVehicle;
+    runtime_call_push_return(kReturnsHere);
+    runtime_dispatch(kGivesVehicle);
+    runtime_call_cancel_return(kReturnsHere);
+    g_cpu = saved;
+    // That one fills in what a kind has, and not the kind (0x0801C414).
+    msa::write32(kCarries, (msa::read32(kCarries) & ~0xFFu) | kPlane);
+}
 
 MSA_LIVE_FEATURE(cheats, "cheats", nullptr, install, frame, changed);

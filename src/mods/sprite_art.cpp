@@ -16,7 +16,6 @@ namespace {
 
 // 0x080026DC(frame, x, y, ...) draws all of the frames of actors and others. On the stack: +4 the slot of the palette, +0xC the horizontal flip, +0x14 the scale, +0x20 the priority, +0x28 the depth.
 constexpr std::uint32_t kDrawFrame = 0x080026DCu;
-constexpr std::uint32_t kSlotRecords = 0x030019C0u, kSlotRecordSize = 0x14u, kSlotRecordPalette = 0xCu;
 // From these places it draws an actor's frame, and has the actor in r8.
 constexpr std::uint32_t kAfterActorDrawn = 0x0801191Fu, kAfterActorDrawnFromSet = 0x080119E7u;
 constexpr std::uint32_t kActorState = 8u;
@@ -86,7 +85,7 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
     if (found == g_rules_of_frame.end() || !gba::g_ws_obj_attr_y_provider) return false;
     const std::uint32_t sp = cpu->R[13];
     const std::uint32_t slot = msa::read32(sp + 4u) & 15u;
-    const std::uint32_t palette = msa::read16(kSlotRecords + slot * kSlotRecordSize + kSlotRecordPalette);
+    const std::uint32_t palette = msa::palette_id(slot);
     const std::uint32_t scale = msa::read32(sp + 0x14u) & 0xFFFFu;
     const std::int32_t hflip = msa::read32(sp + 0xCu) != 0u ? 1 : 0;
     const std::uint32_t actor = cpu->R[14] == kAfterActorDrawn || cpu->R[14] == kAfterActorDrawnFromSet ? cpu->R[8] : 0u;
@@ -143,10 +142,7 @@ void sorted_to_oam_buffer(std::uint32_t) {
         const std::uint16_t age = static_cast<std::uint16_t>(step - blast.born);
         if (age >= blast.rule->sequence.size()) continue;
         const Cel& cel = blast.rule->cels[blast.rule->sequence[age]];
-        int in_front = 0;
-        for (int entry = 0; entry < count; ++entry) {
-            if (msa::read16(kSpriteList + static_cast<std::uint32_t>(entry) * kSpriteListSize + kSpriteListDepth) > blast.depth) ++in_front;
-        }
+        const int in_front = msa::sprites_in_front(blast.depth);
         g_built[g_built_count++] = {&cel, blast.x - (camera_x - blast.camera_x) + cel.left, blast.y + (camera_y - blast.camera_y) + cel.top, blast.priority * 256 + std::min(in_front, 127)};
     }
 }

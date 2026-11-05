@@ -1,0 +1,352 @@
+// Rooms for testing what the game can take, in the room of Mission 1's boss with no script, so nothing of its own comes. Go to in the test menu takes you there, or
+// MSA_WARP=room:N. A line on the screen says what is in use.
+//   1: every weapon lying on the floor and every vehicle, which come back after a while.
+//   2: enemies of all the kinds at once, for the palettes.
+//   3: soldiers by the crowd, and a machine gun for the player, for how many sprites and shots fit.
+// In 2 and 3 the test menu's ROOM line says how many at once, and A takes them away. See "Test rooms" in CLAUDE.md.
+#include "mods.h"
+
+#include <cstdio>
+
+namespace {
+
+constexpr std::uint32_t kRoomNow = 0x0203FC00u, kRoomWanted = kRoomNow + 4u, kLastStep = kRoomNow + 8u, kHowMany = kRoomNow + 0xCu, kNextKind = kRoomNow + 0x10u;
+constexpr std::uint32_t kClearAsked = kRoomNow + 0x14u, kPrepared = kRoomNow + 0x18u, kVariants = 0x0203FF80u, kOldest = kRoomNow + 0x1Cu, kZones = kRoomNow + 0x20u, kActors = kRoomNow + 0x40u, kActorSlots = 200u;  // Up to kVariants.
+
+constexpr std::uint32_t kLevelStarts = 0x0802E508u, kUpdateButtons = 0x0800315Cu, kLevelManager = 0x02000100u, kManagerPlays = 0x08009319u, kPlayer = 0x020048A0u;
+constexpr std::uint32_t kSteps = 0x03002B00u, kDebugOptions = 0x03002AF8u, kFreeActor = 0x080040A9u;
+constexpr std::uint32_t kPaletteSlots = 0x030019C0u, kSlotSize = 0x14u, kSlotCount = 16u, kSlotUsers = 0xAu, kSlotId = 0xCu;
+constexpr std::uint32_t kZoneList = 0x03004434u, kZonesLooked = 0x08008BC0u;
+constexpr std::uint32_t kRemoveActor = 0x08004334u, kNewActor = 0x080041E0u, kNoActor = 0x020004E0u, kObjectsParent = 0x020001D0u, kOnTheMap = 0x03004460u, kInTheAir = 0x03004460u;
+constexpr std::uint32_t kTypeSet = 0x0805BBC4u, kTypeSettled = 0x0805B5F8u, kPlaceBody = 0x08009F20u, kBodyPlaced = 0x08009F4Cu, kTypeStates = 0x083D39C4u;
+constexpr std::uint32_t kItemStarts = 0x0805878Du, kItemCodeFirst = 0x08058000u, kItemCodeEnd = 0x0805B000u, kVehicleCodeFirst = 0x0801BC00u, kVehicleCodeEnd = 0x08024000u;
+constexpr std::uint32_t kLevels = 0x0809CB04u, kLevelSize = 0x24u, kLevelCount = 102u;
+constexpr std::uint32_t kType = 4u, kState = 8u, kForced = 0x51u, kGroupKept = 0xC5u, kBody = 0xA4u, kData = 0xCCu;
+constexpr std::uint32_t kBodyLocalX = 0u, kBodyLocalY = 4u, kBodySpeedX = 8u, kBodySpeedY = 0xCu, kBodyParent = 0x10u, kBodyX = 0x14u, kBodyY = 0x18u;
+constexpr std::uint32_t kReturnsHere = 0xF0000001u;
+constexpr std::uint32_t kInvincible = 1u << 7, kInfiniteGrenades = 1u << 10, kInfiniteAmmo = 1u << 11;
+
+constexpr int kRoomWidth = 496, kFloorY = 48, kItemDrop = 40;
+constexpr int kSpawnEvery = 8, kCrowdEvery = 2, kBackAfter = 150;
+constexpr std::uint32_t kWeakest = 0x0Cu, kPlaneType = 6u;  // The plain soldier, the most used of them.
+constexpr std::uint32_t kGiveWeapon = 0x08012BD8u, kMachineGun = 5u;
+
+// Vehicles, by their type, and items, by their kind in 0x083E0B1C.
+struct Thing {
+    bool vehicle;
+    std::uint32_t kind;
+    int x;
+    int card;  // That turns a tank into something else when it is born, for this one only.
+};
+constexpr std::uint32_t kTankCameOnce = 0x03002294u;
+constexpr int kNoCard = -1, kTankRed = 4, kTankBlue = 5, kThirdVehicle = 6;
+constexpr std::uint32_t kAskIfCard = 0x08007BD8u, kAfterCard4 = 0x0801CB33u, kAfterCard5 = 0x0801CB3Fu, kAfterCard6 = 0x0801CC0Bu;
+constexpr Thing kThings[] = {
+    {true, 0u, 110, kNoCard}, {true, 0u, 170, kTankRed}, {true, 0u, 230, kTankBlue}, {true, 0u, 305, kThirdVehicle}, {true, 6u, 370, kNoCard},
+    {false, 1u, 412, kNoCard},  {false, 2u, 420, kNoCard},  {false, 3u, 428, kNoCard},  {false, 4u, 436, kNoCard},  {false, 5u, 444, kNoCard},  {false, 6u, 452, kNoCard},  {false, 7u, 460, kNoCard},
+    {false, 8u, 468, kNoCard},  {false, 9u, 476, kNoCard},  {false, 10u, 14, kNoCard}, {false, 11u, 28, kNoCard}, {false, 12u, 42, kNoCard}, {false, 13u, 56, kNoCard}, {false, 14u, 70, kNoCard},
+};
+constexpr std::uint32_t kThingCount = sizeof(kThings) / sizeof(kThings[0]);
+
+// Kinds of enemies, without bosses, which need their scripts, nor what is not an enemy. For each one the first record of its kind in the level scripts gives the rest.
+constexpr std::uint8_t kEnemyKinds[] = {0x0C, 0x0E, 0x0F, 0x10, 0x11, 0x16, 0x17, 0x1B, 0x1C, 0x29, 0x2C, 0x2D, 0x2F, 0x33, 0x36, 0x37, 0x3B, 0x40, 0x43, 0x44, 0x45, 0x4E, 0x4F, 0x51, 0x5C, 0x5D, 0x5E, 0x71, 0x72, 0x73, 0x74, 0xC7, 0xCD};
+constexpr std::uint32_t kEnemyKindCount = sizeof(kEnemyKinds);
+std::uint32_t g_records[256];
+bool g_records_read = false;
+
+// A tank asks if a card is on when it starts, so here each one has its own answer, in the room of vehicles.
+bool card_asked(std::uint32_t, ArmCpuState* cpu) {
+    if (msa::read32(kRoomNow) != 1u) return false;
+    const std::uint32_t from = cpu->R[14];
+    std::uint32_t actor = 0u;
+    if (from == kAfterCard4 || from == kAfterCard5) actor = cpu->R[5];
+    else if (from == kAfterCard6) actor = cpu->R[4];
+    else return false;
+    int card = kNoCard;
+    for (std::uint32_t index = 0u; index < kThingCount; ++index) {
+        if (kThings[index].vehicle && msa::read32(kVariants + index * 4u) == actor) card = kThings[index].card;
+    }
+    cpu->R[0] = static_cast<std::uint32_t>(card) == cpu->R[0] ? 1u : 0u;
+    msa::guest_return(cpu);
+    return true;
+}
+
+char g_status[64];
+std::uint32_t g_status_count = 0u, g_refused = 0u;
+std::uint32_t g_born[kActorSlots];  // Only for the line: what is gone by the next step was not let be born, as there were no blocks for it.
+int g_steps_a_second = 0;
+
+void write16(std::uint32_t addr, std::uint32_t value) {
+    const std::uint32_t word = addr & ~3u, shift = (addr & 2u) * 8u;
+    msa::write32(word, (msa::read32(word) & ~(0xFFFFu << shift)) | (value & 0xFFFFu) << shift);
+}
+
+void write8(std::uint32_t addr, std::uint32_t value) {
+    const std::uint32_t word = addr & ~3u, shift = (addr & 3u) * 8u;
+    msa::write32(word, (msa::read32(word) & ~(0xFFu << shift)) | (value & 0xFFu) << shift);
+}
+
+std::uint32_t guest_call(std::uint32_t target, std::uint32_t r0, std::uint32_t r1 = 0u, std::uint32_t r2 = 0u, std::uint32_t r3 = 0u) {
+    const ArmCpuState saved = g_cpu;
+    g_cpu.R[0] = r0;
+    g_cpu.R[1] = r1;
+    g_cpu.R[2] = r2;
+    g_cpu.R[3] = r3;
+    g_cpu.R[14] = kReturnsHere;
+    g_cpu.R[15] = target;
+    runtime_call_push_return(kReturnsHere);
+    runtime_dispatch(target);
+    runtime_call_cancel_return(kReturnsHere);
+    const std::uint32_t result = g_cpu.R[0];
+    g_cpu = saved;
+    return result;
+}
+
+// Sections of a script: 8 bytes, with their size at +6, then records of an opcode and a length.
+void read_records() {
+    if (g_records_read) return;
+    g_records_read = true;
+    for (std::uint32_t level = 0u; level < kLevelCount; ++level) {
+        std::uint32_t section = msa::read32(kLevels + level * kLevelSize + 8u);
+        if (section < 0x08000000u || section >= 0x08800000u) continue;
+        for (int count = 0; count < 200; ++count) {
+            const std::uint32_t size = msa::read16(section + 6u);
+            if (msa::read8(section) >= 0x80u || size == 0u || size > 0x4000u) break;
+            std::uint32_t record = section + 8u;
+            const std::uint32_t end = record + size;
+            while (record < end) {
+                const std::uint32_t opcode = msa::read8(record), length = msa::read8(record + 1u);
+                if (opcode >= 0x80u || length == 0u) break;
+                if (opcode == 8u && g_records[msa::read8(record + 8u)] == 0u) g_records[msa::read8(record + 8u)] = record;
+                record += length;
+            }
+            section = end;
+        }
+    }
+}
+
+// As 0x0802EE08 does for a record of a script, with the place given.
+std::uint32_t spawn(std::uint32_t type, int x, int y) {
+    const std::uint32_t actor = guest_call(kNewActor, kObjectsParent, msa::read32(kTypeStates + type * 4u), 0u);
+    if (actor == kNoActor) return 0u;
+    write16(actor + kType, type);
+    guest_call(kTypeSet, actor);
+    write8(actor + kForced, 1u);
+    guest_call(kTypeSettled, actor, type);
+    write8(actor + kGroupKept, 0xFFu);
+    guest_call(kPlaceBody, msa::read32(actor + kBody), kOnTheMap, static_cast<std::uint32_t>(x) << 16, static_cast<std::uint32_t>(y) << 16);
+    const std::uint32_t record = g_records[type], data = msa::read32(actor + kData);
+    if (record != 0u) {
+        const std::uint32_t length = msa::read8(record + 1u);
+        for (std::uint32_t at = 10u; at + 1u < length; at += 2u) write16(data + at - 10u, msa::read16(record + at));
+    }
+    return actor;
+}
+
+// As the game leaves an item, as 0x08050E94 does.
+std::uint32_t drop_item(std::uint32_t kind, int x) {
+    const std::uint32_t item = guest_call(kNewActor, kObjectsParent, kItemStarts, 0x10u);
+    if (item == kNoActor) return 0u;
+    const std::uint32_t data = msa::read32(item + kData), body = msa::read32(item + kBody);
+    write16(data + 0u, kind);
+    write16(data + 2u, 0u);
+    write16(data + 4u, 0u);
+    write16(data + 6u, 0u);
+    write16(data + 8u, 0u);
+    write16(data + 0xCu, 0xFFFFu);
+    msa::write32(body + kBodyLocalX, (static_cast<std::uint32_t>(x) << 16) - msa::read32(kInTheAir + kBodyX));
+    msa::write32(body + kBodyLocalY, (static_cast<std::uint32_t>(kFloorY + kItemDrop) << 16) - msa::read32(kInTheAir + kBodyY));
+    msa::write32(body + kBodySpeedX, 0u);
+    msa::write32(body + kBodySpeedY, 0u);
+    msa::write32(body + kBodyParent, kInTheAir);
+    guest_call(kBodyPlaced, body);
+    return item;
+}
+
+bool is_actor(std::uint32_t word) {
+    return msa::actor_number(word) >= 0;
+}
+
+// A slot says an actor, or below that the step it can come back at.
+void keep_things(std::uint32_t step) {
+    msa::write32(kTankCameOnce, 0u);  // The game lets one tank start in a mission, and this has them all.
+    for (std::uint32_t index = 0u; index < kThingCount; ++index) {
+        const Thing& thing = kThings[index];
+        const std::uint32_t where = kActors + index * 4u, word = msa::read32(where);
+        if (is_actor(word)) {
+            const std::uint32_t state = msa::read32(word + kState);
+            const bool there = thing.vehicle ? state >= kVehicleCodeFirst && state < kVehicleCodeEnd : state >= kItemCodeFirst && state < kItemCodeEnd;
+            if (!there) msa::write32(where, (step + kBackAfter) & 0xFFFFu | 0x10000u);
+            continue;
+        }
+        if (word != 0u && static_cast<std::int16_t>(static_cast<std::uint16_t>(step - (word & 0xFFFFu))) < 0) continue;
+        const std::uint32_t actor = thing.vehicle ? spawn(thing.kind, thing.x, kFloorY) : drop_item(thing.kind, thing.x);
+        if (actor != 0u) msa::write32(where, actor);
+        if (actor != 0u && thing.vehicle) msa::write32(kVariants + index * 4u, actor);
+    }
+}
+
+// Who is still there, and one more if there is room for it.
+void keep_crowd(std::uint32_t step, bool all_kinds) {
+    const std::uint32_t wanted = msa::read32(kHowMany);
+    std::uint32_t alive = 0u, room = kActorSlots;
+    bool refused = false;
+    for (std::uint32_t index = 0u; index < kActorSlots; ++index) {
+        const std::uint32_t where = kActors + index * 4u, actor = msa::read32(where);
+        if (actor == 0u) {
+            if (room == kActorSlots) room = index;
+            continue;
+        }
+        const std::uint32_t state = msa::read32(actor + kState);
+        if (state == kFreeActor) {
+            if (step - g_born[index] <= 2u) {
+                ++g_refused;
+                refused = true;
+            }
+            msa::write32(where, 0u);
+            if (room == kActorSlots) room = index;
+        } else {
+            ++alive;
+        }
+    }
+    // Those that stay would hold the blocks for good, and the next kinds would never come, so the oldest makes room.
+    if (refused && all_kinds) {
+        for (std::uint32_t turn = 0u; turn < kActorSlots; ++turn) {
+            const std::uint32_t index = (msa::read32(kOldest) + turn) % kActorSlots, actor = msa::read32(kActors + index * 4u);
+            if (actor == 0u) continue;
+            guest_call(kRemoveActor, actor);
+            msa::write32(kActors + index * 4u, 0u);
+            msa::write32(kOldest, index + 1u);
+            break;
+        }
+    }
+    if (alive >= wanted || room == kActorSlots || step % (all_kinds ? kSpawnEvery : kCrowdEvery) != 0u) return;
+    const std::uint32_t next = msa::read32(kNextKind);
+    msa::write32(kNextKind, next + 1u);
+    const std::uint32_t type = all_kinds ? kEnemyKinds[next % kEnemyKindCount] : kWeakest;
+    const std::uint32_t body = msa::read32(kPlayer + kBody);
+    const int player_x = static_cast<int>(msa::read32(body + kBodyX)) >> 16;
+    const int side = (next & 1u) != 0u ? 1 : -1, off = 50 + static_cast<int>(next * 37u % 110u);
+    int x = player_x + side * off;
+    if (x < 24) x = player_x + off;
+    if (x > kRoomWidth - 24) x = player_x - off;
+    const std::uint32_t actor = spawn(type, x, kFloorY);
+    if (actor != 0u) {
+        msa::write32(kActors + room * 4u, actor);
+        g_born[room] = step;
+    }
+}
+
+void clear_crowd() {
+    for (std::uint32_t index = 0u; index < kActorSlots; ++index) {
+        const std::uint32_t actor = msa::read32(kActors + index * 4u);
+        if (actor != 0u && msa::read32(actor + kState) != kFreeActor) guest_call(kRemoveActor, actor);
+        msa::write32(kActors + index * 4u, 0u);
+    }
+}
+
+void make_status() {
+    std::uint32_t used = 0u, leaving = 0u, actors = 0u;
+    const int actors_made = msa::actors_made();
+    for (std::uint32_t index = 0u; index < kSlotCount; ++index) {
+        const std::uint32_t slot = kPaletteSlots + index * kSlotSize;
+        if (msa::read16(slot + kSlotId) == 0xFFFFu) continue;
+        if (msa::read16(slot + kSlotUsers) != 0u) ++used;
+        else ++leaving;
+    }
+    for (int index = 0; index < actors_made; ++index) {
+        if (msa::read32(msa::actor_at(index) + kState) != kFreeActor) ++actors;
+    }
+    int length = std::snprintf(g_status, sizeof(g_status), "%d/S PAL %u+%u VRAM %u ACT %u SPR %d", g_steps_a_second, used + leaving, msa::extra_palettes_in_use(), msa::blocks_in_use(), actors, msa::sprites_in_step());
+    if (msa::palette_failures() != 0u) length += std::snprintf(g_status + length, sizeof(g_status) - static_cast<std::size_t>(length), " FAIL %u", msa::palette_failures());
+    if (g_refused != 0u) length += std::snprintf(g_status + length, sizeof(g_status) - static_cast<std::size_t>(length), " NO %u", g_refused);
+    if (msa::sprites_left_out() != 0u) std::snprintf(g_status + length, sizeof(g_status) - static_cast<std::size_t>(length), " LOST %u", msa::sprites_left_out());
+}
+
+// The camera can go all over the room, which the boss kept it from: the game has one zone here, with a box of 64 wide.
+void zones_looked(std::uint32_t) {
+    if (msa::read32(kRoomNow) == 0u) return;
+    constexpr std::uint32_t kZone[] = {0x00B00000u, 0x00B001F0u, 0x00080028u, 0x000000D8u, 0xFFFFFFFFu};
+    for (std::uint32_t index = 0u; index < 5u; ++index) msa::write32(kZones + index * 4u, kZone[index]);
+    msa::write32(kZoneList, kZones);
+}
+
+void level_starts(std::uint32_t) {
+    const std::uint32_t wanted = msa::read32(kRoomWanted);
+    msa::write32(kRoomNow, wanted);
+    msa::write32(kRoomWanted, 0u);
+    msa::write32(kPrepared, 0u);
+    if (wanted == 0u) return;
+    for (std::uint32_t index = 0u; index < kActorSlots; ++index) msa::write32(kActors + index * 4u, 0u);
+    g_cpu.R[0] = 0u;  // A null script is what the game has for no script.
+    std::fprintf(stderr, "[msa] test room %u\n", wanted);
+}
+
+void room_step(std::uint32_t) {
+    const std::uint32_t room = msa::read32(kRoomNow);
+    if (room == 0u || msa::read32(kLevelManager + kState) != kManagerPlays) return;
+    const std::uint32_t step = msa::read16(kSteps);
+    if (step == msa::read32(kLastStep)) return;
+    msa::write32(kLastStep, step);
+    ++g_status_count;
+    if (msa::read32(kPrepared) == 0u) {
+        msa::write32(kPrepared, 1u);
+        msa::write32(kDebugOptions, msa::read32(kDebugOptions) | kInvincible | kInfiniteGrenades | kInfiniteAmmo);
+        msa::write32(kHowMany, room == 3u ? 40u : 8u);
+        g_refused = 0u;
+        msa::write32(kNextKind, 0u);
+        read_records();
+        if (room == 3u) guest_call(kGiveWeapon, kPlayer, kMachineGun);
+    }
+    if (msa::read32(kClearAsked) != 0u) {
+        msa::write32(kClearAsked, 0u);
+        clear_crowd();
+    }
+    if (room == 1u) keep_things(step);
+    else keep_crowd(step, room == 2u);
+    make_status();
+}
+
+void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
+    if ((info.frame_count % 60u) == 0u) {
+        g_steps_a_second = static_cast<int>(g_status_count);
+        g_status_count = 0u;
+    }
+}
+
+void install() {
+    msa::before(kLevelStarts, level_starts);
+    msa::before(kUpdateButtons, room_step);
+    msa::before(kZonesLooked, zones_looked);
+    msa::replace("rooms_cards", kAskIfCard, card_asked);
+}
+
+}  // namespace
+
+void msa::room_wanted(int room) {
+    msa::write32(kRoomWanted, static_cast<std::uint32_t>(room));
+}
+
+int msa::room_now() {
+    return static_cast<int>(msa::read32(kRoomNow));
+}
+
+const char* msa::room_status() {
+    return msa::read32(kRoomNow) != 0u && msa::read32(kPrepared) != 0u ? g_status : nullptr;
+}
+
+int msa::room_how_many() {
+    return static_cast<int>(msa::read32(kHowMany));
+}
+
+void msa::room_change_how_many(int change) {
+    const int now = static_cast<int>(msa::read32(kHowMany)) + change;
+    msa::write32(kHowMany, static_cast<std::uint32_t>(now < 0 ? 0 : now > static_cast<int>(kActorSlots) ? static_cast<int>(kActorSlots) : now));
+}
+
+void msa::room_clear() {
+    msa::write32(kHowMany, 0u);
+    msa::write32(kClearAsked, 1u);
+}
+
+MSA_FEATURE(test_rooms, "test_rooms", nullptr, install, frame);

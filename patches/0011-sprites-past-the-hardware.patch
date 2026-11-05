@@ -1,0 +1,142 @@
+--- a/src/gba/gba_ppu.h
++++ b/src/gba/gba_ppu.h
+@@ -364,6 +364,18 @@
+     const std::uint16_t (*levels)[32];
+ };
+ extern "C" int (*g_ws_obj_paint_row)(int index, int y, WsObjPaintSpan* span);
++// Optional list of sprites for the expanded renderer, in place of OAM, front first, as many as it says. y, tile and palette are
++// whole, so tiles from 1024 on come from g_ws_obj_extra_tiles and palettes from 16 on from g_ws_obj_extra_palettes (32 bytes each).
++struct WsObj {
++    std::uint16_t attr0, attr1, attr2;
++    std::int16_t y;
++    std::uint16_t tile, palette;
++};
++extern "C" const WsObj* g_ws_objs;
++extern "C" int g_ws_obj_count;
++extern "C" const std::uint8_t* g_ws_obj_extra_tiles;
++extern "C" std::uint32_t g_ws_obj_extra_tiles_size;
++extern "C" const std::uint8_t* g_ws_obj_extra_palettes;
+ // Optional enhancement for affine backgrounds in expanded rendering. The
+ // global switch is presentation configuration; the provider lets a game
+ // authorize only known-safe layers and scenes.
+--- a/src/gba/gba_ppu.cpp
++++ b/src/gba/gba_ppu.cpp
+@@ -44,6 +44,11 @@
+ extern "C" int (*g_ws_ui_pixel_provider)(int, int, std::uint16_t*) = nullptr;
+ extern "C" int (*g_ws_bg_paint_row)(int, int, WsBgPaintRow*) = nullptr;
+ extern "C" int (*g_ws_obj_paint_row)(int, int, WsObjPaintSpan*) = nullptr;
++extern "C" const WsObj* g_ws_objs = nullptr;
++extern "C" int g_ws_obj_count = 0;
++extern "C" const std::uint8_t* g_ws_obj_extra_tiles = nullptr;
++extern "C" std::uint32_t g_ws_obj_extra_tiles_size = 0u;
++extern "C" const std::uint8_t* g_ws_obj_extra_palettes = nullptr;
+ extern "C" int g_ws_affine_filter_enabled = 0;
+ extern "C" int (*g_ws_affine_filter_provider)(int, int) = nullptr;
+ extern "C" int g_ws_authored_margin_layers = 0;
+@@ -2374,11 +2379,16 @@
+         constexpr uint32_t obj_tile_base = 0x10000u;
+         bool obj_1d_mapping = (dispcnt & 0x0040u) != 0;
+         const uint8_t* obj_pal = pal + 0x200;
+-        for (int idx = 127; idx >= 0; --idx) {
+-            const uint8_t* entry = oam + idx * 8;
+-            uint16_t attr0 = load_u16_le(&entry[0]);
+-            uint16_t attr1 = load_u16_le(&entry[2]);
+-            uint16_t attr2 = load_u16_le(&entry[4]);
++        // A list of its own goes front to back: past 128 some share a key, and the first one in stays.
++        const WsObj* const listed_objs = g_ws_objs;
++        const int obj_turns = listed_objs ? g_ws_obj_count : 128;
++        for (int obj_turn = 0; obj_turn < obj_turns; ++obj_turn) {
++            const int idx = listed_objs ? obj_turn : 127 - obj_turn;
++            const WsObj* const listed = listed_objs ? listed_objs + idx : nullptr;
++            const uint8_t* entry = oam + (idx & 127) * 8;
++            uint16_t attr0 = listed ? listed->attr0 : load_u16_le(&entry[0]);
++            uint16_t attr1 = listed ? listed->attr1 : load_u16_le(&entry[2]);
++            uint16_t attr2 = listed ? listed->attr2 : load_u16_le(&entry[4]);
+             bool rot_scale = (attr0 & 0x0100u) != 0;
+             bool disable_or_double = (attr0 & 0x0200u) != 0;
+             if (!rot_scale && disable_or_double) continue;
+@@ -2395,9 +2405,9 @@
+             const int raw_sx = static_cast<int>(attr1 & 0x1FFu);
+             int sx = raw_sx;
+             if (sy >= 160) sy -= 256;
+-            int authored_sy = sy;
+-            const bool authored_y = g_ws_obj_attr_y_provider &&
+-                g_ws_obj_attr_y_provider(idx, attr0, attr1, attr2, &authored_sy);
++            int authored_sy = listed ? listed->y : sy;
++            const bool authored_y = listed || (g_ws_obj_attr_y_provider &&
++                g_ws_obj_attr_y_provider(idx, attr0, attr1, attr2, &authored_sy));
+             if (native_equivalent && authored_y && authored_sy!=sy) *native_equivalent=false;
+             if (!native_row && !authored_y) continue;
+             if (authored_y) sy = authored_sy;
+@@ -2419,9 +2429,9 @@
+             const bool obj_focus_active =
+                 valid_foreign_obj_focus(foreign_presentation_internal::obj_focus());
+             bool color256 = (attr0 & 0x2000u) != 0;
+-            uint32_t tile_num = attr2 & 0x3FFu;
++            uint32_t tile_num = listed ? listed->tile : attr2 & 0x3FFu;
+             if (bg_mode >= 3 && tile_num < 512u) continue;
+-            uint32_t palette_bank = (attr2 >> 12) & 0xFu;
++            uint32_t palette_bank = listed ? listed->palette : (attr2 >> 12) & 0xFu;
+             int tiles_w = sw / 8;
+             int tiles_h = sh / 8;
+             int priority = static_cast<int>((attr2 >> 10) & 0x3u);
+@@ -2433,7 +2443,7 @@
+             // priority p+1 (this is what lets the player walk BEHIND roof/tree
+             // tops). The stride MUST exceed 128 so OBJ idx (0..127) can't bleed
+             // into the next priority's BG band.
+-            int key = priority * 256 + idx;
++            int key = priority * 256 + (listed && obj_turns > 128 ? idx * 128 / obj_turns : idx);
+             bool obj_target2 = (second_targets & (1u << 4)) != 0;
+             auto emit_obj = [&](int tex_x, int tex_y, int screen_x) {
+                 if (screen_x < 0 || screen_x >= static_cast<int>(out_w)) return;
+@@ -2462,21 +2472,33 @@
+                                 tile_x_in_sprite * (color256 ? 2u : 1u);
+                 }
+                 uint32_t tile_off = obj_tile_base + this_tile * 32u;
++                const uint8_t* tile_memory = vram;
++                uint32_t tile_memory_size = 96u * 1024u;
++                if (this_tile >= 1024u && g_ws_obj_extra_tiles) {
++                    tile_memory = g_ws_obj_extra_tiles;
++                    tile_memory_size = g_ws_obj_extra_tiles_size;
++                    tile_off = (this_tile - 1024u) * 32u;
++                }
+                 uint8_t pal_index;
++                const uint8_t* colors = obj_pal;
+                 if (color256) {
+                     uint32_t off = tile_off + py_in_tile * 8 + px_in_tile;
+-                    if (off + 1 > 96u * 1024u) return;
+-                    pal_index = vram[off];
++                    if (off + 1 > tile_memory_size) return;
++                    pal_index = tile_memory[off];
+                     if (pal_index == 0) return;
+                 } else {
+                     uint32_t off = tile_off + py_in_tile * 4 + (px_in_tile / 2);
+-                    if (off + 1 > 96u * 1024u) return;
+-                    uint8_t b = vram[off];
++                    if (off + 1 > tile_memory_size) return;
++                    uint8_t b = tile_memory[off];
+                     pal_index = (px_in_tile & 1) ? (b >> 4) : (b & 0x0F);
+                     if (pal_index == 0) return;
+-                    pal_index = static_cast<uint8_t>(pal_index | (palette_bank << 4));
++                    if (palette_bank >= 16u && g_ws_obj_extra_palettes) {
++                        colors = g_ws_obj_extra_palettes + (palette_bank - 16u) * 32u;
++                    } else {
++                        pal_index = static_cast<uint8_t>(pal_index | (palette_bank << 4));
++                    }
+                 }
+-                const uint16_t color = load_u16_le(&obj_pal[pal_index * 2]);
++                const uint16_t color = load_u16_le(&colors[pal_index * 2]);
+                 uint32_t ux = static_cast<uint32_t>(screen_x);
+                 bool t1 = (blend_enabled(ux) || authored_margin) && obj_mode == 1;
+                 submit(ux, color, key, 4, t1, obj_target2);
+--- a/src/runtime/mod_function_hooks.cpp
++++ b/src/runtime/mod_function_hooks.cpp
+@@ -7,7 +7,7 @@
+ 
+ namespace {
+ 
+-constexpr int kMaxFunctionHooks = 32;
++constexpr int kMaxFunctionHooks = 64;
+ 
+ struct FunctionHook {
+     const char* id = nullptr;
