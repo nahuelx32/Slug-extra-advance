@@ -25,6 +25,14 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-11-05
 
+### Controls for each player
+
+- New, the player's request: the options' CONTROLS has a row `Player`, PLAYER 1 or PLAYER 2, and the rows of jump, fire and grenade are that player's, on its keys and on its pad. So the second player's controls change in the menu too, and its pad has a map of its own, `[gamepad2]` in `keybinds.ini`, which starts as the first one's. The menus' OK and BACK stay the first player's, and say so on the second one's page. Default controls puts back those of the player shown.
+- New, the player's choice: `Plays with`, for each player, AUTO, KEYBOARD, PAD 1 or PAD 2, by the order the pads were connected in, in `[devices]` of `keybinds.ini`. AUTO is as it was: alone, any pad; with two, the second pad is player 2's, or the only one, and player 1 has the keyboard. KEYBOARD is no pad. Each player's keys always work. In the menus the first player has any pad, whatever it chose, so a menu can always be left. The help of that row says who plays with what just now, with the names of the pads, and how many are connected.
+- The list of a tab scrolls when it has more rows than fit, with marks at its side.
+- In the engine, `patches/0012-controls-for-each-player.patch`.
+- Measured on the windowed path with no window, with two virtual pads, an Xbox and a DualShock 4, in Mission 1 with two players: as it comes, pad 1's A is player 1's and pad 2's player 2's; with player 1 on PAD 2 and player 2 on PAD 1 they cross; the second one's jump moved to Y works on its pad and leaves the first one's map alone; with player 1 on KEYBOARD its pad does nothing; back on AUTO, as at first. And in pictures, the options with both pages, the second one's keys and PlayStation icons, `Plays with` saying `P1: KEYS AND PAD 1 TEST XBOX. P2: KEYS AND PAD 2 TEST DUALSHOCK 4. 2 pads connected.`, and with KEYBOARD, `P2: KEYS ONLY`. Not tried with real pads.
+
 ### Two players: iron lizards that went away
 
 - Fixed, the player's report: with both players firing the iron lizard, the third one on the ground went away. Each soldier may have 2 at once, which is the game's rule (`+2` of its line in the table of weapons, `0x0807ED5C`) and stays. But the lizards on the ground have 3 places, taken in turn (`0x030025D0`), with who has each at `0x030025D8`, and a lizard whose place another one took ends at once (`0x080194E9`, `0x080197E4` and others). Made for one soldier, 3 were never needed. Now the second one has 3 places of its own, and their tiles apart, as each place has its own tiles at 0xC0 and on. So each player has their 2, 4 in all. With the view off they share them as before, as the GBA's video memory has no room for more.

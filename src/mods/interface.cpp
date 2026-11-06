@@ -34,6 +34,19 @@ void host_set_key(int bit, const char* name);
 void host_set_pad(int bit, const char* name);
 const char* host_key_down();
 const char* host_pad_down();
+// From patches/0012-controls-for-each-player.patch: player 0 is the first one, 1 the second one.
+const char* host_player_key_of(int player, int bit);
+const char* host_player_pad_of(int player, int bit);
+void host_player_set_key(int player, int bit, const char* name);
+void host_player_set_pad(int player, int bit, const char* name);
+const char* host_player_key_down(int player);
+const char* host_player_pad_down(int player);
+int host_device(int player);
+void host_set_device(int player, int device);
+int host_pad_count();
+const char* host_pad_name(int index);
+int host_player_pad(int player, int two);
+int host_pad_family_at(int index);
 }
 
 namespace {
@@ -432,62 +445,77 @@ constexpr int kListenFrames = 300;
 int g_listening = -1;  // The button a row is waiting for.
 int g_listen_left = 0;
 bool g_listen_armed = false;
-std::string g_saved_keys[kControls], g_saved_pads[kControls];
+std::string g_saved_keys[2][kControls], g_saved_pads[2][kControls];
+int g_controls_player = 0;  // Whose controls the options show: 0 the first player, 1 the second.
+// keybinds.ini [devices], for host_device: which pad each player plays with.
+constexpr const char* kDeviceNames[] = {"AUTO", "KEYBOARD", "PAD 1", "PAD 2"};
+constexpr const char* kDeviceWords[] = {"auto", "keyboard", "pad1", "pad2"};
 
-std::string key_of_control(int control) {
-    return control >= kMenuOk ? host_menu_key(control - kMenuOk) : host_key_of(control);
+// The menus' own are the first player's: the second one has none.
+std::string key_of_control(int player, int control) {
+    if (control >= kMenuOk) return player == 0 ? host_menu_key(control - kMenuOk) : "";
+    return host_player_key_of(player, control);
 }
 
-std::string pad_of_control(int control) {
-    return control >= kMenuOk ? host_menu_pad(control - kMenuOk) : host_pad_of(control);
+std::string pad_of_control(int player, int control) {
+    if (control >= kMenuOk) return player == 0 ? host_menu_pad(control - kMenuOk) : "";
+    return host_player_pad_of(player, control);
 }
 
 void remember_controls() {
-    for (int control = 0; control < kControls; ++control) {
-        g_saved_keys[control] = key_of_control(control);
-        g_saved_pads[control] = pad_of_control(control);
+    for (int player = 0; player < 2; ++player) {
+        for (int control = 0; control < kControls; ++control) {
+            g_saved_keys[player][control] = key_of_control(player, control);
+            g_saved_pads[player][control] = pad_of_control(player, control);
+        }
     }
 }
 
 // Only the lines that changed: a swap may take another button with it.
 void save_controls() {
-    for (int control = 0; control < kControls; ++control) {
-        const std::string key = key_of_control(control), pad = pad_of_control(control);
-        if (key != g_saved_keys[control]) msa::save_keybind("player1", kControlNames[control], key);
-        if (pad != g_saved_pads[control]) msa::save_keybind("gamepad", kControlNames[control], pad);
-        g_saved_keys[control] = key;
-        g_saved_pads[control] = pad;
+    for (int player = 0; player < 2; ++player) {
+        for (int control = 0; control < kControls; ++control) {
+            if (player == 1 && control >= kMenuOk) continue;
+            const std::string key = key_of_control(player, control), pad = pad_of_control(player, control);
+            if (key != g_saved_keys[player][control]) msa::save_keybind(player == 0 ? "player1" : "player2", kControlNames[control], key);
+            if (pad != g_saved_pads[player][control]) msa::save_keybind(player == 0 ? "gamepad" : "gamepad2", kControlNames[control], pad);
+            g_saved_keys[player][control] = key;
+            g_saved_pads[player][control] = pad;
+        }
     }
 }
 
-// As keybinds.ini comes.
+// As keybinds.ini comes, for the player shown.
 void default_controls() {
-    static const struct { int bit; const char* key; const char* pad; } kDefaults[] = {{kBitA, "K", "a"}, {kBitB, "J", "x"}, {kBitR, "L", "b"}, {kBitL, "U", "lb"}};
+    static const struct { int bit; const char* key; const char* key2; const char* pad; } kDefaults[] = {
+        {kBitA, "K", ".", "a"}, {kBitB, "J", ",", "x"}, {kBitR, "L", "/", "b"}, {kBitL, "U", ";", "lb"}};
     for (const auto& control : kDefaults) {
-        host_set_key(control.bit, control.key);
-        host_set_pad(control.bit, control.pad);
+        host_player_set_key(g_controls_player, control.bit, g_controls_player == 0 ? control.key : control.key2);
+        host_player_set_pad(g_controls_player, control.bit, control.pad);
     }
-    host_set_menu_key(0, "K");
-    host_set_menu_key(1, "J");
-    host_set_menu_pad(0, "a");
-    host_set_menu_pad(1, "b");
+    if (g_controls_player == 0) {
+        host_set_menu_key(0, "K");
+        host_set_menu_key(1, "J");
+        host_set_menu_pad(0, "a");
+        host_set_menu_pad(1, "b");
+    }
     save_controls();
 }
 
 void listen_step() {
-    const char* key = host_key_down();
-    const char* pad = host_pad_down();
+    const char* key = host_player_key_down(g_controls_player);
+    const char* pad = host_player_pad_down(g_controls_player);
     bool done = --g_listen_left <= 0;
     if (!g_listen_armed) {
         // What opened it has to be let go first.
         g_listen_armed = !key && !pad;
     } else if (pad) {
         if (g_listening >= kMenuOk) host_set_menu_pad(g_listening - kMenuOk, pad);
-        else host_set_pad(g_listening, pad);
+        else host_player_set_pad(g_controls_player, g_listening, pad);
         done = true;
     } else if (key) {
         if (g_listening >= kMenuOk) host_set_menu_key(g_listening - kMenuOk, key);
-        else host_set_key(g_listening, key);
+        else host_player_set_key(g_controls_player, g_listening, key);
         done = true;
     }
     if (!done) return;
@@ -496,17 +524,36 @@ void listen_step() {
     g_wait_release = true;
 }
 
+// The pad a player has as it would be with two, by the order they were connected in, or -1.
+int pad_of_player(int player) {
+    return host_player_pad(player, 1);
+}
+
+Family family_of_pad(int index) {
+    const int family = index >= 0 ? host_pad_family_at(index) : 0;
+    return family >= 1 ? static_cast<Family>(family - 1) : Family::Keyboard;
+}
+
 void draw_controls_of(int control, int y) {
-    const std::string label = key_label(key_of_control(control));
+    const std::string label = key_label(key_of_control(g_controls_player, control));
     const int x = 248 - key_width(label);
     draw_key(label, x, y);
-    const Family family = family_of_the_pad();
-    if (family != Family::Keyboard) draw_pad_icon(first_word(pad_of_control(control)), family, x - kIconSize - kHintGap, y);
+    // The first player's pad is the one in use, as the menus go by it. The second one's is the pad it plays with.
+    const Family family = g_controls_player == 0 ? family_of_the_pad() : family_of_pad(pad_of_player(1));
+    if (family != Family::Keyboard) draw_pad_icon(first_word(pad_of_control(g_controls_player, control)), family, x - kIconSize - kHintGap, y);
+}
+
+// What a player plays with, as the device row says it: its keys, and the name of its pad if it has one.
+std::string plays_with(int player) {
+    const int pad = pad_of_player(player);
+    std::string name = pad >= 0 ? host_pad_name(pad) : "";
+    for (char& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return pad >= 0 ? "KEYS AND PAD " + std::to_string(pad + 1) + " " + name : "KEYS ONLY";
 }
 
 // ----- The options menu.
 
-enum class Kind { Section, OnOff, Number, Choice, Control, Action };
+enum class Kind { Section, OnOff, Number, Choice, Control, Action, Player, Device };
 enum class When { Now, NextMission, Restart };
 
 constexpr const char* kWindowModes[] = {"WINDOW", "BORDER", "FULL"};
@@ -526,6 +573,8 @@ struct Row {
 
 Row g_rows[] = {
     {"CONTROLS", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
+    {"Player", nullptr, Kind::Player, When::Now, 0, 1, 0, "Whose controls the rows below are. The menus go by the first player's."},
+    {"Plays with", nullptr, Kind::Device, When::Now, 0, 3, 0, "Which pad. AUTO: alone, any pad; with two, the second pad is player 2's, or the only one. Each player's keys work too."},
     {"Jump", "a", Kind::Control, When::Now, kBitA, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
     {"Fire", "b", Kind::Control, When::Now, kBitB, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
     {"Grenade", "r", Kind::Control, When::Now, kBitR, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
@@ -533,7 +582,7 @@ Row g_rows[] = {
     {"Menu BACK", "menu_back", Kind::Control, When::Now, kMenuBack, 0, 0, "To go back in all the menus. If the other menu button has the new one, the two swap."},
     {"Auto fire", "game.auto_fire", Kind::OnOff, When::Now, 0, 1, 0, "Hold the fire button to keep firing."},
     {"Button icons", "game.button_icons", Kind::Choice, When::Now, 0, 4, 0, "Which buttons the menus show. AUTO goes by what was touched last.", kIconChoices},
-    {"Default controls", "", Kind::Action, When::Now, 0, 0, 0, "Jump, fire, grenade and the menu buttons as they came, on the pad and the keyboard."},
+    {"Default controls", "", Kind::Action, When::Now, 0, 0, 0, "Jump, fire, grenade and the menu buttons of the player shown as they came, on the pad and the keyboard."},
     {"GAMEPLAY", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
     {"Arcade rules", "features.arcade_life", Kind::OnOff, When::Now, 0, 1, 1, "One hit kills, lives, continues and the signs on vehicles. Off, the game's life bar."},
     {"Lives", "arcade.lives", Kind::Number, When::NextMission, 1, 9, 3, "How many lives a mission starts with."},
@@ -661,8 +710,18 @@ void options_step() {
     if (g_repeated & kDown) g_option = first + (g_option - first + 1) % count;
     if (g_repeated & kUp) g_option = first + (g_option - first + count - 1) % count;
     Row& row = g_rows[g_option];
-    if (row.kind == Kind::Control) {
-        if (g_pressed & kA) {
+    const int side = (g_repeated & kRight) ? 1 : (g_repeated & kLeft) ? -1 : (g_pressed & kA) ? 1 : 0;
+    if (row.kind == Kind::Player) {
+        if (side != 0) g_controls_player = 1 - g_controls_player;
+    } else if (row.kind == Kind::Device) {
+        if (side != 0) {
+            const int device = (host_device(g_controls_player) + side + 4) % 4;
+            host_set_device(g_controls_player, device);
+            msa::save_keybind("devices", g_controls_player == 0 ? "player1" : "player2", kDeviceWords[device]);
+        }
+    } else if (row.kind == Kind::Control) {
+        // The second player has no menu buttons of its own.
+        if ((g_pressed & kA) && !(g_controls_player == 1 && row.low >= kMenuOk)) {
             g_listening = row.low;
             g_listen_left = kListenFrames;
             g_listen_armed = false;
@@ -713,8 +772,12 @@ void draw_options(bool over_the_game) {
         if (row.key && row.when == When::Restart && row.value != row.at_start) waiting = true;
     }
     const int rows_end = section_end(g_section);
-    for (int i = 0; i < kRowsShown && g_section + 1 + i < rows_end; ++i) {
-        const int index = g_section + 1 + i;
+    // More rows than fit scroll with the one chosen.
+    const int scroll = std::max(0, g_option - (g_section + 1) - (kRowsShown - 1));
+    if (scroll > 0) write(g_small, 300, kFirstRowY - 6, "^", &g_gray);
+    if (g_section + 1 + scroll + kRowsShown < rows_end) write(g_small, 300, kFirstRowY + kRowsShown * kRowHeight - 10, "v", &g_gray);
+    for (int i = 0; i < kRowsShown && g_section + 1 + scroll + i < rows_end; ++i) {
+        const int index = g_section + 1 + scroll + i;
         const Row& row = g_rows[index];
         const int y = kFirstRowY + i * kRowHeight;
         const bool chosen = index == g_option;
@@ -722,6 +785,16 @@ void draw_options(bool over_the_game) {
         if (chosen) write(g_tall, 14, y, ">", &g_yellow);
         write(g_tall, 24, y, row.label, colors);
         if (row.kind == Kind::Action) continue;
+        if (row.kind == Kind::Player || row.kind == Kind::Device) {
+            const std::string value = row.kind == Kind::Player ? (g_controls_player == 0 ? "PLAYER 1" : "PLAYER 2") : kDeviceNames[host_device(g_controls_player)];
+            write(g_tall, 248 - static_cast<int>(value.size()) * 8, y, value, colors);
+            write(g_small, 252, y + 4, "NOW", &g_gray);
+            continue;
+        }
+        if (row.kind == Kind::Control && g_controls_player == 1 && row.low >= kMenuOk) {
+            write(g_tall, 248 - 8 * 8, y, "PLAYER 1", &g_gray);
+            continue;
+        }
         if (row.kind == Kind::Control) {
             if (g_listening != row.low) draw_controls_of(row.low, y);
             else if (g_listen_left / 8 % 2 == 0) write(g_tall, 248 - 5 * 8, y, "PRESS", &g_yellow);
@@ -736,7 +809,10 @@ void draw_options(bool over_the_game) {
     const Row& row = g_rows[g_option];
     const char* applies = row.when == When::Now ? "Changes now." : row.when == When::NextMission ? "Changes from the next mission." : "Changes when the game starts again.";
     const std::string asked = "Press the new button or key for " + std::string(row.label) + ". This ends in " + std::to_string((g_listen_left + 59) / 60) + ".";
-    const std::vector<std::string> lines = wrapped(g_listening >= 0 ? asked : std::string(row.help) + " " + applies, 36);
+    std::string help = std::string(row.help) + " " + applies;
+    // Who plays with what, as it is now, with the pads connected: the two lines of the device row.
+    if (row.kind == Kind::Device) help = "P1: " + plays_with(0) + ". P2: " + plays_with(1) + ". " + std::to_string(host_pad_count()) + " pads connected.";
+    const std::vector<std::string> lines = wrapped(g_listening >= 0 ? asked : help, 36);
     for (std::size_t i = 0; i < lines.size() && i < (waiting ? 2u : 3u); ++i) write(g_small, 14, kHelpY + static_cast<int>(i) * 9, lines[i], &g_gray);
     if (waiting) write(g_small, 14, kHelpY + 18, "Restart the game to apply the changes.", &g_yellow);
 }

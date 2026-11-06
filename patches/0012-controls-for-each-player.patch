@@ -1,0 +1,258 @@
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -557,6 +557,10 @@
+         { pad_button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) },
+         { pad_button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) },
+     };
++    // The second player's pad: keybinds.ini [gamepad2], or the first one's as it comes.
++    int          pad_bind2[10][kPadBindsPerButton] = {};
++    // Which pad each player has, keybinds.ini [devices]: 0 auto, 1 none (the keyboard), 2 the first pad connected, 3 the second.
++    int          device[2] = {0, 0};
+     HotkeyBind   hotkeys[HK_COUNT];     // [KeyMap] bindings
+     SDL_Scancode assist_key[2] = {
+         SDL_SCANCODE_1, SDL_SCANCODE_2
+@@ -665,6 +669,27 @@
+     }
+ }
+ 
++// The pad a player plays with, by keybinds.ini [devices]. Alone, auto is the pad in use, the last one touched. With two, the pads nobody chose go to those on auto,
++// the second player first if there is only one, as the first one has the keyboard. Which pad is first and second is the order they were connected in.
++SDL_GameController* chosen_pad(const Backend* b, int device) {
++    const std::size_t index = static_cast<std::size_t>(device - 2);
++    return device >= 2 && index < b->pads.size() ? b->pads[index] : nullptr;
++}
++
++SDL_GameController* pad_of_player(const Backend* b, int player, bool two) {
++    const int device = b->device[player];
++    if (device == 1) return nullptr;
++    if (device >= 2) return chosen_pad(b, device);
++    if (!two) return player == 0 ? b->controller : nullptr;
++    std::vector<SDL_GameController*> unchosen;
++    for (SDL_GameController* pad : b->pads) {
++        if (pad != chosen_pad(b, b->device[0]) && pad != chosen_pad(b, b->device[1])) unchosen.push_back(pad);
++    }
++    if (b->device[1 - player] != 0) return unchosen.empty() ? nullptr : unchosen[0];
++    if (unchosen.size() >= 2) return unchosen[static_cast<std::size_t>(player)];
++    return unchosen.size() == 1 && player == 1 ? unchosen[0] : nullptr;
++}
++
+ // Any pad connected works, one at a time: the one in use is the last one that did something.
+ void use_game_controller(Backend* b, SDL_GameController* controller) {
+     if (b->controller == controller) return;
+@@ -3055,6 +3080,22 @@
+         }
+     });
+ 
++    // keybinds.ini [gamepad2]: the second player's pad, which starts as the first one's.
++    std::copy(&b->pad_bind[0][0], &b->pad_bind[0][0] + 10 * kPadBindsPerButton, &b->pad_bind2[0][0]);
++    ini_scan_section((base + "keybinds.ini").c_str(), "gamepad2",
++                     [b](const char* key, const char* val) {
++        for (const auto& bk : kBindKeys) {
++            if (SDL_strcasecmp(key, bk.name) == 0) parse_pad_inputs(key, val, b->pad_bind2[bk.bit]);
++        }
++    });
++    // keybinds.ini [devices]: player1 and player2, each auto, keyboard, pad1 or pad2.
++    ini_scan_section((base + "keybinds.ini").c_str(), "devices",
++                     [b](const char* key, const char* val) {
++        const int player = SDL_strcasecmp(key, "player1") == 0 ? 0 : SDL_strcasecmp(key, "player2") == 0 ? 1 : -1;
++        if (player < 0) return;
++        b->device[player] = SDL_strcasecmp(val, "keyboard") == 0 ? 1 : SDL_strcasecmp(val, "pad1") == 0 ? 2 : SDL_strcasecmp(val, "pad2") == 0 ? 3 : 0;
++    });
++
+     // config.ini [KeyMap] (keycode names with Ctrl+/Alt+/Shift+ prefixes).
+     ini_scan_section((base + "config.ini").c_str(), "KeyMap",
+                      [b](const char* key, const char* val) {
+@@ -3234,6 +3275,160 @@
+     return nullptr;
+ }
+ 
++// ----- The same for each player, 0 the first, 1 the second, and which pad each one has.
++
++extern "C" const char* host_player_key_of(int player, int bit) {
++    if (!g_controls_backend || bit < 0 || bit >= 10) return "";
++    return SDL_GetScancodeName(player == 1 ? g_controls_backend->bind_sc2[bit] : g_controls_backend->bind_sc[bit]);
++}
++
++extern "C" const char* host_player_pad_of(int player, int bit) {
++    static std::string names;
++    names.clear();
++    if (!g_controls_backend || bit < 0 || bit >= 10) return "";
++    const auto& binds = player == 1 ? g_controls_backend->pad_bind2[bit] : g_controls_backend->pad_bind[bit];
++    for (int binding : binds) {
++        for (const auto& input : kPadInputs) {
++            if (binding == 0 || binding != input.binding) continue;
++            if (!names.empty()) names += ' ';
++            names += input.name;
++        }
++    }
++    return names.c_str();
++}
++
++// A key that the other player has is not free, and the same goes for this player's directions, Start and Select.
++static bool key_is_free_for(const Backend* b, int player, SDL_Scancode key) {
++    if (player != 1) {
++        for (const SDL_Scancode other : b->bind_sc2) {
++            if (other == key) return false;
++        }
++        return key_is_free_for_a_button(b, key);
++    }
++    for (const SDL_Scancode other : b->bind_sc) {
++        if (other == key) return false;
++    }
++    for (int bit = 0; bit < 10; ++bit) {
++        if (b->bind_sc2[bit] == key && bit != 0 && bit != 1 && bit != 8 && bit != 9) return false;
++    }
++    if (key == SDL_SCANCODE_ESCAPE || (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12) || key == SDL_SCANCODE_LGUI || key == SDL_SCANCODE_RGUI) return false;
++    if (SDL_GetScancodeName(key)[0] == '\0') return false;
++    for (const SDL_Scancode assist : b->assist_key) {
++        if (key == assist) return false;
++    }
++    const SDL_Keycode code = SDL_GetKeyFromScancode(key);
++    for (const HotkeyBind& hotkey : b->hotkeys) {
++        if (hotkey.key == code && hotkey.mods == 0) return false;
++    }
++    return true;
++}
++
++extern "C" void host_player_set_key(int player, int bit, const char* name) {
++    if (player != 1) {
++        host_set_key(bit, name);
++        return;
++    }
++    Backend* b = g_controls_backend;
++    if (!b || bit < 0 || bit >= 10) return;
++    const SDL_Scancode key = scancode_from_name(name);
++    if (key == SDL_SCANCODE_UNKNOWN) return;
++    const SDL_Scancode old = b->bind_sc2[bit];
++    for (SDL_Scancode& other : b->bind_sc2) {
++        if (other == key) other = old;
++    }
++    b->bind_sc2[bit] = key;
++}
++
++extern "C" void host_player_set_pad(int player, int bit, const char* name) {
++    if (player != 1) {
++        host_set_pad(bit, name);
++        return;
++    }
++    Backend* b = g_controls_backend;
++    if (!b || bit < 0 || bit >= 10) return;
++    int binding = 0;
++    for (const auto& input : kPadInputs) {
++        if (SDL_strcasecmp(name, input.name) == 0) binding = input.binding;
++    }
++    if (binding == 0) return;
++    int old[kPadBindsPerButton];
++    std::copy(std::begin(b->pad_bind2[bit]), std::end(b->pad_bind2[bit]), std::begin(old));
++    std::fill(std::begin(b->pad_bind2[bit]), std::end(b->pad_bind2[bit]), 0);
++    b->pad_bind2[bit][0] = binding;
++    for (int other = 0; other < 10; ++other) {
++        if (other == bit) continue;
++        auto& inputs = b->pad_bind2[other];
++        auto* kept = std::remove(std::begin(inputs), std::end(inputs), binding);
++        if (kept == std::end(inputs)) continue;
++        std::fill(kept, std::end(inputs), 0);
++        if (inputs[0] == 0) std::copy(std::begin(old), std::end(old), std::begin(inputs));
++    }
++}
++
++extern "C" const char* host_player_key_down(int player) {
++    const Backend* b = g_controls_backend;
++    if (!b) return nullptr;
++    const Uint8* keys = SDL_GetKeyboardState(nullptr);
++    for (int key = SDL_SCANCODE_A; key < SDL_NUM_SCANCODES; ++key) {
++        const SDL_Scancode scancode = static_cast<SDL_Scancode>(key);
++        if (keys[key] && key_is_free_for(b, player, scancode)) return SDL_GetScancodeName(scancode);
++    }
++    return nullptr;
++}
++
++// On the pad that player has, as it would be with two, or else on the pad in use.
++extern "C" const char* host_player_pad_down(int player) {
++    const Backend* b = g_controls_backend;
++    if (!b) return nullptr;
++    SDL_GameController* pad = pad_of_player(b, player, true);
++    if (!pad) pad = b->controller;
++    if (!pad) return nullptr;
++    for (const char* name : {"a", "b", "x", "y", "lb", "rb", "lt", "rt", "l3", "r3"}) {
++        for (const auto& input : kPadInputs) {
++            if (SDL_strcasecmp(name, input.name) == 0 && assist_pad_down(pad, input.binding)) return input.name;
++        }
++    }
++    return nullptr;
++}
++
++extern "C" int host_device(int player) {
++    return g_controls_backend && (player == 0 || player == 1) ? g_controls_backend->device[player] : 0;
++}
++
++extern "C" void host_set_device(int player, int device) {
++    if (g_controls_backend && (player == 0 || player == 1) && device >= 0 && device <= 3) g_controls_backend->device[player] = device;
++}
++
++extern "C" int host_pad_count() {
++    return g_controls_backend ? static_cast<int>(g_controls_backend->pads.size()) : 0;
++}
++
++// The name of a pad connected, by its order, or "".
++extern "C" const char* host_pad_name(int index) {
++    const Backend* b = g_controls_backend;
++    if (!b || index < 0 || static_cast<std::size_t>(index) >= b->pads.size()) return "";
++    const char* name = SDL_GameControllerName(b->pads[static_cast<std::size_t>(index)]);
++    return name ? name : "unknown";
++}
++
++// Which pad of those connected a player has in play, as with two players if two, by its order, or -1 for none.
++extern "C" int host_player_pad(int player, int two) {
++    const Backend* b = g_controls_backend;
++    if (!b || (player != 0 && player != 1)) return -1;
++    SDL_GameController* pad = pad_of_player(b, player, two != 0);
++    for (std::size_t i = 0; i < b->pads.size(); ++i) {
++        if (b->pads[i] == pad) return static_cast<int>(i);
++    }
++    return -1;
++}
++
++// 0 none, 1 Xbox and the rest, 2 PlayStation, 3 Switch, as g_host_pad_family.
++extern "C" int host_pad_family_at(int index) {
++    const Backend* b = g_controls_backend;
++    if (!b || index < 0 || static_cast<std::size_t>(index) >= b->pads.size()) return 0;
++    return pad_family(b->pads[static_cast<std::size_t>(index)]);
++}
++
+ bool HostWindow::assist_tools_enabled() const {
+     if (!open_ || !impl_) return true;
+     return static_cast<const Backend*>(impl_)->assist_tools;
+@@ -3858,18 +4053,16 @@
+     // inputs, and keybinds.ini [gamepad] can change it. Keyboard and controller
+     // are additive so either can be used at any time, including while testing motion.
+     // Two players in play: the second one has the second pad connected, or the only one, and then the first one has the keyboard.
+-    SDL_GameController* pad_one = b->controller;
+-    SDL_GameController* pad_two = nullptr;
+-    if (g_host_two_players != 0 && !in_menus) {
+-        pad_one = b->pads.size() >= 2 ? b->pads[0] : nullptr;
+-        pad_two = b->pads.size() >= 2 ? b->pads[1] : (b->pads.empty() ? nullptr : b->pads[0]);
+-    }
++    // In the menus the first one has any pad, whatever it chose.
++    const bool two = g_host_two_players != 0 && !in_menus;
++    SDL_GameController* pad_one = in_menus ? b->controller : pad_of_player(b, 0, two);
++    SDL_GameController* pad_two = two ? pad_of_player(b, 1, true) : nullptr;
+     uint16_t keys_two = 0x03FFu;
+     if (g_host_two_players != 0 && !in_menus) {
+         for (int bit = 0; bit < 10; ++bit) {
+             const SDL_Scancode sc = b->bind_sc2[bit];
+             if (sc != SDL_SCANCODE_UNKNOWN && ks[sc]) keys_two &= static_cast<uint16_t>(~(1u << bit));
+-            for (int binding : b->pad_bind[bit]) {
++            for (int binding : b->pad_bind2[bit]) {
+                 if (pad_two && SDL_GameControllerGetAttached(pad_two) && assist_pad_down(pad_two, binding))
+                     keys_two &= static_cast<uint16_t>(~(1u << bit));
+             }
+@@ -3881,7 +4074,7 @@
+     if (pad_one && SDL_GameControllerGetAttached(pad_one)) {
+         for (int bit = 0; bit < 10; ++bit) {
+             if (in_menus && menu_control(bit) >= 0) {
+-                if (assist_pad_down(b->controller, b->menu_pad[menu_control(bit)]))
++                if (assist_pad_down(pad_one, b->menu_pad[menu_control(bit)]))
+                     keys &= static_cast<uint16_t>(~(1u << bit));
+                 continue;
+             }
