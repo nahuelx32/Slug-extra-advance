@@ -15,6 +15,7 @@ goto python_done
 if exist art\palettes %PY% -I tools\palettes_from_art.py
 if exist art\scenery (%PY% -I tools\scenery.py) else if exist build\scenery rmdir /s /q build\scenery
 %PY% -I tools\sprite_art.py
+%PY% -I tools\sounds.py
 :python_done
 copy /y palettes.txt build\palettes.txt >nul
 if exist gamecontrollerdb.txt copy /y gamecontrollerdb.txt build\gamecontrollerdb.txt >nul

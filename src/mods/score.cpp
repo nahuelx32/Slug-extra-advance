@@ -23,9 +23,14 @@ constexpr std::uint32_t kPlayer = 0x020048A0u, kState = 8u, kType = 4u, kData = 
 constexpr std::uint32_t kFirstRides = 0x03004730u;
 constexpr std::uint32_t kLevelManager = 0x02000100u, kFreeState = 0x080040A9u, kManagerTimer = 4u;
 constexpr std::uint32_t kEndLettersStep = 0x08009500u;  // The level manager's state 0x08009501: MISSION COMPLETE for 160 steps, then the fade out.
+constexpr std::uint32_t kMissionCleared = 0x08009404u;  // Once, when the mission is won (bit 0 of 0x0300228D), on to MISSION COMPLETE.
+// What a boss calls as it dies, 2 frames after the hit that kills it (measured in Mission 1): it takes the controls and walks the soldiers out of what they
+// ride (0x080097E4, 0x08012780), and the mission is won. 0x08009A50 is the same for some levels' own steps. MISSION COMPLETE comes seconds later, on foot.
+constexpr std::uint32_t kBossEnds = 0x08009884u, kLevelEnds = 0x08009A50u, kLevelLoads = 0x08009090u;
 constexpr std::uint32_t kMakeHit = 0x0805D948u, kDamage = 0x0805DB08u, kPrisonerSaved = 0x08007BFCu, kNewMission = 0x080125B8u, kMakeActor = 0x080041E0u;
 constexpr std::uint32_t kFreeList = 0x02004890u;
 constexpr std::uint32_t kRecordClass = 8u, kKnife = 2u;
+constexpr std::uint32_t kThanks = 0x0804FBF4u, kThankedWho = 0x2Du;
 constexpr std::uint32_t kPrisonerType = 0xBFu, kPrisonerCodeFirst = 0x0804F000u, kPrisonerCodeEnd = 0x08051000u, kPrisonerNumber = 6u, kFirstNumber = 0x22u, kNumbers = 100u;
 constexpr std::uint32_t kFailedMenu = 0x020047C0u, kFailedMenuState = 0x080058E5u;
 constexpr std::uint32_t kStepCounter = 0x03002B00u, kFade = 0x030020B0u;
@@ -37,15 +42,35 @@ constexpr std::uint32_t kScore = kKept, kContinues = kKept + 8u, kCount = kKept 
 constexpr std::uint32_t kList = kKept + 0x20u, kListLength = 64u;  // u16 each: a number of the game's 100, or 0x100 + one of the generic names.
 constexpr std::uint32_t kCounted = kKept + 0x120u;                  // A byte for each actor: freed and counted.
 constexpr std::uint32_t kNamed = kKept + 0x220u;                    // A bit for each of the 100 counted in this mission.
-constexpr std::uint32_t kTally = kKept + 0x240u;                    // Phase, steps in it, counted so far of each, bonus of each.
+// The tally: phase, steps in it, counted so far of each, the prisoners' bonus of each, the vehicle's bonus of each, which bonuses are given (kGiven...), and
+// for each one what it rode when the mission was won (kTallyRode), as a ride word: 0 for nothing, or the vehicle's icon << 8 and its life bar << 16. What
+// each one rode as the boss ended (kBossRide), kept until the next level loads.
+constexpr std::uint32_t kTally = kKept + 0x240u, kTallySize = 0x38u, kTallyGiven = kTally + 0x20u, kTallyRode = kTally + 0x24u, kBossRide = kTally + 0x2Cu;
+constexpr std::uint32_t kGivenVehicle = 1u, kGivenPrisoners = 2u;
 constexpr std::uint32_t kGeneric = 0x100u;
 
 constexpr std::uint32_t kPointsHit = 100u, kPointsKnife = 500u, kPointsPrisoner = 10000u, kGreatBonus = 100000u, kGreatCount = 10u, kMostContinuePoints = 9u;
+// For the boss killed from a vehicle, 10,000 for each part of its life bar, 400,000 when full, as in the player's video of the arcade (400,000) and their
+// picture of it with two players (320,000 for one of them, that much less).
+constexpr std::uint32_t kPointsForAPart = 10000u;
+// The vehicle's life bar, as the HUD's controller keeps it for the first one (score's HUD, below), from 0 to 40. Cards on: two bits each from 0x0200CD70,
+// the first one of each (0x08007BD8). A tank asks for 4 and 5 for its other looks (0x0801CB24), and 5 goes over 4.
+constexpr std::uint32_t kHudOwner = 0x020002B0u, kHudBarAt = 0xCu, kCards = 0x0200CD70u;
+constexpr std::uint32_t kPlaneCodeFirst = 0x0801F000u, kWalkerCodeFirst = 0x08020980u, kVehicleCodeEnd = 0x08024000u;
+enum : std::uint32_t { kIconTank = 1u, kIconRedTank = 2u, kIconBlackTank = 3u, kIconWalker = 4u, kIconPlane = 5u };
 constexpr int kMostIcons = 14;
 
 // The tally's phases.
-enum : std::uint32_t { kIdle = 0u, kDimming = 1u, kCounting = 2u, kBonus = 3u, kHolding = 4u, kDone = 5u };
-constexpr std::uint32_t kDimSteps = 12u, kStepsEach = 8u, kStepsEachFast = 2u, kBonusSteps = 30u, kHoldSteps = 45u;
+enum : std::uint32_t { kIdle = 0u, kDimming = 1u, kCounting = 2u, kBonus = 3u, kDone = 5u };
+// Its times, in steps of 30 a second, measured in the player's video of the arcade: a prisoner every 0.52 seconds, each with its sound. Half a second after
+// the last one the "x10000" goes, and the vehicle's jingle plays. 2.4 seconds later its bonus comes, with GREAT! and its voice, and 3.1 seconds after that
+// the prisoners' bonus, with GREAT! and its sound. It holds for 2 seconds more. Fire held counts faster.
+constexpr std::uint32_t kDimSteps = 12u, kStepsEach = 16u, kStepsEachFast = 2u, kAfterCount = 15u, kJingleToBonus = 72u, kBonusToBonus = 93u, kHoldSteps = 60u;
+constexpr std::uint32_t kGreatBlink = 10u;
+constexpr const char* kPrisonerSound = "recoleccion de prisionero";
+constexpr const char* kVehicleSound = "ganar con vehiculo";
+constexpr const char* kVehicleBonusSound = "your great";
+constexpr const char* kPrisonersBonusSound = "sonido puntos al final";
 
 // Rookies of the US army, for those the game gives no name: the tied soldiers who give weapons.
 constexpr const char* kRookies[] = {"PVT.SMITH",  "PVT.JOHNSON", "PVT.MILLER", "PVT.DAVIS",  "PVT.WILSON",  "PVT.MOORE",   "PVT.TAYLOR", "PVT.ANDERSON",
@@ -92,7 +117,7 @@ void forget_prisoners(int who) {
 void new_mission() {
     for (int who = 0; who < 2; ++who) forget_prisoners(who);
     for (std::uint32_t at_byte = 0u; at_byte < 16u; at_byte += 4u) msa::write32(kNamed + at_byte, 0u);
-    for (std::uint32_t at_byte = 0u; at_byte < 0x20u; at_byte += 4u) msa::write32(kTally + at_byte, 0u);
+    for (std::uint32_t at_byte = 0u; at_byte < kTallySize; at_byte += 4u) msa::write32(kTally + at_byte, 0u);
 }
 
 // A prisoner freed: its name goes in the list of whoever freed it.
@@ -111,6 +136,30 @@ void hit_made(std::uint32_t) {
     g_knife = msa::read16(g_cpu.R[2] + kRecordClass) == kKnife;
 }
 
+bool card_on(std::uint32_t card) {
+    return (msa::read16(kCards + (card >> 3) * 2u) >> ((card & 7u) * 2u) & 1u) != 0u;
+}
+
+// What a soldier rides, as a ride word: which vehicle and how much life it has, or 0 on foot, dead or out.
+std::uint32_t ride_word(int who) {
+    const std::uint32_t soldier_actor = soldier(who);
+    if (soldier_actor == 0u || (who == 0 && msa::first_is_out()) || (msa::read8(soldier_actor + kDead) & kIsDead) != 0u) return 0u;
+    const std::uint32_t low = who == 0 ? msa::read16(kFirstRides) : msa::second_vehicle();
+    if (low == 0u) return 0u;
+    const std::uint32_t state = msa::read32((0x02000000u | low) + kState);
+    std::uint32_t icon = card_on(5u) ? kIconBlackTank : card_on(4u) ? kIconRedTank : kIconTank;
+    if (state >= kWalkerCodeFirst && state < kVehicleCodeEnd) icon = kIconWalker;
+    else if (state >= kPlaneCodeFirst && state < kWalkerCodeFirst) icon = kIconPlane;
+    int bar = 0;
+    if (who == 0) {
+        bar = static_cast<std::int16_t>(msa::read16(msa::read32(kHudOwner + kData) + kHudBarAt));
+    } else {
+        msa::HudShown shown{};
+        if (msa::second_hud(&shown)) bar = shown.bar;
+    }
+    return icon << 8 | static_cast<std::uint32_t>(std::clamp(bar, 0, 40)) << 16;
+}
+
 // 0x0805DB08(attacker, target, ?, ?, damage), the damage on the stack at +4.
 void damage(std::uint32_t) {
     const bool knife = g_knife;
@@ -120,22 +169,30 @@ void damage(std::uint32_t) {
     if (msa::actor_number(target) < 0 || is_a_player(target)) return;
     const int who = msa::is_seconds(attacker) ? 1 : 0;
     const std::uint32_t state = msa::read32(target + kState);
-    if (msa::read16(target + kType) == kPrisonerType && state >= kPrisonerCodeFirst && state < kPrisonerCodeEnd) {
-        const std::uint32_t number = static_cast<std::uint32_t>(msa::actor_number(target));
-        if (msa::read8(kCounted + number) != 0u) return;
-        write8(kCounted + number, 1u);
-        // A prisoner of the game's 100 has its number there until it is freed, and the game clears it then if it was saved before (0x0804FD2A).
-        const std::uint32_t mark = msa::read16(msa::read32(target + kData) + kPrisonerNumber);
-        std::uint32_t name = mark - kFirstNumber;
-        if (mark < kFirstNumber || name >= kNumbers) {
-            name = kGeneric + msa::read32(kGenerics) % kRookieCount;
-            msa::write32(kGenerics, msa::read32(kGenerics) + 1u);
-        }
-        freed(who, name);
-        return;
-    }
+    // A prisoner counts when it thanks someone (thanked), not when it is shot.
+    if (msa::read16(target + kType) == kPrisonerType && state >= kPrisonerCodeFirst && state < kPrisonerCodeEnd) return;
     if ((msa::read8(target + kDead) & (kIsDead | kIsSafe)) != 0u || msa::read16(g_cpu.R[13] + 4u) == 0u) return;
     add_points(who, knife ? kPointsKnife : kPointsHit);
+}
+
+// A prisoner, once freed, walks until it touches a soldier: 0x0805054C asks 0x08050C9C, keeps who it was at data+0x2D, and goes to this state, which
+// salutes and says "thank you", and then gives that soldier its item (0x0804FE18), whatever it is. Each prisoner counts once, for that soldier.
+void thanked(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t prisoner = g_cpu.R[0];
+    const int number = msa::actor_number(prisoner);
+    if (number < 0 || msa::read8(kCounted + static_cast<std::uint32_t>(number)) != 0u) return;
+    write8(kCounted + static_cast<std::uint32_t>(number), 1u);
+    const std::uint32_t data = msa::read32(prisoner + kData);
+    const int who = msa::second_soldier() != 0u && msa::read8(data + kThankedWho) == 1u ? 1 : 0;
+    // One of the game's 100 has its number there, which the game clears later if it was saved before (0x0804FD2A).
+    const std::uint32_t mark = msa::read16(data + kPrisonerNumber);
+    std::uint32_t name = mark - kFirstNumber;
+    if (mark < kFirstNumber || name >= kNumbers) {
+        name = kGeneric + msa::read32(kGenerics) % kRookieCount;
+        msa::write32(kGenerics, msa::read32(kGenerics) + 1u);
+    }
+    freed(who, name);
 }
 
 // The game marks one of its 100 as saved, as when the item a prisoner leaves is taken, in the step of whoever took it.
@@ -148,6 +205,24 @@ void prisoner_saved(std::uint32_t) {
 void actor_made(std::uint32_t) {
     const int number = msa::actor_number(msa::read32(kFreeList));
     if (number >= 0) write8(kCounted + static_cast<std::uint32_t>(number), 0u);
+}
+
+// A boss dies and the mission ends: whoever is alive and riding gets the vehicle's bonus, whoever killed it, as the player asked. This is before the
+// game walks everyone out of what they ride.
+void boss_ends(std::uint32_t) {
+    if (!g_on) return;
+    for (int who = 0; who < 2; ++who) msa::write32(at(kBossRide, who), ride_word(who));
+    std::fprintf(stderr, "[msa] score: boss down, riding %08X %08X\n", msa::read32(at(kBossRide, 0)), msa::read32(at(kBossRide, 1)));
+}
+
+void level_loads(std::uint32_t) {
+    for (int who = 0; who < 2; ++who) msa::write32(at(kBossRide, who), 0u);
+}
+
+// MISSION COMPLETE: what they rode as the boss ended goes to the tally.
+void mission_cleared(std::uint32_t) {
+    if (!g_on || msa::read32(kTally) != kIdle) return;
+    for (int who = 0; who < 2; ++who) msa::write32(at(kTallyRode, who), msa::read32(at(kBossRide, who)));
 }
 
 void mission_starts(std::uint32_t) {
@@ -194,34 +269,54 @@ void end_letters(std::uint32_t) {
         const bool fast = held_fire(0) || held_fire(1);
         if (steps >= (fast ? kStepsEachFast : kStepsEach)) {
             steps = 0u;
-            bool more = false;
+            bool more = false, counted = false;
             for (int who = 0; who < players; ++who) {
                 const std::uint32_t shown = msa::read32(kTally + 8u + static_cast<std::uint32_t>(who) * 4u), count = msa::read32(at(kCount, who));
                 if (shown < count) {
                     msa::write32(kTally + 8u + static_cast<std::uint32_t>(who) * 4u, shown + 1u);
                     add_points(who, kPointsPrisoner);
                     more = more || shown + 1u < count;
+                    counted = true;
                 }
             }
+            if (counted) msa::play_sound(kPrisonerSound, true);
             if (!more) {
                 phase = kBonus;
+                steps = 0u;
                 // Ten or more by one alone, or with two, whoever freed more.
                 const std::uint32_t first = msa::read32(at(kCount, 0)), second = players == 2 ? msa::read32(at(kCount, 1)) : 0u;
                 for (int who = 0; who < players; ++who) {
                     const std::uint32_t mine = who == 0 ? first : second, other = who == 0 ? second : first;
                     const bool great = players == 1 ? mine >= kGreatCount : mine > other;
                     msa::write32(kTally + 0x10u + static_cast<std::uint32_t>(who) * 4u, great ? kGreatBonus : 0u);
-                    if (great) add_points(who, kGreatBonus);
+                    msa::write32(kTally + 0x18u + static_cast<std::uint32_t>(who) * 4u, (msa::read32(at(kTallyRode, who)) >> 16) * kPointsForAPart);
                 }
             }
         }
-    } else if (phase == kBonus && steps >= kBonusSteps) {
-        phase = kHolding;
-        steps = 0u;
-    } else if (phase == kHolding && steps >= kHoldSteps) {
-        phase = kDone;
-        for (int who = 0; who < 2; ++who) forget_prisoners(who);
-        write16(timer, 1u);  // It runs out on this step, as it would have.
+    } else if (phase == kBonus) {
+        const bool vehicle = msa::read32(kTally + 0x18u) != 0u || msa::read32(kTally + 0x1Cu) != 0u;
+        const bool prisoners = msa::read32(kTally + 0x10u) != 0u || msa::read32(kTally + 0x14u) != 0u;
+        const std::uint32_t vehicle_at = kAfterCount + kJingleToBonus;
+        const std::uint32_t prisoners_at = vehicle ? vehicle_at + kBonusToBonus : kAfterCount;
+        const std::uint32_t last = prisoners ? prisoners_at : vehicle ? vehicle_at : kAfterCount;
+        std::uint32_t given = msa::read32(kTallyGiven);
+        if (vehicle && steps == kAfterCount) msa::play_sound(kVehicleSound);
+        if (vehicle && steps >= vehicle_at && (given & kGivenVehicle) == 0u) {
+            given |= kGivenVehicle;
+            for (int who = 0; who < 2; ++who) add_points(who, msa::read32(kTally + 0x18u + static_cast<std::uint32_t>(who) * 4u));
+            msa::play_sound(kVehicleBonusSound);
+        }
+        if (prisoners && steps >= prisoners_at && (given & kGivenPrisoners) == 0u) {
+            given |= kGivenPrisoners;
+            for (int who = 0; who < 2; ++who) add_points(who, msa::read32(kTally + 0x10u + static_cast<std::uint32_t>(who) * 4u));
+            msa::play_sound(kPrisonersBonusSound);
+        }
+        msa::write32(kTallyGiven, given);
+        if (steps >= last + kHoldSteps) {
+            phase = kDone;
+            for (int who = 0; who < 2; ++who) forget_prisoners(who);
+            write16(timer, 1u);  // It runs out on this step, as it would have.
+        }
     }
     msa::write32(kTally, phase);
     msa::write32(kTally + 4u, steps);
@@ -299,7 +394,6 @@ std::string shown_name(std::uint32_t name) {
 
 void border(int x, int y, int width, int height) {
     msa::ArtPicture piece{};
-    fill(x, y, width, height, 0x8000u);
     if (!msa::art_picture("border", 0, &piece)) return;
     const int size = piece.width;
     for (int cx = x + size; cx < x + width - size; cx += size) {
@@ -315,26 +409,143 @@ void border(int x, int y, int width, int height) {
         if (msa::art_picture("border", 4 + i, &piece)) put(piece, corners[i][0], corners[i][1]);
 }
 
-void draw_window(int who, int x, int y) {
-    constexpr int kWindowWidth = 136, kWindowHeight = 152, kRows = 7, kRowHeight = 9;
-    border(x, y, kWindowWidth, kWindowHeight);
-    text("big", who == 0 ? "1P" : "2P", x + kWindowWidth / 2 - 16, y + 8);
-    const std::uint32_t shown = msa::read32(kTally + 8u + static_cast<std::uint32_t>(who) * 4u);
+// The vehicle's icon: a flat color in place of its own while it comes in (0 for its own), and narrowed to width around its middle as it goes.
+constexpr std::uint32_t kIconFlat = 2u;
+constexpr int kIconNarrows = 15;
+constexpr std::uint16_t kIconFlatColor = 0x8000u | 24u | 24u << 5 | 24u << 10;
+void put_narrowed(const msa::ArtPicture& picture, int x, int y, int width, std::uint16_t flat) {
+    if (width <= 0) return;
+    const int left = x + (picture.width - width) / 2;
+    for (int row = 0; row < picture.height; ++row) {
+        const int cy = y + row;
+        if (cy < 0 || cy >= kHeight) continue;
+        for (int column = 0; column < width; ++column) {
+            const int cx = left + column;
+            const std::uint16_t pixel = picture.pixels[row * picture.width + column * picture.width / width];
+            if (cx < 0 || cx >= kWidth || (pixel & 0x8000u) == 0u) continue;
+            g_overlay[cy][cx] = flat != 0u ? flat : pixel;
+            g_row_used[cy] = true;
+        }
+    }
+}
+
+// As the arcade's, with no back, over the dimmed game: the prisoner just counted in its corner, saluting fast and then still, the vehicle's icon under the
+// total while its jingle plays, the count and its points, the total with its bonuses and GREAT! under it, blinking, once one is given, and the names. Its places from
+// the player's picture of the arcade with two players, where each window is 129 by 163, at 20 and 155 of 304.
+constexpr int kWindowY = 54, kWindowHeight = 168, kTitleY = 32;
+void draw_window(int who, int x, int width) {
+    constexpr int kRows = 7, kRowHeight = 9;
+    const int y = kWindowY;
+    border(x, y, width, kWindowHeight);
+    const std::uint32_t shown = msa::read32(kTally + 8u + static_cast<std::uint32_t>(who) * 4u), count = msa::read32(at(kCount, who));
+    const std::uint32_t phase = msa::read32(kTally), steps = msa::read32(kTally + 4u), given = msa::read32(kTallyGiven);
+    const std::uint32_t rode = msa::read32(at(kTallyRode, who));
+    msa::ArtPicture picture{};
+    // The vehicle's icon, from its jingle to its bonus, drawn first so that the total goes over it.
+    const std::uint32_t bonus_at = kAfterCount + kJingleToBonus;
+    if (phase == kBonus && rode != 0u && msa::read32(kTally + 0x18u + static_cast<std::uint32_t>(who) * 4u) != 0u && steps >= kAfterCount && steps < bonus_at &&
+        msa::art_picture("vehicons", static_cast<int>((rode >> 8 & 0xFFu) - 1u), &picture)) {
+        const int left = bonus_at - steps < kIconNarrows ? static_cast<int>(bonus_at - steps) : kIconNarrows;
+        put_narrowed(picture, x + 8, y + 91 - picture.height, picture.width * left / kIconNarrows, steps < kAfterCount + kIconFlat ? kIconFlatColor : 0u);
+    }
+    if (count != 0u) {
+        // Which one: the one counted last, or the first before any.
+        const std::uint32_t index = shown == 0u ? 0u : std::min<std::uint32_t>(shown, kListLength) - 1u;
+        const std::uint32_t name = msa::read16(kList + static_cast<std::uint32_t>(who) * kListLength * 2u + index * 2u);
+        const char* set = name < kGeneric ? "prisold" : "prisnew";
+        int frames = 0;
+        while (msa::art_picture(set, frames, &picture)) ++frames;
+        const int frame = phase == kCounting && shown != 0u ? std::min(static_cast<int>(steps), frames - 1) : frames - 1;
+        if (frames != 0 && msa::art_picture(set, frame, &picture)) put(picture, x + 6, y + 45 - picture.height);
+    }
+    const int middle = x + width / 2 + 10;
+    text("big", who == 0 ? "1P" : "2P", middle - 16, y + 6);
     char digits[16];
     std::snprintf(digits, sizeof(digits), "%02u", shown);
-    big_digits(digits, x + 56, y + 30);
-    text("white", "x10000", x + 60, y + 38);
-    std::snprintf(digits, sizeof(digits), "%u", shown * kPointsPrisoner);
-    big_digits(digits, x + kWindowWidth - 12, y + 52);
-    const std::uint32_t bonus = msa::read32(kTally + 0x10u + static_cast<std::uint32_t>(who) * 4u);
-    const std::uint32_t phase = msa::read32(kTally);
-    if (bonus != 0u && phase >= kBonus) text("white", "BONUS 100000", x + 12, y + 72);
-    fill(x + 10, y + 82, kWindowWidth - 20, 1, static_cast<std::uint16_t>(0xFED9u));
+    big_digits(digits, middle + 16, y + 26);
+    if (phase == kCounting || (phase == kBonus && steps < kAfterCount)) text("white", "x10000", middle + 18, y + 34);
+    std::uint32_t bonuses = 0u;
+    if ((given & kGivenVehicle) != 0u) bonuses += msa::read32(kTally + 0x18u + static_cast<std::uint32_t>(who) * 4u);
+    if ((given & kGivenPrisoners) != 0u) bonuses += msa::read32(kTally + 0x10u + static_cast<std::uint32_t>(who) * 4u);
+    std::snprintf(digits, sizeof(digits), "%u", shown * kPointsPrisoner + bonuses);
+    big_digits(digits, x + width - 10, y + 46);
+    if (bonuses != 0u && msa::read32(kStepCounter) / kGreatBlink % 2u == 0u) text("big", "GREAT!", x + width - 10 - number_width("big", "GREAT!"), y + 68);
+    fill(x + 10, y + 93, width - 20, 1, static_cast<std::uint16_t>(0xFED9u));
     const int first = std::max(0, static_cast<int>(shown) - kRows);
     for (int i = first; i < static_cast<int>(std::min<std::uint32_t>(shown, kListLength)); ++i) {
         const std::uint32_t name = msa::read16(kList + static_cast<std::uint32_t>(who) * kListLength * 2u + static_cast<std::uint32_t>(i) * 2u);
-        text("white", shown_name(name), x + 10, y + 86 + (i - first) * kRowHeight);
+        text("white", shown_name(name), x + 8, y + 97 + (i - first) * kRowHeight);
     }
+}
+
+// ----- The arcade's HUD, from the player's rip of it (hud.gif): for each player, the score over a bar, nUP=lives under it, and a box with the weapon's
+// ammo and the bombs, the second one's the same from the right. The score's digits and the box are the arcade's, and the bar, the lives, the ammo and the bombs
+// the game's own cells of its panel, as the player chose: they kept the HUD in balance. Measured from the player's picture of the arcade, at 304 wide, centered in the 320 of the canvas.
+// The values are the game's own: the first one's as its HUD's controller keeps them, the second one's as two_players.cpp asks them.
+constexpr std::uint32_t kController = 0x020002B0u, kHudAmmo = 8u, kHudBar = 0xCu, kHudBombs = 0x11u, kHudBombType = 0x12u, kHudRiding = 0x13u, kBombWords = 0x0807EB9Cu;
+// The word over the bombs, as the pieces of the sheet go: arms, missile, cannon, bomb. FIRE and LASER have none there, and show BOMB, as the arcade does.
+constexpr int kLabelArms = 0, kLabelMissile = 1, kLabelCannon = 2, kLabelBomb = 3;
+
+bool art(const char* set, int index, msa::ArtPicture* picture) {
+    return msa::art_picture(set, index, picture);
+}
+
+void hud_digits(const std::string& digits, int right, int y) {
+    msa::ArtPicture glyph{};
+    int x = right - static_cast<int>(digits.size()) * 8;
+    for (const char c : digits) {
+        if (art("hudnum", c - '0', &glyph)) put(glyph, x, y);
+        x += 8;
+    }
+}
+
+// Cells of a player's panel as the game draws them, the first skip rows left out.
+constexpr int kBarFirstColumn = 4, kBarCells = 7, kLivesColumn = 5, kLivesCells = 5, kAmmoColumn = 11, kBombsColumn = 15;
+std::uint16_t g_cells[8 * 8 * 8];
+
+void cells(int who, int row, int column, int count, int x, int y, int skip) {
+    if (!msa::hud_cells(who, row, column, count, g_cells)) return;
+    msa::ArtPicture picture{g_cells + skip * count * 8, count * 8, 8 - skip};
+    put(picture, x, y + skip);
+}
+
+void draw_hud(int who) {
+    msa::ArtPicture piece{};
+    if (!art("hudlab", 0, &piece) || !msa::game_hud_hidden()) return;
+    msa::HudShown shown{};
+    if (who == 0) {
+        if (msa::first_is_out()) return;
+        const std::uint32_t data = msa::read32(kController + kData);
+        shown.ammo = static_cast<std::int16_t>(msa::read16(data + kHudAmmo));
+        shown.bar = static_cast<std::int16_t>(msa::read16(data + kHudBar));
+        shown.bombs = static_cast<std::int8_t>(msa::read8(data + kHudBombs));
+        shown.word = msa::read8(kBombWords + msa::read8(data + kHudBombType));
+        shown.riding = msa::read8(data + kHudRiding) != 0u;
+        shown.lives = msa::first_lives_left();
+        if (!shown.riding && msa::feature_on("arcade_life")) shown.bar = 0;
+    } else if (!msa::second_hud(&shown)) {
+        return;
+    }
+    const int ox = g_hud_left + 1, oy = g_hud_down - 7;
+    const bool left = who == 0;
+    // The score, right aligned over the bar.
+    char digits[16];
+    std::snprintf(digits, sizeof(digits), "%u", msa::read32(at(kScore, who)));
+    hud_digits(digits, left ? ox + 70 : kWidth - ox - 8, 7 + oy);
+    // The bar, the game's own, as its panel has it: its start, 5 parts and its end.
+    const int bar_x = left ? ox + 14 : kWidth - ox - 14 - kBarCells * 8, bar_y = 17 + oy;
+    cells(who, 1, kBarFirstColumn, kBarCells, bar_x, bar_y, 0);
+    // 1UP=n, in the game's letters as arcade.cpp writes them on the panel, without the panel's edge over them.
+    cells(who, 0, kLivesColumn, kLivesCells, bar_x + 3, 26 + oy, 1);
+    // The box: ARMS and the bombs' word over their numbers.
+    const int box_x = left ? ox + 74 : kWidth - ox - 74 - 62, box_y = 9 + oy;
+    if (art("hudlab", kLabelArms, &piece)) put(piece, box_x, box_y);
+    const int word = shown.word == 1u ? kLabelCannon : shown.word == 2u ? kLabelMissile : kLabelBomb;
+    if (art("hudlab", word, &piece)) put(piece, box_x + 31, box_y);
+    if (art("hudbox", 0, &piece)) put(piece, box_x, box_y + 9);
+    // The ammo, or the infinity, and the bombs, as the game's panel has them.
+    cells(who, 1, kAmmoColumn, 3, box_x + (31 - 24) / 2, box_y + 9, 0);
+    cells(who, 1, kBombsColumn, 2, box_x + 58 - 16, box_y + 9, 0);
 }
 
 void read_hud_settings() {
@@ -348,6 +559,24 @@ void read_hud_settings() {
     g_settings_seen = msa::settings_version();
 }
 
+// The big letters of MISSION COMPLETE are actors in state 0x08011EE1, each a child of one (in 0x08011D45, then 0x08011DF5) that is a child of the level manager. Their state gives
+// them priority 1 and depths from 0 up at each step (actor+0x2F and +0x34, which 0x080118F4 and 0x0801190A put on the stack for 0x080026DC), so anything of
+// the world went in front of them. Here they are drawn with priority 0 and the greatest depths, in the same order, as the call is made.
+constexpr std::uint32_t kLetterState = 0x08011EE1u, kActorParent = 0x14u, kLettersDepth = 0xFF00u;
+constexpr std::uint32_t kDrawFrame = 0x080026DCu, kAfterActorDrawn = 0x0801191Fu, kAfterActorDrawnFromSet = 0x080119E7u, kDrawPriority = 0x20u, kDrawDepth = 0x28u;
+// A replacement that always declines, as the others of 0x080026DC are, so that it runs: what it writes on the stack stays.
+bool letter_drawn(std::uint32_t, ArmCpuState* cpu) {
+    if (!g_on || (cpu->R[14] != kAfterActorDrawn && cpu->R[14] != kAfterActorDrawnFromSet)) return false;
+    const std::uint32_t actor = cpu->R[8];
+    if (msa::actor_number(actor) < 0 || msa::read32(actor + kState) != kLetterState) return false;
+    const std::uint32_t parent = msa::read32(actor + kActorParent);
+    if (msa::read32(parent + kActorParent) != kLevelManager) return false;
+    const std::uint32_t sp = cpu->R[13];
+    msa::write32(sp + kDrawPriority, 0u);
+    msa::write32(sp + kDrawDepth, kLettersDepth | (msa::read32(sp + kDrawDepth) & 0xFFu));
+    return false;
+}
+
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     std::memset(g_row_used, 0, sizeof(g_row_used));
     if (!g_on || !gba::g_ws_obj_attr_y_provider) return;
@@ -357,7 +586,9 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         for (int who = 0; who < 2; ++who) msa::write32(at(kScore, who), 0u), msa::write32(at(kContinues, who), 0u);
         new_mission();
     }
-    if (msa::read32(kLevelManager + kState) == kFreeState) return;
+    const bool in_level = msa::read32(kLevelManager + kState) != kFreeState;
+    msa::hide_game_hud(in_level);
+    if (!in_level) return;
     // Dying loses the prisoners of this mission, not the game's own record of them.
     for (int who = 0; who < 2; ++who) {
         const std::uint32_t actor = soldier(who);
@@ -368,16 +599,12 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     }
     for (int y = 0; y < kHeight; ++y) std::fill(g_overlay[y], g_overlay[y] + kWidth, static_cast<std::uint16_t>(0u));
     const bool second = msa::second_soldier() != 0u;
-    // The score, under the HUD's panel, right of the soldier's picture, and the prisoners in a row at the bottom.
-    constexpr int kPanelWidth = 144, kPicture = 24, kScoreDigits = 6;
+    // The arcade's HUD in place of the game's panel, and the prisoners in a row at the bottom.
+    draw_hud(0);
+    if (second) draw_hud(1);
     msa::ArtPicture icon{};
     const bool has_icon = msa::art_picture("prison", 0, &icon);
     for (int who = 0; who < (second ? 2 : 1); ++who) {
-        char digits[16];
-        std::snprintf(digits, sizeof(digits), "%u", msa::read32(at(kScore, who)));
-        const int panel_left = who == 0 ? g_hud_left : kWidth - g_hud_left - kPanelWidth + 1;
-        const int right = panel_left + kPicture + kScoreDigits * 8;
-        text("white", digits, right - number_width("white", digits), g_hud_down + 24 + g_hud_panel_down + 2);
         if (!has_icon) continue;
         const std::uint32_t phase = msa::read32(kTally);
         const std::uint32_t tallied = phase == kIdle ? 0u : msa::read32(kTally + 8u + static_cast<std::uint32_t>(who) * 4u);
@@ -389,9 +616,13 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     }
     const std::uint32_t phase = msa::read32(kTally);
     if (phase >= kCounting && phase < kDone) {
-        text("tall", "RECAPTURED PRISONER", kWidth / 2 - 76, 46);
-        draw_window(0, second_in_tally() ? 20 : kWidth / 2 - 68, 64);
-        if (second_in_tally()) draw_window(1, kWidth - 20 - 136, 64);
+        text("tall", "RECAPTURED PRISONER", kWidth / 2 - 76, kTitleY);
+        if (second_in_tally()) {
+            draw_window(0, 28, 130);
+            draw_window(1, 163, 130);
+        } else {
+            draw_window(0, kWidth / 2 - 68, 136);
+        }
     }
 }
 
@@ -414,10 +645,16 @@ void install() {
     if (!g_on) return;
     msa::before(kMakeHit, hit_made);
     msa::before(kDamage, damage);
+    msa::before(kThanks, thanked);
     msa::before(kPrisonerSaved, prisoner_saved);
     msa::before(kMakeActor, actor_made);
     msa::before(kNewMission, mission_starts);
     msa::before(kEndLettersStep, end_letters);
+    msa::before(kMissionCleared, mission_cleared);
+    msa::before(kBossEnds, boss_ends);
+    msa::before(kLevelEnds, boss_ends);
+    msa::before(kLevelLoads, level_loads);
+    msa::replace("score_letters", kDrawFrame, letter_drawn, true);
     g_next_painter = gba::g_ws_obj_paint_row;
     gba::g_ws_obj_paint_row = paint_row;
 }

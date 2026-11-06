@@ -38,7 +38,19 @@ constexpr std::uint32_t kBombsAfterDying = 10u;
 
 // The first one out of lives with the second one playing, in memory the game does not use, after two_players.cpp's, so that a saved state brings it too.
 constexpr std::uint32_t kKeptFirstOut = 0x0203E090u, kKeptFirstCount = 0x0203E094u, kKeptFirstGun = 0x0203E098u, kKeptFirstLanding = 0x0203E09Cu;
-constexpr int kStepsOfCountdown = 300;  // Ten numbers, of 30 steps each.
+constexpr int kStepsOfCountdown = 510;  // Ten numbers, of 51 steps each, as the whole screen's.
+// The first one out took a continue while the game waits (msa::game_waits): it comes in at the next part's way in, or when the game plays again.
+constexpr std::uint32_t kKeptFirstWaits = 0x0203E250u;
+// The game takes the controls (bit 0x10 of 0x0300228D clears, 0x080097E4) as a boss dies, on a way out and at a part's start, and the level manager
+// stops playing at the mission's end. Read from the ROM, measured at Mission 1's boss.
+constexpr std::uint32_t kLevelState = 0x0300228Du, kControlsOn = 0x10u, kFreeActor = 0x080040A9u;
+// Arcade rules go from a mission to the next one's briefing, as the arcade does, and not to Base Camp. After the tally, 0x08009545 unlocks the next stage
+// and calls 0x080044C4, which asks for scene 4, Base Camp (0x030020E7), from 0x08009588. When the level manager ends, the scene's actor (0x08005498) keeps
+// 0x080050DD, Base Camp, at 0x030020EC, and goes to it through 0x08005A9D and 0x08005AC1. 0x08005231 is where a mission's briefing starts: it clears the
+// scene and, as 0x030020E7 is not 1, shows the art of the mission at 0x030020E8 (0x0800526D) and starts it (0x0800535D), as Base Camp's mission list does
+// by 0x080044DC. Read from the ROM, and followed in the test room by a log of those bytes.
+constexpr std::uint32_t kAsksBaseCamp = 0x080044C4u, kAfterMissionEnds = 0x0800958Du, kSceneGoesOn = 0x08005AC0u, kNextScene = 0x030020ECu;
+constexpr std::uint32_t kBaseCampScene = 0x080050DDu, kBriefing = 0x08005231u, kMissionAsked = 0x030020E8u, kMissionNow = 0x0300228Au, kLastMission = 4u;
 constexpr std::uint32_t kPaused = 0x0300220Eu;
 constexpr std::uint32_t kUpdateButtons = 0x0800315Cu;
 constexpr std::uint32_t kAfterFirstBox = 0x080095F2u, kFirstBox = 0x03004870u, kNoBox = 0x8000u;  // What items touch, kept by 0x08059524 each step.
@@ -101,8 +113,11 @@ constexpr int kStepsOfP1 = 75;
 constexpr std::uint32_t kSortedToOamBuffer = 0x080028E4u, kBufferToOam = 0x08002B00u, kSpritesBeingBuilt = 0x03000C88u;
 constexpr std::uint32_t kFade = 0x030020B0u, kSendPalettes = 0x08003B64u;  // See scenery.cpp.
 
-constexpr int kFramesForANumber = 60;
-constexpr int kFramesOfTheTurn = 10;  // A number narrows for these, and the next one widens for as many, of the 60 of its second.
+// Measured in the player's video of the arcade: a number every 1.7 seconds, narrowing for about 0.45 of them and the next one widening for as many,
+// and the sound of the continue, "continue bucle", starting with each one.
+constexpr int kFramesForANumber = 102;
+constexpr int kFramesOfTheTurn = 24;
+constexpr const char* kContinueSound = "continue bucle";
 constexpr int kNumberBelowMiddle = 9, kPressBelowMiddle = 46;  // The number's place is that of the player's picture of the arcade, where it fits pixel by pixel. That picture has the other text in another place.
 
 // From these places the game draws an actor's frame, with the actor in r8. See sprite_art.cpp.
@@ -328,8 +343,58 @@ bool place_to_come_back(Floor& floor, int* x, int* y) {
     return false;
 }
 
-// Where a soldier comes back: where it last stood, or else where the other one did, which is a place that can be reached, if the view has it. If not, as above.
+constexpr int kFeetInAFloor = 16, kFloorSearchDown = 200, kFloorSearchSideways = 112;
+
+// A floor of the map under a place, or a little over it, as feet can be inside a floor's top: a row with nothing, over a row with something, room for a soldier
+// above it, over the pits' height, and in view. Its top in *top.
+bool floor_under(int x, int y, int* top) {
+    for (int row = y + kFeetInAFloor; row >= y - kFloorSearchDown; --row) {
+        if (msa::map_flags_at(x, row) != 0u || msa::map_flags_at(x, row - 1) == 0u) continue;
+        int room = 0;
+        while (room < kPlayerHeight && msa::map_flags_at(x, row + room) == 0u) ++room;
+        if (room < kPlayerHeight || row < pit_height(x) || !in_view(x, row)) continue;
+        *top = row;
+        return true;
+    }
+    return false;
+}
+
+// Whatever the place chosen, the soldier only comes back on a floor: under it, or under the columns nearest to it, either side. False if the view has none.
+bool on_a_floor(int* x, int* y) {
+    for (int distance = 0; distance <= kFloorSearchSideways; distance += 4) {
+        for (const int side : {1, -1}) {
+            const int column = *x + side * distance;
+            int top = 0;
+            if (floor_under(column, *y, &top)) {
+                *x = column;
+                *y = top;
+                return true;
+            }
+            if (distance == 0) break;
+        }
+    }
+    return false;
+}
+
+bool place_for_unchecked(int who, int* x, int* y);
+
+// Where a soldier comes back, always on a floor of the map. With none there, it is put on the map and nowhere else.
 bool place_for(int who, int* x, int* y) {
+    if (!place_for_unchecked(who, x, y)) return false;
+    const int chosen_x = *x, chosen_y = *y;
+    if (!on_a_floor(x, y)) {
+        std::fprintf(stderr, "[msa] arcade: no floor under %d,%d to come back on\n", chosen_x, chosen_y);
+        return false;
+    }
+    if (*x != chosen_x || *y != chosen_y) {
+        g_floors[who].parent = kOnTheMap;
+        std::fprintf(stderr, "[msa] arcade: %d,%d had no floor, back on %d,%d\n", chosen_x, chosen_y, *x, *y);
+    }
+    return true;
+}
+
+// Where it last stood, or else where the other one did, which is a place that can be reached, if the view has it. If not, as above.
+bool place_for_unchecked(int who, int* x, int* y) {
     const std::uint32_t regions = msa::read32(kFirstRegions);
     for (const int one : {who, 1 - who}) {
         const Floor& floor = g_floors[one];
@@ -556,8 +621,16 @@ bool revive(ArmCpuState* cpu) {
         x = s16(body + kBodyX);
         y = s16(body + kBodyY);
         g_floors[0].parent = kOnTheMap;
-        placed = true;
         g_by_parachute[0] = msa::soldier_parachuting(second);
+        // That one may be in the air, as jumping over a pit: only on a floor under it, unless both fall with parachutes.
+        placed = g_by_parachute[0] || on_a_floor(&x, &y);
+        if (!placed) {
+            x = s16(body + kBodyX);
+            y = s16(body + kBodyY);
+            placed = true;
+            g_by_parachute[0] = true;
+            std::fprintf(stderr, "[msa] arcade: no floor in view, from the sky over the second one\n");
+        }
     }
     if (placed && g_comes_on_gun && !on_the_gun && left != msa::kGunTaken) msa::write32(kKeptFirstLanding, drop_gun(x, y));
     g_comes_on_gun = false;
@@ -671,12 +744,17 @@ bool pause_step(std::uint32_t, ArmCpuState* cpu) {
     if (!g_continue_on) {
         // Out, the first one's Start is its continue and not the pause, while it has one. It is not taken from the game's own pause, as it is what closes it, or at the mission's end.
         // Left out of the view, it brings it down to the other one, and the same goes.
-        if (start && msa::read8(kPaused) == 0u && msa::read32(kLevelManager + kActorState) == kManagerPlays) {
+        const bool waits = msa::game_waits();
+        if (start && msa::read8(kPaused) == 0u && (msa::read32(kLevelManager + kActorState) == kManagerPlays || (waits && first_out()))) {
             bool taken = false;
-            if (first_out()) {
+            if (first_out() && waits) {
+                // As a boss dies or between parts: PLEASE WAIT, and it comes in with the next part, or when the game plays again.
+                if (msa::read32(kKeptFirstWaits) == 0u && msa::take_continue()) msa::write32(kKeptFirstWaits, 1u);
+                taken = true;
+            } else if (first_out()) {
                 taken = msa::take_continue();
                 if (taken) first_comes_back(msa::read32(kKeptFirstCount) != 0u);
-            } else {
+            } else if (!waits) {
                 taken = msa::first_asks_to_come_down();
             }
             if (taken) write16(kButtonsPressed, pressed & ~static_cast<std::uint32_t>(kButtonStart));
@@ -685,6 +763,7 @@ bool pause_step(std::uint32_t, ArmCpuState* cpu) {
     }
     if (start) {
         msa::take_continue();
+        msa::stop_sound(kContinueSound);
         g_continue_on = false;
         g_screen_count = 0;
         if (first_out()) {
@@ -731,6 +810,22 @@ void first_out_step(std::uint32_t) {
     msa::gun_step(kKeptFirstGun);
     msa::gun_step(kKeptFirstLanding);
     if (!first_out()) return;
+    if (msa::read32(kKeptFirstWaits) != 0u) {
+        const std::uint32_t now = msa::read32(kPlayer + kActorState);
+        // A part's way in: it comes in with it, as at any start.
+        if (now == kPlayerStarts || now == kPlayerWaits) {
+            msa::write32(kKeptFirstWaits, 0u);
+            msa::write32(kKeptFirstOut, 0u);
+            g_spare = g_lives - 1;
+            std::fprintf(stderr, "[msa] arcade: the first one comes in with the part\n");
+            return;
+        }
+        if (!msa::game_waits() && msa::read32(kLevelManager + kActorState) == kManagerPlays) {
+            msa::write32(kKeptFirstWaits, 0u);
+            first_comes_back(false);
+            return;
+        }
+    }
     const std::uint32_t count = msa::read32(kKeptFirstCount);
     if (count > 0u) msa::write32(kKeptFirstCount, count - 1u);
     // With nobody to go on with, as when these are turned off in the options.
@@ -1008,6 +1103,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if (frames >= 10 * kFramesForANumber || g_digits.size() < 10u) return;
     const Cel& number = g_digits[static_cast<std::size_t>(9 - frames / kFramesForANumber)];
     const int into = frames % kFramesForANumber;
+    if (into == 0) msa::play_sound(kContinueSound, true);
     const int turned = std::min({into + 1, kFramesForANumber - 1 - into, kFramesOfTheTurn});
     const int width = number.width * turned / kFramesOfTheTurn;
     if (width <= 0) return;
@@ -1092,6 +1188,25 @@ void changed(bool on) {
     write8(kHudMapChanged, 0xFFu);
 }
 
+// After a mission's tally, with arcade rules, the next mission's briefing in place of Base Camp, for Missions 1 to 4. Mission 5 goes to the ending,
+// and the Dungeon to Base Camp.
+int g_next_mission = -1;
+void asks_base_camp(std::uint32_t) {
+    if (!g_on || g_cpu.R[14] != kAfterMissionEnds) return;
+    const std::uint32_t mission = msa::read8(kMissionNow);
+    g_next_mission = mission < kLastMission ? static_cast<int>(mission + 1u) : -1;
+}
+
+void scene_goes_on(std::uint32_t) {
+    if (g_next_mission < 0) return;
+    if (msa::read32(kNextScene) == kBaseCampScene) {
+        msa::write32(kNextScene, kBriefing);
+        write8(kMissionAsked, static_cast<std::uint32_t>(g_next_mission));
+        std::fprintf(stderr, "[msa] arcade: on to mission %d\n", g_next_mission + 1);
+    }
+    g_next_mission = -1;
+}
+
 void install() {
     new_mission();
     const bool art = load_art();
@@ -1106,6 +1221,8 @@ void install() {
     msa::before(kLoadLevel, level_loading);
     msa::before(kTankBlows, tank_blows);
     msa::before(kUpdateButtons, first_out_step);
+    msa::before(kAsksBaseCamp, asks_base_camp);
+    msa::before(kSceneGoesOn, scene_goes_on);
     msa::before(kAfterFirstBox, first_box_kept);
     msa::replace("arcade_dying", kDyingOnGround, dying_on_ground);
     msa::replace("arcade_dying_out", kDyingOutOfView, dying_out_of_view);
@@ -1129,6 +1246,15 @@ bool msa::first_is_out() {
     return first_out();
 }
 
+bool msa::game_waits() {
+    const std::uint32_t manager = msa::read32(kLevelManager + kActorState);
+    return manager != kFreeActor && (manager != kManagerPlays || (msa::read8(kLevelState) & kControlsOn) == 0u);
+}
+
+bool msa::first_waits() {
+    return msa::read32(kKeptFirstWaits) != 0u;
+}
+
 int msa::first_countdown() {
     return static_cast<int>(msa::read32(kKeptFirstCount));
 }
@@ -1139,6 +1265,10 @@ std::uint32_t msa::first_landing_gun() {
 
 bool msa::any_continue() {
     return g_continues_left != 0;
+}
+
+int msa::first_lives_left() {
+    return g_spare;
 }
 
 bool msa::take_continue(int who) {
@@ -1161,6 +1291,7 @@ void msa::nobody_left() {
 // The second one's Start, while the whole screen's continue is up: it goes on, and the first one stays out, with its chance over.
 bool msa::second_takes_big_continue() {
     if (!g_continue_on || !msa::take_continue(1)) return false;
+    msa::stop_sound(kContinueSound);
     g_continue_on = false;
     g_screen_count = 0;
     if (!first_out()) hide_first();

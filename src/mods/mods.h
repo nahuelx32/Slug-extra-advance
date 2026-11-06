@@ -63,6 +63,23 @@ bool feature_live(const char* name);
 void set_feature(const char* name, bool on);
 // The interface draws on all of the canvas, also on the screens that have black around the original picture. From view.cpp.
 void set_canvas_open(bool open);
+// The game's HUD panel in levels, left out of the picture while the arcade's is drawn in its place, by score.cpp. From view.cpp.
+void hide_game_hud(bool hidden);
+bool game_hud_hidden();
+// The lives left after this one under the arcade's rules, the first player's. From arcade.cpp.
+int first_lives_left();
+// What the second player's HUD shows, asked each step in its context: ammo (-1 none to count), bombs, the bar of a vehicle's life from 0 to 40, the bomb's word
+// (0 BOMB, 1 CANNON, 2 MISSILE, 3 LASER, 4 FIRE), whether it rides and its lives left. False with no second player. From two_players.cpp.
+struct HudShown {
+    int ammo, bombs, bar;
+    std::uint32_t word;
+    bool riding;
+    int lives;
+};
+bool second_hud(HudShown* shown);
+// Cells of a player's HUD panel as the game draws them, 8 by 8 each, row 0 to 2 and column 0 to 17 of its map, count of them side by side into pixels, 8 rows
+// of count * 8, with 0x8000 where they draw: the first one's from the game's own map, the second one's as two_players.cpp builds it. False if there is none.
+bool hud_cells(int who, int row, int column, int count, std::uint16_t* pixels);
 // If the continue's picture is up. From arcade.cpp.
 bool continue_on_screen();
 // Two players under the arcade's rules: who runs out of lives stays out while the other plays, until their Start. See CLAUDE.md, "Two players". From arcade.cpp.
@@ -74,6 +91,10 @@ std::uint32_t first_landing_gun();
 // If there is a continue left, and taking one. Both players take from the same ones.
 bool any_continue();
 bool take_continue(int who = 0);
+// The game has taken the controls, as a boss dies, on a way out or at a part's start, or the mission is over: a Start to come in waits (PLEASE WAIT).
+bool game_waits();
+// The first one, out of lives, took a continue while the game waited, and comes in next.
+bool first_waits();
 // The second one's last death with the first one out: the whole screen's continue, or with none left the game's Mission Failed.
 void nobody_left();
 // Its Start while that continue is up.
@@ -145,6 +166,10 @@ struct ArtPicture {
     int width, height;
 };
 bool art_picture(const char* set, int index, ArtPicture* picture);
+// The player's sounds from the arcade, build/sounds.bin, by their file's name in sonidos/, mixed into the game's. cut stops that sound first if it is
+// still playing. False with no such sound, or game_sounds off. From game_sounds.cpp.
+bool play_sound(const char* name, bool cut = false);
+void stop_sound(const char* name);
 // Points and prisoners, as the arcade has them. From score.cpp.
 void score_continue(int who);
 // What the game's map says about a point, with Y growing up: 0 if nothing is there. From view.cpp.

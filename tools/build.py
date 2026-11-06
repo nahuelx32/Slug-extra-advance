@@ -108,6 +108,7 @@ def install_settings():
     else:
         shutil.rmtree(os.path.join(BUILD, "scenery"), ignore_errors=True)
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "sprite_art.py"))
+    run(sys.executable, "-I", os.path.join(ROOT, "tools", "sounds.py"))
 
 
 def main():

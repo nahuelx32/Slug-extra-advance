@@ -457,6 +457,30 @@ FONTS = {"small": (414, 34, 8, 8, 2), "big": (16, 630, 16, 16, 1), "tall": (670,
 TIMER_DIGITS = (844, 574, 34)
 # The prisoner of the HUD's row, drawn at 16 by 16, which the row shows at 8 by 8 as the arcade's are.
 PRISONER_ICON = "prisionero icono.png"
+# The tally's pictures, from the player's sheets, at their real size, each set padded to its largest frame with the feet at the bottom and centered.
+# The prisoner in the corner of its window, saluting on each count: the old blond one for the game's 100 with names (his row of thanks in his sheet, which
+# ends saluting) and the rookie for the rest. And the vehicles' icons, in the order tank, red tank (card 4), black tank (card 5), walker, plane.
+# Each: the sheet, the rows of its frames (top, bottom), and which of the frames found by empty columns, in order.
+TALLY_SETS = {
+    "prisold": ("prisionero viejo.png", (424, 464), range(0, 11)),
+    "prisnew": ("prisionero recluta.png", (0, 42), range(0, 7)),
+    "vehicons": ("iconos vehiculos.png", (0, 35), range(0, 5)),
+}
+# The arcade's HUD, from the player's rip of it, at its real size, on a pink back. Rows of glyphs 11 pixels apart, each 8 wide or less, found by the empty
+# columns between them: the score's digits, white to blue, and the orange letters, digits then capitals, with = and the wide infinity from other rows.
+HUD_SHEET = "hud.gif"
+HUD_BACK = (255, 165, 181)
+HUD_SCORE_ROW = (18, 25)
+HUD_ORANGE_ROW = (315, 322)
+HUD_EQUALS = (426, 431, 302, 309)
+# The orange 1UP and infinity of the arcade's HUD are in the sheet of letters, doubled, beside its note on blending: where each starts there, and its real size.
+LETTERS_ONE_UP = (322, 52, 22, 7)
+LETTERS_INFINITY = (322, 66, 20, 10)
+# The two halves of the box with their words, ARMS on the left and the other on the right, the bottom of the box, and the bar of a vehicle's life.
+HUD_LABELS = {"arms": (4, 34), "missile": (44, 74), "cannon": (84, 114), "bomb": (125, 155)}
+HUD_LABELS_ROW = (272, 280)
+HUD_BOX_BOTTOM = (162, 223, 272, 280)
+HUD_BAR = (4, 56, 290, 297)
 # The pieces of a window, in a row: top, bottom, left, right, and the four corners.
 BORDER = (844, 352, 8)
 LETTERS_BACK = ((0, 0x68, 0), (255, 0, 255))
@@ -470,6 +494,57 @@ def sheet_cell(pixels, x, y, width, height):
         solid &= (cell != color).any(axis=2)
     codes = 0x8000 | cell[:, :, 0] >> 3 | cell[:, :, 1] >> 3 << 5 | cell[:, :, 2] >> 3 << 10
     return np.where(solid, codes, 0).astype(np.uint16)
+
+
+def hud_glyphs(pixels, solid, rows):
+    """The glyphs of a row of the HUD's sheet, left to right, each in a cell 8 wide with the glyph in its middle."""
+    y0, y1 = rows
+    columns = solid[y0:y1 + 1].any(axis=0)
+    runs, start = [], None
+    for x in range(len(columns) + 1):
+        on = x < len(columns) and columns[x]
+        if on and start is None:
+            start = x
+        if not on and start is not None:
+            runs.append((start, x - 1))
+            start = None
+    cells = []
+    for x0, x1 in runs:
+        cell = np.zeros((y1 - y0 + 1, 8), dtype=np.uint16)
+        picture = hud_piece(pixels, solid, x0, x1, y0, y1)
+        left = (8 - picture.shape[1]) // 2
+        cell[:, left:left + picture.shape[1]] = picture[:, :8]
+        cells.append(cell)
+    return cells
+
+
+def hud_piece(pixels, solid, x0, x1, y0, y1):
+    piece = pixels[y0:y1 + 1, x0:x1 + 1]
+    codes = 0x8000 | piece[:, :, 0] >> 3 | piece[:, :, 1] >> 3 << 5 | piece[:, :, 2] >> 3 << 10
+    return np.where(solid[y0:y1 + 1, x0:x1 + 1], codes, 0).astype(np.uint16)
+
+
+def hud_sets():
+    """The arcade's HUD from its sheet: digits of the score, orange letters, the box's pieces and the bar. None if the sheet is not there."""
+    path = os.path.join(ART, HUD_SHEET)
+    if not os.path.exists(path):
+        return {}
+    pixels = np.array(Image.open(path).convert("RGB")).astype(np.uint16)
+    solid = (pixels != np.array(HUD_BACK, dtype=np.uint16)).any(axis=2)
+    sets = {"hudnum": (8, 8, hud_glyphs(pixels, solid, HUD_SCORE_ROW)[:10])}
+    orange = hud_glyphs(pixels, solid, HUD_ORANGE_ROW)[:36]
+    x0, x1, y0, y1 = HUD_EQUALS
+    equals = np.zeros((8, 8), dtype=np.uint16)
+    piece = hud_piece(pixels, solid, x0, x1, y0, y1)
+    equals[:, (8 - piece.shape[1]) // 2:(8 - piece.shape[1]) // 2 + piece.shape[1]] = piece
+    sets["hudorng"] = (8, 8, orange + [equals])
+    y0, y1 = HUD_LABELS_ROW
+    sets["hudlab"] = (31, y1 - y0 + 1, [hud_piece(pixels, solid, x0, x1, y0, y1) for x0, x1 in HUD_LABELS.values()])
+    x0, x1, y0, y1 = HUD_BOX_BOTTOM
+    sets["hudbox"] = (x1 - x0 + 1, y1 - y0 + 1, [hud_piece(pixels, solid, x0, x1, y0, y1)])
+    x0, x1, y0, y1 = HUD_BAR
+    sets["hudbar"] = (x1 - x0 + 1, y1 - y0 + 1, [hud_piece(pixels, solid, x0, x1, y0, y1)])
+    return sets
 
 
 def halved(cell):
@@ -501,6 +576,36 @@ def button_icon_pictures():
     return pictures
 
 
+def tally_frames(path, top, bottom, which):
+    """Frames of a row of a sheet, cut by the empty columns, padded to the largest with the feet at the bottom and centered: (width, height, pictures)."""
+    rgba = np.array(Image.open(path).convert("RGBA"))[top:bottom]
+    solid = rgba[:, :, 3] >= 128
+    columns = solid.any(axis=0)
+    boxes, x = [], 0
+    while x < len(columns):
+        if columns[x]:
+            start = x
+            while x < len(columns) and columns[x]:
+                x += 1
+            boxes.append((start, x))
+        x += 1
+    frames = []
+    for index in which:
+        x0, x1 = boxes[index]
+        rows = np.nonzero(solid[:, x0:x1].any(axis=1))[0]
+        frames.append(rgba[rows[0]:rows[-1] + 1, x0:x1].astype(np.uint16))
+    width = max(f.shape[1] for f in frames)
+    height = max(f.shape[0] for f in frames)
+    pictures = []
+    for f in frames:
+        out = np.zeros((height, width), dtype=np.uint16)
+        y, x = height - f.shape[0], (width - f.shape[1]) // 2
+        codes = 0x8000 | f[:, :, 0] >> 3 | f[:, :, 1] >> 3 << 5 | f[:, :, 2] >> 3 << 10
+        out[y:, x:x + f.shape[1]] = np.where(f[:, :, 3] >= 128, codes, 0)
+        pictures.append(out)
+    return width, height, pictures
+
+
 def write_interface_art():
     """"MSAI", u32 sets. A set: 8 bytes of name, u16 width, u16 height, u32 pictures, then the pictures' u16. A font has those of codes 0x20 to 0x7F."""
     path = os.path.join(ART, LETTERS_SHEET)
@@ -524,6 +629,13 @@ def write_interface_art():
     icon = os.path.join(ART, PRISONER_ICON)
     if os.path.exists(icon):
         sets["prison"] = (8, 8, [halved(np.array(Image.open(icon).convert("RGBA")).astype(np.uint16))])
+    for name, (sheet, (top, bottom), which) in TALLY_SETS.items():
+        if os.path.exists(os.path.join(ART, sheet)):
+            sets[name] = tally_frames(os.path.join(ART, sheet), top, bottom, which)
+    sets.update(hud_sets())
+    if "hudnum" in sets:
+        for name, (x0, y0, width, height) in {"hud1up": LETTERS_ONE_UP, "hudinf": LETTERS_INFINITY}.items():
+            sets[name] = (width, height, [sheet_cell(pixels, x0, y0, width, height)])
     with open(INTERFACE_TARGET, "wb") as f:
         f.write(b"MSAI" + struct.pack("<I", len(sets)))
         for name, (width, height, pictures) in sets.items():

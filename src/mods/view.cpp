@@ -127,7 +127,7 @@ struct Layer {
 Layer g_layers[4];  // By hardware background number.
 // The HUD on the canvas, in pixels, from settings.ini: below its top, and off its left, and how much lower its panel goes than the soldier's picture.
 int g_hud_down = 7, g_hud_left = 7, g_hud_panel_down = 4;
-bool g_hud_panel_on = false, g_hud_panel_gone = false;
+bool g_hud_panel_on = false, g_hud_panel_gone = false, g_game_hud_hidden = false;
 unsigned g_hud_settings_seen = ~0u;
 bool g_canvas_open = false;
 // The panel starts at column 3 of the HUD's map, with this tile at the corner, and has its first 3 rows: 0x08029558 writes it from the map at 0x0808569D to the buffer at 0x0200B3B0.
@@ -329,7 +329,7 @@ int map_layer(int bg, int x, int y, int* source_x, int* source_y) {
         if (g_hud_panel_on && *source_x >= kHudPanelLeft && *source_y - g_hud_panel_down < kHudPanelBottom) *source_y -= g_hud_panel_down;
         const bool inside = *source_x >= 0 && *source_x < kNativeWidth && *source_y >= 0 && *source_y < kNativeHeight;
         // With the first player out, its sign takes the place of its HUD: see two_players.cpp.
-        if (g_hud_panel_gone && *source_x < kHudPanelRight && *source_y < kHudPanelBottom) return -1;
+        if ((g_hud_panel_gone || (g_game_hud_hidden && g_hud_panel_on)) && *source_x < kHudPanelRight && *source_y < kHudPanelBottom) return -1;
         return inside ? 1 : -1;
     }
     *source_x = x + g_layers[bg].shift_x;
@@ -1359,6 +1359,14 @@ void level_window(int left, int y_of_first_row, int width, int height, std::uint
 }  // namespace msa
 
 namespace msa {
+
+void hide_game_hud(bool hidden) {
+    g_game_hud_hidden = hidden;
+}
+
+bool game_hud_hidden() {
+    return g_game_hud_hidden && g_hud_panel_on;
+}
 
 void set_canvas_open(bool open) {
     g_canvas_open = open;

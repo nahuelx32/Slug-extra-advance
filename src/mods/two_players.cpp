@@ -87,7 +87,7 @@ constexpr std::uint32_t kKeptBank = kKept + 0xF0u, kKeptBankRecords = kKept + 0x
 constexpr int kFitRows = msa::kRowsInOneView, kFitColumns = 288, kFitAgain = 16;
 constexpr int kStepsOfASecond = 30;
 constexpr std::uint32_t kComesBesideFirst = 0u, kComesWhereItWas = 1u, kComesFirstTime = 2u, kComesByStart = 3u;
-constexpr int kStepsOfCountdown = 300, kStepsOfANumber = 30;  // Ten numbers. As arcade.cpp's.
+constexpr int kStepsOfCountdown = 510, kStepsOfANumber = 51;  // Ten numbers, of 1.7 seconds each. As arcade.cpp's.
 constexpr std::uint32_t kDataCameraX = 8u, kDataCameraY = 9u;  // If a player counts for the camera that way (0x0800FA88), which 0x08012640 clears.
 constexpr std::uint32_t kDoesNothing = 0x08013A11u;
 
@@ -917,9 +917,11 @@ void buttons_update(std::uint32_t) {
         return;
     }
     msa::write32(kKeptLeftOut, 0u);
-    if (playing && (fresh & kStart) != 0u && msa::read32(kKeptWanted) == 0u) second_starts();
+    // While the game waits, as a boss dies, its Start only says so: PLEASE WAIT, and it comes in with the next part's way in, or when the game plays again.
+    const bool waits = msa::game_waits();
+    if ((playing || waits) && (fresh & kStart) != 0u && msa::read32(kKeptWanted) == 0u) second_starts();
     // Not in a part made for a vehicle, as under water or in the air (0x080138A8).
-    if (playing && msa::read32(kKeptWanted) != 0u && (msa::read16(kLevelFlags) & kVehicleParts) == 0u) come_in_if_it_can();
+    if (playing && !waits && msa::read32(kKeptWanted) != 0u && (msa::read16(kLevelFlags) & kVehicleParts) == 0u) come_in_if_it_can();
 }
 
 // A new start of the first one, at a new mission and not at a change of part (0x080125B8): the second one starts anew too, as what it carries and its lives go for that one.
@@ -1150,7 +1152,7 @@ void zones_seen(std::uint32_t) {
 constexpr int kCell = 8, kHudColumns = 18, kHudRows = 3, kHudWidth = kHudColumns * kCell, kHudHeight = kHudRows * kCell, kPanelColumn = 3;
 constexpr int kCanvasWidth = 320;
 constexpr int kEmptyLastColumn = 1;  // The panel's right border leaves its tile's last column empty: as far from the edge counts the pixels drawn, measured against the first one's at the left.
-constexpr std::uint32_t kHudTiles = 0x0600C000u, kBackgroundPalettes = 0x03001EA8u, kTileBytes = 32u, kColors = 32u;
+constexpr std::uint32_t kHudTiles = 0x0600C000u, kBackgroundPalettes = 0x03001EA8u, kTileBytes = 32u, kColors = 32u, kHudMap = 0x0200B3B0u;
 constexpr std::uint32_t kPanelPalette = 14u, kBarPaletteOnFoot = 12u, kTextPalette = 15u;
 constexpr std::uint32_t kPanelCorner = 0x0200B3B6u, kPanelCornerTile = 0x064u;
 constexpr std::uint32_t kPictures[] = {0x0808B870u, 0x0808BA70u}, kPictureColors[] = {0x08085A70u, 0x08085A90u};
@@ -1295,7 +1297,16 @@ void write_sign(int who, const char* text) {
     }
 }
 
-// Its countdown, from 9 to 0, a second each, for as long as what it left stays there. Then PRESS START, or nothing to press it for.
+// Its Start taken while the game waits: it says so where PRESS START was, until it comes in.
+void please_wait(int who) {
+    for (auto& row : g_sign[who]) {
+        for (auto& pixel : row) pixel = 0u;
+    }
+    g_sign_on[who] = false;
+    if (!msa::continue_on_screen()) write_sign(who, "PLEASE WAIT");
+}
+
+// Its countdown, from 9 to 0, 1.7 seconds each, for as long as what it left stays there. Then PRESS START, or nothing to press it for.
 void build_sign(int who, int count, bool ran_out) {
     g_sign_on[who] = false;
     for (auto& row : g_sign[who]) {
@@ -1331,6 +1342,8 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
     const int row = y + gba::g_ws_native_view_top;
     // The signs. The second one's HUD takes its place when it is in, and the first one's is the game's, which the view leaves out while it is out.
     const int who = index == 1 ? kFirstSign : kSecondSign;
+    // The arcade's HUD of score.cpp takes the place of this one.
+    if (index == 0 && g_hud_second_in && msa::game_hud_hidden()) return 1;
     if (index == 1 || !g_hud_second_in) {
         const int from = row - g_hud_down;
         if (!g_sign_on[who] || from < 0 || from >= kSignHeight) return 1;
@@ -1421,9 +1434,11 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     // Only while the level plays: not over the mission's end. And between lives, on its way back, there is nothing to press.
     const bool playing = msa::read32(kLevelManager + kState) == kManagerPlays;
     if (second != 0u) build_hud(second);
+    else if (msa::read32(kKeptWanted) != 0u && msa::game_waits()) please_wait(kSecondSign);
     else if (!playing || msa::read32(kKeptWanted) != 0u) g_sign_on[kSecondSign] = false;
     else build_sign(kSecondSign, static_cast<int>(msa::read32(kKeptCount)), msa::read32(kKeptWasIn) != 0u);
-    if (playing && msa::first_is_out()) build_sign(kFirstSign, msa::first_countdown(), true);
+    if (msa::first_is_out() && msa::first_waits()) please_wait(kFirstSign);
+    else if (playing && msa::first_is_out()) build_sign(kFirstSign, msa::first_countdown(), true);
     else g_sign_on[kFirstSign] = false;
 }
 
@@ -1445,6 +1460,41 @@ std::uint32_t msa::second_soldier() {
 
 std::uint32_t msa::second_vehicle() {
     return msa::read16(kKeptVehicle);
+}
+
+bool msa::hud_cells(int who, int row, int column, int count, std::uint16_t* pixels) {
+    if (row < 0 || row >= kHudRows || column < 0 || column + count > kHudColumns) return false;
+    if (who == 1) {
+        if (!g_on || !g_hud_second_in) return false;
+        for (int y = 0; y < kCell; ++y) {
+            for (int x = 0; x < count * kCell; ++x) pixels[y * count * kCell + x] = g_hud[row * kCell + y][column * kCell + x];
+        }
+        return true;
+    }
+    // The first one's, from the map the game keeps for the HUD's layer (0x0200B3B0, 64 bytes a row), its tiles in video memory and its palettes.
+    for (int cell = 0; cell < count; ++cell) {
+        const std::uint32_t entry = msa::read16(kHudMap + static_cast<std::uint32_t>(row) * 64u + static_cast<std::uint32_t>(column + cell) * 2u);
+        const std::uint32_t tile = tile_at(entry & 0x3FFu), colors = palette_at(entry >> 12);
+        for (int y = 0; y < kCell; ++y) {
+            const std::uint32_t words = msa::read32(tile + static_cast<std::uint32_t>(y) * 4u);
+            for (int x = 0; x < kCell; ++x) {
+                const std::uint32_t index = words >> (x * 4) & 15u;
+                pixels[y * count * kCell + cell * kCell + x] = index != 0u ? static_cast<std::uint16_t>(0x8000u | (msa::read16(colors + index * 2u) & 0x7FFFu)) : 0u;
+            }
+        }
+    }
+    return true;
+}
+
+bool msa::second_hud(HudShown* shown) {
+    if (!g_on || !g_hud_second_in || msa::read32(kKeptSecond) == 0u) return false;
+    shown->ammo = g_hud_ammo;
+    shown->bombs = g_hud_bombs;
+    shown->bar = g_hud_bar;
+    shown->word = g_hud_label;
+    shown->riding = g_hud_riding;
+    shown->lives = g_hud_lives;
+    return true;
 }
 
 bool msa::is_seconds(std::uint32_t actor) {
