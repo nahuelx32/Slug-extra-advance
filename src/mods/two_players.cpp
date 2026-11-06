@@ -36,6 +36,8 @@ constexpr std::uint32_t kCurrentActor = 0x02000630u, kFreeList = 0x02004890u, kF
 constexpr std::uint32_t kPool = 0x02004AE0u, kPoolSize = 128u;
 // The player's own weapons and effects run here, and they go on looking at the first one. Vehicles look at who rides them, or else whoever is nearer, as enemies do.
 constexpr std::uint32_t kPlayerCodeFirst = 0x08012000u, kVehicleCodeFirst = 0x0801BC00u, kVehicleCodeEnd = 0x08024000u;
+// The plane's missile, states 0x080206D5 and 0x08020829, which ends at 0x08020886. 0x080208E1 on is a carried vehicle.
+constexpr std::uint32_t kMissileCodeFirst = 0x080206D0u, kMissileCodeEnd = 0x080208C0u;
 // A vehicle's gun is a child of it, with its code among the player's (0x0801B6AC, then 0x0801B855).
 constexpr std::uint32_t kVehicleGunCodeFirst = 0x0801B6ACu;
 constexpr std::uint32_t kActorLoop = 0x080043BAu, kUpdateButtons = 0x0800315Cu, kActorReset = 0x080040C0u, kRemoveActor = 0x080042BCu, kAskPalette = 0x08003DBCu, kDamage = 0x0805DB08u;
@@ -117,6 +119,10 @@ constexpr std::uint32_t kBankVars = 0x030025A8u, kBankVarsEnd = 0x030025B8u, kBa
 constexpr std::uint32_t kBankRecords[] = {0x03004680u, 0x030046E0u, 0x03004700u, 0x03004720u};
 constexpr std::uint32_t kBankRecordSize = 12u;
 // Nothing uses 0x75 to 0x9F, between the common bullets (0x0801755C) and the place of the first one's, 0xA0. The largest take more: the rocket 0x5B and the laser 0x80. Those go over the normal explosions' frames, which sprite_art.cpp draws from its sheets.
+// The iron lizards on the ground (states 0x08019375 to 0x08019A48): 3 places in turn, the turn at 0x030025D0 and who has each at 0x030025D8, and each lizard ends when its place is
+// another one's. Each place has its tiles at 0xC0 + place * 0x20. Made for one, they are 2 most of one soldier, and with two the third one of either took a place. The second one has its own.
+constexpr std::uint32_t kLizardTurn = 0x030025D0u, kLizardPlaces = 0x030025D8u, kLizardCodeFirst = 0x08019374u, kLizardCodeEnd = 0x08019B0Cu, kLizardTilesFirst = 0xC0u, kLizardTilesEnd = 0x120u;
+constexpr std::uint32_t kKeptLizardTurn = kKept + 0x240u, kKeptLizardPlaces = kKept + 0x244u;
 constexpr std::uint32_t kFlameTilesFirst = 0xA0u, kFlameTilesEnd = 0x120u, kFlameCodeFirst = 0x0801B100u, kFlameCodeEnd = 0x0801B6ACu;
 constexpr std::uint32_t kBankSmallTile = 0x75u, kBankBigTile = 0x190u, kWeaponRocket = 3u, kWeaponLaser = 6u;
 
@@ -158,6 +164,14 @@ int literal_read(std::uint32_t address, std::uint32_t original, std::uint32_t* o
         return 1;
     }
     if (g_bank_second) {
+        if (msa::past_the_hardware() && original == kLizardTurn) {
+            *out = kKeptLizardTurn;
+            return 1;
+        }
+        if (msa::past_the_hardware() && original == kLizardPlaces) {
+            *out = kKeptLizardPlaces;
+            return 1;
+        }
         if (original >= kBankVars && original < kBankVarsEnd) {
             *out = original - kBankVars + kKeptBank;
             return 1;
@@ -217,6 +231,13 @@ bool sees_second(std::uint32_t actor) {
     if (second_rides != 0u && (low == second_rides || parent == second_rides)) return true;
     if (first_rides != 0u && (low == first_rides || parent == first_rides)) return false;
     const std::uint32_t state = msa::read32(actor + kState);
+    // What the second one fired is its own: a shot that ends takes one off "the player's" shots in the air (0x08013140, data+0x5B), from 22 places,
+    // and taken from the first one's, the second one's only went up, to its weapon's most (data+0x5C, 2 rockets), and it fired no more.
+    const int number = msa::actor_number(actor);
+    // The same for the plane's missile, in the vehicles' code (0x080206D5, which ends at 0x08020886), whoever rides what.
+    const bool fired = (state >= kPlayerCodeFirst && state < kVehicleCodeFirst) || (state >= kMissileCodeFirst && state < kMissileCodeEnd);
+    if (fired && number >= 0 && msa::read8(kKeptOwners + static_cast<std::uint32_t>(number)) != 0u) return true;
+    if (state >= kMissileCodeFirst && state < kMissileCodeEnd && number >= 0) return false;
     if (state >= kPlayerCodeFirst && state < kVehicleCodeFirst) return false;
     // One that comes with someone from the last part, before it has seated it: 0x0801C628 wrote whose it is.
     for (const std::uint32_t carried : kCarriedStates) {
@@ -657,7 +678,7 @@ void second_goes_out(std::uint32_t second) {
 // Its Start, to join or, if it ran out, as a continue while there is one. It only says so here: it comes in on the next step that can have it.
 void second_starts() {
     const bool was_in = msa::read32(kKeptWasIn) != 0u;
-    if (was_in && !msa::take_continue()) return;
+    if (was_in && !msa::take_continue(1)) return;
     msa::write32(kKeptWanted, 1u);
     msa::write32(kKeptHasWeapons, 0u);
     msa::write32(kKeptLives, static_cast<std::uint32_t>(setting_number("arcade.lives", 3) - 1));
@@ -1007,6 +1028,13 @@ void actor_draws(std::uint32_t) {
         const std::uint32_t state = msa::read32(actor + kState);
         if (state >= kFlameCodeFirst && state < kFlameCodeEnd) {
             write16(actor + kTile, msa::kSecondBulletsTile + tile - kFlameTilesFirst);
+            msa::write32(g_cpu.R[1] + kAnimationFrame, 0u);
+        }
+    }
+    if (number >= 0 && msa::past_the_hardware() && msa::read8(kKeptOwners + static_cast<std::uint32_t>(number)) != 0u && tile >= kLizardTilesFirst && tile < kLizardTilesEnd) {
+        const std::uint32_t state = msa::read32(actor + kState);
+        if (state >= kLizardCodeFirst && state < kLizardCodeEnd) {
+            write16(actor + kTile, msa::kSecondLizardTile + tile - kLizardTilesFirst);
             msa::write32(g_cpu.R[1] + kAnimationFrame, 0u);
         }
     }
@@ -1417,6 +1445,21 @@ std::uint32_t msa::second_soldier() {
 
 std::uint32_t msa::second_vehicle() {
     return msa::read16(kKeptVehicle);
+}
+
+bool msa::is_seconds(std::uint32_t actor) {
+    if (!g_on) return false;
+    const std::uint32_t second = msa::read32(kKeptSecond);
+    if (second != 0u && actor == second) return true;
+    const int number = msa::actor_number(actor);
+    if (number < 0) return false;
+    const int rider = rider_of(actor);
+    if (rider != 0) return rider == 2;
+    return msa::read8(kKeptOwners + static_cast<std::uint32_t>(number)) != 0u;
+}
+
+bool msa::second_is_the_player() {
+    return g_on && g_second_runs;
 }
 
 bool msa::second_plays() {

@@ -11,6 +11,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -104,6 +105,8 @@ struct Font {
 };
 
 Font g_small, g_tall, g_big, g_border, g_icons;
+// Sets for other features, as score.cpp's, by their names.
+std::map<std::string, Font> g_other_sets;
 bool g_art = false;
 
 std::uint16_t g_picture[kHeight][kWidth];
@@ -1094,7 +1097,7 @@ bool load_art() {
         file.read(reinterpret_cast<char*>(size), sizeof(size));
         file.read(reinterpret_cast<char*>(&pictures), 4);
         const std::string which(name);
-        Font& font = which == "small" ? g_small : which == "big" ? g_big : which == "tall" ? g_tall : which == "icons" ? g_icons : g_border;
+        Font& font = which == "small" ? g_small : which == "big" ? g_big : which == "tall" ? g_tall : which == "icons" ? g_icons : which == "border" ? g_border : g_other_sets[which];
         font.width = size[0];
         font.height = size[1];
         font.pixels.resize(static_cast<std::size_t>(size[0]) * size[1] * pictures);
@@ -1140,6 +1143,26 @@ const std::uint16_t* msa::tall_letter(char letter) {
     if (!looked && g_tall.pixels.empty()) load_art();
     looked = true;
     return g_tall.pixels.empty() ? nullptr : g_tall.letter(static_cast<unsigned char>(letter));
+}
+
+bool msa::art_picture(const char* set, int index, ArtPicture* picture) {
+    static bool looked = false;
+    if (!looked && g_tall.pixels.empty()) load_art();
+    looked = true;
+    const Font* font = nullptr;
+    const std::string name(set);
+    if (name == "tall") font = &g_tall;
+    else if (name == "small") font = &g_small;
+    else if (name == "big") font = &g_big;
+    else if (name == "border") font = &g_border;
+    else if (g_other_sets.count(name) != 0u) font = &g_other_sets[name];
+    if (font == nullptr || font->pixels.empty()) return false;
+    const std::size_t size = static_cast<std::size_t>(font->width) * font->height;
+    if (index < 0 || static_cast<std::size_t>(index) >= font->pixels.size() / size) return false;
+    picture->pixels = font->pixels.data() + size * static_cast<std::size_t>(index);
+    picture->width = font->width;
+    picture->height = font->height;
+    return true;
 }
 
 MSA_FEATURE(interface, "interface", nullptr, install, guarded_frame);

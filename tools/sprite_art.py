@@ -452,7 +452,11 @@ def write_arcade_art():
 INTERFACE_TARGET = os.path.join(ROOT, "build", "interface_art.bin")
 LETTERS_SHEET = "letras.png"
 # Where its first cell is, the size of a letter, and how many rows of the sheet come before code 0x20. A row has 16 letters, by their codes, and the cells are 2 pixels apart.
-FONTS = {"small": (414, 34, 8, 8, 2), "big": (16, 630, 16, 16, 1), "tall": (670, 630, 8, 16, 1)}
+FONTS = {"small": (414, 34, 8, 8, 2), "big": (16, 630, 16, 16, 1), "tall": (670, 630, 8, 16, 1), "white": (16, 34, 8, 8, 2)}
+# The timer's big digits, 0 to 9, in a row: where the first cell is, and from one cell to the next. The score's tally counts with them.
+TIMER_DIGITS = (844, 574, 34)
+# The prisoner of the HUD's row, drawn at 16 by 16, which the row shows at 8 by 8 as the arcade's are.
+PRISONER_ICON = "prisionero icono.png"
 # The pieces of a window, in a row: top, bottom, left, right, and the four corners.
 BORDER = (844, 352, 8)
 LETTERS_BACK = ((0, 0x68, 0), (255, 0, 255))
@@ -466,6 +470,20 @@ def sheet_cell(pixels, x, y, width, height):
         solid &= (cell != color).any(axis=2)
     codes = 0x8000 | cell[:, :, 0] >> 3 | cell[:, :, 1] >> 3 << 5 | cell[:, :, 2] >> 3 << 10
     return np.where(solid, codes, 0).astype(np.uint16)
+
+
+def halved(cell):
+    """A picture at half its size: each 2 by 2 draws where at least 2 of them do, with the color most of those have."""
+    height, width = cell.shape[0] // 2, cell.shape[1] // 2
+    out = np.zeros((height, width), dtype=np.uint16)
+    for y in range(height):
+        for x in range(width):
+            block = cell[y * 2:y * 2 + 2, x * 2:x * 2 + 2].reshape(4, 4)
+            solid = [tuple(p[:3]) for p in block if p[3] >= 128]
+            if len(solid) >= 2:
+                r, g, b = max(set(solid), key=solid.count)
+                out[y, x] = 0x8000 | r >> 3 | g >> 3 << 5 | b >> 3 << 10
+    return out
 
 
 def button_icon_pictures():
@@ -501,6 +519,11 @@ def write_interface_art():
     x0, y0, count = BORDER
     sets["border"] = (8, 8, [sheet_cell(pixels, x0 + i * 18, y0, 8, 8) for i in range(count)])
     sets["icons"] = (button_icons.CELL, button_icons.CELL, button_icon_pictures())
+    x0, y0, step = TIMER_DIGITS
+    sets["timer"] = (16, 16, [sheet_cell(pixels, x0 + digit * step, y0, 16, 16) for digit in range(10)])
+    icon = os.path.join(ART, PRISONER_ICON)
+    if os.path.exists(icon):
+        sets["prison"] = (8, 8, [halved(np.array(Image.open(icon).convert("RGBA")).astype(np.uint16))])
     with open(INTERFACE_TARGET, "wb") as f:
         f.write(b"MSAI" + struct.pack("<I", len(sets)))
         for name, (width, height, pictures) in sets.items():

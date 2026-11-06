@@ -186,7 +186,7 @@ It works since 2026-11-04: `two_players`, `CLAUDE.md`, "Two players". What it di
 
 ### 17. Score and prisoners, as the arcade has them
 
-Asked for by the player on 2026-11-05, for the arcade mode, with a description of the arcade's rules and two pictures of its mission's end. Not started. What they asked for:
+Asked for by the player on 2026-11-05, for the arcade mode, with a description of the arcade's rules and two pictures of its mission's end. Done the same day, with no window, for the player to try (`CHANGELOG.md`, "Score and prisoners"). Left: the slug bonus, enemies that come back without end giving no points, and seeing one of the game's 100 freed in play. What they asked for:
 
 - Points for each player, which is why a vehicle is its rider's and what it fires is its rider's (done that day, `two_players.cpp`, `rider_of`). The arcade's rules, from what the player gave, summed up:
   - Each hit on an enemy: 100 for a gun or a weapon, splash included (rockets, enemy chaser, bombs, a slug's cannon). A melee hit 300, or 500 in the later games. A slug's own attacks and crushing with it, 100. Enemies that come back without end, and shots that can be destroyed, give nothing.
@@ -194,7 +194,7 @@ Asked for by the player on 2026-11-05, for the arcade mode, with a description o
   - A continue adds 1 to the score, up to 9, to tell a one-coin clear.
 - Prisoners on the HUD: each one freed shows as a small figure in a row under that player's HUD, from 0 up to 14 figures (`art/sprites/prisionero icono.png`, also in the sheet of letters). Dying loses them, as in the arcade they are only counted at the mission's end.
 - The mission's end: once the boss is beaten, the soldiers stay in their victory pose, the screen darkens and a window shows, for each player, RECAPTURED PRISONER, 1P, the count times 10,000 and the points, counting up one by one while each one's name goes into a list under it, which scrolls to show the last one, as many as there are (30 is fine). Holding fire makes it go faster. The player's pictures show it with 8 prisoners and 80,000.
-- The names: the game already has a list of prisoners with their names, which Base Camp's Prisoner menu shows after they are freed (not researched yet: where it is in the ROM, and which one each prisoner of a level is).
+- The names: found on 2026-11-05 (`CLAUDE.md`, "The game's texts and the prisoners' names"). 100 names in the English table of strings, entries 301 to 400, and the game marks prisoner n as saved with `0x08007BFC(n)`, when its item is taken, in the step of whoever took it. So a hook there knows who freed whom, and its name. The tied soldiers who give weapons have no number, so they have no name in the game.
 - The score itself on the HUD, over the bar, as the arcade has it (the player's pictures).
 
 What is known so far: what makes a hit is `0x0805D948` and `0x0805DB08`, with the attacker and the record of its class (`CLAUDE.md`, "What hits"), so who made the hit can be followed to a soldier by what made it. A prisoner is type 0xBF (`CLAUDE.md`, "Prisoners"). The mission's end is the level manager's states from `0x08009404` (`CLAUDE.md`, "The mission's end").

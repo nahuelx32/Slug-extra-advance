@@ -16,7 +16,7 @@ constexpr std::uint32_t kType = 4u, kFrameTable = 0x38u, kFrames = 0x3Cu, kTile 
 constexpr std::uint32_t kGameBlocks = 24u, kBlocks = 160u, kFirstTile = 0x27Eu, kExtraFirstTile = 0x400u, kTilesEach = 16u;
 // All zero in 201 recorded states, from 0x0200E2B0 up.
 constexpr std::uint32_t kInUse = 0x0200E300u;
-constexpr std::uint32_t kBankTiles = 88u, kBanks = 24u, kBlockTilesEnd = kExtraFirstTile + (kBlocks - kGameBlocks) * kTilesEach;
+constexpr std::uint32_t kBankTiles = 88u, kBanks = 22u, kBlockTilesEnd = kExtraFirstTile + (kBlocks - kGameBlocks) * kTilesEach;
 static_assert(kBlockTilesEnd + kBanks * kBankTiles == msa::kSecondFramesTile);
 constexpr std::uint32_t kExtraTiles = 0x02010000u, kExtraTilesSize = (msa::kSecondTilesEnd - kExtraFirstTile) * 32u;
 constexpr std::uint32_t kBankOwners = 0x0200EB00u, kBankTilesWritten = kBankOwners + kBanks * 4u, kDraws = 0x08011638u, kAnimationFrame = 4u, kState = 8u;

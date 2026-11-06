@@ -1141,9 +1141,10 @@ bool msa::any_continue() {
     return g_continues_left != 0;
 }
 
-bool msa::take_continue() {
+bool msa::take_continue(int who) {
     if (g_continues_left == 0) return false;
     if (g_continues_left > 0) --g_continues_left;
+    msa::score_continue(who);
     return true;
 }
 
@@ -1159,7 +1160,7 @@ void msa::nobody_left() {
 
 // The second one's Start, while the whole screen's continue is up: it goes on, and the first one stays out, with its chance over.
 bool msa::second_takes_big_continue() {
-    if (!g_continue_on || !msa::take_continue()) return false;
+    if (!g_continue_on || !msa::take_continue(1)) return false;
     g_continue_on = false;
     g_screen_count = 0;
     if (!first_out()) hide_first();

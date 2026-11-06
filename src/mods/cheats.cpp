@@ -74,8 +74,8 @@ constexpr Weapon kWeapons[] = {
     {4, "FLAME SHOT"},
     {6, "LASER SHOT"},
     {13, "IRON LIZARD"},
-    {12, "SUPER GRENADE"},
-    {15, "ENEMY CHASER"},
+    {12, "ENEMY CHASER"},
+    {15, "SUPER GRENADE"},
     {14, "DROP SHOT"},
 };
 constexpr int kWeaponCount = static_cast<int>(sizeof(kWeapons) / sizeof(kWeapons[0]));

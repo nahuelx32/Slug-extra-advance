@@ -73,7 +73,7 @@ int first_countdown();
 std::uint32_t first_landing_gun();
 // If there is a continue left, and taking one. Both players take from the same ones.
 bool any_continue();
-bool take_continue();
+bool take_continue(int who = 0);
 // The second one's last death with the first one out: the whole screen's continue, or with none left the game's Mission Failed.
 void nobody_left();
 // Its Start while that continue is up.
@@ -112,6 +112,10 @@ struct Picture {
 bool soldier_sign(int who, Picture* picture);
 // From two_players.cpp. Its actor, or 0.
 std::uint32_t second_soldier();
+// If an actor is the second one's: itself, what it rides and its gun, and what those made. From two_players.cpp.
+bool is_seconds(std::uint32_t actor);
+// If "the player" of the game's code is the second one just now, as in its step or when it took an item.
+bool second_is_the_player();
 std::uint32_t second_vehicle();
 // How far up and down the view can have two soldiers.
 constexpr int kRowsInOneView = 160;
@@ -135,6 +139,14 @@ void second_starts_anew();
 void followed_soldiers(std::uint32_t* soldier, std::uint32_t* also);
 // A letter of the tall font of the player's sheet, 8 by 16 with 0x8000 where it draws, or null with no sheet. From interface.cpp.
 const std::uint16_t* tall_letter(char letter);
+// A picture of a set of the sheet of letters, build/interface_art.bin, with 0x8000 where it draws: a font from code 0x20, or other sets by their order. False with no sheet. From interface.cpp.
+struct ArtPicture {
+    const std::uint16_t* pixels;
+    int width, height;
+};
+bool art_picture(const char* set, int index, ArtPicture* picture);
+// Points and prisoners, as the arcade has them. From score.cpp.
+void score_continue(int who);
 // What the game's map says about a point, with Y growing up: 0 if nothing is there. From view.cpp.
 std::uint16_t map_flags_at(int x, int y);
 
@@ -193,9 +205,9 @@ std::uint32_t sprites_left_out();
 // video_blocks.cpp.
 std::uint32_t blocks_in_use();
 constexpr std::uint32_t kVehicleTileFirst = 0xC8u, kVehicleTileEnd = 0x190u;
-// Tiles past the GBA's, which only the wide renderer can show, so only with the view on. The second soldier's: its frames, its parachute, and its bullets.
+// Tiles past the GBA's, which only the wide renderer can show, so only with the view on. The second soldier's: its frames, its parachute, its bullets, and its 3 iron lizards on the ground.
 bool past_the_hardware();
-constexpr std::uint32_t kSecondFramesTile = 0x14C0u, kSecondParachuteTile = kSecondFramesTile + 0x30u, kSecondBulletsTile = kSecondParachuteTile + 0x4Cu, kSecondTilesEnd = kSecondBulletsTile + 0x84u;
+constexpr std::uint32_t kSecondFramesTile = 0x1410u, kSecondParachuteTile = kSecondFramesTile + 0x30u, kSecondBulletsTile = kSecondParachuteTile + 0x4Cu, kSecondLizardTile = kSecondBulletsTile + 0x84u, kSecondTilesEnd = kSecondLizardTile + 0x60u;
 // more_actors.cpp. All the actors by a number, the game's first, or -1 for one of neither.
 constexpr std::uint32_t kExtraActors = 128u, kMostActors = 128u + kExtraActors;
 int actor_number(std::uint32_t actor);
