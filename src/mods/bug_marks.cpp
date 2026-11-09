@@ -1,0 +1,188 @@
+// Bug marks: a key, F9, or a control of the pad, R3, marks where a bug starts, and the next press where it ends. Each mark is a folder in
+// diagnostics/bugs next to the exe, with mark.txt, what the game was doing at each press, and saved states: from the rewind history, one a
+// second from 10 seconds before the start, and on to the end, and one of each press. savestate_load takes them. A sign in the corner says it.
+// Also here, the rewind's history, 60 seconds by default ([debug] rewind_seconds), which the framework had at 0, so its control did nothing.
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include "gba_ppu.h"
+#include "mods.h"
+
+extern "C" int host_pad_input_held(const char* name);
+extern "C" int host_key_held(const char* name);
+
+namespace {
+
+constexpr std::uint32_t kPlayer = 0x020048A0u, kLevelManager = 0x02000100u, kStep = 0x03002B00u;
+constexpr std::uint32_t kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu;
+constexpr std::uint32_t kActorState = 8u, kActorBody = 0xA4u, kActorData = 0xCCu, kBodyX = 0x16u, kBodyY = 0x1Au;
+constexpr std::uint32_t kLoadedMission = 6u, kLoadedPart = 7u;
+constexpr int kSecondsBefore = 10, kFramesBetween = 60, kSignFrames = 180;
+constexpr int kWidth = 320, kHeight = 224, kSignHeight = 12;
+constexpr std::uint16_t kDraws = 0x8000u, kRed = kDraws | 0x001Fu, kBlack = kDraws;
+
+std::string g_key = "F9";
+std::string g_pad = "r3";
+bool g_was_down = false;
+
+struct Mark {
+    bool open = false;
+    int number = 0;
+    std::uint64_t start_frame = 0;
+    std::string dir;
+};
+Mark g_mark;
+int g_marks = 0;
+
+// The sign: a row of letters on a dark band, with a red dot while a mark is open.
+std::uint16_t g_sign[kSignHeight][kWidth];
+int g_sign_width = 0, g_sign_frames = 0;
+int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;
+
+int s16(std::uint32_t address) { return static_cast<std::int16_t>(msa::read16(address)); }
+
+std::string now_text(const char* format) {
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+    localtime_s(&local, &now);
+    char out[64];
+    std::strftime(out, sizeof out, format, &local);
+    return out;
+}
+
+// The newest segment of the session's recording, for finding the moment in it.
+std::string newest_segment() {
+    std::error_code ec;
+    const std::filesystem::path dir = msa::next_to_exe("diagnostics/replays");
+    std::filesystem::path best;
+    std::filesystem::file_time_type best_time{};
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (entry.path().extension() != ".replay") continue;
+        const auto time = entry.last_write_time(ec);
+        if (best.empty() || time > best_time) {
+            best = entry.path();
+            best_time = time;
+        }
+    }
+    return best.filename().string();
+}
+
+std::string soldier_text(const char* who, std::uint32_t actor) {
+    if (actor == 0u) return std::string(who) + " -";
+    const std::uint32_t body = msa::read32(actor + kActorBody);
+    char out[96];
+    std::snprintf(out, sizeof out, "%s x %d y %d state 0x%08X", who, s16(body + kBodyX), s16(body + kBodyY), msa::read32(actor + kActorState));
+    return out;
+}
+
+void write_line(const char* what, std::uint64_t frame) {
+    const std::uint32_t manager = msa::read32(kLevelManager + kActorData);
+    char head[200];
+    std::snprintf(head, sizeof head, "%s %s frame %llu step %u mission %u part %u camera %d,%d", what, now_text("%Y-%m-%d %H:%M:%S").c_str(),
+                  static_cast<unsigned long long>(frame), msa::read16(kStep), msa::read8(manager + kLoadedMission), msa::read8(manager + kLoadedPart),
+                  s16(kCameraX), s16(kCameraY));
+    std::ofstream out(g_mark.dir + "/mark.txt", std::ios::app);
+    out << head << "\n  " << soldier_text("P1", kPlayer) << "\n  " << soldier_text("P2", msa::second_soldier()) << "\n  segment " << newest_segment() << "\n";
+    std::printf("[bug_marks] %s, bug %d, %s\n", what, g_mark.number, head);
+    std::fflush(stdout);
+}
+
+void build_sign(const std::string& words, bool dot) {
+    for (auto& row : g_sign) std::fill(std::begin(row), std::end(row), 0);
+    int x = 2;
+    if (dot) {
+        for (int y = 3; y < 9; ++y) {
+            for (int cx = x; cx < x + 6; ++cx) g_sign[y][cx] = kRed;
+        }
+        x += 8;
+    }
+    msa::ArtPicture picture{};
+    for (const char letter : words) {
+        if (!msa::art_picture("white", static_cast<unsigned char>(letter) - 0x20, &picture)) break;
+        for (int y = 0; y < picture.height && y + 2 < kSignHeight; ++y) {
+            for (int cx = 0; cx < picture.width && x + cx < kWidth; ++cx) {
+                const std::uint16_t pixel = picture.pixels[y * picture.width + cx];
+                if (pixel & kDraws) g_sign[y + 2][x + cx] = pixel;
+            }
+        }
+        x += picture.width;
+    }
+    g_sign_width = std::min(x + 2, kWidth);
+    for (auto& row : g_sign) {
+        for (int cx = 0; cx < g_sign_width; ++cx) {
+            if (!(row[cx] & kDraws)) row[cx] = kBlack;
+        }
+    }
+}
+
+void ask_for_states(std::uint64_t since) {
+    gbarecomp::g_runtime_state_dump.dir = g_mark.dir;
+    gbarecomp::g_runtime_state_dump.since = since;
+    gbarecomp::g_runtime_state_dump.every = kFramesBetween;
+    gbarecomp::g_runtime_state_dump.pending = true;
+}
+
+void pressed(std::uint64_t frame) {
+    if (!g_mark.open) {
+        g_mark.open = true;
+        g_mark.number = ++g_marks;
+        g_mark.start_frame = frame;
+        g_mark.dir = msa::next_to_exe(("diagnostics/bugs/" + now_text("%Y%m%d-%H%M%S") + "-bug" + std::to_string(g_mark.number)).c_str());
+        std::error_code ec;
+        std::filesystem::create_directories(g_mark.dir, ec);
+        write_line("start", frame);
+        const std::uint64_t before = static_cast<std::uint64_t>(kSecondsBefore) * 60u;
+        ask_for_states(frame > before ? frame - before : 0u);
+        build_sign("BUG " + std::to_string(g_mark.number), true);
+        g_sign_frames = -1;
+        return;
+    }
+    // A rewind in between can take the frame back past the start.
+    g_mark.open = false;
+    write_line("end", frame);
+    ask_for_states(std::min(g_mark.start_frame, frame));
+    build_sign("BUG " + std::to_string(g_mark.number) + " SAVED", false);
+    g_sign_frames = kSignFrames;
+}
+
+int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
+    if (index > 0) return g_next_painter ? g_next_painter(index - 1, y, span) : 0;
+    const int row = y + gba::g_ws_native_view_top - (kHeight - kSignHeight - 2);  // At the bottom, out of the HUD's way.
+    if (g_sign_frames == 0 || row < 0 || row >= kSignHeight) return 1;
+    span->pixels = g_sign[row];
+    span->x = (kWidth - g_sign_width) / 2 - gba::g_ws_native_view_left;
+    span->width = g_sign_width;
+    span->key = 0;
+    span->levels = nullptr;
+    return 1;
+}
+
+void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
+    const bool down = (!g_key.empty() && host_key_held(g_key.c_str())) || (!g_pad.empty() && host_pad_input_held(g_pad.c_str()));
+    if (down && !g_was_down) pressed(info.frame_count);
+    g_was_down = down;
+    if (g_sign_frames > 0) --g_sign_frames;
+}
+
+void configure(gbarecomp::RunOptions& opts) {
+    const std::string seconds = msa::setting("debug.rewind_seconds");
+    opts.rewind_history_seconds = static_cast<std::uint8_t>(std::clamp(seconds.empty() ? 60 : std::atoi(seconds.c_str()), 0, 255));
+    opts.rewind_capture_interval_frames = 20;  // 3 a second: about 100 MB for 60 seconds, at 550 KB a state.
+}
+
+void install() {
+    const std::string key = msa::setting("debug.bug_key"), pad = msa::setting("debug.bug_pad");
+    if (!key.empty()) g_key = key == "none" ? "" : key;
+    if (!pad.empty()) g_pad = pad == "none" ? "" : pad;
+    g_next_painter = gba::g_ws_obj_paint_row;
+    gba::g_ws_obj_paint_row = paint_row;
+}
+
+}  // namespace
+
+MSA_FEATURE(bug_marks, "bug_marks", configure, install, frame);

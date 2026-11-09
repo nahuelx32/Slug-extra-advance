@@ -158,7 +158,58 @@ std::uint32_t guest_call(std::uint32_t target, std::uint32_t r0, std::uint32_t r
 }
 
 // While the second one runs, "the player" is the second one, and its buttons and its vehicle are its own.
+// Whom enemies choose to look at (read from the ROM). 0x080070FC, called from 60 places in enemies' code, asks 0x08006F94 which players there are, a bit
+// each from 0x0300449C, and 0x08007120 takes the only one, or with both the nearer one sideways, each by 0x08004454(index). But 0x0800903C only ever sets
+// the first one's bit, and 0x08004454 ignores its index and gives [0x02000004], the first one. So those enemies only looked at the first one. Both answer
+// for two here: 0x08006F94 is replaced, and 0x08004454, which has no PUSH to replace, reads its literal at 0x0800445C, which nothing else reads, so for
+// index 1 that literal gives where the second one's actor is kept. 8 other callers of 0x08006F94 and 13 of 0x08004454 go the same way: 0x080071C0 (35
+// callers) first takes away those that 0x08007074 rules out, and goes to 0x08007120 too; 0x0800724C (14) takes one at random; 0x080072D8 (3) looks at each.
+constexpr std::uint32_t kPlayersThere = 0x08006F94u, kPlayersMask = 0x0300449Cu, kPlayerOfIndexLiteral = 0x0800445Cu;
+
+bool is_dead(std::uint32_t actor);
+
+bool second_counts_for_enemies() {
+    const std::uint32_t second = msa::read32(kKeptSecond);
+    return second != 0u && msa::read32(kKeptLeftOut) != 2u && !is_dead(second);
+}
+
+bool players_there(std::uint32_t, ArmCpuState* cpu) {
+    if (!g_on || msa::read32(kKeptSecond) == 0u) return false;
+    std::uint32_t mask = msa::read8(kPlayersMask) & 1u;
+    if (msa::first_is_out() || msa::read32(kKeptLeftOut) == 1u) mask &= ~1u;
+    if (second_counts_for_enemies()) mask |= 2u;
+    write8(cpu->R[0], mask);
+    cpu->R[0] = mask == 0u ? 1u : 0u;
+    msa::guest_return(cpu);
+    return true;
+}
+
+// 0x08007120(self, &chosen, players): with both, it measures how far each is sideways, and writes the second one if nearer, but if the first one is the
+// nearer it leaves without writing (0x080071AC), so the enemy went on with whatever was there: one player never got there. Here it always writes: the only
+// one there, or the nearer one sideways (body +0x16), the first one if as near or with none, as the game's does.
+constexpr std::uint32_t kChooseNearer = 0x08007120u, kTheFirstOne = 0x02000004u;
+bool choose_nearer(std::uint32_t, ArmCpuState* cpu) {
+    if (!g_on) return false;
+    const std::uint32_t self = cpu->R[0], players = cpu->R[2] & 0xFFu;
+    const std::uint32_t first = msa::read32(kTheFirstOne), second = msa::read32(kKeptSecond);
+    std::uint32_t chosen = first;
+    if (players == 2u && second != 0u) {
+        chosen = second;
+    } else if (players == 3u && second != 0u) {
+        const auto x = [](std::uint32_t actor) { return static_cast<int>(static_cast<std::int16_t>(msa::read16(msa::read32(actor + kBody) + kBodyWholeX))); };
+        chosen = std::abs(x(second) - x(self)) < std::abs(x(first) - x(self)) ? second : first;
+    }
+    msa::write32(cpu->R[1], chosen);
+    cpu->R[0] = players == 0u ? 1u : 0u;
+    msa::guest_return(cpu);
+    return true;
+}
+
 int literal_read(std::uint32_t address, std::uint32_t original, std::uint32_t* out) {
+    if (address == kPlayerOfIndexLiteral && (g_cpu.R[0] & 0xFFu) == 1u && g_on && second_counts_for_enemies()) {
+        *out = kKeptSecond;
+        return 1;
+    }
     if (g_way_placing && address == g_way_walk_at) {
         *out = g_way_walk;
         return 1;
@@ -663,6 +714,15 @@ void apart_step(std::uint32_t second, std::uint32_t fresh, bool playing) {
     if (asked || (wait > 0 && steps >= static_cast<std::uint32_t>(wait))) comes_down(left_out, second);
 }
 
+// Its countdown ran out, or there was no continue: out of the game, as the player asked. It is not wanted anywhere, its score is lost, and only its Start
+// brings it in again, anew, as the first time.
+void second_expires() {
+    msa::write32(kKeptWasIn, 0u);
+    msa::write32(kKeptCount, 0u);
+    msa::score_reset(1);
+    std::fprintf(stderr, "[msa] two players: the second one let its countdown run out, out of the game\n");
+}
+
 // Out of lives: what it leaves stays where it fell, for the time of its countdown, while the first one plays.
 void second_goes_out(std::uint32_t second) {
     int x = 0, y = 0;
@@ -673,6 +733,7 @@ void second_goes_out(std::uint32_t second) {
     msa::write32(kKeptCount, can ? static_cast<std::uint32_t>(kStepsOfCountdown) : 0u);
     msa::write32(kKeptGun, can && on_foot && msa::place_of_death(second, &x, &y) ? msa::drop_gun(x, y) : 0u);
     msa::write32(kKeptLanding, 0u);
+    if (!can) second_expires();
 }
 
 // Its Start, to join or, if it ran out, as a continue while there is one. It only says so here: it comes in on the next step that can have it.
@@ -878,6 +939,7 @@ void buttons_update(std::uint32_t) {
 
     const std::uint32_t count = msa::read32(kKeptCount);
     if (count != 0u) msa::write32(kKeptCount, count - 1u);
+    if (count == 1u && msa::read32(kKeptWasIn) != 0u && msa::read32(kKeptWanted) == 0u) second_expires();
     msa::gun_step(kKeptGun);
     msa::gun_step(kKeptLanding);
 
@@ -1393,6 +1455,8 @@ void install() {
     msa::before(kBridgeLeaves, leaves_by_where_it_is);
     msa::before(kAirBattleLeaves, leaves_by_where_it_is);
     msa::replace("two_players_by_index", 0x08006FB4u, player_by_index);
+    msa::replace("two_players_there", kPlayersThere, players_there);
+    msa::replace("two_players_nearer", kChooseNearer, choose_nearer);
     msa::replace("two_players_is_one", 0x08006FECu, is_a_player);
     msa::replace("two_players_asks_if_rides", kAsksIfRides, asks_if_rides);
     msa::replace("two_players_way_out", kWayOutStep, way_out_step);
@@ -1438,7 +1502,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     else if (!playing || msa::read32(kKeptWanted) != 0u) g_sign_on[kSecondSign] = false;
     else build_sign(kSecondSign, static_cast<int>(msa::read32(kKeptCount)), msa::read32(kKeptWasIn) != 0u);
     if (msa::first_is_out() && msa::first_waits()) please_wait(kFirstSign);
-    else if (playing && msa::first_is_out()) build_sign(kFirstSign, msa::first_countdown(), true);
+    else if (playing && msa::first_is_out()) build_sign(kFirstSign, msa::first_gone() ? 0 : msa::first_countdown(), !msa::first_gone());
     else g_sign_on[kFirstSign] = false;
 }
 
@@ -1522,12 +1586,12 @@ bool msa::second_holds_start() {
     return g_on && msa::read32(kKeptSecond) != 0u && (((~g_host_keyinput2 & 0x3FFu) | msa::read32(kKeptTestKeys)) & kStart) != 0u;
 }
 
-// At a new mission everyone is back: what it carries, its lives, and if it had run out, it comes in by itself.
+// At a new mission: what it carries and its lives anew. One that ran out and took no continue is out of the game, and only its Start brings it in.
 void msa::second_starts_anew() {
     if (!g_on) return;
     msa::write32(kKeptHasWeapons, 0u);
     write8(kKeptCarries, 0u);
-    if (msa::read32(kKeptWasIn) != 0u) msa::write32(kKeptWanted, 1u);
+    if (msa::read32(kKeptWasIn) != 0u && msa::read32(kKeptWanted) == 0u) second_expires();
     msa::write32(kKeptWasIn, 0u);
     msa::write32(kKeptCount, 0u);
     msa::write32(kKeptGun, 0u);

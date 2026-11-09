@@ -661,6 +661,13 @@ void install() {
 
 }  // namespace
 
+// Out of the game, as its countdown ran out: its score starts again, as a new player's.
+void msa::score_reset(int who) {
+    if (!g_on) return;
+    msa::write32(at(kScore, who), 0u);
+    msa::write32(at(kContinues, who), 0u);
+}
+
 void msa::score_continue(int who) {
     if (!g_on) return;
     const std::uint32_t used = msa::read32(at(kContinues, who));

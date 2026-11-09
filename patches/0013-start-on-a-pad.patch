@@ -1,0 +1,25 @@
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -3391,6 +3391,22 @@
+     return nullptr;
+ }
+ 
++// The same, and also the pad's Start and Back, for the game's Start, which can be on either.
++extern "C" const char* host_player_pad_down_for_start(int player) {
++    if (const char* name = host_player_pad_down(player)) return name;
++    const Backend* b = g_controls_backend;
++    if (!b) return nullptr;
++    SDL_GameController* pad = pad_of_player(b, player, true);
++    if (!pad) pad = b->controller;
++    if (!pad) return nullptr;
++    for (const char* name : {"start", "back"}) {
++        for (const auto& input : kPadInputs) {
++            if (SDL_strcasecmp(name, input.name) == 0 && assist_pad_down(pad, input.binding)) return input.name;
++        }
++    }
++    return nullptr;
++}
++
+ extern "C" int host_device(int player) {
+     return g_controls_backend && (player == 0 || player == 1) ? g_controls_backend->device[player] : 0;
+ }

@@ -1,6 +1,8 @@
 // Sprites drawn from pictures in place of the game's, with any size and colors and as many frames as the pictures have. tools/sprite_art.py makes sprite_art.bin, next to the exe,
 // from sheets in art/sprites. The game's own goes on as always, for damage and all: only its frames are not drawn, and the picture plays where they are, for as long as it lasts, which
 // can be longer than they do, staying where they last were. It goes among the sprites by the depth the game gave them, and fades with them. It needs the camera, view, as it draws in its canvas.
+// A rule that loops, as the items' from art/items/renovados, plays its sequence again and again while its frame is drawn, and shows only on the steps it is,
+// so that an item blinks as the game makes it.
 #include "mods.h"
 
 #include <algorithm>
@@ -40,6 +42,7 @@ struct Rule {
     std::uint32_t scale = 0;
     std::int32_t hflip = -1;              // The flip it has to be drawn with, or any.
     std::uint32_t once = 0;               // Going back to an earlier frame is not a new start.
+    std::uint32_t loop = 0;               // Again and again while drawn, and only on the steps it is.
     std::vector<std::uint32_t> states;    // The actor's, if it has to be in one of these.
     std::vector<std::uint32_t> sequence;  // The cel of each step of the game.
     std::vector<Cel> cels;                // None: the frames are not drawn, and nothing plays.
@@ -95,7 +98,7 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
     for (const Rule* candidate : found->second) {
         if (scale < candidate->scale || (rule && candidate->scale <= rule->scale)) continue;
         if (candidate->hflip >= 0 && candidate->hflip != hflip) continue;
-        if (std::find(candidate->palettes.begin(), candidate->palettes.end(), palette) == candidate->palettes.end()) continue;
+        if (!candidate->palettes.empty() && std::find(candidate->palettes.begin(), candidate->palettes.end(), palette) == candidate->palettes.end()) continue;
         if (!candidate->states.empty() && std::find(candidate->states.begin(), candidate->states.end(), state) == candidate->states.end()) continue;
         rule = candidate;
     }
@@ -109,7 +112,8 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
     const int index = static_cast<int>(std::find(rule->frames.begin(), rule->frames.end(), cpu->R[0]) - rule->frames.begin());
     const std::uint16_t step = msa::read16(kStep);
     const auto same = std::find_if(g_blasts.begin(), g_blasts.end(), [&](const Blast& blast) {
-        return actor != 0u && blast.actor == actor && blast.rule == rule && (rule->once != 0u || index >= blast.last_index) && static_cast<std::uint16_t>(step - blast.last_drawn) <= kAlsoSameRun;
+        return actor != 0u && blast.actor == actor && blast.rule == rule && (rule->once != 0u || rule->loop != 0u || index >= blast.last_index) &&
+               static_cast<std::uint16_t>(step - blast.last_drawn) <= kAlsoSameRun;
     });
     if (same != g_blasts.end()) {
         same->last_index = index;
@@ -137,10 +141,15 @@ void sorted_to_oam_buffer(std::uint32_t) {
     g_built_count = 0;
     // One that has played stays while its actor goes on drawing, or that would be a new start.
     g_blasts.erase(std::remove_if(g_blasts.begin(), g_blasts.end(), [&](const Blast& blast) {
-        return blast.part != part || (static_cast<std::uint16_t>(step - blast.born) >= blast.rule->sequence.size() && static_cast<std::uint16_t>(step - blast.last_drawn) > kAlsoSameRun);
+        const bool over = blast.rule->loop != 0u || static_cast<std::uint16_t>(step - blast.born) >= blast.rule->sequence.size();
+        return blast.part != part || (over && static_cast<std::uint16_t>(step - blast.last_drawn) > kAlsoSameRun);
     }), g_blasts.end());
     for (const Blast& blast : g_blasts) {
-        const std::uint16_t age = static_cast<std::uint16_t>(step - blast.born);
+        std::uint16_t age = static_cast<std::uint16_t>(step - blast.born);
+        if (blast.rule->loop != 0u) {
+            if (blast.last_drawn != step) continue;
+            age = static_cast<std::uint16_t>(age % blast.rule->sequence.size());
+        }
         if (age >= blast.rule->sequence.size()) continue;
         const Cel& cel = blast.rule->cels[blast.rule->sequence[age]];
         const int in_front = msa::sprites_in_front(blast.depth);
@@ -201,6 +210,7 @@ bool load() {
         rule.scale = read_u32(file);
         rule.hflip = static_cast<std::int32_t>(read_u32(file));
         rule.once = read_u32(file);
+        rule.loop = read_u32(file);
         read_list(file, rule.states);
         read_list(file, rule.sequence);
         rule.cels.resize(read_u32(file));

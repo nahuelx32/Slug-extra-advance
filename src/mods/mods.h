@@ -95,6 +95,8 @@ bool take_continue(int who = 0);
 bool game_waits();
 // The first one, out of lives, took a continue while the game waited, and comes in next.
 bool first_waits();
+// The first one, out of lives, let its countdown run out with the second one playing: out of the game, its score lost, until its Start brings it in anew.
+bool first_gone();
 // The second one's last death with the first one out: the whole screen's continue, or with none left the game's Mission Failed.
 void nobody_left();
 // Its Start while that continue is up.
@@ -172,6 +174,8 @@ bool play_sound(const char* name, bool cut = false);
 void stop_sound(const char* name);
 // Points and prisoners, as the arcade has them. From score.cpp.
 void score_continue(int who);
+// Its score back to 0, for one out of the game as its countdown ran out. From score.cpp.
+void score_reset(int who);
 // What the game's map says about a point, with Y growing up: 0 if nothing is there. From view.cpp.
 std::uint16_t map_flags_at(int x, int y);
 

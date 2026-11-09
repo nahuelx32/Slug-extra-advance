@@ -87,6 +87,7 @@ FLAME_UP_OR_DOWN = big_effects(list(range(107, 126)) + list(range(32, 39)))
 FLAME_OTHERS = big_effects(range(55, 107))
 # The frames, the palettes they have to be drawn with (as others are a flash of another color), and the set, or None not to draw them. If they say: the least scale of the game's for this, as the game
 # draws a hand grenade's at 0x1C0 and the cannon of the player's tank at 0x200; hflip, 0 or 1 if it has to be that; states, of the actor; and once, if frames that go back are not a new start.
+# loop: it plays its sequence again and again for as long as its frames are drawn, and shows only on the steps they are, as the items do (item_sets). No palettes: any.
 RULES = [
     {"frames": NORMAL, "palettes": (0x03B,), "set": "normal_small"},
     {"frames": NORMAL, "palettes": (0x03B,), "scale": 0x140, "set": "normal_medium"},
@@ -680,6 +681,90 @@ def preview(path, sets):
     sheet.save(path)
 
 
+# Items drawn from the player's pictures in art/items/renovados, in place of the frames that tools/items_export.py draws from the ROM. "items_NN.png" is one
+# picture for that frame of the items' table. "item NN anything.png" is a strip of frames, in a row with empty columns between them: the first one still, and
+# once every ITEM_PERIOD steps (a second, at 30 a second) the others, ITEM_STEPS steps each, as the player asked. For those in ITEM_TAKEN_LAST the last
+# frame is the one drawn as the item is taken (state 0x0805A59D, where the game keeps it 3 steps), and not part of the loop. Each frame goes with the
+# bottom and the middle of what the game's frame shows.
+ITEMS_DIR = os.path.join(ROOT, "art", "items", "renovados")
+ITEM_PERIOD, ITEM_STEPS = 30, 2
+ITEM_TAKEN_LAST = (4, 5, 6)
+ITEM_TAKEN_STATES = (0x0805A59D,)
+
+
+def item_sets():
+    """(sets, rules, sequences) for the items' pictures, by the frames of the items' table."""
+    if not os.path.isdir(ITEMS_DIR):
+        return {}, [], {}
+    import items_export
+    import sprites
+    table = next(t for t in items_export.TABLES if t[0] == "items")
+    sets, rules, sequences = {}, [], {}
+    for file in sorted(os.listdir(ITEMS_DIR)):
+        stem, ext = os.path.splitext(file)
+        if ext.lower() != ".png":
+            continue
+        words = stem.replace("_", " ").split()
+        if len(words) < 2 or words[0] not in ("item", "items") or not words[1].isdigit():
+            print("items: not an item's name,", file)
+            continue
+        index = int(words[1])
+        frame = items_export.u32(table[1] + index * 4)
+        original = np.array(sprites.draw_frame(frame, sprites.palette(table[3])))
+        left, top = items_export.frame_box(frame)
+        seen = np.nonzero(original[:, :, 3] > 0)
+        middle = left + (seen[1].min() + seen[1].max() + 1) / 2
+        bottom = top + seen[0].max() + 1
+        rgba = np.array(Image.open(os.path.join(ITEMS_DIR, file)).convert("RGBA"))
+        solid = rgba[:, :, 3] >= 128
+        rows = np.nonzero(solid.any(axis=1))[0]
+        strip = rgba[rows[0]:rows[-1] + 1].astype(np.uint16)
+        solid = solid[rows[0]:rows[-1] + 1]
+        if words[0] == "items":
+            cuts = [(0, strip.shape[1])]
+            # One picture: where the game's frame is, if of its size.
+            if rgba.shape[:2] == original.shape[:2]:
+                strip = rgba.astype(np.uint16)
+                solid = strip[:, :, 3] >= 128
+                cuts = [(0, strip.shape[1])]
+        else:
+            columns = solid.any(axis=0)
+            cuts, x = [], 0
+            while x < len(columns):
+                if columns[x]:
+                    start = x
+                    while x < len(columns) and columns[x]:
+                        x += 1
+                    cuts.append((start, x))
+                x += 1
+        frames = []
+        for x0, x1 in cuts:
+            cel = strip[:, x0:x1]
+            codes = 0x8000 | cel[:, :, 0] >> 3 | cel[:, :, 1] >> 3 << 5 | cel[:, :, 2] >> 3 << 10
+            image = np.where(cel[:, :, 3] >= 128, codes, 0).astype(np.uint16)
+            if words[0] == "items" and rgba.shape[:2] == original.shape[:2]:
+                frames.append((left, top, image.shape[1], image.shape[0], image))
+            else:
+                frames.append((int(round(middle - image.shape[1] / 2)), bottom - image.shape[0], image.shape[1], image.shape[0], image))
+        name = f"item{index:02d}"
+        taken = index in ITEM_TAKEN_LAST and len(frames) > 1
+        loop = frames[:-1] if taken else frames
+        sets[name] = frames
+        if len(loop) > 1:
+            moving = [i for i in range(1, len(loop)) for _ in range(ITEM_STEPS)]
+            sequences[name] = [0] * max(ITEM_PERIOD - len(moving), 0) + moving
+        else:
+            sequences[name] = [0]
+        if taken:
+            sets[name + "t"] = frames[-1:]
+            sequences[name + "t"] = [0]
+            rules.append({"frames": (frame,), "palettes": (), "states": ITEM_TAKEN_STATES, "loop": True, "set": name + "t"})
+        rules.append({"frames": (frame,), "palettes": (), "loop": True, "set": name})
+    if sets:
+        print("items:", ", ".join(f"{name} {len(frames)}" for name, frames in sets.items()))
+    return sets, rules, sequences
+
+
 def main():
     write_arcade_art()
     write_interface_art()
@@ -693,7 +778,8 @@ def main():
         frames = cut_set(name, pixels, art, spec)
         if frames:
             sets[name] = frames
-    if not sets:
+    item_set, item_rules, item_sequences = item_sets()
+    if not sets and not item_set:
         if os.path.exists(TARGET):
             os.remove(TARGET)
         return
@@ -704,6 +790,10 @@ def main():
         preview(sys.argv[2], sets)
     # Hiding the rest of the flame shot only goes with the picture that takes its place.
     rules = [rule for rule in RULES if rule["set"] in sets or (rule["set"] is None and "flame" in sets)]
+    # The item taken goes first: of two rules alike, the first that fits is drawn.
+    rules = item_rules + rules
+    sets.update(item_set)
+    sequences.update(item_sequences)
 
     def write_list(values):
         f.write(struct.pack("<I", len(values)) + struct.pack(f"<{len(values)}I", *values))
@@ -714,7 +804,7 @@ def main():
             name = rule["set"]
             write_list(rule["frames"])
             write_list(rule["palettes"])
-            f.write(struct.pack("<IiI", rule.get("scale", 0), rule.get("hflip", -1), 1 if rule.get("once") else 0))
+            f.write(struct.pack("<IiII", rule.get("scale", 0), rule.get("hflip", -1), 1 if rule.get("once") else 0, 1 if rule.get("loop") else 0))
             write_list(rule.get("states", ()))
             write_list(list(sequences.get(name, range(len(sets[name])))) if name else [])
             f.write(struct.pack("<I", len(sets[name]) if name else 0))

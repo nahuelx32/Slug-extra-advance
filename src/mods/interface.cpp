@@ -41,6 +41,7 @@ void host_player_set_key(int player, int bit, const char* name);
 void host_player_set_pad(int player, int bit, const char* name);
 const char* host_player_key_down(int player);
 const char* host_player_pad_down(int player);
+const char* host_player_pad_down_for_start(int player);
 int host_device(int player);
 void host_set_device(int player, int device);
 int host_pad_count();
@@ -488,7 +489,7 @@ void save_controls() {
 // As keybinds.ini comes, for the player shown.
 void default_controls() {
     static const struct { int bit; const char* key; const char* key2; const char* pad; } kDefaults[] = {
-        {kBitA, "K", ".", "a"}, {kBitB, "J", ",", "x"}, {kBitR, "L", "/", "b"}, {kBitL, "U", ";", "lb"}};
+        {kBitA, "K", ".", "a"}, {kBitB, "J", ",", "x"}, {kBitR, "L", "/", "b"}, {kBitL, "U", ";", "lb"}, {kBitStart, "Return", "Right Ctrl", "start"}};
     for (const auto& control : kDefaults) {
         host_player_set_key(g_controls_player, control.bit, g_controls_player == 0 ? control.key : control.key2);
         host_player_set_pad(g_controls_player, control.bit, control.pad);
@@ -504,7 +505,7 @@ void default_controls() {
 
 void listen_step() {
     const char* key = host_player_key_down(g_controls_player);
-    const char* pad = host_player_pad_down(g_controls_player);
+    const char* pad = g_listening == kBitStart ? host_player_pad_down_for_start(g_controls_player) : host_player_pad_down(g_controls_player);
     bool done = --g_listen_left <= 0;
     if (!g_listen_armed) {
         // What opened it has to be let go first.
@@ -578,6 +579,8 @@ Row g_rows[] = {
     {"Jump", "a", Kind::Control, When::Now, kBitA, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
     {"Fire", "b", Kind::Control, When::Now, kBitB, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
     {"Grenade", "r", Kind::Control, When::Now, kBitR, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
+    {"Self-destruct", "l", Kind::Control, When::Now, kBitL, 0, 0, "Out of the vehicle, which goes on and blows up. If the new button is in use, the two swap."},
+    {"Start", "start", Kind::Control, When::Now, kBitStart, 0, 0, "To pause, to join and to continue. On a pad it can also be its START or BACK. If the new button is in use, the two swap."},
     {"Menu OK", "menu_ok", Kind::Control, When::Now, kMenuOk, 0, 0, "To choose in all the menus. If the other menu button has the new one, the two swap."},
     {"Menu BACK", "menu_back", Kind::Control, When::Now, kMenuBack, 0, 0, "To go back in all the menus. If the other menu button has the new one, the two swap."},
     {"Auto fire", "game.auto_fire", Kind::OnOff, When::Now, 0, 1, 0, "Hold the fire button to keep firing."},
@@ -588,6 +591,7 @@ Row g_rows[] = {
     {"Lives", "arcade.lives", Kind::Number, When::NextMission, 1, 9, 3, "How many lives a mission starts with."},
     {"Continues", "arcade.continues", Kind::Number, When::NextMission, -1, 9, 3, "How many continues a mission has. INF is as many as you want."},
     {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
+    {"Game fixes", "features.game_fixes", Kind::OnOff, When::Now, 0, 1, 1, "No stop at the way out down the stairs of Mission 5 part 10."},
     {"Two players (test)", "features.two_players", Kind::OnOff, When::Now, 0, 1, 0, "A second soldier joins with Start on another control. With one pad, player one has the keys."},
     {"Second soldier", "two_players.soldier", Kind::Choice, When::NextMission, 0, 1, 1, "Who the second player is, from the next time they join.", kSecondSoldiers},
     {"Bubble", "features.bubble", Kind::OnOff, When::Now, 0, 1, 1, "Whoever the camera leaves out shows in a little bubble, with the ground they are on."},

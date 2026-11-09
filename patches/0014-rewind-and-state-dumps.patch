@@ -1,0 +1,155 @@
+diff --git a/src/runtime/runtime.cpp b/src/runtime/runtime.cpp
+index e429da5..2698514 100644
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -142,6 +142,9 @@ uint8_t solar_host_brightness() {
+ extern "C" { uint32_t g_runtime_late_input = 0; }
+ 
+ namespace gbarecomp {
++
++RuntimeStateDump g_runtime_state_dump;
++
+ namespace {
+ 
+ // Standard carts expose at most 32 MiB. GBA Video movie cartridges use a
+@@ -2441,6 +2444,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                                      make_snapshot_ctx(), &e)) {
+             return false;
+         }
++        gba_mod_audio_on_savestate_load();  // A rewind too: a mod's sound must not go on over the restored world.
+         bus.io().set_keyinput(bus.io().host_keyinput());  // see do_savestate_load
+         sync_frame_counter();
+         g_runtime_cycles = 0;
+@@ -3657,6 +3661,37 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+             rewind_history.pop_front();
+         next_rewind_capture_frame = frame + rewind_interval;
+     };
++    // See RuntimeStateDump in runtime.h. The bytes are copied here and written by a thread, so that the game does not stop for it.
++    auto dump_states = [&]() {
++        RuntimeStateDump& dump = g_runtime_state_dump;
++        if (!dump.pending) return;
++        dump.pending = false;
++        std::vector<std::pair<uint64_t, std::vector<uint8_t>>> states;
++        uint64_t last = 0;
++        bool any = false;
++        for (const RewindPoint& point : rewind_history) {
++            if (point.frame < dump.since) continue;
++            if (any && point.frame < last + dump.every) continue;
++            states.emplace_back(point.frame, point.state);
++            last = point.frame;
++            any = true;
++        }
++        std::vector<uint8_t> now;
++        std::string e;
++        if (do_savestate_save_bytes(now, e)) states.emplace_back(ppu.frame_count(), std::move(now));
++        else std::fprintf(stderr, "[gbarecomp:runtime] state dump: %s\n", e.c_str());
++        std::thread([dir = dump.dir, states = std::move(states)]() {
++            std::error_code ec;
++            std::filesystem::create_directories(dir, ec);
++            for (const auto& [frame, bytes] : states) {
++                const std::string path = dir + "/frame-" + std::to_string(frame) + ".state";
++                std::ofstream out(path, std::ios::binary);
++                out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
++            }
++            std::printf("state_dump dir=\"%s\" states=%zu\n", dir.c_str(), states.size());
++            std::fflush(stdout);
++        }).detach();
++    };
+ 
+     // Always-on diagnostic replay (configured once present-in-place is known;
+     // see docs/DIAGNOSTIC_REPLAY.md). Declared here so host input handling can
+@@ -3854,6 +3889,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+     auto pump_host_input = [&]() {
+         if (!args.window) return;
+         capture_rewind_point();
++        dump_states();
+         auto ev = win.pump();
+         if (observer) {
+             // Observe-mode TCP savestate requests run here, at a present
+@@ -4580,8 +4616,12 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                 const bool late_input = g_runtime_late_input != 0u && present_frame && pacer.has_value();
+                 if (late_input) pacer->wait_for_next_frame(frame - last_presented_frame);
+                 pump_mid_frame = repeated_boundary;
++                const uint64_t epoch_before_pump = g_runtime_state_epoch;
+                 pump_host_input();
+                 pump_mid_frame = false;
++                // A rewind or a load in the pump took the frame back: what it left in last_presented_frame stays, or the next
++                // frame's count from it went negative and the pacer waited its most, 16 frames, after each one.
++                const bool restored_in_pump = g_runtime_state_epoch != epoch_before_pump;
+                 service_host_pause();
+                 // Present-in-place can remain inside a single step_once() for
+                 // the entire windowed session. Advance deterministic replays
+@@ -4597,8 +4637,8 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                 // Banked frames for the pacer: this present covers every guest
+                 // frame since the last one (normally 1; 2 after a stale-frame
+                 // skip). The pacer throttles all of them.
+-                const uint64_t banked_frames = frame - last_presented_frame;
+-                last_presented_frame = frame;
++                const uint64_t banked_frames = restored_in_pump ? 1u : frame - last_presented_frame;
++                if (!restored_in_pump) last_presented_frame = frame;
+                 if (present_frame) {
+                     ++frames_presented;
+                     if (args.frames >= 0 && frames_presented >= args.frames)
+diff --git a/src/runtime/runtime.h b/src/runtime/runtime.h
+index 7e086e4..143573d 100644
+--- a/src/runtime/runtime.h
++++ b/src/runtime/runtime.h
+@@ -338,4 +338,15 @@ struct RunOptions {
+ 
+ int run_game(int argc, char** argv, const RunOptions& opts = {});
+ 
++// A game's own code asks for states to be written, as for marking a bug: when pending, at the next host input pump the runtime writes
++// <dir>/frame-<N>.state for the points of the rewind history from frame `since` on, one each `every` frames at least, and one of now,
++// in a thread of its own, and clears pending. Windowed play only, as the rewind history is.
++struct RuntimeStateDump {
++    std::string dir;
++    std::uint64_t since = 0;
++    std::uint32_t every = 60;
++    bool pending = false;
++};
++extern RuntimeStateDump g_runtime_state_dump;
++
+ }  // namespace gbarecomp
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index 867387f..0a66a17 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -3275,6 +3275,28 @@ extern "C" const char* host_pad_down() {
+     return nullptr;
+ }
+ 
++// If a key, by its SDL name, is held.
++extern "C" int host_key_held(const char* name) {
++    const SDL_Scancode key = name ? SDL_GetScancodeFromName(name) : SDL_SCANCODE_UNKNOWN;
++    const Uint8* keys = SDL_GetKeyboardState(nullptr);
++    return key != SDL_SCANCODE_UNKNOWN && keys && keys[key] ? 1 : 0;
++}
++
++// If a control of the pad, by its name in keybinds.ini, is held on any pad open.
++extern "C" int host_pad_input_held(const char* name) {
++    const Backend* b = g_controls_backend;
++    if (!b || !name) return 0;
++    for (const auto& input : kPadInputs) {
++        if (SDL_strcasecmp(name, input.name) != 0) continue;
++        for (int index = 0; index < SDL_NumJoysticks(); ++index) {
++            if (!SDL_IsGameController(index)) continue;
++            SDL_GameController* pad = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(index));
++            if (pad && assist_pad_down(pad, input.binding)) return 1;
++        }
++    }
++    return 0;
++}
++
+ // ----- The same for each player, 0 the first, 1 the second, and which pad each one has.
+ 
+ extern "C" const char* host_player_key_of(int player, int bit) {
+@@ -4193,7 +4215,8 @@ HostWindow::Events HostWindow::pump() {
+     ev.rewind = rewind_down &&
+         (!b->assist_rewind_was_down ||
+          SDL_TICKS_PASSED(rewind_now, b->assist_rewind_repeat_at));
+-    if (ev.rewind) b->assist_rewind_repeat_at = rewind_now + 500;
++    // Held, it goes on back: a second of the game every 150 ms, after the first 400.
++    if (ev.rewind) b->assist_rewind_repeat_at = rewind_now + (b->assist_rewind_was_down ? 150 : 400);
+     if (!rewind_down) b->assist_rewind_repeat_at = 0;
+     b->assist_rewind_was_down = rewind_down;
+     return ev;

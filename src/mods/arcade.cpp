@@ -41,6 +41,8 @@ constexpr std::uint32_t kKeptFirstOut = 0x0203E090u, kKeptFirstCount = 0x0203E09
 constexpr int kStepsOfCountdown = 510;  // Ten numbers, of 51 steps each, as the whole screen's.
 // The first one out took a continue while the game waits (msa::game_waits): it comes in at the next part's way in, or when the game plays again.
 constexpr std::uint32_t kKeptFirstWaits = 0x0203E250u;
+// The first one let its countdown run out while the second one plays: out of the game, its score lost, until its Start, which brings it in anew, free.
+constexpr std::uint32_t kKeptFirstGone = 0x0203E254u;
 // The game takes the controls (bit 0x10 of 0x0300228D clears, 0x080097E4) as a boss dies, on a way out and at a part's start, and the level manager
 // stops playing at the mission's end. Read from the ROM, measured at Mission 1's boss.
 constexpr std::uint32_t kLevelState = 0x0300228Du, kControlsOn = 0x10u, kFreeActor = 0x080040A9u;
@@ -246,13 +248,28 @@ void new_mission() {
     std::fprintf(stderr, "[msa] arcade: lives and continues anew\n");
 }
 
-// What is in memory goes too. Not from install(), when there is no memory yet.
+void first_expires() {
+    msa::write32(kKeptFirstGone, 1u);
+    msa::write32(kKeptFirstCount, 0u);
+    msa::score_reset(0);
+    std::fprintf(stderr, "[msa] arcade: the first one let its countdown run out, out of the game\n");
+}
+
+// What is in memory goes too. Not from install(), when there is no memory yet. One out that took no continue stays out of the game while the second one
+// plays, as the player asked; alone, it plays.
 void everyone_back() {
-    msa::write32(kKeptFirstOut, 0u);
+    msa::second_starts_anew();
+    const bool stays_out = msa::read32(kKeptFirstOut) != 0u && msa::read32(kKeptFirstWaits) == 0u && msa::second_plays();
+    if (stays_out) {
+        if (msa::read32(kKeptFirstGone) == 0u) first_expires();
+    } else {
+        msa::write32(kKeptFirstOut, 0u);
+        msa::write32(kKeptFirstGone, 0u);
+    }
+    msa::write32(kKeptFirstWaits, 0u);
     msa::write32(kKeptFirstCount, 0u);
     msa::write32(kKeptFirstGun, 0u);
     msa::write32(kKeptFirstLanding, 0u);
-    msa::second_starts_anew();
 }
 
 // Any hit is the last: the game goes on as for the one that takes the last of the life.
@@ -587,6 +604,7 @@ void first_goes_out() {
     msa::write32(kKeptFirstGun, gun);
     msa::write32(kKeptFirstLanding, 0u);
     std::fprintf(stderr, "[msa] arcade: the first one is out, continues %d\n", g_continues_left);
+    if (!can) first_expires();
 }
 
 // Its Start: through where a death ends, in the state's own step, which death_over takes.
@@ -747,9 +765,17 @@ bool pause_step(std::uint32_t, ArmCpuState* cpu) {
         const bool waits = msa::game_waits();
         if (start && msa::read8(kPaused) == 0u && (msa::read32(kLevelManager + kActorState) == kManagerPlays || (waits && first_out()))) {
             bool taken = false;
+            const bool gone = msa::read32(kKeptFirstGone) != 0u;
             if (first_out() && waits) {
-                // As a boss dies or between parts: PLEASE WAIT, and it comes in with the next part, or when the game plays again.
-                if (msa::read32(kKeptFirstWaits) == 0u && msa::take_continue()) msa::write32(kKeptFirstWaits, 1u);
+                // As a boss dies or between parts: PLEASE WAIT, and it comes in with the next part, or when the game plays again. Out of the game, it comes anew, free.
+                if (msa::read32(kKeptFirstWaits) == 0u && (gone || msa::take_continue())) {
+                    msa::write32(kKeptFirstWaits, 1u);
+                    msa::write32(kKeptFirstGone, 0u);
+                }
+                taken = true;
+            } else if (first_out() && gone) {
+                msa::write32(kKeptFirstGone, 0u);
+                first_comes_back(false);
                 taken = true;
             } else if (first_out()) {
                 taken = msa::take_continue();
@@ -828,6 +854,7 @@ void first_out_step(std::uint32_t) {
     }
     const std::uint32_t count = msa::read32(kKeptFirstCount);
     if (count > 0u) msa::write32(kKeptFirstCount, count - 1u);
+    if (count == 1u && msa::read32(kKeptFirstWaits) == 0u) first_expires();
     // With nobody to go on with, as when these are turned off in the options.
     if (!g_on || !msa::feature_on("two_players")) {
         first_comes_back(false);
@@ -1249,6 +1276,10 @@ bool msa::first_is_out() {
 bool msa::game_waits() {
     const std::uint32_t manager = msa::read32(kLevelManager + kActorState);
     return manager != kFreeActor && (manager != kManagerPlays || (msa::read8(kLevelState) & kControlsOn) == 0u);
+}
+
+bool msa::first_gone() {
+    return msa::read32(kKeptFirstGone) != 0u;
 }
 
 bool msa::first_waits() {

@@ -117,6 +117,7 @@ struct Layer {
     bool active = false;
     bool parallax = false;
     bool far_up_and_down = false;  // Moves with the camera sideways, but slower up and down.
+    bool moved_by_game = false;    // The game adds to its place on its own (+0x822 to +0x828), as a boss's or an airship's.
     std::uint32_t regions = 0;
     int index = 0;  // In the game's array of layers.
     int x = 0, y = 0;
@@ -298,6 +299,9 @@ bool layer_entry(int bg, const Layer& layer, int world_x, int world_y, int pictu
         const int art_bottom = std::min(column_art_bottom(layer, column), g_world_height);
         const bool above = world_y < 0;
         const bool below = !above && art_bottom != 0 && world_y >= art_bottom && art_bottom >= picture_top + kNativeHeight;
+        // Not above a layer the game moves on its own, as Mission 2's boss: when it falls the game moves it down, and its turret, on its top row, went on up
+        // in a column over it.
+        if (above && layer.moved_by_game) return false;
         if (above || below) {
             const int row = above ? 0 : art_bottom / kCellSize - 1;
             const int solid = cell_edge_pixels(bg, layer, column, row, below);
@@ -1137,6 +1141,7 @@ void place_view() {
                            (layer.cell_x1 + 1) * kCellSize > msa::read16(base + kLayerWorldWidth);
         layer.parallax = !follows_camera || loops;
         layer.far_up_and_down = follows_camera && msa::read16(base + kLayerRatioY) != 0x100u;
+        layer.moved_by_game = msa::read32(base + kLayerOffsetX) != 0u || msa::read32(base + kLayerOffsetX + 4u) != 0u;
         layer.index = static_cast<int>(i);
         const std::uint32_t scroll = 0x10u + static_cast<std::uint32_t>(bg) * 4u;
         layer.x = unwrap_scroll(s16(base + kLayerX), io16(scroll) & 0xFFu);

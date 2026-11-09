@@ -12,6 +12,10 @@ constexpr std::uint32_t kInfoMaxLines = 0xCu, kInfoMainFunction = 0x20u, kInfoFi
 constexpr std::uint32_t kPlayersTable = 0x080A3750u, kPlayerRecord = 12u, kSongTable = 0x080A3798u;
 constexpr std::uint32_t kFirstEffectsPlayer = 2u, kPlayers = 6u, kGunsPlayer = 2u;  // Measured: the player's weapons are on 2.
 constexpr std::uint32_t kStartSong = 0x08072694u, kStopSong = 0x08072074u, kStopAll = 0x080720DCu, kContinueAll = 0x08072114u;
+// 0x08072140(player, speed) fades a player out. The game asks it of the player a song belongs to, as 0x08002F88(song) does to end the laser's sound, 85, on
+// player 5, a sound that loops until then (0x0801A744). When player 5 was busy, the laser went to an extra player, and the fade went to player 5: the laser
+// went on for good, also past a change of part (the player's report, measured in their recording).
+constexpr std::uint32_t kFadeOut = 0x08072140u;
 
 // In a player.
 constexpr std::uint32_t kPlayerSong = 0u, kPlayerStatus = 4u, kPlayerTrackCount = 8u, kPlayerMemory = 0x18u, kPlayerTracks = 0x2Cu, kPlayerIdent = 0x34u, kPlayerNextMain = 0x38u, kPlayerNext = 0x3Cu;
@@ -27,6 +31,9 @@ constexpr std::uint32_t kExtraSize = kPlayerSize + kTracksEach * kTrackSize;
 constexpr std::uint32_t kNoPlayer = kExtras + kExtraCount * kExtraSize;
 constexpr std::uint32_t kSongAsked = kNoPlayer + 0x40u, kSongs = 151u;  // A byte for each song: the vertical blank it was last asked for.
 constexpr std::uint32_t kBlanks = 0x03000200u, kBurstBlanks = 8u;       // The missile's fragments ask every 4.
+// For each of the game's players, where its last song went: the extra's number + 1, or 0 on its own, and that song. What the game ends on that player ends
+// there too. Also zero in those states.
+constexpr std::uint32_t kLastWent = kSongAsked + 0x98u, kLastSong = kLastWent + 8u;
 
 bool g_on = true;
 
@@ -48,6 +55,25 @@ bool effects_player(std::uint32_t player) {
         if (table_player(index) == player) return true;
     }
     return false;
+}
+
+int table_index(std::uint32_t player) {
+    for (std::uint32_t index = 0u; index < kPlayers; ++index) {
+        if (table_player(index) == player) return static_cast<int>(index);
+    }
+    return -1;
+}
+
+// The song asked of a player of the game goes to that player itself, or to an extra one.
+void went(std::uint32_t player, std::uint32_t song, std::uint32_t to) {
+    const int index = table_index(player);
+    if (index < 0) return;
+    std::uint32_t where = 0u;
+    for (std::uint32_t extra_index = 0u; extra_index < kExtraCount; ++extra_index) {
+        if (to == kExtras + extra_index * kExtraSize) where = extra_index + 1u;
+    }
+    write8(kLastWent + static_cast<std::uint32_t>(index), where);
+    msa::write32(kLastSong + static_cast<std::uint32_t>(index) * 4u, song);
 }
 
 // If a voice of its tracks still sounds. A track that ended has let go of its voices, and nothing can cut those.
@@ -102,8 +128,16 @@ bool part_of_a_burst(std::uint32_t song) {
     return false;
 }
 
-void song_starts(std::uint32_t) {
+void choose_player(std::uint32_t);
+
+void song_starts(std::uint32_t pc) {
     if (!g_on) return;
+    const std::uint32_t player = g_cpu.R[0], song = g_cpu.R[1];
+    choose_player(pc);
+    if (g_cpu.R[0] != kNoPlayer) went(player, song, g_cpu.R[0]);
+}
+
+void choose_player(std::uint32_t) {
     const std::uint32_t player = g_cpu.R[0], song = g_cpu.R[1];
     if (!effects_player(player)) return;
     if (player != table_player(kGunsPlayer) && part_of_a_burst(song)) {
@@ -156,6 +190,18 @@ void song_stops(std::uint32_t) {
     }
 }
 
+// A player of the game fades out: its last song, if it went to an extra one and is still there, stops with it.
+void fades_out(std::uint32_t) {
+    if (!g_on) return;
+    const int index = table_index(g_cpu.R[0]);
+    if (index < 0) return;
+    const std::uint32_t where = msa::read8(kLastWent + static_cast<std::uint32_t>(index));
+    if (where == 0u || where > kExtraCount) return;
+    const std::uint32_t player = extra(where - 1u);
+    if (msa::read32(player + kPlayerSong) == msa::read32(kLastSong + static_cast<std::uint32_t>(index) * 4u)) stop_player(player);
+    write8(kLastWent + static_cast<std::uint32_t>(index), 0u);
+}
+
 void all_stop(std::uint32_t) {
     for (std::uint32_t index = 0u; index < kExtraCount; ++index) stop_player(extra(index));
 }
@@ -172,6 +218,7 @@ void install() {
     msa::before(kStopSong, song_stops);
     msa::before(kStopAll, all_stop);
     msa::before(kContinueAll, all_continue);
+    msa::before(kFadeOut, fades_out);
 }
 
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
