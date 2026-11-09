@@ -591,7 +591,7 @@ Row g_rows[] = {
     {"Lives", "arcade.lives", Kind::Number, When::NextMission, 1, 9, 3, "How many lives a mission starts with."},
     {"Continues", "arcade.continues", Kind::Number, When::NextMission, -1, 9, 3, "How many continues a mission has. INF is as many as you want."},
     {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
-    {"Game fixes", "features.game_fixes", Kind::OnOff, When::Now, 0, 1, 1, "No stop at the way out down the stairs of Mission 5 part 10."},
+    {"Game fixes", "features.game_fixes", Kind::OnOff, When::Now, 0, 1, 1, "No stop at the stairs of Mission 5 part 10, and the holes of the Dungeon fall out of view."},
     {"Two players (test)", "features.two_players", Kind::OnOff, When::Now, 0, 1, 0, "A second soldier joins with Start on another control. With one pad, player one has the keys."},
     {"Second soldier", "two_players.soldier", Kind::Choice, When::NextMission, 0, 1, 1, "Who the second player is, from the next time they join.", kSecondSoldiers},
     {"Bubble", "features.bubble", Kind::OnOff, When::Now, 0, 1, 1, "Whoever the camera leaves out shows in a little bubble, with the ground they are on."},

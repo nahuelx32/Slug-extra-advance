@@ -4,6 +4,12 @@
 // leaves when the feet are in a smaller box, data +4 to +0xA: x -4, y 0, width 8, height 100, from its place, with Y up. The stairs end at y 9, 4 rows under it,
 // so the player never got in and it left by its timer, 60 steps after the touch, after going back and forth past x 284 (see the ways out in CLAUDE.md). Here
 // that box starts 8 rows lower, in that part alone.
+//
+// The holes of the Dungeon. Six of its parts have a way out at the bottom of a shaft, at y 0 with a box 100 wide and 8 or 16 tall, and part 29 ends the
+// mission when the player falls under the GBA's picture (level 81's own step, 0x08001C68). The shaft has a floor in the world's last row of tiles, which the
+// GBA's picture never showed: the player landed there, walked to the way out and stood still while the next part loaded, or posed for the mission's end,
+// all in plain view at the bottom of the canvas. So in those shafts that row has nothing, the way out goes down kDrop rows with a box that reaches far under
+// it, and part 29 ends the mission once the player is that low. The player falls out of the view before any of it, as on the GBA.
 #include "mods.h"
 
 namespace {
@@ -16,7 +22,62 @@ constexpr std::uint32_t kBoxPlace = 4u, kBoxSize = 8u;
 constexpr std::uint32_t kGameBoxPlace = 0x0000FFFCu, kGameBoxSize = 0x00640008u;  // x -4, y 0; width 8, height 100.
 constexpr std::uint32_t kLowerBoxPlace = 0xFFF8FFFCu, kLowerBoxSize = 0x006C0008u;  // x -4, y -8; width 8, height 108.
 
+constexpr std::uint32_t kLevels = 0x0809CB04u, kLevelSize = 0x24u, kLevelRegions = 0xCu;
+constexpr std::uint32_t kLayers = 0x03002BB0u, kLayerRegions = 0x10u, kLayerWorldHeight = 0x81Cu;
+// A body's place is +0 and +4 from its parent's (the map, for these), and +0x14 and +0x18 in the world, made from it each step; +0x20 is the last y.
+constexpr std::uint32_t kPlayer = 0x020048A0u, kActorBody = 0xA4u, kBodyLocalY = 4u, kBodyY = 0x18u, kBodyPreviousY = 0x20u;
+// Under the world's bottom: the canvas shows at most 64 rows under the GBA's picture, and a soldier is about 40 tall over its feet.
+constexpr int kDrop = 80;
+
+// The shafts, by level: from where to where the floor at their bottom goes, read from the ROM's maps (see "The holes of the Dungeon" in CLAUDE.md).
+struct Shaft {
+    std::uint32_t level;
+    int left, right;
+};
+constexpr Shaft kShafts[] = {
+    {55, 54, 154}, {57, 214, 314}, {59, 214, 314}, {68, 210, 310}, {84, 140, 240}, {93, 206, 306},  // Ways out, 50 to each side of them.
+    {81, 56, 136},  // Part 29, the end of the Dungeon.
+};
+constexpr std::uint32_t kEndLevel = 81u;
+// Level 81's step: 0x08001C78 runs with r4 at 2 each step, and in its state 1 (byte 0x03000A78) ends the mission when the camera is over the player.
+constexpr std::uint32_t kEndStepTest = 0x08001C78u, kEndStepState = 0x03000A78u;
+// The end of 0x08000EC4, which reads the map: r7 has the word, r12 the x and r5 the row from the top.
+constexpr std::uint32_t kMapRead = 0x08000F64u;
+// The way out's state, each step, with the actor in r0.
+constexpr std::uint32_t kWayOutStep = 0x0805AEACu;
+constexpr std::uint32_t kWayBoxX = 4u, kWayBoxY = 6u, kWayBoxWidth = 8u, kWayBoxHeight = 0xAu;
+constexpr int kFarUnder = 1000;
+// Under the world nothing stops a soldier sideways, and one that jumps in drifts as it falls: measured in part 32, 30 pixels past the floor's end by the
+// time it was 80 under it. So no pit, and the way out's box, reach this much further to each side than the floor at the bottom of the shaft.
+constexpr int kDrift = 100;
+// 0x08008C48(x): how low the player can go at x, from pairs at [0x03002270], or 0 with none. Lower is a pit, and its state, 0x08016BB9, waits there
+// for the controls the way out has taken: in a shaft it is far under the way out.
+constexpr std::uint32_t kPitHeight = 0x08008C48u;
+
 bool g_on = false;
+
+int s16(std::uint32_t address) { return static_cast<std::int16_t>(msa::read16(address)); }
+
+void write16(std::uint32_t address, int value) {
+    const std::uint32_t word = address & ~3u, shift = (address & 2u) * 8u;
+    msa::write32(word, (msa::read32(word) & ~(0xFFFFu << shift)) | (static_cast<std::uint32_t>(value & 0xFFFF) << shift));
+}
+
+std::uint32_t regions_of(std::uint32_t level) { return msa::read32(msa::read32(kLevels + level * kLevelSize) + kLevelRegions); }
+
+// The shaft of the level being played, or null.
+const Shaft* shaft_here() {
+    static std::uint32_t s_regions = 0u;
+    static const Shaft* s_shaft = nullptr;
+    const std::uint32_t regions = msa::read32(kLayers + kLayerRegions);
+    if (regions == s_regions) return s_shaft;
+    s_regions = regions;
+    s_shaft = nullptr;
+    for (const Shaft& shaft : kShafts) {
+        if (regions_of(shaft.level) == regions) s_shaft = &shaft;
+    }
+    return s_shaft;
+}
 
 void way_out_tested(std::uint32_t) {
     if (!g_on) return;
@@ -28,8 +89,56 @@ void way_out_tested(std::uint32_t) {
     msa::write32(data + kBoxSize, kLowerBoxSize);
 }
 
+void map_word(std::uint32_t) {
+    if (!g_on || g_cpu.R[7] == 0u) return;
+    const Shaft* shaft = shaft_here();
+    if (shaft == nullptr) return;
+    const int x = static_cast<int>(g_cpu.R[12] & 0xFFFFu);
+    const int y = msa::read16(kLayers + kLayerWorldHeight) - 1 - static_cast<int>(g_cpu.R[5] & 0xFFFFu);
+    if (y >= 0 && y < 8 && x >= shaft->left && x < shaft->right) g_cpu.R[7] = 0u;
+}
+
+// A way out at the bottom of a shaft goes down, once, with its box from there to far under it.
+void way_out_steps(std::uint32_t) {
+    if (!g_on) return;
+    const Shaft* shaft = shaft_here();
+    if (shaft == nullptr || shaft->level == kEndLevel) return;
+    const std::uint32_t actor = g_cpu.R[0], data = msa::read32(actor + kActorData), body = msa::read32(actor + kActorBody);
+    if (s16(data + kWayBoxX) != -50 || s16(data + kWayBoxWidth) != 100 || s16(data + kWayBoxY) != 0 || s16(data + kWayBoxHeight) > 16) return;
+    if (static_cast<std::int32_t>(msa::read32(body + kBodyY)) >> 16 != 0) return;
+    msa::write32(body + kBodyLocalY, static_cast<std::uint32_t>(-kDrop) << 16);
+    msa::write32(body + kBodyY, static_cast<std::uint32_t>(-kDrop) << 16);
+    msa::write32(body + kBodyPreviousY, static_cast<std::uint32_t>(-kDrop) << 16);
+    write16(data + kWayBoxX, -50 - kDrift);
+    write16(data + kWayBoxWidth, 100 + 2 * kDrift);
+    write16(data + kWayBoxY, -kFarUnder);
+    write16(data + kWayBoxHeight, kFarUnder);
+}
+
+bool pit_height(std::uint32_t, ArmCpuState* cpu) {
+    if (!g_on) return false;
+    const Shaft* shaft = shaft_here();
+    const int x = static_cast<std::int16_t>(cpu->R[0] & 0xFFFFu);
+    if (shaft == nullptr || x < shaft->left - kDrift || x >= shaft->right + kDrift) return false;
+    cpu->R[0] = static_cast<std::uint32_t>(-2 * kFarUnder);
+    msa::guest_return(cpu);
+    return true;
+}
+
+// Part 29: not yet the mission's end while the player has not fallen that low.
+void end_step(std::uint32_t) {
+    if (!g_on || g_cpu.R[4] != 2u || msa::read8(kEndStepState) != 1u) return;
+    if (regions_of(kEndLevel) != msa::read32(kLayers + kLayerRegions)) return;
+    const int feet = static_cast<std::int32_t>(msa::read32(msa::read32(kPlayer + kActorBody) + kBodyY)) >> 16;
+    if (feet > -kDrop) g_cpu.R[4] = 3u;
+}
+
 void install() {
     msa::before(kWayOutTest, way_out_tested);
+    msa::before(kMapRead, map_word);
+    msa::before(kWayOutStep, way_out_steps);
+    msa::before(kEndStepTest, end_step);
+    msa::replace("game_fixes_pit", kPitHeight, pit_height);
 }
 
 void changed(bool on) {
