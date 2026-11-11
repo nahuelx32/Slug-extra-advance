@@ -25,6 +25,22 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-11-11
 
+### The menus are made of the game's own art, for the new size
+
+- As the player asked: File Select and Base Camp, with its cards, its prisoners and its questions, are no longer plain letters in a window. They are the game's own pieces, its title, its buttons, its rows, its panel, its bars and its cursors, at other places, for a picture 80 wider and 64 taller. The back is still the plain one, until the player's own.
+- Base Camp: its title and five buttons at the left, 30 apart where they were 24, and its panel as large as the rest of the screen leaves, 203 by 190 where it was 134 by 154, with its picture inside twice as large. The cards and the prisoners are written larger in it, with the game's own arrow and box around the one chosen, as wide as the panel, and BACK and NEXT, or YES and NO, at its bottom corners. A card has its picture, its arrows and its ON and OFF in the middle.
+- File Select: its rows reach both sides of the screen, with what each holds in the middle, and DELETE and COPY at the bottom. Difficulty has a box around NORMAL or HARD, as the game's. OPTION's row, which had the game's one option, says what the options have, as its A opens them.
+- The map of the missions, as the player asked, has a frame around it, that of Base Camp's panel, on the same back as the title. So do a mission's picture as it starts and Mission Failed, whose two choices are in a box with that frame too.
+- A menu on its way out stays as it is while the screen fades, where Base Camp showed another back for those frames.
+- Seen in pictures with no window, on a copy of the player's save: every screen of File Select (a file, a new one, Difficulty, OPTION, delete and copy with their questions), of Base Camp (cards, a card, prisoners, save, saved, quit, Proceed), the map, a mission's start and Mission Failed, and frame by frame from Base Camp to the map and to a mission, and into Mission Failed. The windowed path's test ends well. Not played. Not seen: "You got a card" and the mission's end, which stay as they were, and the buttons' pictures in the hints, which need a window.
+
+### The final boss is not cut at its top, and the train's beam reaches the top
+
+- Fixed, the player's two bug marks at the final boss: in its two attacks with no platforms it came down so low that the top of its art showed cut by a straight line, 20 to 30 rows under the top of the view. It is a layer whose art ends there, as the GBA's picture never showed it. Read from the ROM: it comes down to y 56 and wanders 8 around it. Now, as the player proposed, it comes down to y 88, where the cut is over the view. Measured from the mark's states: it stays at y 82 to 93 where it was at 49 to 62, and goes back up to 152 as before. Seen in pictures: no cut.
+- And, also as the player proposed, to make up for it being further away: the rays that bounce, in the first of those attacks, are half as many again. Measured: 3 every 32 steps, where they were 2.
+- Fixed, the player's bug mark at Mission 3's boss, the train: its beam ended in a straight cut 32 rows under the top of the view. Read from the ROM: it is two pieces one over the other, each a sprite drawn twice as tall, which is the most the GBA can, up to the top of its picture. Now a third piece goes over them, and what the beam hits is 40 rows taller, with it. Seen in pictures from the mark's state: it reaches the top of the view. The taller hit was read back from memory, not tried with a soldier in it.
+- All in `game_fixes`, which the options turn off: the boss comes down to y 50 again with it off (measured). The windowed path's test ends well. Not played.
+
 ### The gunner's bullets reach the edge, and the final boss's balls reach the floor
 
 - Fixed, the player's bug marks in Mission 5 part 15: the bullets of the gunner there went away in plain view, 252 pixels from the camera, so nothing reached who stood at the right edge of the view, up to 280 and more. They have a test of their own for that, by the GBA's screen (`0x080553F8`: over 255 from the camera). Now they go away 16 pixels past the view's edge (`view.cpp`, `gunner_bullet_test`). Measured from the mark's state: gone at x 268 in the world before and at 333 now, with the view ending at 320, and the same as before with `view` off.

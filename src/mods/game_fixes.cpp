@@ -17,9 +17,20 @@
 // reach. On the GBA nobody stayed there, as the boss was off the picture and nothing off it can be hit. The taller view shows the boss from the floor, and its
 // eye could be hit from there with nothing to fear. So, as the player asked: each ball goes down as far as the floor, sideways as fast as in Hard, and there
 // are twice as many, one every 10 steps and 32 of them, so the attack lasts the same.
+//
+// The final boss, low. For its two attacks with no platforms it comes down to y 56 (0x0806E422, its data +0x1C, the place it wanders around) and goes back to
+// y 152. It is a layer, 256 by 144, whose art is cut at its top by a straight line, 16 rows over that place: the GBA's picture ended before it. The taller
+// view showed the cut, 20 to 30 rows under its top. So it comes down to y 88, where the cut is over the view, and to make up for the way, as the player
+// asked, the rays that bounce, one every 16 steps of its blue eye (0x0806F87C), are half as many again: one more every 32.
+//
+// The beam of Mission 3's boss. Its cannon makes it of two pieces, 104 and 136 over itself (0x08069ABA, first state 0x08069CDC), each a sprite 16 tall drawn
+// twice as tall, the most the GBA can, and hits with a box up to 160 over itself (the record at 0x083CB8E4). That ended at the top of the GBA's picture, and
+// 32 rows under the view's. So a third piece goes over those, and the box is 40 taller, in the copy of the ROM in memory.
 #include <cmath>
 
+#include "gba_bus.h"
 #include "mods.h"
+#include "runtime_bus_bridge.h"
 
 namespace {
 
@@ -74,7 +85,21 @@ constexpr int kBallLowest = 36;        // Over the floor at y 24: where a soldie
 // A byte of this file's own, in memory that a saved state brings (zero in 201 recorded states from 0x0200E2B0 up): which ball of each pair this is.
 constexpr std::uint32_t kKeptBallOdd = 0x0200E2F0u;
 
+constexpr std::uint32_t kBossHomeSet = 0x0806E42Cu;  // Right after the low place is written: r6 the boss's data.
+constexpr std::uint32_t kBossHomeY = 0x1Cu;
+constexpr std::int32_t kBossLow = 56 << 16, kBossRaised = 88 << 16;
+constexpr std::uint32_t kBounceTimed = 0x0806F87Cu;  // The blue eye's step, when it is not sweeping: r2 its timer, and a ray when its low 4 bits are 0.
+
+constexpr std::uint32_t kBeamPiecesMade = 0x08069AF6u;  // After the second piece is placed: r5 the cannon's data, r7 the cannon.
+constexpr std::uint32_t kNewActor = 0x080041E0u, kNoActor = 0x020004E0u, kPlaceFromParent = 0x08006E70u, kBeamPiece = 0x08069CDDu, kActorParent = 0x14u;
+constexpr int kBeamThirdPiece = 0xA8;
+constexpr std::uint32_t kBeamBoxHeight = 0x083CB8E4u + 6u, kRomBase = 0x08000000u;
+constexpr std::uint16_t kBeamHeight = 94u, kBeamTaller = 134u;
+// A call to the game's code that comes back here, as a guest BL would, with a return address that is nowhere in the game.
+constexpr std::uint32_t kReturnsHere = 0xF0000001u;
+
 bool g_on = false;
+bool g_beam_box_set = false;
 
 int s16(std::uint32_t address) { return static_cast<std::int16_t>(msa::read16(address)); }
 
@@ -181,7 +206,59 @@ void ball_made(std::uint32_t) {
     if (odd != 0u && msa::read16(data + kBossBalls) > 0u) write16(data + kBossBalls, static_cast<int>(msa::read16(data + kBossBalls)) - 1);
 }
 
+void boss_home_set(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t data = g_cpu.R[6];
+    if (static_cast<std::int32_t>(msa::read32(data + kBossHomeY)) == kBossLow) msa::write32(data + kBossHomeY, static_cast<std::uint32_t>(kBossRaised));
+}
+
+void bounce_timed(std::uint32_t) {
+    if (g_on && (g_cpu.R[2] & 0x1Fu) == 8u) g_cpu.R[2] = 0u;
+}
+
+std::uint32_t guest_call(std::uint32_t target, std::uint32_t r0, std::uint32_t r1, std::uint32_t r2) {
+    const ArmCpuState saved = g_cpu;
+    g_cpu.R[0] = r0;
+    g_cpu.R[1] = r1;
+    g_cpu.R[2] = r2;
+    g_cpu.R[14] = kReturnsHere;
+    g_cpu.R[15] = target;
+    runtime_call_push_return(kReturnsHere);
+    runtime_dispatch(target);
+    runtime_call_cancel_return(kReturnsHere);
+    const std::uint32_t result = g_cpu.R[0];
+    g_cpu = saved;
+    return result;
+}
+
+void beam_pieces_made(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t shared = msa::read32(g_cpu.R[5]);
+    const std::uint32_t piece = guest_call(kNewActor, msa::read32(g_cpu.R[7] + kActorParent), kBeamPiece, 0u);
+    if (piece == 0u || piece == kNoActor) return;
+    guest_call(kPlaceFromParent, piece, 0u, static_cast<std::uint32_t>(kBeamThirdPiece));
+    msa::write32(msa::read32(piece + kActorData), shared);
+}
+
+// There is no machine yet when features install, so the box is set on a frame, and again when this is turned on or off.
+void set_beam_box() {
+    const gba::GbaBus* bus = gbarecomp::active_bus();
+    if (bus == nullptr || kBeamBoxHeight - kRomBase + 2u > bus->rom_size()) return;
+    std::uint8_t* rom = const_cast<std::uint8_t*>(bus->rom_ptr());
+    const std::uint16_t height = g_on ? kBeamTaller : kBeamHeight;
+    rom[kBeamBoxHeight - kRomBase] = static_cast<std::uint8_t>(height);
+    rom[kBeamBoxHeight - kRomBase + 1u] = static_cast<std::uint8_t>(height >> 8);
+    g_beam_box_set = true;
+}
+
+void frame(const gbarecomp::ExtendedViewFrameInfo&) {
+    if (!g_beam_box_set) set_beam_box();
+}
+
 void install() {
+    msa::before(kBossHomeSet, boss_home_set);
+    msa::before(kBounceTimed, bounce_timed);
+    msa::before(kBeamPiecesMade, beam_pieces_made);
     msa::before(kBallSpeedSet, ball_starts);
     msa::before(kBallWaits, ball_waits);
     msa::before(kBallMade, ball_made);
@@ -194,8 +271,9 @@ void install() {
 
 void changed(bool on) {
     g_on = on;
+    set_beam_box();
 }
 
 }  // namespace
 
-MSA_LIVE_FEATURE(game_fixes, "game_fixes", nullptr, install, nullptr, changed);
+MSA_LIVE_FEATURE(game_fixes, "game_fixes", nullptr, install, frame, changed);
