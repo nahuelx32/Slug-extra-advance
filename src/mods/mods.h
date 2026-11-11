@@ -176,6 +176,8 @@ void stop_sound(const char* name);
 void score_continue(int who);
 // Its score back to 0, for one out of the game as its countdown ran out. From score.cpp.
 void score_reset(int who);
+// An enemy made as a level's script makes one, by its type, at a place of the world, in no group. Only from a hook in the game's logic. Its actor, or 0. From test_rooms.cpp.
+std::uint32_t spawn_enemy(std::uint32_t type, int x, int y);
 // What the game's map says about a point, with Y growing up: 0 if nothing is there. From view.cpp.
 std::uint16_t map_flags_at(int x, int y);
 

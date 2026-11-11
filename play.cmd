@@ -4,6 +4,7 @@ rem interpreter and is listed in logs\misses_play.toml.frag when the window clos
 cd /d "%~dp0"
 copy /y keybinds.ini build\keybinds.ini >nul
 copy /y settings.ini build\settings.ini >nul
+if exist arcade_difficulty.ini copy /y arcade_difficulty.ini build\arcade_difficulty.ini >nul
 copy /y palettes.txt build\palettes.txt >nul
 if exist gamecontrollerdb.txt copy /y gamecontrollerdb.txt build\gamecontrollerdb.txt >nul
 set "PATH=C:\msys64\mingw64\bin;%PATH%"

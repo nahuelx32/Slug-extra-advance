@@ -100,7 +100,7 @@ def install_settings():
     """The game reads its controls and settings from next to the exe, and build/ can be deleted at any time."""
     if os.path.isdir(os.path.join(ROOT, "art", "palettes")):
         run(sys.executable, "-I", os.path.join(ROOT, "tools", "palettes_from_art.py"))
-    for name in ("keybinds.ini", "settings.ini", "palettes.txt", "gamecontrollerdb.txt"):
+    for name in ("keybinds.ini", "settings.ini", "arcade_difficulty.ini", "palettes.txt", "gamecontrollerdb.txt"):
         if os.path.exists(os.path.join(ROOT, name)):
             shutil.copy2(os.path.join(ROOT, name), os.path.join(BUILD, name))
     if os.path.isdir(os.path.join(ROOT, "art", "scenery")):

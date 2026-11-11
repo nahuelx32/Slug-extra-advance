@@ -339,6 +339,11 @@ int msa::room_how_many() {
     return static_cast<int>(msa::read32(kHowMany));
 }
 
+std::uint32_t msa::spawn_enemy(std::uint32_t type, int x, int y) {
+    read_records();
+    return spawn(type, x, y);
+}
+
 void msa::room_change_how_many(int change) {
     const int now = static_cast<int>(msa::read32(kHowMany)) + change;
     msa::write32(kHowMany, static_cast<std::uint32_t>(now < 0 ? 0 : now > static_cast<int>(kActorSlots) ? static_cast<int>(kActorSlots) : now));

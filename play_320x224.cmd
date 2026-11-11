@@ -4,6 +4,7 @@ rem An argument goes straight to a part of the game: 3:0 is the first part of Mi
 cd /d "%~dp0"
 copy /y keybinds.ini build\keybinds.ini >nul
 copy /y settings.ini build\settings.ini >nul
+if exist arcade_difficulty.ini copy /y arcade_difficulty.ini build\arcade_difficulty.ini >nul
 rem The pictures in art turn into what the game reads, with the Python that the libraries in .pylib are built for. A double click may not have python on its PATH.
 set "PY=py -3.14"
 %PY% --version >nul 2>&1 || set "PY=python"
