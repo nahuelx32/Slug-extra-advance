@@ -760,6 +760,11 @@ enum class When { Now, NextMission, Restart };
 constexpr const char* kWindowModes[] = {"WINDOW", "BORDER", "FULL"};
 constexpr const char* kSecondSoldiers[] = {"WALTER", "TYRA"};
 constexpr const char* kIconChoices[] = {"AUTO", "XBOX", "PLAYSTATION", "SWITCH", "KEYBOARD"};
+constexpr const char* kDifficulties[] = {"NORMAL", "HARD"};
+// The game's difficulty: a byte of the file in play, 0 for Normal, which File Select's Difficulty writes (0x08007A5C) and the game saves and loads with the file. At each
+// mission's start 0x08007A04 makes the rank from it, 3 or 8, which is all that enemies and bosses read. This row is not a setting: it is that byte, and the rank at once.
+constexpr const char* kDifficultyKey = "save.difficulty";
+constexpr std::uint32_t kDifficultyByte = 0x0200CD6Au, kRank = 0x030047C0u, kRankNormal = 3u, kRankHard = 8u;
 
 struct Row {
     const char* label;
@@ -788,6 +793,7 @@ Row g_rows[] = {
     {"Default controls", "", Kind::Action, When::Now, 0, 0, 0, "Jump, fire, grenade and the menu buttons of the player shown as they came, on the pad and the keyboard."},
     {"GAMEPLAY", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
     {"Arcade rules", "features.arcade_life", Kind::OnOff, When::Now, 0, 1, 1, "One hit kills, lives, continues and the signs on vehicles. Off, the game's life bar."},
+    {"Difficulty", kDifficultyKey, Kind::Choice, When::Now, 0, 1, 0, "Normal or Hard, for the file in play: how often enemies attack. Saved with it.", kDifficulties},
     {"Lives", "arcade.lives", Kind::Number, When::NextMission, 1, 9, 3, "How many lives a mission starts with."},
     {"Continues", "arcade.continues", Kind::Number, When::NextMission, -1, 9, 3, "How many continues a mission has. INF is as many as you want."},
     {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
@@ -841,6 +847,10 @@ const char* feature_of(const Row& row) {
 void read_rows() {
     for (Row& row : g_rows) {
         if (!row.key || row.kind == Kind::Control || row.kind == Kind::Action) continue;
+        if (row.key == kDifficultyKey) {
+            row.value = gbarecomp::active_bus() != nullptr && msa::read8(kDifficultyByte) != 0u ? 1 : 0;
+            continue;
+        }
         const std::string text = msa::setting(row.key);
         row.value = text.empty() ? row.otherwise : std::atoi(text.c_str());
         row.value = std::clamp(row.value, row.low, row.high);
@@ -849,7 +859,14 @@ void read_rows() {
 
 void change_row(Row& row, int by) {
     const int range = row.high - row.low + 1;
+    // In File Select no file is in play yet: choosing one loads its own difficulty, and a new one asks for it.
+    if (row.key == kDifficultyKey && msa::read32(kSceneActor + kActorState) == kSceneFiles) return;
     row.value = row.low + (((row.value - row.low + by) % range) + range) % range;
+    if (row.key == kDifficultyKey) {
+        write_byte(kDifficultyByte, static_cast<std::uint32_t>(row.value));
+        write_byte(kRank, row.value != 0 ? kRankHard : kRankNormal);
+        return;
+    }
     msa::save_setting(row.key, std::to_string(row.value));
     if (const char* feature = feature_of(row)) {
         if (row.when == When::Now) msa::set_feature(feature, row.value != 0);
@@ -858,6 +875,7 @@ void change_row(Row& row, int by) {
 
 std::string value_text(const Row& row) {
     if (row.kind == Kind::OnOff) return row.value != 0 ? "ON" : "OFF";
+    if (row.key == kDifficultyKey && msa::read32(kSceneActor + kActorState) == kSceneFiles) return "BY FILE";
     if (row.kind == Kind::Choice) return row.names[row.value];
     if (row.value < 0) return "INF";
     if (std::string(row.key) == "window.scale") return "x" + std::to_string(row.value);

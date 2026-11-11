@@ -25,6 +25,18 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-11-11
 
+### Difficulty in the options, and marks for attacks
+
+- New, as the player asked: `Difficulty` in the options, GAMEPLAY, NORMAL or HARD, for the file in play. The game only asked for it when a file was made. Read from the ROM: it is one byte of the file, and from it the game makes one number at each mission's start, a rank of 3 or 8, which is all that enemies and bosses go by, for how often and how fast they attack. Nothing else reads it: no cards, prisoners or stages depend on it, so changing it in the middle of a game breaks nothing. The row writes that byte, and the rank at once, so it changes from that moment, and the game keeps it in the file the next time it saves. In File Select, with no file in play, it says BY FILE and does not change.
+- Measured with no window, in Mission 1 from the pause: the byte went 0, 1, 0, 1 and the rank 3, 8, 3, 8 with the row, and in File Select the byte stayed. Not played, and how the game feels after a change was not measured.
+- New: marks for attacks, for the arcade's difficulty that the player plans. F10 or L3 (`[debug] attack_key`, `attack_pad`) opens one and the next press closes it, as F9 and R3 do for bugs, with the same states and `mark.txt`, in `build/diagnostics/attacks`, and a sign that says ATTACK. Measured with no window, with a key and a virtual pad: F10 opened one and L3 closed it, 18 states, and R3 still marked a bug, in its own folder.
+
+### The soldier does not come back inside after the Dungeon's end
+
+- Fixed, the player's bug mark in the Dungeon's last room: after falling down its hole, which wins the mission, the soldier was standing inside the room again as the points were counted. The mark's states show why: the tally holds the mission's end for seconds, the soldier went on falling all that time, and at 2000 rows under the world, which is where those shafts have their pit since 2026-11-09, the fall was a pit, so the arcade's lives brought the soldier back on the last floor. On the GBA the mission ended before any of that.
+- Now who falls down one of those shafts stays 600 rows under the world, out of the view (`game_fixes.cpp`, `hold_under`, each frame, for both players).
+- Measured from the mark's state: the soldier stays at y -600, falling, through the whole tally, and Base Camp comes, where in the mark it stood at 158,112 four seconds after the fall. Seen in pictures. The windowed path's test ends well. Not played.
+
 ### The menus are made of the game's own art, for the new size
 
 - As the player asked: File Select and Base Camp, with its cards, its prisoners and its questions, are no longer plain letters in a window. They are the game's own pieces, its title, its buttons, its rows, its panel, its bars and its cursors, at other places, for a picture 80 wider and 64 taller. The back is still the plain one, until the player's own.

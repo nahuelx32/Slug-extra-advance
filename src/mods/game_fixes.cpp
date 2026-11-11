@@ -48,6 +48,8 @@ constexpr std::uint32_t kLayers = 0x03002BB0u, kLayerRegions = 0x10u, kLayerWorl
 constexpr std::uint32_t kPlayer = 0x020048A0u, kActorBody = 0xA4u, kBodyLocalY = 4u, kBodyY = 0x18u, kBodyPreviousY = 0x20u;
 // Under the world's bottom: the canvas shows at most 64 rows under the GBA's picture, and a soldier is about 40 tall over its feet.
 constexpr int kDrop = 80;
+constexpr int kHeldUnder = 600;  // Past where a way out is touched, and far over the pit's 2000.
+constexpr std::uint32_t kManagerState = 8u, kFreeState = 0x080040A9u;
 
 // The shafts, by level: from where to where the floor at their bottom goes, read from the ROM's maps (see "The holes of the Dungeon" in CLAUDE.md).
 struct Shaft {
@@ -251,8 +253,19 @@ void set_beam_box() {
     g_beam_box_set = true;
 }
 
+// Who has fallen down a shaft stays there, under the view. At the Dungeon's end the mission is won as the soldier falls, and the tally holds that end for
+// seconds: at 2000 under the world the fall was a pit, which with the arcade's lives brought the soldier back, standing inside, as the points were counted.
+void hold_under(std::uint32_t actor) {
+    const std::uint32_t body = actor != 0u ? msa::read32(actor + kActorBody) : 0u;
+    if (body == 0u || (static_cast<std::int32_t>(msa::read32(body + kBodyLocalY)) >> 16) >= -kHeldUnder) return;
+    for (const std::uint32_t place : {kBodyLocalY, kBodyY, kBodyPreviousY}) msa::write32(body + place, static_cast<std::uint32_t>(-kHeldUnder) << 16);
+}
+
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if (!g_beam_box_set) set_beam_box();
+    if (!g_on || msa::read32(kLevelManager + kManagerState) == kFreeState || shaft_here() == nullptr) return;
+    hold_under(kPlayer);
+    hold_under(msa::second_soldier());
 }
 
 void install() {

@@ -2,6 +2,7 @@
 // diagnostics/bugs next to the exe, with mark.txt, what the game was doing at each press, and saved states: from the rewind history, one a
 // second from 10 seconds before the start, and on to the end, and one of each press. savestate_load takes them. A sign in the corner says it.
 // Also here, the rewind's history, 60 seconds by default ([debug] rewind_seconds), which the framework had at 0, so its control did nothing.
+// A second kind of mark, F10 or L3, is for an attack of an enemy or a boss that the player wants changed: the same, in diagnostics/attacks.
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -26,18 +27,19 @@ constexpr int kSecondsBefore = 10, kFramesBetween = 60, kSignFrames = 180;
 constexpr int kWidth = 320, kHeight = 224, kSignHeight = 12;
 constexpr std::uint16_t kDraws = 0x8000u, kRed = kDraws | 0x001Fu, kBlack = kDraws;
 
-std::string g_key = "F9";
-std::string g_pad = "r3";
-bool g_was_down = false;
-
-struct Mark {
-    bool open = false;
-    int number = 0;
+// A kind of mark: its key and its control, its folder, and the one open, if one is.
+struct Marks {
+    const char* name;    // In its folders' names and in the log.
+    const char* sign;    // On screen.
+    const char* folder;  // In diagnostics.
+    std::string key, pad;
+    bool was_down = false, open = false;
+    int number = 0, count = 0;
     std::uint64_t start_frame = 0;
     std::string dir;
 };
-Mark g_mark;
-int g_marks = 0;
+Marks g_bugs{"bug", "BUG", "bugs", "F9", "r3"};
+Marks g_attacks{"attack", "ATTACK", "attacks", "F10", "l3"};
 
 // The sign: a row of letters on a dark band, with a red dot while a mark is open.
 std::uint16_t g_sign[kSignHeight][kWidth];
@@ -80,15 +82,15 @@ std::string soldier_text(const char* who, std::uint32_t actor) {
     return out;
 }
 
-void write_line(const char* what, std::uint64_t frame) {
+void write_line(const Marks& marks, const char* what, std::uint64_t frame) {
     const std::uint32_t manager = msa::read32(kLevelManager + kActorData);
     char head[200];
     std::snprintf(head, sizeof head, "%s %s frame %llu step %u mission %u part %u camera %d,%d", what, now_text("%Y-%m-%d %H:%M:%S").c_str(),
                   static_cast<unsigned long long>(frame), msa::read16(kStep), msa::read8(manager + kLoadedMission), msa::read8(manager + kLoadedPart),
                   s16(kCameraX), s16(kCameraY));
-    std::ofstream out(g_mark.dir + "/mark.txt", std::ios::app);
+    std::ofstream out(marks.dir + "/mark.txt", std::ios::app);
     out << head << "\n  " << soldier_text("P1", kPlayer) << "\n  " << soldier_text("P2", msa::second_soldier()) << "\n  segment " << newest_segment() << "\n";
-    std::printf("[bug_marks] %s, bug %d, %s\n", what, g_mark.number, head);
+    std::printf("[bug_marks] %s, %s %d, %s\n", what, marks.name, marks.number, head);
     std::fflush(stdout);
 }
 
@@ -120,33 +122,33 @@ void build_sign(const std::string& words, bool dot) {
     }
 }
 
-void ask_for_states(std::uint64_t since) {
-    gbarecomp::g_runtime_state_dump.dir = g_mark.dir;
+void ask_for_states(const Marks& marks, std::uint64_t since) {
+    gbarecomp::g_runtime_state_dump.dir = marks.dir;
     gbarecomp::g_runtime_state_dump.since = since;
     gbarecomp::g_runtime_state_dump.every = kFramesBetween;
     gbarecomp::g_runtime_state_dump.pending = true;
 }
 
-void pressed(std::uint64_t frame) {
-    if (!g_mark.open) {
-        g_mark.open = true;
-        g_mark.number = ++g_marks;
-        g_mark.start_frame = frame;
-        g_mark.dir = msa::next_to_exe(("diagnostics/bugs/" + now_text("%Y%m%d-%H%M%S") + "-bug" + std::to_string(g_mark.number)).c_str());
+void pressed(Marks& marks, std::uint64_t frame) {
+    if (!marks.open) {
+        marks.open = true;
+        marks.number = ++marks.count;
+        marks.start_frame = frame;
+        marks.dir = msa::next_to_exe((std::string("diagnostics/") + marks.folder + "/" + now_text("%Y%m%d-%H%M%S") + "-" + marks.name + std::to_string(marks.number)).c_str());
         std::error_code ec;
-        std::filesystem::create_directories(g_mark.dir, ec);
-        write_line("start", frame);
+        std::filesystem::create_directories(marks.dir, ec);
+        write_line(marks, "start", frame);
         const std::uint64_t before = static_cast<std::uint64_t>(kSecondsBefore) * 60u;
-        ask_for_states(frame > before ? frame - before : 0u);
-        build_sign("BUG " + std::to_string(g_mark.number), true);
+        ask_for_states(marks, frame > before ? frame - before : 0u);
+        build_sign(std::string(marks.sign) + " " + std::to_string(marks.number), true);
         g_sign_frames = -1;
         return;
     }
     // A rewind in between can take the frame back past the start.
-    g_mark.open = false;
-    write_line("end", frame);
-    ask_for_states(std::min(g_mark.start_frame, frame));
-    build_sign("BUG " + std::to_string(g_mark.number) + " SAVED", false);
+    marks.open = false;
+    write_line(marks, "end", frame);
+    ask_for_states(marks, std::min(marks.start_frame, frame));
+    build_sign(std::string(marks.sign) + " " + std::to_string(marks.number) + " SAVED", false);
     g_sign_frames = kSignFrames;
 }
 
@@ -163,9 +165,13 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
 }
 
 void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
-    const bool down = (!g_key.empty() && host_key_held(g_key.c_str())) || (!g_pad.empty() && host_pad_input_held(g_pad.c_str()));
-    if (down && !g_was_down) pressed(info.frame_count);
-    g_was_down = down;
+    // One at a time: the states of a press are asked for with one request, which the next pump answers.
+    for (Marks* marks : {&g_bugs, &g_attacks}) {
+        const bool down = (!marks->key.empty() && host_key_held(marks->key.c_str())) || (!marks->pad.empty() && host_pad_input_held(marks->pad.c_str()));
+        const bool press = down && !marks->was_down;
+        marks->was_down = down;
+        if (press && !gbarecomp::g_runtime_state_dump.pending) pressed(*marks, info.frame_count);
+    }
     if (g_sign_frames > 0) --g_sign_frames;
 }
 
@@ -176,9 +182,11 @@ void configure(gbarecomp::RunOptions& opts) {
 }
 
 void install() {
-    const std::string key = msa::setting("debug.bug_key"), pad = msa::setting("debug.bug_pad");
-    if (!key.empty()) g_key = key == "none" ? "" : key;
-    if (!pad.empty()) g_pad = pad == "none" ? "" : pad;
+    for (Marks* marks : {&g_bugs, &g_attacks}) {
+        const std::string key = msa::setting((std::string("debug.") + marks->name + "_key").c_str()), pad = msa::setting((std::string("debug.") + marks->name + "_pad").c_str());
+        if (!key.empty()) marks->key = key == "none" ? "" : key;
+        if (!pad.empty()) marks->pad = pad == "none" ? "" : pad;
+    }
     g_next_painter = gba::g_ws_obj_paint_row;
     gba::g_ws_obj_paint_row = paint_row;
 }
