@@ -10,6 +10,15 @@
 // GBA's picture never showed: the player landed there, walked to the way out and stood still while the next part loaded, or posed for the mission's end,
 // all in plain view at the bottom of the canvas. So in those shafts that row has nothing, the way out goes down kDrop rows with a box that reaches far under
 // it, and part 29 ends the mission once the player is that low. The player falls out of the view before any of it, as on the GBA.
+//
+// The final boss's balls. In the fight with the platforms it lets out a ball every 20 steps, 16 of them (0x0806E2D4 on, its data +0x12 the wait and +0xA the
+// count), each one down at an angle of 45 degrees to either side, at 6 pixels a step, or 8 in Hard (0x0806EEF8), slowed by 0x4000 a step until it goes back
+// up and away (state 0x0806EFED). Born at y 160 or so, one straight down gets to y 88, or 32 in Hard, and the rest less: the floor, at y 24, is out of their
+// reach. On the GBA nobody stayed there, as the boss was off the picture and nothing off it can be hit. The taller view shows the boss from the floor, and its
+// eye could be hit from there with nothing to fear. So, as the player asked: each ball goes down as far as the floor, sideways as fast as in Hard, and there
+// are twice as many, one every 10 steps and 32 of them, so the attack lasts the same.
+#include <cmath>
+
 #include "mods.h"
 
 namespace {
@@ -53,6 +62,17 @@ constexpr int kDrift = 100;
 // 0x08008C48(x): how low the player can go at x, from pairs at [0x03002270], or 0 with none. Lower is a pit, and its state, 0x08016BB9, waits there
 // for the controls the way out has taken: in a shaft it is far under the way out.
 constexpr std::uint32_t kPitHeight = 0x08008C48u;
+
+constexpr std::uint32_t kBallSpeedSet = 0x0806EFAAu;  // In the ball's first state, with its speed just written: r5 the ball.
+constexpr std::uint32_t kBallWaits = 0x0806E2D4u;     // Each step of the attack that lets them out: r6 the boss's data.
+constexpr std::uint32_t kBallMade = 0x0806E328u;      // Right after one is made.
+constexpr std::uint32_t kBodySpeedX = 8u, kBodySpeedY = 0xCu;
+constexpr std::uint32_t kBossWait = 0x12u, kBossBalls = 0xAu;
+constexpr std::uint32_t kHard = 0x030047C0u, kHardValue = 8u;
+constexpr double kBallGravity = 0.25;  // 0x4000, in pixels a step each step.
+constexpr int kBallLowest = 36;        // Over the floor at y 24: where a soldier's box is, standing or crouching.
+// A byte of this file's own, in memory that a saved state brings (zero in 201 recorded states from 0x0200E2B0 up): which ball of each pair this is.
+constexpr std::uint32_t kKeptBallOdd = 0x0200E2F0u;
 
 bool g_on = false;
 
@@ -133,7 +153,38 @@ void end_step(std::uint32_t) {
     if (feet > -kDrop) g_cpu.R[4] = 3u;
 }
 
+void ball_starts(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t body = msa::read32(g_cpu.R[5] + kActorBody);
+    if (msa::read8(kHard) != kHardValue) {
+        const std::int32_t sideways = static_cast<std::int32_t>(msa::read32(body + kBodySpeedX));
+        msa::write32(body + kBodySpeedX, static_cast<std::uint32_t>(sideways * 4 / 3));
+    }
+    const int depth = (static_cast<std::int32_t>(msa::read32(body + kBodyLocalY)) >> 16) - kBallLowest;
+    if (depth <= 0) return;
+    const std::int32_t down = static_cast<std::int32_t>(std::sqrt(2.0 * kBallGravity * depth) * 65536.0);
+    if (-down < static_cast<std::int32_t>(msa::read32(body + kBodySpeedY))) msa::write32(body + kBodySpeedY, static_cast<std::uint32_t>(-down));
+}
+
+// The wait counts by two.
+void ball_waits(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t data = g_cpu.R[6];
+    write16(data + kBossWait, static_cast<int>(msa::read16(data + kBossWait)) + 1);
+}
+
+// And the count by halves: every other ball is not counted.
+void ball_made(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t data = g_cpu.R[6], odd = msa::read32(kKeptBallOdd) ^ 1u;
+    msa::write32(kKeptBallOdd, odd);
+    if (odd != 0u && msa::read16(data + kBossBalls) > 0u) write16(data + kBossBalls, static_cast<int>(msa::read16(data + kBossBalls)) - 1);
+}
+
 void install() {
+    msa::before(kBallSpeedSet, ball_starts);
+    msa::before(kBallWaits, ball_waits);
+    msa::before(kBallMade, ball_made);
     msa::before(kWayOutTest, way_out_tested);
     msa::before(kMapRead, map_word);
     msa::before(kWayOutStep, way_out_steps);

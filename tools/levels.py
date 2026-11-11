@@ -105,6 +105,10 @@ def level_palettes(level):
     return found
 
 
+def rgb5(color):
+    return tuple((color >> s) & 31 for s in (0, 5, 10))
+
+
 def rgb(color):
     return tuple(((v << 3) | (v >> 2)) for v in ((color >> s) & 31 for s in (0, 5, 10)))
 

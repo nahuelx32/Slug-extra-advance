@@ -907,6 +907,33 @@ void laser_tested(std::uint32_t) {
     g_tested_laser = 0u;
 }
 
+// The gunner of Mission 5 part 15 (type 0x75) fires bullets in state 0x080553A9, which go away by a test of their own, 0x080553F8: over 255 from the camera
+// sideways, 16 past the GBA's screen, read from the body's x in the world. The canvas goes on to 280, so they went away in plain view, and never reached who
+// stood at its right edge. They now go away 16 past the canvas. As with the lasers, no hook reaches the test, so the x reads as the camera's from the start of
+// the function, and goes back at the start of each of the two blocks it leads to.
+constexpr std::uint32_t kGunnerBulletTest = 0x080553F8u, kGunnerBulletGone = 0x08055422u, kGunnerBulletStays = 0x08055438u;
+constexpr int kGunnerBulletReach = 255, kGunnerBulletPastView = 16;
+std::uint32_t g_tested_bullet = 0u;
+std::int32_t g_tested_bullet_x = 0;
+
+void gunner_bullet_test(std::uint32_t) {
+    LogicCanvas canvas;
+    if (!current_canvas(&canvas)) return;
+    const std::uint32_t body = msa::read32(g_cpu.R[0] + kActorBody);
+    const std::int32_t x = static_cast<std::int32_t>(msa::read32(body + kBodyFixedX));
+    const std::int32_t camera = static_cast<std::int32_t>(msa::read32(kCameraFixedX));
+    if (((x - camera) >> 16) <= kGunnerBulletReach || (x >> 16) > canvas.right + kGunnerBulletPastView) return;
+    g_tested_bullet = body;
+    g_tested_bullet_x = x;
+    msa::write32(body + kBodyFixedX, static_cast<std::uint32_t>(camera));
+}
+
+void gunner_bullet_tested(std::uint32_t) {
+    if (g_tested_bullet == 0u) return;
+    msa::write32(g_tested_bullet + kBodyFixedX, static_cast<std::uint32_t>(g_tested_bullet_x));
+    g_tested_bullet = 0u;
+}
+
 // The game's logic adds one to this counter each time it runs, every other frame. Then 0x0800092C writes
 // the scroll registers, right after the sprites, so the next frame shows that step. While the game is
 // paused it writes them every frame, with nothing new.
@@ -1269,6 +1296,9 @@ void install() {
     msa::before(0x0806FCC8u, laser_away_test);
     msa::before(0x0806FCECu, laser_tested);  // It goes away.
     msa::before(0x0806FCF8u, laser_tested);  // It goes on.
+    msa::before(kGunnerBulletTest, gunner_bullet_test);
+    msa::before(kGunnerBulletGone, gunner_bullet_tested);
+    msa::before(kGunnerBulletStays, gunner_bullet_tested);
     msa::before(0x0800092Cu, map_updated);
     msa::before(kAfterScrollWritten, scroll_written);
     msa::before(kAfterScrollXWritten, scroll_part_written);

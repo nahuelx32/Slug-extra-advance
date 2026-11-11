@@ -12,23 +12,26 @@ Rules set by the player:
 
 ## Next steps
 
-Where things stand at the end of 2026-11-04, in the player's order. The rest of this file has the detail of each item.
+Where things stand at the end of 2026-11-11. The rest of this file has the detail of each item.
 
-1. Done on 2026-11-04: the player played the arcade rules and found them right. Its times feel natural to them as they are, so they stay: a frame of the fall (`kStepsForADeathFrame`, 2 steps), how far back it goes (`kDeathSlide`, 45 pixels), the drop and its crouch (`kStepsOfTheDrop`, 14 steps, a frame each until the last), the turn of a number (`kFramesOfTheTurn`, 10 frames each way) and a frame of the signs (`kStepsForASignFrame`, 2 steps), all in `src/mods/arcade.cpp`.
-2. The new interface, in progress: a new skin over the game's menus, as the player chose, at 320x224 and for now with no art of its own at the back. Done on 2026-11-04, for the player to try: the options menu with all the improvements, the pause, File Select with its questions, Base Camp with its lists, Soldier Select's back, Mission Failed's choices, button icons for each pad, and changing jump, fire and grenade in the options (`CLAUDE.md`, "The interface"). Next: backgrounds of the player's own behind them, the map, the mission's start, "You got a card" and the mission's end.
-3. Sound effects, little by little: an effect's number and a file in its place (item 11). The player will try them later. Done on 2026-11-04, for the player to hear: effects no longer cut each other (`more_sounds`).
-4. The music, last (item 11). The player's SoundFont is something to try for it, also later.
+Done and played: the camera, the settings file, pads, full screen, less input lag, arcade life and continues, lives and continues in the options, two players, and the score with its tally (items 1 to 4, 6 to 8, 15 and 17). On 2026-11-08 the player went through all the missions but the Dungeon from start to end with one player and found them in order.
 
-Along the way, as the player has time:
+What is left, by how much of it is the player's own work:
 
-- Scenery painted by hand (item 16) and Neo Geo sprites, as enemies that today are only palettes (item 14).
-- Other deaths, as an explosion, if the player leaves their sheets: the class of what hit is known (`CLAUDE.md`, "What hits"). A knife and the air have the game's own, by the player's choice.
-- Sheets of Tyra for the fall and the drop, if the player wants them: she has Walter's shapes in her colors.
+1. Colors of the levels (item 9). Mission 5 and the Dungeon have the beta's since 2026-11-11, from the player's rips, by `tools/palettes_from_rips.py`. Missions 1 to 4 have the player's painted ones in 11 of their 26 levels. Left: the other 15, by a rip of each or by painting, and looking at the lines that tool could not read from the rips.
+2. The interface (item 10): the map, the mission's start, "You got a card", the mission's end, and backgrounds of the player's own behind the menus.
+3. Sound (items 5 and 11): the game's effects one by one, a number and a file in its place, then the music, last, as the player chose. Stereo, as the port is mono.
+4. Art, as the player has time: scenery painted by hand (item 16), and Neo Geo sprites for enemies that today are only palettes (item 14).
+5. Two players, to try: playing all of it with two, which the player has not done yet, two real pads of the same kind, and recordings, which keep only the first one's buttons.
+6. Projects of their own, not started: real 60 frames per second (item 12) and a menu at the start in place of the game's (item 13).
+
+Tools for finding bugs, since 2026-11-08, not on the wishlist: rewind up to 60 seconds, and marks, a key at the start and the end of a bug that leaves notes and saved states (`CLAUDE.md`, "Bug marks"). The player's first three marks were fixed from them alone (`game_fixes`: the stairs of Mission 5 part 10 and the holes of the Dungeon).
 
 Small things left:
 
 - `IN` for the third family of vehicles, whose free state is not known, as no recording has it. A recording with one would tell.
-- If this is ever published: `src/mods/arcade.cpp` has the shapes of U, P and = copied from the player's picture of the arcade, three letters of 8 by 8. Everything else taken from pictures stays in `art/`, out of git.
+- `build/diagnostics/replays` has every session since 2026-11-02, 3.8 GB on 2026-11-08, and nothing takes old ones away.
+- If this is ever published: a README and a license decision (`CLAUDE.md`, "Documenting changes"). What comes from the ROM, the arcade's art and sounds and the rips stay out of git. `src/mods/arcade.cpp` has the shapes of U, P and = copied from the player's picture of the arcade, three letters of 8 by 8.
 
 ## First: finish the camera
 
@@ -44,12 +47,12 @@ Done on 2026-11-03: `settings.ini` has one line per feature, and the window's mo
 ### 2. Controller detection
 
 Done on 2026-11-03: all the pads connected work, the one in use being the last one touched, with unplugging and plugging, the keyboard alongside, and a `gamecontrollerdb.txt` for the ones SDL does not know.
-The buttons can be changed in `keybinds.ini`. To do: choosing them from the settings screen, in item 10. It reads one pad at a time, which item 15 has to change.
+The buttons can be changed in `keybinds.ini`, and since 2026-11-06 from the options, for either player: jump, fire, grenade, self-destruct, Start and the menus' OK and BACK. Each player has its pad (`[devices]`), since the same day.
 
 ### 3. Full screen and choosing the resolution
 
 Mostly there: Alt+Return, and windowed, borderless and exclusive modes in `host_window`, with the
-picture scaled. `settings.ini` says how it starts since 2026-11-03. To do: offer it in the menu, in item 10, and keep what Alt+Return chose.
+picture scaled. `settings.ini` says how it starts since 2026-11-03, and the options menu changes it, for the next start. To do: keep what Alt+Return chose.
 
 ## Medium
 
@@ -61,7 +64,7 @@ What is left is that the logic runs at 30 Hz, so a button can wait for the next 
 ### 5. Better sound from the same music
 
 There is no music chip as such: the GBA has two sample channels, which the game's engine (m4a, or MP2K) mixes in software into 8 bits, and four simple channels (squares, wave and noise).
-Done on 2026-11-03, off until the player compares it by ear: `better_sound` in `settings.ini`. The framework's mixer renders the same notes and samples again without the 8-bit limit. It did not run
+Done on 2026-11-03, and on since then: `better_sound` in `settings.ini`. The framework's mixer renders the same notes and samples again without the 8-bit limit. It did not run
 because it only works at 65536 Hz, and the game leaves the sound at its default, 32768. Measured with no window, over 67 s: 3,999 driver ticks, none stale, no going back to the real mix, and its own check lets it play 79% of the time.
 Also to do: the port's sound is mono. The host opens one channel, and the mixer's left and right are joined before it. The GBA has stereo on headphones, so that is lost. It needs a patch of the audio path.
 
@@ -88,6 +91,7 @@ Two different jobs:
 
 The player wants to get close to the Neo Geo's colors, for enemies and for levels. Levels have palettes of their own, in their tile sets, and none of their 746 is in the table of ids. Measured from the ROM: each cell of 16 pixels takes one of the 16 palettes for backgrounds, of 15 colors each. A level loads 2 to 11 of them (9 in the middle one), its cells use 1 to 9 (4 in the middle one), and it has 19 to 88 different colors (63 in the middle one), of the 240 the hardware has room for. Ways to go, which can be used together:
 
+- Levels from a rip with other colors: since 2026-11-11, `tools/palettes_from_rips.py` finds each level in a sheet of rooms by its drawing and takes each palette's colors from it (`CLAUDE.md`, "Levels"). Done for Mission 5 and the Dungeon with the player's rips of the beta: 92.8% of those levels' pixels have their color read from the rips, and the tool says which entries it could not read. A rip of Missions 1 to 4 would do the same for them.
 - Levels, same art with other colors: works since 2026-11-03, with lines by level and palette in `palettes.txt`, from the list in `art/levels/level_palettes.txt`. Fades and animations keep working. Each color of the art still becomes one color, so it does not add shades. Most palettes are shared by several levels, and palettes of a level repeat colors: level 10's walls are in its palettes 0 and 1, so changing only 0 leaves a block around each torch. `tools/palettes_from_art.py` takes the colors from a recolored copy of a layer in `art/palettes`, so what is left is choosing them.
 - Levels, any color at any pixel: `scenery` (item 16) has no palettes at all. A whole layer can be painted again, at about 1% of speed, and what the game animates can be left as it is, with the way above for its colors.
 - Enemies: any 15 colors for each id work now. More shades than that means another way of drawing them: item 14.
@@ -117,6 +121,8 @@ The player's idea, not decided: a screen at 1920x1080 with the game scaled insid
 - Changing where the game's rectangle goes, as a menu with the game small in a corner, needs a small patch too (`compute_presentation_layout`).
 
 ### 11. Replacing music tracks, with a switch between original and new
+
+Done on 2026-11-06, apart from this: the arcade's own sounds for the continue and the tally, from the player's files, mixed into the game's (`game_sounds`, `CLAUDE.md`, "The arcade's sounds"). That way of playing a file serves for replacing an effect too.
 
 The player leaves the music for last, as the simplest. Sound effects come before it, little by little, as the game's bank repeats sounds: an effect's number and a file in its place. They go through the same function, with numbers over 17.
 
@@ -179,14 +185,16 @@ It works since 2026-11-04: `two_players`, `CLAUDE.md`, "Two players". What it di
   - A bubble, the player's next idea, with a picture of the kind Mario games have: a small window at the edge of the screen with the one left out and a bit of terrain around it, until they meet. It breaks nothing, as it only draws on top, and the terrain can be read anywhere, as `margin_tile` does. But it shows where that one is and does not bring them together, and the world around it is empty, as actors live near the camera. Measured in the climb of Mission 1, with no window: 0 actors around the one far up, 5 when the camera got there, and at most 1 new actor at a time while firing up there. It walks on the floors as usual (x 72 to 162). So it needs a way out, the drop above, if the way back depends on something that only lives near the camera. Its current frame is not in memory off the view (`+4` of its animation record stays at 0), so it has to come from its animation.
 - The score and the prisoners freed on the HUD, as the arcade has them: item 17.
 - The air battle and the parachute with two: done on 2026-11-05 (`CHANGELOG.md`), a plane for each, waiting for both, and if one loses its plane the other one jumps, as the player proposed. Measured with no window, not played. Winning the battle with two was not reached.
-- A choice of soldier before the level for both, and a button map of its own in the options.
+- Done since: a pad and a button map for each player in the options, the second one's soldier in the options (`two_players.soldier`), enemies that look at the second one too, the vehicle's bonus for each, and the rule for who lets its countdown run out (`CHANGELOG.md`, 2026-11-06).
+- A choice of soldier before the level for both, on the game's own screen.
 - Recordings with a second player, which keep only the first one's buttons.
 - Two pads of the same kind at once have not been tried with real ones.
+- The player has not played all of it with two yet.
 - Size reference: Mega Man X4's co-op on PSXRecomp is about 10,000 lines of mod and 10,000 of tests.
 
 ### 17. Score and prisoners, as the arcade has them
 
-Asked for by the player on 2026-11-05, for the arcade mode, with a description of the arcade's rules and two pictures of its mission's end. Done the same day, with no window, for the player to try (`CHANGELOG.md`, "Score and prisoners"). Left: the slug bonus, enemies that come back without end giving no points, and seeing one of the game's 100 freed in play. What they asked for:
+Asked for by the player on 2026-11-05, for the arcade mode, with a description of the arcade's rules and two pictures of its mission's end. Done the same day (`CHANGELOG.md`, "Score and prisoners"), and on 2026-11-06 the tally with the arcade's times, sounds and pictures, and the vehicle's bonus for whoever rides as the boss dies. Left: enemies that come back without end giving no points, and seeing one of the game's 100 freed in play. What they asked for:
 
 - Points for each player, which is why a vehicle is its rider's and what it fires is its rider's (done that day, `two_players.cpp`, `rider_of`). The arcade's rules, from what the player gave, summed up:
   - Each hit on an enemy: 100 for a gun or a weapon, splash included (rockets, enemy chaser, bombs, a slug's cannon). A melee hit 300, or 500 in the later games. A slug's own attacks and crushing with it, 100. Enemies that come back without end, and shots that can be destroyed, give nothing.
