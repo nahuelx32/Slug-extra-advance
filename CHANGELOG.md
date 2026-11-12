@@ -25,6 +25,14 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-11-12
 
+### The arcade's difficulty: Mission 3's boss
+
+- Mission 3's boss, the train, from the player's three marks, with `arcade_difficulty` on and its numbers in `[boss3]` of `arcade_difficulty.ini`.
+- Its two turrets, whose shots come up through the soldier's floor, are half as fast again: they fire every 12 steps where it was every 19, and each shot comes up in 5 steps where it took 7 (`shots_faster`, a percent).
+- Its mines: a launcher fired three, one at a time, which landed close together near it. Now two at a time, six in all, and they land spread over all the floor that the screen shows, 52 pixels apart (`mines_each`, `mines_from`, `mines_to`). A mine that landed out of the GBA's picture blew up there, which is now out of the wider one.
+- Its beam, as the player asked, goes nearly to the walls. The train went from x 120 to x 264, and its beam hits a soldier up to 31 pixels from its cannon, while the soldier can stand from 40 to 344 with the wider screen: for 49 pixels by each wall the soldier was out of its reach. The player first asked for none, and after seeing it for a small place to stay alive in the corners: now 10 pixels by each wall (`beam_margin`), so the train goes from 81 to 302, only with the wider screen. At those ends the last car of the train shows its end, which the GBA's picture never had in it.
+- Measured from the marks' states, with the soldier safe: a turret fired every 24 frames where it was 38; six mines came down at x 70, 122, 174, 226, 278 and 330, where there were three within 56 of each other; with the soldier not safe and held in place, the beam fired with the cannon at 81 and at 302 and did not hit one at 42 or 48, or at 334, 336 or 342, and hit one at 50 and at 332, where with the feature off the cannon stopped at 120 and 264. Seen in pictures. The windowed path's test ends well. Not played.
+
 ### Dying at Mission 2's boss no longer starts the fight again
 
 - Fixed, the player's bug mark: with arcade rules, a death at Mission 2's boss, by a life or a continue, started the part again, with the tanks as new, where the soldier should come back in place. Not the rewind: the soldier comes back only on a floor of the map with room for one above it, and in that room the map has a second floor 32 rows over the soldier's, the one the tanks stand on, which a soldier goes through. It was taken for a ceiling too low, so no place of that room would do, and with nowhere to stand the part starts again, as it does under water. Now what a soldier goes through is not counted (tiles whose high byte is 0x81, as the game has it).

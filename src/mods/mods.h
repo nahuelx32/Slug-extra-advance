@@ -176,6 +176,9 @@ void stop_sound(const char* name);
 void score_continue(int who);
 // Its score back to 0, for one out of the game as its countdown ran out. From score.cpp.
 void score_reset(int who);
+// A number in the game's code, at one of the places that tools/reviewed.toml opens for it, changed by a feature other than the view, which has the
+// hook: 1 and the new number, or 0. From arcade_difficulty.cpp.
+int other_immediate(std::uint32_t pc, std::uint32_t original, std::uint32_t* value);
 // An enemy made as a level's script makes one, by its type, at a place of the world, in no group. Only from a hook in the game's logic. Its actor, or 0. From test_rooms.cpp.
 std::uint32_t spawn_enemy(std::uint32_t type, int x, int y);
 // What the game's map says about a point, with Y growing up: 0 if nothing is there. From view.cpp.

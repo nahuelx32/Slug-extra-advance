@@ -27,6 +27,14 @@
 // it and one more as it stops: here those four shots lay a row along the floor, a shell for each of its stretches, from the side the tank comes from,
 // but for the last fifth of the room, where the tank stops. A shell is a child of the tank and went with it as it flew: here it flies on its own. A soldier that throws grenades stands on the first tank, with a floor that only it has, and with the second one soldiers come in
 // from the sides of the view every so often.
+//
+// Mission 3's boss, the train (type 0x78, code from 0x08068800). Its parts are actors of their own, children of the main one: two turrets whose shots
+// come up through the soldier's floor (code 0x08069FC4 to 0x0806A420, and their shots' to 0x0806A70C), two launchers of mines (from 0x0806A784), and
+// the cannon of the beam, in its middle. A turret aims, waits 12 steps, 6 in the train's second half, and fires, 19 steps in all: here it waits less,
+// so that it fires half as often again, and its shots run half as fast again, by a step more of their own every other step. A launcher fires three mines, each by
+// the angle it has, which land within 90 of it: here two for each, six in all, which land spread over the floor that the view shows. And the train
+// went from x 120 to 264, by numbers in its code. Its beam is 25 to each side of the cannon and the soldier's box 6 to each side of the soldier, whose
+// walls are at 40 and 344 with the wider view, so 49 pixels by each wall were out of the beam's reach: here as few as the file says, 10 as it comes.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -38,8 +46,10 @@
 #include <string>
 #include <vector>
 
+#include "gba_bus.h"
 #include "gba_ppu.h"
 #include "mods.h"
+#include "runtime_bus_bridge.h"
 
 namespace {
 
@@ -93,6 +103,33 @@ constexpr int kTankTop = 120, kFloorY = 24;
 constexpr std::uint32_t kFloorBurns = 0x08068510u, kFireLeft = 5u;
 constexpr std::uint32_t kActorLife = 0xA8u;
 
+// Mission 3's train. The main actor's state, each step, with it in r0. The code of its turrets and of their shots, and the actor that runs, for a call.
+constexpr std::uint32_t kTrainStep = 0x08068BE0u, kShotCodeFirst = 0x0806A420u, kShotCodeEnd = 0x0806A70Cu, kActorRunning = 0x02000630u;
+// A turret's wait before it fires, each step, with it in r0: its data +6 counts it down, from 12 or 6, and the rest of its round takes 7 steps.
+constexpr std::uint32_t kTurretWaits = 0x0806A334u, kTurretWait = 6u;
+constexpr int kTurretRest = 7;
+constexpr std::uint32_t kTrainSecondHalf = 0x1Du;  // In the main actor's data: not 0 under a part of its life.
+// A launcher has just made a mine, in r0, with the launcher in r6 and its data in r5: its first word is the place of its flags, and +5 its angle, 0 to 8.
+// The mine is placed from the launcher by the table at 0x083E30A0 (0x08006DA8), and its first state takes its speeds by that angle, 4 to -4 sideways
+// and 6 up, and ends at 0x0806AAF2, with the mine in r4. In flight (0x0806AB14), each step: its speed sideways loses a 32nd, its speed up loses a 32nd
+// of the speed sideways, with its sign, and 0x5000, and both are added to its place. It goes up through the soldier's floor, at y 96, and lands on it
+// coming down. One that lands out of x 56 to 328, by two words of the ROM, blows up there: the GBA's picture.
+constexpr std::uint32_t kMineMade = 0x0806A8ECu, kMineState = 0x0806A9E1u, kMineStarts = 0x0806AAF2u, kMinePlaces = 0x083E30A0u, kPlaceFrom = 0x08006DA8u;
+constexpr std::uint32_t kMineKind = 4u, kMineAngle = 5u, kMineMark = 0x10u, kMineLands = 0x12u, kMineMarked = 0x5AC3u;
+constexpr int kMineLaunches = 3, kMinesApart = 90, kMineFall = 0x5000, kMineUp = 0x60000, kMineFloor = 96;
+constexpr std::uint32_t kMinesFromWord = 0x0806AC24u, kMinesWideWord = 0x0806AC28u, kMinesFromGame = 0xFFC7FFFFu, kMinesWideGame = 0x010FFFFEu;
+constexpr int kMinesLeft = 48, kMinesRight = 376;
+// Where the train stops, in its code, at five places, one for each way it has of moving. Its left end, x 120: 0xF0 shifted 15 at two of them, and the
+// word 0x0077FFFF at the other three. Its right end, x 264: the word 0x0107FFFF at those two, and 0x84 shifted 17 at those three.
+constexpr std::uint32_t kTrainLeftNumbers[] = {0x08068D20u, 0x08069402u}, kTrainLeftWords[] = {0x08068E28u, 0x08068FB4u, 0x080692B4u};
+constexpr std::uint32_t kTrainRightWords[] = {0x08068D6Cu, 0x08069420u}, kTrainRightNumbers[] = {0x08068E2Cu, 0x08068FB8u, 0x080692B8u};
+constexpr std::uint32_t kRomBase = 0x08000000u, kTrainLeftEnd = 0x0077FFFFu, kTrainRightEnd = 0x0107FFFFu;
+// The soldier's walls in that room with the wider view, and how far from the cannon the beam still hits a soldier: 25 of its box and 6 of the soldier's.
+constexpr int kTrainWallLeft = 40, kTrainWallRight = 344, kBeamReach = 31;
+// More of what this keeps, as the first place is full: the turrets' share of a step, the mines of this round and the step of the last one.
+constexpr std::uint32_t kKeptMore = 0x0200F800u;
+constexpr std::uint32_t kKeptTurretShare = kKeptMore, kKeptMines = kKeptMore + 4u, kKeptMineStep = kKeptMore + 8u;
+
 // What this keeps, in memory that a saved state brings (all zero in the states from before): the gun's place in its list and its wait, which list, the
 // cannon just started, the steps until the tank's own picture comes back after a shell fired from the gun's attack, and the soldiers that came to help.
 constexpr std::uint32_t kKept = 0x0203FB80u;
@@ -135,6 +172,14 @@ struct Boss2 {
     std::vector<int> soldier_types;
 };
 Boss2 g_boss2;
+
+struct Boss3 {
+    int shots_faster = 50;  // In hundredths of a step more for each step.
+    int mines_each = 2, mines_from = 30, mines_to = 290;
+    int beam_margin = 10, train_left = 81, train_right = 302;  // The ends come from the margin: the right one even, as half of it is a number in the code.
+};
+Boss3 g_boss3;
+bool g_train_set = false;
 
 std::map<std::string, std::string> g_values;
 std::string g_file;
@@ -236,6 +281,16 @@ void read_file() {
     for (const std::string& word : words("boss2.soldier_types")) tanks.soldier_types.push_back(static_cast<int>(std::strtol(word.c_str(), nullptr, 16)) & 0xFF);
     if (tanks.soldier_types.empty()) tanks.soldier_types = {0x11};
     g_boss2 = tanks;
+    Boss3 train;
+    train.shots_faster = number("boss3.shots_faster", train.shots_faster, 0, 300);
+    train.mines_each = number("boss3.mines_each", train.mines_each, 1, 4);
+    train.mines_from = number("boss3.mines_from", train.mines_from, 0, 320);
+    train.mines_to = number("boss3.mines_to", train.mines_to, 0, 320);
+    train.beam_margin = number("boss3.beam_margin", train.beam_margin, 0, 49);
+    train.train_left = kTrainWallLeft + train.beam_margin + kBeamReach;
+    train.train_right = (kTrainWallRight - train.beam_margin - kBeamReach) & ~1;
+    g_boss3 = train;
+    g_train_set = false;
     std::fprintf(stderr, "[msa] arcade difficulty: %s, %zu values. Boss 1: %d bursts of %d, %d shells, then again; %zu cannon shots; %d soldiers a jump; life x%.2f\n", g_file.c_str(), g_values.size(),
                  boss.bursts, boss.burst_shots, boss.gun_shells, boss.cannon_speeds.size(), boss.soldiers, boss.life / 100.0);
 }
@@ -571,8 +626,140 @@ void tanks_step(std::uint32_t) {
     if (actor != 0u) msa::write32(kKeptSideSoldiers + free_slot * 4u, actor | (type >> 4) << 28);
 }
 
+// ----- Mission 3's train.
+
+// A turret's round is so many percent shorter, by its wait.
+void turret_waits(std::uint32_t) {
+    if (!g_on || g_boss3.shots_faster == 0) return;
+    const std::uint32_t turret = g_cpu.R[0], data = msa::read32(turret + kActorData), wait = msa::read16(data + kTurretWait);
+    if (wait == 0u || wait > 12u) return;  // About to fire, or already counted past 0.
+    // The longest wait that a round so much shorter leaves: the game's is 12, or 6 in the train's second half. What is over it comes down to it.
+    const int whole = msa::read8(msa::read32(msa::read32(turret + kActorParent) + kActorData) + kTrainSecondHalf) != 0u ? 6 : 12;
+    const int most = std::max((whole + kTurretRest) * 100 / (100 + g_boss3.shots_faster) - kTurretRest, 1);
+    if (wait > static_cast<std::uint32_t>(most)) write16(data + kTurretWait, static_cast<std::uint32_t>(most));
+}
+
+// Its turrets' shots, a step more of their own for so many hundredths of each step.
+void train_step(std::uint32_t) {
+    if (!g_on || g_boss3.shots_faster == 0) return;
+    const std::uint32_t train = g_cpu.R[0];
+    std::uint32_t share = msa::read32(kKeptTurretShare) + static_cast<std::uint32_t>(g_boss3.shots_faster);
+    for (; share >= 100u; share -= 100u) {
+        const std::uint32_t running = msa::read32(kActorRunning);
+        for (std::uint32_t index = 0u; index < kPoolSize; ++index) {
+            const std::uint32_t actor = kPool + index * kActorSize, state = msa::read32(actor + kActorState) & ~1u;
+            if (state < kShotCodeFirst || state >= kShotCodeEnd || msa::read32(actor + kActorParent) != train) continue;
+            msa::write32(kActorRunning, actor);
+            guest_call(state, actor);
+        }
+        msa::write32(kActorRunning, running);
+    }
+    msa::write32(kKeptTurretShare, share);
+}
+
+void mark_mine(std::uint32_t mine, int lands) {
+    const std::uint32_t data = msa::read32(mine + kActorData);
+    write16(data + kMineMark, kMineMarked);
+    write16(data + kMineLands, static_cast<std::uint32_t>(lands));
+}
+
+// A launch gives as many mines as the file says, each to its own place of the floor that the view shows: the launches of a round take those places in
+// turn, so that a round's mines are spread from the first.
+void mine_made(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t mine = g_cpu.R[0], data = g_cpu.R[5], launcher = g_cpu.R[6];
+    const std::uint32_t step = msa::read16(kStep);
+    std::uint32_t launch = msa::read32(kKeptMines);
+    if (((step - msa::read32(kKeptMineStep)) & 0xFFFFu) > static_cast<std::uint32_t>(kMinesApart)) launch = 0u;
+    msa::write32(kKeptMines, launch + 1u);
+    msa::write32(kKeptMineStep, step);
+    const int each = g_boss3.mines_each, places = each * kMineLaunches;
+    const bool wide = msa::feature_on("view");
+    const int left = static_cast<std::int16_t>(msa::read16(kCameraX)) - (wide ? gba::g_ws_native_view_left : 0);
+    const std::uint32_t angle = std::min<std::uint32_t>(msa::read8(data + kMineAngle), 8u);
+    for (int more = 0; more < each; ++more) {
+        const int place = (more * kMineLaunches + static_cast<int>(launch % static_cast<std::uint32_t>(kMineLaunches))) % places;
+        const int lands = left + g_boss3.mines_from + (g_boss3.mines_to - g_boss3.mines_from) * place / std::max(places - 1, 1);
+        if (more == 0) {
+            mark_mine(mine, lands);
+            continue;
+        }
+        const std::uint32_t other = guest_call(kNewActor, msa::read32(launcher + kActorParent), kMineState, 0u);
+        if (other == 0u || other == kNoActor) break;
+        guest_call(kPlaceFrom, launcher, other, static_cast<std::uint32_t>(static_cast<std::int16_t>(msa::read16(kMinePlaces + angle * 4u))),
+                   static_cast<std::uint32_t>(static_cast<std::int16_t>(msa::read16(kMinePlaces + angle * 4u + 2u))));
+        const std::uint32_t other_data = msa::read32(other + kActorData);
+        write8(other_data + kMineKind, msa::read8(msa::read32(data)) >> 2 & 1u);
+        write8(other_data + kMineAngle, angle);
+        mark_mine(other, lands);
+    }
+}
+
+// The speed up that goes with a speed sideways: more of it the faster it goes right, as that takes from it in flight, and less to the left, as that adds.
+std::int32_t mine_up(std::int32_t sideways) {
+    return std::max(kMineUp + sideways * 3 / 10, 0x28000);
+}
+
+// How far sideways a mine lands, in 16.16, from its speed and its height: the game's own sums. False if it never gets over the floor.
+bool mine_flight(std::int32_t sideways, std::int32_t height, std::int32_t* reach) {
+    std::int32_t up = mine_up(sideways), x = 0, y = height;
+    bool over = false;
+    for (int step = 0; step < 400; ++step) {
+        sideways -= sideways >> 5;
+        up -= (sideways >> 5) + kMineFall;
+        x += sideways;
+        y += up;
+        over = over || y > (kMineFloor << 16);
+        if (up < 0 && y <= (kMineFloor << 16)) {
+            *reach = x;
+            return over;
+        }
+    }
+    return false;
+}
+
+// A marked mine gets the speeds that land it on its place: the speed sideways is looked for between the two that the game's sums can take.
+void mine_starts(std::uint32_t) {
+    const std::uint32_t mine = g_cpu.R[4], data = msa::read32(mine + kActorData), body = msa::read32(mine + kActorBody);
+    if (!g_on || msa::read16(data + kMineMark) != kMineMarked) return;
+    write16(data + kMineMark, 0u);
+    const std::int32_t height = static_cast<std::int32_t>(msa::read32(body + kBodyY));
+    const std::int32_t away = (static_cast<std::int16_t>(msa::read16(data + kMineLands)) << 16) - static_cast<std::int32_t>(msa::read32(body + kBodyX));
+    std::int32_t low = -0xE0000, high = 0xE0000, reach = 0;
+    for (int round = 0; round < 24; ++round) {
+        const std::int32_t middle = (low + high) / 2;
+        if (!mine_flight(middle, height, &reach)) reach = middle < 0 ? -0x7FFFFFFF : 0x7FFFFFFF;
+        if (reach < away) low = middle;
+        else high = middle;
+    }
+    msa::write32(body + 8u, static_cast<std::uint32_t>(high));
+    msa::write32(body + 0xCu, static_cast<std::uint32_t>(mine_up(high)));
+}
+
+// The train's ends. The left one is a number in its code, which view.cpp asks for here, and the right one a word of the ROM, written in its copy in
+// memory, as game_fixes.cpp does. Only with the wider view, whose sides they are for.
+bool train_goes_further() {
+    return g_on && msa::feature_on("view");
+}
+
+void set_train() {
+    const gba::GbaBus* bus = gbarecomp::active_bus();
+    if (bus == nullptr || kMinesWideWord - kRomBase + 4u > bus->rom_size()) return;
+    std::uint8_t* rom = const_cast<std::uint8_t*>(bus->rom_ptr());
+    const auto word = [rom](std::uint32_t at, std::uint32_t value) {
+        for (std::uint32_t byte = 0u; byte < 4u; ++byte) rom[at - kRomBase + byte] = static_cast<std::uint8_t>(value >> (byte * 8u));
+    };
+    for (const std::uint32_t at : kTrainLeftWords) word(at, train_goes_further() ? (static_cast<std::uint32_t>(g_boss3.train_left) << 16) - 1u : kTrainLeftEnd);
+    for (const std::uint32_t at : kTrainRightWords) word(at, train_goes_further() ? (static_cast<std::uint32_t>(g_boss3.train_right) << 16) - 1u : kTrainRightEnd);
+    // And where a mine can lie, which was the GBA's picture: the wider view's.
+    word(kMinesFromWord, train_goes_further() ? 0u - (static_cast<std::uint32_t>(kMinesLeft) << 16) - 1u : kMinesFromGame);
+    word(kMinesWideWord, train_goes_further() ? (static_cast<std::uint32_t>(kMinesRight - kMinesLeft) << 16) - 2u : kMinesWideGame);
+    g_train_set = true;
+}
+
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if (++g_frames % 60 == 0) read_if_changed();
+    if (!g_train_set) set_train();
 }
 
 void install() {
@@ -593,12 +780,36 @@ void install() {
     msa::before(kTanksStep, tanks_step);
     msa::before(kMapRead, grenadier_floor);
     msa::before(kFloorBurns, floor_burns);
+    msa::before(kTrainStep, train_step);
+    msa::before(kTurretWaits, turret_waits);
+    msa::before(kMineMade, mine_made);
+    msa::before(kMineStarts, mine_starts);
 }
 
 void changed(bool on) {
     g_on = on;
+    g_train_set = false;
 }
 
 }  // namespace
+
+// A number of the game's code that this changes, for view.cpp, which has the hook: the train's left end where it is twice the place, and its right end
+// where it is a half of it.
+int msa::other_immediate(std::uint32_t pc, std::uint32_t, std::uint32_t* value) {
+    if (!train_goes_further()) return 0;
+    for (const std::uint32_t at : kTrainLeftNumbers) {
+        if (pc == at) {
+            *value = static_cast<std::uint32_t>(g_boss3.train_left) * 2u;
+            return 1;
+        }
+    }
+    for (const std::uint32_t at : kTrainRightNumbers) {
+        if (pc == at) {
+            *value = static_cast<std::uint32_t>(g_boss3.train_right) / 2u;
+            return 1;
+        }
+    }
+    return 0;
+}
 
 MSA_LIVE_FEATURE(arcade_difficulty, "arcade_difficulty", nullptr, install, frame, changed);

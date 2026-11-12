@@ -1024,7 +1024,8 @@ int override_immediate(std::uint32_t pc, std::uint32_t original, std::uint32_t* 
             return 1;
         }
         default:
-            return sprite_clip(pc, original, value);
+            if (sprite_clip(pc, original, value)) return 1;
+            return msa::other_immediate(pc, original, value);
     }
 }
 

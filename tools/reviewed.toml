@@ -202,6 +202,24 @@ addr = 0x0800260A
 [[thumb_alu_immediate_override]]
 addr = 0x0800261A
 
+# Where Mission 3's train stops at its left, 0xF0 shifted 15, x 120, at two places of its step: the arcade's difficulty takes it further, for the beam
+# of its cannon to reach the sides of the wider view (src/mods/arcade_difficulty.cpp). The rest of its ends are words of the ROM, changed in memory.
+[[thumb_alu_immediate_override]]
+addr = 0x08068D20
+
+[[thumb_alu_immediate_override]]
+addr = 0x08069402
+
+# And at its right, 0x84 shifted 17, x 264, at three more.
+[[thumb_alu_immediate_override]]
+addr = 0x08068E2C
+
+[[thumb_alu_immediate_override]]
+addr = 0x08068FB8
+
+[[thumb_alu_immediate_override]]
+addr = 0x080692B8
+
 # Map objects with state 0x0805C2E8 remove themselves past 184 pixels from the middle of the screen
 # sideways, or 144 up or down. Objects now appear further out, so these limits grow too.
 [[thumb_alu_immediate_override]]
