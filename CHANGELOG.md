@@ -25,6 +25,15 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-11-12
 
+### The arcade's difficulty: Mission 4's boss
+
+- Mission 4's boss, the plane, from the player's four marks, with `arcade_difficulty` on and its numbers in `[boss4]` of `arcade_difficulty.ini`.
+- Its two guns sweeping from side to side fired a volley at each aim, every 27 steps, which landed about 59 pixels from each other. Now each gun fires again between two volleys, at the aim in between, so the shots land half as far apart (`sweep_between`, up to 3 between each two).
+- One gun at a time, aimed at the soldier: it fired twice each time, now four times (`aimed_shots`).
+- The soldiers from its hatch: it let one out while under four were alive, eight times. Now two more of both: six alive at once, ten times (`soldiers_more`).
+- Its pass from the sky, in its second half, crossing the room as it fires down: it flew at a height that showed all of it, and came lower over the soldier. Now it flies 72 rows higher, with only its lower half in view, and stays there (`pass_up`, only with the wider screen). It fires twice as often (`pass_faster`), and stops over the last fifth of the screen, at the side it flies to (`pass_free`), so the corner opposite to where it comes in is the place to be.
+- Measured from the marks' states, with the soldier safe, in Hard: the sweep gave 43 bullets where it gave 23, those between at speeds between the two aims' (1.2 and 3.0 sideways, where the aims have 0, 2.4 and 3.6); the aimed gun 16 where it was 8; the hatch six soldiers at once and a seventh when one was gone, where it was four; the pass at heights of 214 to 230 where it was 107 to 152, a volley every 12 frames where it was every 26, and its last one within 7 pixels of the line in four passes, three to the right and one to the left. With the feature off, all four as the game has them. Seen in pictures. The windowed path's test ends well. Not played.
+
 ### The arcade's difficulty: Mission 3's boss
 
 - Mission 3's boss, the train, from the player's three marks, with `arcade_difficulty` on and its numbers in `[boss3]` of `arcade_difficulty.ini`.
