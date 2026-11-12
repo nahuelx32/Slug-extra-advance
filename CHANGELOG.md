@@ -23,7 +23,34 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Limits of the GBA that are left, read from the ROM and not reached in play so far: 64 targets at once in the hit grid, so past that one cannot be hit until another goes (`0x0805E6B2`), and 32 rotating sprites at once. Those added past the GBA's have their own ends: 256 actors, 160 blocks of tiles, 22 actors with vehicles' tiles, 1024 sprites in a step and 64 palettes.
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. The player has not said about the rest of what came after that.
 
+## 2026-11-12
+
+### Dying at Mission 2's boss no longer starts the fight again
+
+- Fixed, the player's bug mark: with arcade rules, a death at Mission 2's boss, by a life or a continue, started the part again, with the tanks as new, where the soldier should come back in place. Not the rewind: the soldier comes back only on a floor of the map with room for one above it, and in that room the map has a second floor 32 rows over the soldier's, the one the tanks stand on, which a soldier goes through. It was taken for a ceiling too low, so no place of that room would do, and with nowhere to stand the part starts again, as it does under water. Now what a soldier goes through is not counted (tiles whose high byte is 0x81, as the game has it).
+- Measured from the mark's state, killing the soldier where it stood: back at 219,16 with the fight going on, where it was the part again from x 25. Other rooms with such tiles, if there are any, get the same. Not played.
+
+### The floor burns for half as long with the second tank
+
+- As the player asked after playing it: with the second tank's row of shells the screen filled with fire and there was no way not to die. Now a stretch of floor burns for 40 steps with the second tank, where the game has 80 (`fire_steps` in `[boss2]` of `arcade_difficulty.ini`). The game's fire burns the soldier until 32 steps are left and then only goes out, so at 40 it burns for 8 steps: the number is the player's to tune, from 33 to 80. The first tank's fire is as it was.
+- Measured from the player's recording of the second tank: 82 frames from catching fire to out, in 25 stretches, where it is 160 with the feature off. Seen in pictures: a few fires at once, not a wall of them. The windowed path's test ends well. Not played.
+
+### The arcade's difficulty: Mission 2's boss
+
+- Mission 2's boss, the two tanks, from the player's two marks, with `arcade_difficulty` on and its numbers in `[boss2]` of `arcade_difficulty.ini`.
+- The first tank's cannon fired 3 shells, one for each of its three aims: 140 to its left, under it and 140 to its right. Now each aim fires two, 6 in all, landing 150, 100 and 50 to each side, with none under the cannon, which is the place to stand. A soldier that throws grenades stands on the tank too, by the cannon, beside the one with the bazooka, and another comes 10 seconds after it dies.
+- The second tank fires as it crosses the room: the game had 3 shells behind it and one as it stops. Now those four shots lay a row of fire along the floor, a shell for each of its stretches, one beside the other, from the side the tank comes from: 11 of the room's 14 stretches, and the last 3, a fifth of the room, where the tank stops, stay free. And every 10 seconds a soldier of those whose shot rolls along the floor comes in, from one side of the screen and then the other, up to two at once.
+- A shell was a child of its tank and moved with it as it flew, so it landed further on when the tank was moving. With the feature on a shell flies on its own, and lands where it was aimed.
+- Measured from the marks' states, with the soldier safe and still. First tank: shells landed at -149, -100, -50 and +49 from the cannon, to the pixel but one, and the last two as aimed in the world while the tank moved; the soldier with grenades was born on the tank at once, stood at its height and went with it. Second tank: 11 shells in a row, at x 32, 64 and so on to 352, each setting its own stretch on fire, with 384 to 448 free, and a soldier from the right at 10 seconds and one from the left at 20. With the feature off, the same state gives the game's 3 shells, at -140, 0 and +133. Seen in pictures. The windowed path's test ends well.
+- Not played: how hard it is now is for the player to say. Not seen: the first tank's death with the soldier with grenades on it, which is to go with the tank, and the second tank going left, which lays the row from the right.
+
 ## 2026-11-11
+
+### Soldier Select before the map, with arcade rules
+
+- New, as the player asked: with arcade rules on, Soldier Select comes each time between Base Camp's "Proceed?" and the map of the missions, to choose Walter or Tyra for what follows. The game only had it for a new file. Not between one mission and the next, which go on with the same soldier, and not with arcade rules off. `Soldier Select` in the options, GAMEPLAY, or `[arcade] soldier_select`, turns it off alone.
+- Measured with no window, on a copy of the player's save: Base Camp, Soldier Select, the map, the mission's picture and the level, in that order; with Tyra chosen the soldier's byte went from 0 to 1, and with Walter the level starts with Walter (seen in pictures); back from the map with B and in again, Soldier Select comes again. With arcade rules off, and with the setting at 0, Base Camp goes to the map as before. The windowed path's test ends well. Not played.
+- It starts on Walter each time, whoever played last, as the game's does.
 
 ### The arcade's difficulty: Mission 1's boss
 

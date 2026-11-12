@@ -19,7 +19,16 @@
 //
 // Its life: 3600, or 5400 in Hard, written at 0x08064684 as it is made, and its second half starts under a third of it, 1200 or 1800, tested at
 // 0x080644FC each step. Both are multiplied here, so the second half is still its last third.
+//
+// Mission 2's boss, the two tanks (type 0x77, code from 0x080666A0, one after the other with the same code: its data +0xD is not 0 for the second).
+// Its cannon is an actor of its own, which turns to three aims and fires one shell at each (0x080674EC), a shell that goes up and lands 122 to the left
+// of where it starts, under it, or 122 to the right, and sets the stretch of floor it lands on on fire. Here each aim fires its share of a list of places
+// to land on, from the file: six for the first tank, with nothing under the cannon. The second tank fires as it crosses the room, three shells behind
+// it and one more as it stops: here those four shots lay a row along the floor, a shell for each of its stretches, from the side the tank comes from,
+// but for the last fifth of the room, where the tank stops. A shell is a child of the tank and went with it as it flew: here it flies on its own. A soldier that throws grenades stands on the first tank, with a floor that only it has, and with the second one soldiers come in
+// from the sides of the view every so often.
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -58,12 +67,43 @@ constexpr std::uint32_t kLifeWritten = 0x08064684u, kSecondHalfTested = 0x080644
 constexpr int kMostLife = 32000;
 constexpr int kSoldierOut = 12, kSoldierY = 48, kFromTheEdge = 8;
 
+// Mission 2's tanks. The main actor's state, each step, with it in r0, and in its data.
+constexpr std::uint32_t kTanksStep = 0x080666A0u, kTanksSecond = 0xDu;
+// Where the cannon has just made a shell, in r0, with the cannon in r4 and its data in r5: its first word is the place of what it shares with the main
+// actor, whose third byte is its aim, 0, 2 or 4. The shell's first state, and in its data its aim, which chooses how it starts: 0 and 1 from the left
+// and to the left, 2 and 3 from the middle and up, 4 and 5 to the right.
+constexpr std::uint32_t kTankShellMade = 0x0806750Cu, kTankShell = 0x080675B1u, kShellAim = 4u, kAimNow = 2u;
+// After that start, with the shell in r4: its speeds are in its body. It loses a 32nd of its speed sideways each step, and falls 0.315 a step each step
+// from 133 over the floor (from its two flights: up at 5, 49 steps, and up at 8, 64).
+constexpr std::uint32_t kTankShellStarts = 0x080676A2u;
+constexpr double kShellFall = 0.315, kShellHeight = 133.2;
+// The floor that burns: 14 stretches of 32, each an actor at its middle, from x 32. Shots of one row come less than 40 steps apart, and rows more than 100.
+constexpr int kFloorFirst = 32, kFloorStretch = 32, kFloorStretches = 14, kRowGap = 40;
+constexpr std::uint32_t kStep = 0x03002B00u, kPlaceBody = 0x08009F20u, kInTheAir = 0x03004460u, kBodyY = 0x18u;
+// In a shell's data, past what the game uses: a mark, where it is to land, and how much faster it goes up, in 256ths.
+constexpr std::uint32_t kShellMark = 8u, kShellLands = 0xAu, kShellUp = 0xCu, kShellMarked = 0xA5C3u;
+constexpr int kNearTheCannon = 60;
+// The end of 0x08000EC4, which reads the map: r7 has the word, r12 the x and r5 the row from the top, for the actor at 0x030045B8.
+constexpr std::uint32_t kMapRead = 0x08000F64u, kMovingActor = 0x030045B8u, kWorldHeight = 0x03002BB0u + 0x81Cu;
+constexpr std::uint32_t kRemoveActor = 0x08004334u, kNewActor = 0x080041E0u, kNoActor = 0x020004E0u;
+constexpr std::uint32_t kPool = 0x02004AE0u, kPoolSize = 128u, kActorSize = 0xD0u, kActorPriority = 0x2Fu, kActorDepth = 0x34u, kBodyLocalX = 0u;
+constexpr std::uint32_t kBazookaType = 0x1Cu, kGrenadierType = 0x0Cu;
+constexpr int kTankTop = 120, kFloorY = 24;
+// A stretch of floor on fire, each step, with it in r0: its data +5 counts the steps left, from 80, and it burns until 32 are left, as it goes out.
+constexpr std::uint32_t kFloorBurns = 0x08068510u, kFireLeft = 5u;
+constexpr std::uint32_t kActorLife = 0xA8u;
+
 // What this keeps, in memory that a saved state brings (all zero in the states from before): the gun's place in its list and its wait, which list, the
 // cannon just started, the steps until the tank's own picture comes back after a shell fired from the gun's attack, and the soldiers that came to help.
 constexpr std::uint32_t kKept = 0x0203FB80u;
 constexpr std::uint32_t kKeptGunAt = kKept, kKeptGunWait = kKept + 4u, kKeptGunList = kKept + 8u, kKeptCannonNew = kKept + 0xCu, kKeptPicture = kKept + 0x10u;
 constexpr std::uint32_t kKeptHelpers = kKept + 0x20u, kKeptHelperTypes = kKept + 0x40u, kHelperSlots = 8u;
 constexpr std::uint32_t kListNear = 1u, kListFar = 2u;
+// The tanks': the soldier with grenades and the steps until the next one, the steps to the next soldiers from the sides, which side, and who they are.
+constexpr std::uint32_t kKeptGrenadier = kKept + 0x60u, kKeptGrenadierWait = kKept + 0x64u, kKeptSoldiersWait = kKept + 0x68u, kKeptSoldiersSide = kKept + 0x6Cu;
+constexpr std::uint32_t kKeptSideSoldiers = kKept + 0x70u, kSideSoldierSlots = 2u;
+// The second tank's row: which shot of it comes next, with the way it goes in the next byte, and the step of the last one.
+constexpr std::uint32_t kKeptRow = kKept + 0x78u, kKeptRowStep = kKept + 0x7Cu;
 
 bool g_on = false;
 int g_shell_speed = 0;  // Of the shell being made, 16.16, or 0 for the game's.
@@ -86,6 +126,15 @@ struct Boss1 {
     std::vector<Event> near, far;
 };
 Boss1 g_boss1;
+
+struct Boss2 {
+    std::vector<int> shots;  // Where the first tank's shells land, from the cannon.
+    int row_free = 20, row_shots = 4, fire_steps = 40;
+    int grenadier = 1, grenadier_back = 300, grenadier_x = 26;
+    int soldiers_every = 300, soldiers_most = 2;
+    std::vector<int> soldier_types;
+};
+Boss2 g_boss2;
 
 std::map<std::string, std::string> g_values;
 std::string g_file;
@@ -171,6 +220,22 @@ void read_file() {
     boss.near = gun_events(boss, true);
     boss.far = gun_events(boss, false);
     g_boss1 = boss;
+    Boss2 tanks;
+    for (const std::string& word : words("boss2.shots")) {
+        if (tanks.shots.size() < 12u) tanks.shots.push_back(std::clamp(std::atoi(word.c_str()), -240, 240));
+    }
+    if (tanks.shots.empty()) tanks.shots = {-150, -100, -50, 50, 100, 150};
+    tanks.row_free = number("boss2.row_free", tanks.row_free, 0, 90);
+    tanks.row_shots = number("boss2.row_shots", tanks.row_shots, 1, 8);
+    tanks.fire_steps = number("boss2.fire_steps", tanks.fire_steps, 33, 80);
+    tanks.grenadier = number("boss2.grenadier", tanks.grenadier, 0, 1);
+    tanks.grenadier_back = number("boss2.grenadier_back", tanks.grenadier_back, 1, 3000);
+    tanks.grenadier_x = number("boss2.grenadier_x", tanks.grenadier_x, -60, 160);
+    tanks.soldiers_every = number("boss2.soldiers_every", tanks.soldiers_every, 0, 3000);
+    tanks.soldiers_most = number("boss2.soldiers_most", tanks.soldiers_most, 0, static_cast<int>(kSideSoldierSlots));
+    for (const std::string& word : words("boss2.soldier_types")) tanks.soldier_types.push_back(static_cast<int>(std::strtol(word.c_str(), nullptr, 16)) & 0xFF);
+    if (tanks.soldier_types.empty()) tanks.soldier_types = {0x11};
+    g_boss2 = tanks;
     std::fprintf(stderr, "[msa] arcade difficulty: %s, %zu values. Boss 1: %d bursts of %d, %d shells, then again; %zu cannon shots; %d soldiers a jump; life x%.2f\n", g_file.c_str(), g_values.size(),
                  boss.bursts, boss.burst_shots, boss.gun_shells, boss.cannon_speeds.size(), boss.soldiers, boss.life / 100.0);
 }
@@ -197,11 +262,12 @@ void read_if_changed() {
 
 // ----- Calls to the game's code.
 
-std::uint32_t guest_call(std::uint32_t target, std::uint32_t r0 = 0u, std::uint32_t r1 = 0u, std::uint32_t r2 = 0u) {
+std::uint32_t guest_call(std::uint32_t target, std::uint32_t r0 = 0u, std::uint32_t r1 = 0u, std::uint32_t r2 = 0u, std::uint32_t r3 = 0u) {
     const ArmCpuState saved = g_cpu;
     g_cpu.R[0] = r0;
     g_cpu.R[1] = r1;
     g_cpu.R[2] = r2;
+    g_cpu.R[3] = r3;
     g_cpu.R[14] = kReturnsHere;
     g_cpu.R[15] = target;
     runtime_call_push_return(kReturnsHere);
@@ -352,6 +418,159 @@ void jump_starts(std::uint32_t) {
     }
 }
 
+// ----- Mission 2's tanks.
+
+// The sides of what the view shows, and a place just past one of them, as far out as the room goes.
+int past_the_view(bool right_side) {
+    const bool wide = msa::feature_on("view");
+    const int left = static_cast<std::int16_t>(msa::read16(kCameraX)) - (wide ? gba::g_ws_native_view_left : 0), right = left + (wide ? 320 : 240);
+    const int room = msa::read16(kWorldWidth);
+    return right_side ? std::min(right + kSoldierOut, room - kFromTheEdge) : std::max(left - kSoldierOut, kFromTheEdge);
+}
+
+bool still_there(std::uint32_t actor, std::uint32_t type) {
+    return actor != 0u && msa::read32(actor + kActorState) != kFreeActor && msa::read16(actor + kActorType) == type;
+}
+
+void mark_shell(std::uint32_t shell, int lands, int up) {
+    const std::uint32_t data = msa::read32(shell + kActorData);
+    write16(data + kShellMark, kShellMarked);
+    write16(data + kShellLands, static_cast<std::uint32_t>(lands));
+    write16(data + kShellUp, static_cast<std::uint32_t>(up));
+}
+
+// Each aim of the cannon fires its third of the list: the game's own shell goes to the first place, and one more is made for each of the others.
+void tank_shell_made(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t shell = g_cpu.R[0], cannon = g_cpu.R[4], tanks = msa::read32(cannon + kActorParent);
+    const bool second = msa::read8(msa::read32(tanks + kActorData) + kTanksSecond) != 0u;
+    const std::size_t aim = std::min<std::size_t>(msa::read8(msa::read32(msa::read32(cannon + kActorData)) + kAimNow) / 2u, 2u);
+    const int from = body_x(cannon);
+    std::vector<int> lands;  // In the world.
+    if (!second) {
+        const std::vector<int>& places = g_boss2.shots;
+        for (std::size_t at = aim * places.size() / 3u; at < (aim + 1u) * places.size() / 3u; ++at) lands.push_back(from + places[at]);
+    } else {
+        // A new row if the last shot was long ago. It goes the way the tank does: it fires to its left as it goes right, and at rest from the side it is on.
+        const std::uint32_t step = msa::read16(kStep), kept = msa::read32(kKeptRow);
+        std::uint32_t shot = kept & 0xFFu, leftwards = kept >> 8 & 1u;
+        if (kept == 0u || ((step - msa::read32(kKeptRowStep)) & 0xFFFFu) > static_cast<std::uint32_t>(kRowGap)) {
+            shot = 0u;
+            leftwards = aim == 2u ? 1u : aim == 1u ? (body_x(tanks) > static_cast<int>(msa::read16(kWorldWidth)) / 2 ? 1u : 0u) : 0u;
+        }
+        const std::uint32_t covered = static_cast<std::uint32_t>(kFloorStretches * (100 - g_boss2.row_free) / 100), shots = static_cast<std::uint32_t>(g_boss2.row_shots);
+        for (std::uint32_t at = shot * covered / shots; shot < shots && at < (shot + 1u) * covered / shots; ++at) {
+            const int stretch = leftwards != 0u ? kFloorStretches - 1 - static_cast<int>(at) : static_cast<int>(at);
+            lands.push_back(kFloorFirst + stretch * kFloorStretch);
+        }
+        msa::write32(kKeptRow, (shot + 1u) | leftwards << 8 | 0x10000u);
+        msa::write32(kKeptRowStep, step);
+    }
+    for (std::size_t at = 0u; at < lands.size(); ++at) {
+        if (at == 0u) {
+            mark_shell(shell, lands[at], 0);
+            continue;
+        }
+        const std::uint32_t more = guest_call(kNewActor, tanks, kTankShell, 0u);
+        if (more == 0u || more == kNoActor) break;
+        write8(msa::read32(more + kActorData) + kShellAim, lands[at] - from < -kNearTheCannon ? 0u : lands[at] - from > kNearTheCannon ? 4u : 2u);
+        mark_shell(more, lands[at], static_cast<int>(at) * 0xC0);
+    }
+}
+
+// A marked shell's speed sideways, for where it is to land: its flight is as long as its speed up makes it, and it loses a 32nd of its speed each step.
+void tank_shell_starts(std::uint32_t) {
+    const std::uint32_t shell = g_cpu.R[4], data = msa::read32(shell + kActorData), body = msa::read32(shell + kActorBody);
+    if (!g_on || msa::read16(data + kShellMark) != kShellMarked) return;
+    write16(data + kShellMark, 0u);
+    const std::int32_t up = static_cast<std::int32_t>(msa::read32(body + 0xCu)) + static_cast<std::int16_t>(msa::read16(data + kShellUp)) * 0x100;
+    const double speed = up / 65536.0, steps = (speed + std::sqrt(speed * speed + 2.0 * kShellFall * kShellHeight)) / kShellFall;
+    const double reach = 31.0 * (1.0 - std::pow(31.0 / 32.0, steps));
+    const int away = static_cast<std::int16_t>(msa::read16(data + kShellLands)) - (static_cast<std::int32_t>(msa::read32(body + kBodyX)) >> 16);
+    // On its own from here, and not with the tank, which moves as it flies.
+    guest_call(kPlaceBody, body, kInTheAir, msa::read32(body + kBodyX), msa::read32(body + kBodyY));
+    msa::write32(body + 8u, static_cast<std::uint32_t>(static_cast<std::int32_t>(away * 65536.0 / reach)));
+    msa::write32(body + 0xCu, static_cast<std::uint32_t>(up));
+}
+
+// The soldier with grenades stands on the first tank, where nothing of the map is: it alone has a floor there.
+void grenadier_floor(std::uint32_t) {
+    const std::uint32_t grenadier = msa::read32(kKeptGrenadier);
+    if (!g_on || grenadier == 0u || msa::read32(kMovingActor) != grenadier) return;
+    const int y = (static_cast<int>(msa::read16(kWorldHeight)) - 1 - static_cast<int>(g_cpu.R[5] & 0xFFFFu)) & ~7;
+    if (y == kTankTop - 8) g_cpu.R[7] = msa::map_flags_at(static_cast<int>(g_cpu.R[12] & 0xFFFFu), 8);
+}
+
+// With the second tank the floor burns for less, or its row leaves nowhere to stand.
+void floor_burns(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t stretch = g_cpu.R[0], data = msa::read32(stretch + kActorData), tanks = msa::read32(stretch + kActorParent);
+    if (tanks < kPool || tanks >= kPool + kPoolSize * kActorSize || msa::read8(msa::read32(tanks + kActorData) + kTanksSecond) == 0u) return;
+    if (msa::read8(data + kFireLeft) > static_cast<std::uint32_t>(g_boss2.fire_steps)) write8(data + kFireLeft, static_cast<std::uint32_t>(g_boss2.fire_steps));
+}
+
+void tanks_step(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t tanks = g_cpu.R[0];
+    const bool second = msa::read8(msa::read32(tanks + kActorData) + kTanksSecond) != 0u;
+    // On the first tank, a soldier with grenades beside the one with the bazooka, which goes with the tank and is drawn as that one is.
+    std::uint32_t grenadier = msa::read32(kKeptGrenadier);
+    if (!still_there(grenadier, kGrenadierType)) grenadier = 0u;
+    // Not on the second tank, and it goes with the first one when that has no life left.
+    const bool first_alive = !second && static_cast<std::int16_t>(msa::read16(tanks + kActorLife)) > 0;
+    if (grenadier != 0u && (!first_alive || g_boss2.grenadier == 0)) {
+        guest_call(kRemoveActor, grenadier);
+        grenadier = 0u;
+    }
+    if (grenadier == 0u && first_alive && g_boss2.grenadier != 0) {
+        const std::uint32_t wait = msa::read32(kKeptGrenadierWait);
+        if (wait > 1u) {
+            msa::write32(kKeptGrenadierWait, wait - 1u);
+        } else {
+            grenadier = msa::spawn_enemy(kGrenadierType, body_x(tanks) + g_boss2.grenadier_x, kTankTop + 1);
+            msa::write32(kKeptGrenadierWait, static_cast<std::uint32_t>(g_boss2.grenadier_back));
+        }
+    }
+    msa::write32(kKeptGrenadier, grenadier);
+    if (grenadier != 0u) {
+        const std::uint32_t body = msa::read32(grenadier + kActorBody);
+        const std::uint32_t x = static_cast<std::uint32_t>(body_x(tanks) + g_boss2.grenadier_x) << 16;
+        msa::write32(body + kBodyLocalX, x);
+        msa::write32(body + kBodyX, x);
+        for (std::uint32_t index = 0u; index < kPoolSize; ++index) {
+            const std::uint32_t actor = kPool + index * kActorSize;
+            if (msa::read32(actor + kActorState) == kFreeActor || msa::read32(actor + kActorParent) != tanks || msa::read16(actor + kActorType) != kBazookaType) continue;
+            write8(grenadier + kActorPriority, msa::read8(actor + kActorPriority));
+            write16(grenadier + kActorDepth, msa::read16(actor + kActorDepth));
+            break;
+        }
+    }
+    // With the second tank, soldiers from the sides of the view, one side and then the other.
+    if (!second || g_boss2.soldiers_every == 0 || g_boss2.soldiers_most == 0) return;
+    const std::uint32_t wait = msa::read32(kKeptSoldiersWait) + 1u;
+    if (wait < static_cast<std::uint32_t>(g_boss2.soldiers_every)) {
+        msa::write32(kKeptSoldiersWait, wait);
+        return;
+    }
+    msa::write32(kKeptSoldiersWait, 0u);
+    int there = 0;
+    std::uint32_t free_slot = kSideSoldierSlots;
+    for (std::uint32_t slot = 0u; slot < kSideSoldierSlots; ++slot) {
+        const std::uint32_t word = msa::read32(kKeptSideSoldiers + slot * 4u), actor = word & 0x0FFFFFFFu, type = word >> 28 << 4 | (msa::read16(actor + kActorType) & 0xFu);
+        if (word != 0u && still_there(actor, type)) ++there;
+        else {
+            msa::write32(kKeptSideSoldiers + slot * 4u, 0u);
+            free_slot = std::min(free_slot, slot);
+        }
+    }
+    if (there >= g_boss2.soldiers_most || free_slot == kSideSoldierSlots) return;
+    const std::uint32_t side = msa::read32(kKeptSoldiersSide) ^ 1u;
+    msa::write32(kKeptSoldiersSide, side);
+    const std::uint32_t type = static_cast<std::uint32_t>(g_boss2.soldier_types[guest_call(kRandom) % g_boss2.soldier_types.size()]);
+    const std::uint32_t actor = msa::spawn_enemy(type, past_the_view(side != 0u), kFloorY);
+    if (actor != 0u) msa::write32(kKeptSideSoldiers + free_slot * 4u, actor | (type >> 4) << 28);
+}
+
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if (++g_frames % 60 == 0) read_if_changed();
 }
@@ -369,6 +588,11 @@ void install() {
     msa::before(kJumpStarts, jump_starts);
     msa::before(kLifeWritten, life_written);
     msa::before(kSecondHalfTested, second_half_tested);
+    msa::before(kTankShellMade, tank_shell_made);
+    msa::before(kTankShellStarts, tank_shell_starts);
+    msa::before(kTanksStep, tanks_step);
+    msa::before(kMapRead, grenadier_floor);
+    msa::before(kFloorBurns, floor_burns);
 }
 
 void changed(bool on) {

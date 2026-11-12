@@ -312,11 +312,18 @@ void remember_floor(Floor& floor, std::uint32_t soldier, std::uint32_t ridden) {
     floor.regions = msa::read32(kFirstRegions);
 }
 
+// What the map has at a place, for a soldier: tiles whose high byte is 0x81 are not there for one, as a wall of Mission 5 that it walks through, and the
+// floor that Mission 2's tanks stand on, 32 rows over the soldier's, which took the room for a soldier away from all of that room's floor.
+std::uint16_t map_for_a_soldier(int x, int y) {
+    const std::uint16_t word = msa::map_flags_at(x, y);
+    return (word >> 8) == 0x81u ? static_cast<std::uint16_t>(0u) : word;
+}
+
 // Where the player can stand on column x, from the top of what the GBA's screen shows: free for the player's height, and over the pits' height.
 bool floor_in_column(int x, int camera_y, int* floor_y) {
     int free_rows = 0;
     for (int y = camera_y + 168; y >= camera_y - 8; --y) {
-        if (msa::map_flags_at(x, y) == 0u) {
+        if (map_for_a_soldier(x, y) == 0u) {
             ++free_rows;
             continue;
         }
@@ -366,9 +373,9 @@ constexpr int kFeetInAFloor = 16, kFloorSearchDown = 200, kFloorSearchSideways =
 // above it, over the pits' height, and in view. Its top in *top.
 bool floor_under(int x, int y, int* top) {
     for (int row = y + kFeetInAFloor; row >= y - kFloorSearchDown; --row) {
-        if (msa::map_flags_at(x, row) != 0u || msa::map_flags_at(x, row - 1) == 0u) continue;
+        if (map_for_a_soldier(x, row) != 0u || map_for_a_soldier(x, row - 1) == 0u) continue;
         int room = 0;
-        while (room < kPlayerHeight && msa::map_flags_at(x, row + room) == 0u) ++room;
+        while (room < kPlayerHeight && map_for_a_soldier(x, row + room) == 0u) ++room;
         if (room < kPlayerHeight || row < pit_height(x) || !in_view(x, row)) continue;
         *top = row;
         return true;
@@ -1215,6 +1222,27 @@ void changed(bool on) {
     write8(kHudMapChanged, 0xFFu);
 }
 
+// Soldier Select before the map of the missions, with arcade rules, as the arcade asks who plays before a game: the game only had it for a new file.
+// The scene's actor (r4 in its states) leaves Base Camp for the map by 0x08005184, which once the screen is dark writes its next state, the map's start,
+// 0x080051C1, and ends at 0x080051B4. That state is changed there for Soldier Select's start, 0x08005045, whose way out, 0x080050B8, writes Base Camp's,
+// 0x080050DD, and ends at 0x080050D2, where it is changed for the map's. A word kept in a state says that this Soldier Select is on the way to the map.
+constexpr std::uint32_t kCampLeft = 0x080051B4u, kMapStarts = 0x080051C1u, kSoldierSelectStarts = 0x08005045u, kSoldierSelectLeft = 0x080050D2u;
+constexpr std::uint32_t kSceneState = 8u, kKeptToTheMap = 0x0203E258u;
+
+void camp_left(std::uint32_t) {
+    const std::uint32_t scene = g_cpu.R[4];
+    if (!g_on || msa::setting("arcade.soldier_select") == "0" || msa::read32(scene + kSceneState) != kMapStarts) return;
+    msa::write32(scene + kSceneState, kSoldierSelectStarts);
+    msa::write32(kKeptToTheMap, 1u);
+}
+
+void soldier_select_left(std::uint32_t) {
+    const std::uint32_t scene = g_cpu.R[4];
+    if (msa::read32(kKeptToTheMap) == 0u || msa::read32(scene + kSceneState) != kBaseCampScene) return;
+    msa::write32(scene + kSceneState, kMapStarts);
+    msa::write32(kKeptToTheMap, 0u);
+}
+
 // After a mission's tally, with arcade rules, the next mission's briefing in place of Base Camp, for Missions 1 to 4. Mission 5 goes to the ending,
 // and the Dungeon to Base Camp.
 int g_next_mission = -1;
@@ -1250,6 +1278,8 @@ void install() {
     msa::before(kUpdateButtons, first_out_step);
     msa::before(kAsksBaseCamp, asks_base_camp);
     msa::before(kSceneGoesOn, scene_goes_on);
+    msa::before(kCampLeft, camp_left);
+    msa::before(kSoldierSelectLeft, soldier_select_left);
     msa::before(kAfterFirstBox, first_box_kept);
     msa::replace("arcade_dying", kDyingOnGround, dying_on_ground);
     msa::replace("arcade_dying_out", kDyingOutOfView, dying_out_of_view);
