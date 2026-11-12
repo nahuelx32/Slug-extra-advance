@@ -25,6 +25,15 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-11-12
 
+### The arcade's difficulty: the final boss, and more life for all the bosses
+
+- The final boss, from the player's two marks and what the player asked for, with `arcade_difficulty` on and its numbers in `[boss5]` of `arcade_difficulty.ini`.
+- Its minions: it let two out, one after the other. Now three, each with twice its life (`minions`, `minion_life`). Once it is hurt it lets them out for twice as long, while under two were alive: now up to four alive at once, two more (`minions_hurt_more`), all with twice the life. The game has tiles for two minions and two of their shots, by which of two each is, so with more of them each one, and each shot, gets tiles of its own.
+- Its balls: the game lets them out one at a time. Near the end of that it now fires rounds: five balls in a row to one side, each further out than the last, so that they go down over that half of the room and back up, and then five to the other side, four rounds in all, two to each side, the first one to the side the soldier is on (`ball_rounds`, `ball_round`, `ball_gap`, `ball_rest`, `ball_reach`). Then its last balls, as before.
+- Its rays that bounce go a quarter faster once it is hurt (`rays_hurt_faster`).
+- Life: the bosses of Missions 2, 3 and 4 have 1.7 times the game's, as Mission 1's already had, and the final one 2.5 times (`life` in each boss's section). Where a boss changes at a part of its life, the train's second half, the plane's and the final one's being hurt, that part is multiplied too, so it comes at the same share of the fight.
+- Measured from the marks' states, with the soldier safe, in Hard: three minions with a life of 240 where there were two with 120, and four alive at once when hurt; four rounds of five balls, 8 frames apart, with speeds sideways of 1.35 to 6.74 pixels a step, to the left, right, left and right, 120 frames from one round to the next, and the game's last balls after them; rays at 7.5 pixels a step where they were at 6. From a blank save, as each boss comes: Mission 2's 4243 (2496), Mission 3's 7344 (4320) in Hard and 6120 in Normal, with its second half under 2448 and 2040, Mission 4's 12240 (7200), and the final one's 18000 in Hard and 12000 in Normal, hurt under 6000 and 4000. The plane's second half is only looked at when it is hit, so that one comes from reading its code. Seen in pictures. The windowed path's test ends well. Not played.
+
 ### The arcade's difficulty: Mission 4's boss
 
 - Mission 4's boss, the plane, from the player's four marks, with `arcade_difficulty` on and its numbers in `[boss4]` of `arcade_difficulty.ini`.

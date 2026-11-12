@@ -46,6 +46,17 @@
 // - Its hatch lets soldiers out (states 7 and 8), eight times, each time one if under four are alive: here two more of both.
 // - In its second half it leaves by the top and crosses the room from one side to the other at y 152 firing down (state 13): here higher, with only
 //   its lower half in view, firing twice as often, and not over the last fifth of the screen, at the far side.
+//
+// The final boss (type 0x7A, code from 0x0806E060), in the fight with the platforms: its main actor is always in state 0x0806E160, a machine by its
+// data +0x10, with +0xD not 0 once it is hurt, under a third of its life.
+// - Its minions (state 2): it lets one out every 61 steps while under two are alive, which gives two, or every 31 for twice as long once hurt. Here
+//   three, one at a time, or up to four alive at once when hurt, and each with twice its life.
+// - Its balls (state 6): sixteen, one at a time, down to either side and back up. Here, before the last one, rounds of five in a row to one side
+//   and then to the other, four rounds, each ball further out than the last, so that a round fills that half of the room.
+// - Its rays that bounce go a quarter faster once it is hurt.
+//
+// And the life of all the bosses: 1.7 times the game's for Missions 2, 3 and 4, as Mission 1's has, and 2.5 times for the final one, with the life
+// that their second half starts under multiplied too.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -165,6 +176,32 @@ constexpr std::uint32_t kPassRaised = 1u, kPassLastAsked = 2u, kPassFiresNow = 0
 constexpr std::uint32_t kKeptSweepAim = kKeptMore + 0x10u, kKeptSweepDone = kKeptMore + 0x14u, kKeptAimedMore = kKeptMore + 0x18u, kKeptHatchMore = kKeptMore + 0x1Cu;
 constexpr std::uint32_t kKeptPassOn = kKeptMore + 0x20u;
 
+// Where the other bosses' lives are written, with the life in r0, and where the life that a second half starts under is about to be compared.
+// The tanks: the main actor as it is made, its cannon, and the main actor again for each tank, where r0 has the life's place, just written.
+constexpr std::uint32_t kTanksLife = 0x080670DCu, kTankCannonLife = 0x080672F0u, kTankLifeAgain = 0x0806675Au;
+constexpr std::uint32_t kTrainLife = 0x08068BBCu, kTrainHalfTested = 0x08068A38u;   // The second in r2.
+constexpr std::uint32_t kPlaneLife = 0x0806B6F2u, kPlaneHalfTested = 0x0806C4C2u;   // The second in r1.
+constexpr std::uint32_t kFinalLife = 0x0806E0E8u, kFinalEyeLife = 0x0806F5F8u, kFinalHurtTested = 0x0806E698u;  // The last in r1.
+
+// The final boss. Its main state, with it in r0, and in its data: flags (1: its launcher is open), minions alive, hurt, its state and that state's
+// step, the balls made and the wait for the next one, and the minions' own wait.
+constexpr std::uint32_t kFinalStep = 0x0806E160u;
+constexpr std::uint32_t kFinalFlags = 0u, kFinalBalls = 0xAu, kFinalHurt = 0xDu, kFinalState = 0x10u, kFinalWait = 0x12u, kFinalSub = 0x14u, kFinalMinions = 0x28u, kFinalMinionWait = 0x2Au;
+constexpr std::uint32_t kStateMinions = 2u, kStateBalls = 6u, kBallsGoing = 1u, kBallsHeldAt = 15u;
+// 0x08070068(boss) lets a minion out. Its first state, after its tiles, with it in r5: its life is 120, and its tiles are 20 of the boss's own, at
+// one of two places by which of two it is, as are its shot's 16 (0x0807054A, with the shot in r5). More than two at once need tiles of their own.
+constexpr std::uint32_t kMinionOut = 0x08070068u, kMinionStarts = 0x080700ECu, kMinionShotStarts = 0x0807054Au, kAskForBlocks = 0x0805B8F0u;
+constexpr std::uint32_t kMinionTiles = 0x20u, kMinionShotTiles = 0x10u;
+constexpr int kMinionLife = 120, kMinionsHurt = 2, kMinionsSteps = 120, kMinionsHurtEvery = 30;
+// A ball: 0x080041E0(boss, 0x0806EEF9, 0x10), placed 12 over the boss by 0x0800750C. Its first state gives it a speed, which loses a 32nd sideways
+// each step and 0x4000 down, so it goes down, turns and leaves by the top.
+constexpr std::uint32_t kBallState = 0x0806EEF9u, kPlaceOver = 0x0800750Cu, kBodyLocalY = 4u;
+constexpr double kBallFall = 0.25;
+constexpr int kBallLowest = 36;
+// A ray that bounces, each step, with it in r7: 4 pixels a step, or 6 once the boss is hurt in Hard, set again at each bounce.
+constexpr std::uint32_t kRayMoves = 0x0806FF98u;
+constexpr std::uint32_t kKeptMinionWait = kKeptMore + 0x24u, kKeptBallRounds = kKeptMore + 0x28u, kBallRoundsDone = 0xFFFFu;
+
 // What this keeps, in memory that a saved state brings (all zero in the states from before): the gun's place in its list and its wait, which list, the
 // cannon just started, the steps until the tank's own picture comes back after a shell fired from the gun's attack, and the soldiers that came to help.
 constexpr std::uint32_t kKept = 0x0203FB80u;
@@ -223,6 +260,15 @@ struct Boss4 {
     int pass_up = 72, pass_faster = 100, pass_free = 20;  // Rows higher, percent more often, and percent of the view at the far side with no fire.
 };
 Boss4 g_boss4;
+
+struct Boss5 {
+    int minions = 3, minions_hurt_more = 2, minion_life = 200;  // The last in hundredths of the game's.
+    int ball_rounds = 4, ball_round = 5, ball_gap = 4, ball_rest = 40, ball_reach = 140;
+    int rays_hurt_faster = 25;  // Percent.
+};
+Boss5 g_boss5;
+// The bosses' lives but the first one's, in hundredths of the game's: Missions 2, 3 and 4, and the final one.
+int g_lives[4] = {170, 170, 170, 250};
 
 std::map<std::string, std::string> g_values;
 std::string g_file;
@@ -342,6 +388,25 @@ void read_file() {
     plane.pass_faster = number("boss4.pass_faster", plane.pass_faster, 0, 300);
     plane.pass_free = number("boss4.pass_free", plane.pass_free, 0, 60);
     g_boss4 = plane;
+    Boss5 last;
+    last.minions = number("boss5.minions", last.minions, 1, 6);
+    last.minions_hurt_more = number("boss5.minions_hurt_more", last.minions_hurt_more, 0, 4);
+    last.ball_rounds = number("boss5.ball_rounds", last.ball_rounds, 0, 12);
+    last.ball_round = number("boss5.ball_round", last.ball_round, 1, 10);
+    last.ball_gap = number("boss5.ball_gap", last.ball_gap, 1, 30);
+    last.ball_rest = number("boss5.ball_rest", last.ball_rest, 0, 240);
+    last.ball_reach = number("boss5.ball_reach", last.ball_reach, 16, 160);
+    last.rays_hurt_faster = number("boss5.rays_hurt_faster", last.rays_hurt_faster, 0, 200);
+    const auto times = [](const char* key, int otherwise) {
+        const auto found = g_values.find(key);
+        return found != g_values.end() && !found->second.empty() ? std::clamp(static_cast<int>(std::atof(found->second.c_str()) * 100.0 + 0.5), 10, 500) : otherwise;
+    };
+    last.minion_life = times("boss5.minion_life", last.minion_life);
+    g_boss5 = last;
+    g_lives[0] = times("boss2.life", 170);
+    g_lives[1] = times("boss3.life", 170);
+    g_lives[2] = times("boss4.life", 170);
+    g_lives[3] = times("boss5.life", 250);
     std::fprintf(stderr, "[msa] arcade difficulty: %s, %zu values. Boss 1: %d bursts of %d, %d shells, then again; %zu cannon shots; %d soldiers a jump; life x%.2f\n", g_file.c_str(), g_values.size(),
                  boss.bursts, boss.burst_shots, boss.gun_shells, boss.cannon_speeds.size(), boss.soldiers, boss.life / 100.0);
 }
@@ -956,6 +1021,119 @@ void pass_wait(std::uint32_t) {
     g_cpu.R[3] = static_cast<std::uint32_t>(std::max((wait + kPassBusy) * 100 / (100 + g_boss4.pass_faster) - kPassBusy, 1));
 }
 
+// ----- The other bosses' lives.
+
+void life_times(std::uint32_t reg, int hundredths) {
+    if (g_on) g_cpu.R[reg] = static_cast<std::uint32_t>(std::min(static_cast<int>(g_cpu.R[reg] & 0xFFFFu) * hundredths / 100, kMostLife));
+}
+
+void tanks_life(std::uint32_t) { life_times(0u, g_lives[0]); }
+void tank_life_again(std::uint32_t) {
+    if (g_on) write16(g_cpu.R[0], static_cast<std::uint32_t>(std::min(static_cast<int>(msa::read16(g_cpu.R[0])) * g_lives[0] / 100, kMostLife)));
+}
+void train_life(std::uint32_t) { life_times(0u, g_lives[1]); }
+void train_half_tested(std::uint32_t) { life_times(2u, g_lives[1]); }
+void plane_life(std::uint32_t) { life_times(0u, g_lives[2]); }
+void plane_half_tested(std::uint32_t) { life_times(1u, g_lives[2]); }
+void final_life(std::uint32_t) { life_times(0u, g_lives[3]); }
+void final_hurt_tested(std::uint32_t) { life_times(1u, g_lives[3]); }
+
+// ----- The final boss.
+
+// A ball of a round: the game's own, started here so that its speeds can be given: down as far as the soldier's floor, as game_fixes.cpp has all of
+// them, and sideways as much as takes it so far out by the time it turns.
+void round_ball(std::uint32_t boss, bool right, int reach) {
+    const std::uint32_t ball = guest_call(kNewActor, boss, kBallState, 0x10u);
+    if (ball == 0u || ball == kNoActor) return;
+    guest_call(kPlaceOver, boss, ball, 0u, 12u);
+    const std::uint32_t running = msa::read32(kActorRunning);
+    msa::write32(kActorRunning, ball);
+    guest_call(kBallState & ~1u, ball);
+    msa::write32(kActorRunning, running);
+    const std::uint32_t body = msa::read32(ball + kActorBody);
+    const int depth = (static_cast<std::int32_t>(msa::read32(body + kBodyLocalY)) >> 16) - kBallLowest;
+    if (depth <= 0) return;
+    const double down = std::sqrt(2.0 * kBallFall * depth), steps = down / kBallFall;
+    const double sideways = reach / (32.0 * (1.0 - std::pow(31.0 / 32.0, steps)));
+    msa::write32(body + 8u, static_cast<std::uint32_t>(static_cast<std::int32_t>((right ? sideways : -sideways) * 65536.0)));
+    msa::write32(body + 0xCu, static_cast<std::uint32_t>(static_cast<std::int32_t>(-down * 65536.0)));
+}
+
+// Each step of the boss. Its minions come by a wait of this file's, and its own never gets there. And before its last ball, the rounds.
+void final_step(std::uint32_t) {
+    const std::uint32_t boss = g_cpu.R[0], data = msa::read32(boss + kActorData), state = msa::read16(data + kFinalState);
+    if (state != kStateMinions) {
+        if (msa::read32(kKeptMinionWait) != 0u) msa::write32(kKeptMinionWait, 0u);
+    } else if (g_on) {
+        write16(data + kFinalMinionWait, 0u);
+        if ((msa::read16(data + kFinalFlags) & 1u) != 0u) {
+            const bool hurt = msa::read8(data + kFinalHurt) != 0u;
+            const int most = hurt ? kMinionsHurt + g_boss5.minions_hurt_more : g_boss5.minions;
+            const int every = hurt ? kMinionsHurtEvery : kMinionsSteps / std::max(g_boss5.minions, 1);
+            // What is kept is the steps since the last one and 1, so that 0 is a state that has let none out yet.
+            const std::uint32_t kept = msa::read32(kKeptMinionWait);
+            if ((kept == 0u || static_cast<int>(kept) > every) && static_cast<int>(msa::read16(data + kFinalMinions)) < most) {
+                guest_call(kMinionOut, boss);
+                msa::write32(kKeptMinionWait, 1u);
+            } else if (kept != 0u && kept < 0xFFFFu) {
+                msa::write32(kKeptMinionWait, kept + 1u);
+            }
+        }
+    }
+    const bool balls = state == kStateBalls && msa::read16(data + kFinalSub) == kBallsGoing;
+    const std::uint32_t round = msa::read32(kKeptBallRounds);
+    if (!balls) {
+        if (round != 0u) msa::write32(kKeptBallRounds, 0u);
+        return;
+    }
+    if (!g_on || g_boss5.ball_rounds == 0 || round == kBallRoundsDone || msa::read16(data + kFinalBalls) < kBallsHeldAt) return;
+    // The game's last ball waits. What is kept is the steps of the rounds so far and 1, and its top bit the side of the first one.
+    write16(data + kFinalWait, 0u);
+    std::uint32_t side = round >> 31;
+    if (round == 0u) {
+        const std::uint32_t soldier = msa::read32(kPlayer + kActorBody), body = msa::read32(boss + kActorBody);
+        side = static_cast<std::int32_t>(msa::read32(soldier + kBodyX)) > static_cast<std::int32_t>(msa::read32(body + kBodyX)) ? 1u : 0u;
+    }
+    const int step = static_cast<int>(round & 0xFFFFu) - (round == 0u ? 0 : 1);
+    const int each = g_boss5.ball_round * g_boss5.ball_gap + g_boss5.ball_rest, which = step / each, at = step % each;
+    if (which >= g_boss5.ball_rounds) {
+        msa::write32(kKeptBallRounds, kBallRoundsDone);
+        return;
+    }
+    if (at % g_boss5.ball_gap == 0 && at / g_boss5.ball_gap < g_boss5.ball_round) {
+        const int ball = at / g_boss5.ball_gap;
+        round_ball(boss, ((side ^ static_cast<std::uint32_t>(which)) & 1u) != 0u, g_boss5.ball_reach * (ball + 1) / g_boss5.ball_round);
+    }
+    msa::write32(kKeptBallRounds, static_cast<std::uint32_t>(step + 2) | side << 31);
+}
+
+// A minion has twice its life, and tiles of its own, as does its shot: the game has tiles for two of each.
+void minion_starts(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t minion = g_cpu.R[5];
+    write16(minion + kActorLife, static_cast<std::uint32_t>(std::min(kMinionLife * g_boss5.minion_life / 100, kMostLife)));
+    guest_call(kAskForBlocks, minion, 0u, kMinionTiles);
+}
+
+void minion_shot_starts(std::uint32_t) {
+    if (!g_on) return;
+    guest_call(kAskForBlocks, g_cpu.R[5], 0u, kMinionShotTiles);
+}
+
+// A ray that bounces is so much faster once the boss is hurt: its speed is set at its start and at each bounce, so each step it is made what it
+// should be, along the way it goes.
+void ray_moves(std::uint32_t) {
+    if (!g_on || g_boss5.rays_hurt_faster == 0) return;
+    const std::uint32_t ray = g_cpu.R[7], boss = msa::read32(ray + kActorParent);
+    if (boss < kPool || boss >= kPool + kPoolSize * kActorSize || msa::read8(msa::read32(boss + kActorData) + kFinalHurt) == 0u) return;
+    const std::uint32_t body = msa::read32(ray + kActorBody);
+    const double x = static_cast<std::int32_t>(msa::read32(body + 8u)), y = static_cast<std::int32_t>(msa::read32(body + 0xCu)), speed = std::hypot(x, y);
+    const double wanted = (msa::read8(kRank) == kRankHard ? 6.0 : 4.0) * 65536.0 * (100 + g_boss5.rays_hurt_faster) / 100.0;
+    if (speed < 1.0 || std::fabs(speed - wanted) < wanted / 50.0) return;
+    msa::write32(body + 8u, static_cast<std::uint32_t>(static_cast<std::int32_t>(x * wanted / speed)));
+    msa::write32(body + 0xCu, static_cast<std::uint32_t>(static_cast<std::int32_t>(y * wanted / speed)));
+}
+
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if (++g_frames % 60 == 0) read_if_changed();
     if (!g_train_set) set_train();
@@ -992,6 +1170,20 @@ void install() {
     msa::before(kPlaneTail, plane_tail);
     msa::before(kPassCounts, pass_counts);
     msa::before(kPassWait, pass_wait);
+    msa::before(kTanksLife, tanks_life);
+    msa::before(kTankCannonLife, tanks_life);
+    msa::before(kTankLifeAgain, tank_life_again);
+    msa::before(kTrainLife, train_life);
+    msa::before(kTrainHalfTested, train_half_tested);
+    msa::before(kPlaneLife, plane_life);
+    msa::before(kPlaneHalfTested, plane_half_tested);
+    msa::before(kFinalLife, final_life);
+    msa::before(kFinalEyeLife, final_life);
+    msa::before(kFinalHurtTested, final_hurt_tested);
+    msa::before(kFinalStep, final_step);
+    msa::before(kMinionStarts, minion_starts);
+    msa::before(kMinionShotStarts, minion_shot_starts);
+    msa::before(kRayMoves, ray_moves);
 }
 
 void changed(bool on) {
