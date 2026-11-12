@@ -16,6 +16,15 @@ constexpr std::uint32_t kStartSong = 0x08072694u, kStopSong = 0x08072074u, kStop
 // player 5, a sound that loops until then (0x0801A744). When player 5 was busy, the laser went to an extra player, and the fade went to player 5: the laser
 // went on for good, also past a change of part (the player's report, measured in their recording).
 constexpr std::uint32_t kFadeOut = 0x08072140u;
+// 0x08002F5C(song, speed) is what asks that fade, by the song: 0x08002F88(song) calls it, from 16 places, for the six sounds that loop until the game
+// ends them: 70 and 85 on player 5, a vehicle's and the laser's, and 78, 131, 134 and 147 on player 3, the bosses'. Going by the player's last song
+// was not enough: the train's beam, 147, went to an extra player, another sound came to player 3 before the beam ended, and its end found nothing
+// to stop, so it went on for the rest of the fight and after it (the player's bug mark). Here the song itself is ended, wherever it went.
+constexpr std::uint32_t kFadeSong = 0x08002F5Cu;
+// And what a boss was sounding as it died never gets its end: on the game's own player the next sound took its place, which no sound does on an
+// extra one. So a boss's end, 0x08009884 or 0x08009A50 from a level's own step, ends the bosses' four, and a level's load, 0x08009090, all six.
+constexpr std::uint32_t kBossEnds = 0x08009884u, kLevelEnds = 0x08009A50u, kLevelLoads = 0x08009090u;
+constexpr std::uint32_t kBossLoops[] = {78u, 131u, 134u, 147u}, kOtherLoops[] = {70u, 85u};
 
 // In a player.
 constexpr std::uint32_t kPlayerSong = 0u, kPlayerStatus = 4u, kPlayerTrackCount = 8u, kPlayerMemory = 0x18u, kPlayerTracks = 0x2Cu, kPlayerIdent = 0x34u, kPlayerNextMain = 0x38u, kPlayerNext = 0x3Cu;
@@ -183,11 +192,30 @@ void stop_player(std::uint32_t player) {
     }
 }
 
-void song_stops(std::uint32_t) {
-    const std::uint32_t song = msa::read32(kSongTable + (g_cpu.R[0] & 0xFFFFu) * 8u);
+// A song by its number, on whichever of the extra players have it.
+void stop_song(std::uint32_t number) {
+    if (number >= kSongs) return;
+    const std::uint32_t song = msa::read32(kSongTable + number * 8u);
     for (std::uint32_t index = 0u; index < kExtraCount; ++index) {
         if (msa::read32(extra(index) + kPlayerSong) == song) stop_player(extra(index));
     }
+}
+
+void song_stops(std::uint32_t) {
+    stop_song(g_cpu.R[0] & 0xFFFFu);
+}
+
+void song_fades(std::uint32_t) {
+    stop_song(g_cpu.R[0] & 0xFFFFu);
+}
+
+void boss_ends(std::uint32_t) {
+    for (const std::uint32_t number : kBossLoops) stop_song(number);
+}
+
+void level_loads(std::uint32_t) {
+    for (const std::uint32_t number : kBossLoops) stop_song(number);
+    for (const std::uint32_t number : kOtherLoops) stop_song(number);
 }
 
 // A player of the game fades out: its last song, if it went to an extra one and is still there, stops with it.
@@ -219,6 +247,10 @@ void install() {
     msa::before(kStopAll, all_stop);
     msa::before(kContinueAll, all_continue);
     msa::before(kFadeOut, fades_out);
+    msa::before(kFadeSong, song_fades);
+    msa::before(kBossEnds, boss_ends);
+    msa::before(kLevelEnds, boss_ends);
+    msa::before(kLevelLoads, level_loads);
 }
 
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {

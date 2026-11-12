@@ -562,11 +562,19 @@ void read_hud_settings() {
 // The big letters of MISSION COMPLETE are actors in state 0x08011EE1, each a child of one (in 0x08011D45, then 0x08011DF5) that is a child of the level manager. Their state gives
 // them priority 1 and depths from 0 up at each step (actor+0x2F and +0x34, which 0x080118F4 and 0x0801190A put on the stack for 0x080026DC), so anything of
 // the world went in front of them. Here they are drawn with priority 0 and the greatest depths, in the same order, as the call is made.
+// And in the middle of the view: the game places them on its own picture, 240 by 160, with the middle of the two lines at 118, 72 of it (measured in
+// pictures of three bosses), and that picture is wherever the camera leaves it in the view, to a side at a room's ends and near the bottom.
+constexpr int kLettersMiddleX = 118, kLettersMiddleY = 72, kViewMiddleX = 160, kViewMiddleY = 112;
+// A call to the game's code that comes back here, with a return address that is nowhere in the game.
+constexpr std::uint32_t kReturnsHere = 0xF0000001u;
+bool g_drawing_letter = false;
 constexpr std::uint32_t kLetterState = 0x08011EE1u, kActorParent = 0x14u, kLettersDepth = 0xFF00u;
 constexpr std::uint32_t kDrawFrame = 0x080026DCu, kAfterActorDrawn = 0x0801191Fu, kAfterActorDrawnFromSet = 0x080119E7u, kDrawPriority = 0x20u, kDrawDepth = 0x28u;
-// A replacement that always declines, as the others of 0x080026DC are, so that it runs: what it writes on the stack stays.
+// A replacement that declines, as the others of 0x080026DC are, so that it runs: what it writes on the stack stays. The place is in the registers,
+// which a hook that declines gets back as they were, so for the place the game's function is called from here with the new one, as the call it
+// is, and the hook says it is done: in that call this declines, and the other replacements and the game's code go on.
 bool letter_drawn(std::uint32_t, ArmCpuState* cpu) {
-    if (!g_on || (cpu->R[14] != kAfterActorDrawn && cpu->R[14] != kAfterActorDrawnFromSet)) return false;
+    if (!g_on || g_drawing_letter || (cpu->R[14] != kAfterActorDrawn && cpu->R[14] != kAfterActorDrawnFromSet)) return false;
     const std::uint32_t actor = cpu->R[8];
     if (msa::actor_number(actor) < 0 || msa::read32(actor + kState) != kLetterState) return false;
     const std::uint32_t parent = msa::read32(actor + kActorParent);
@@ -574,7 +582,22 @@ bool letter_drawn(std::uint32_t, ArmCpuState* cpu) {
     const std::uint32_t sp = cpu->R[13];
     msa::write32(sp + kDrawPriority, 0u);
     msa::write32(sp + kDrawDepth, kLettersDepth | (msa::read32(sp + kDrawDepth) & 0xFFu));
-    return false;
+    if (!gba::g_ws_obj_attr_y_provider || msa::read32(kLevelManager + kState) == kFreeState) return false;
+    const ArmCpuState saved = *cpu;
+    cpu->R[1] += static_cast<std::uint32_t>(kViewMiddleX - kLettersMiddleX - gba::g_ws_native_view_left);
+    cpu->R[2] += static_cast<std::uint32_t>(kViewMiddleY - kLettersMiddleY - gba::g_ws_native_view_top);
+    cpu->R[14] = kReturnsHere;
+    cpu->R[15] = kDrawFrame;
+    g_drawing_letter = true;
+    runtime_call_push_return(kReturnsHere);
+    runtime_dispatch(kDrawFrame);
+    runtime_call_cancel_return(kReturnsHere);
+    g_drawing_letter = false;
+    const std::uint32_t tiles = cpu->R[0];
+    *cpu = saved;
+    cpu->R[0] = tiles;
+    msa::guest_return(cpu);
+    return true;
 }
 
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {

@@ -25,6 +25,17 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-11-12
 
+### The beep of the train's beam no longer stays on
+
+- Fixed, the player's bug mark: at Mission 3's boss a beep went on and never ended, also after the boss was gone. It is the sound of its beam, which loops until the game ends it. With `more_sounds`, a sound that would cut another goes to a player of its own, and the game's order to end one goes to the player it belongs to: this only followed the last sound sent from each of the game's players, so when another sound came on that player before the beam was over, the beam's end found nothing to stop. It was not the kill: in the recording it was already stuck 17 seconds before the boss died. Now the game's order ends that very sound, wherever it went. The same went for the other five sounds that the game ends this way: the other bosses' and a vehicle's.
+- And a boss killed with such a sound on never gets to end it: in the game the next sound on its player took its place. Now a boss's end ends the bosses' four, and a level's load all six.
+- Measured from the mark's state, which has the beep already stuck: it ends at the end of the next beam, and in the three beams after that the sound comes with each and ends with it, where it was heard without a break for the 900 frames. With the mission won in the middle of a beam, it ends 2 frames later, as it does in the game with the feature off. The windowed path's test at that boss ends well. Not played.
+
+### MISSION COMPLETE in the middle of the screen
+
+- As the player asked: the big letters of MISSION COMPLETE, at every boss, are in the middle of the 320x224 screen. The game places them on its own picture, 240 by 160, and that picture is wherever the camera leaves it on the wider screen: to a side at the ends of a room, and near the bottom. So they were up to 22 pixels to a side, at Mission 3's boss, and 20 rows low. FINAL MISSION COMPLETE, of three lines, too. It needs `score` and `view`, as the letters' place in front of everything does.
+- Measured, by the box of what the letters change in a picture, with the mission won by the game's own flag at each boss: their middle at 160.5, 112 at Mission 2's, 159, 112 at Mission 4's and 156, 110.5 at Mission 1's (from a blank save, past its card), of 160, 112, where Mission 4's was at 157, 132. Seen in pictures at Mission 3's, which was at 185, and the final one's. The letters of MISSION START, on the picture before a mission, are where they were. On the windowed path, with no window: the letters there in a picture, and the game going on to the tally and after it. Not played.
+
 ### The arcade's difficulty: the final boss, and more life for all the bosses
 
 - The final boss, from the player's two marks and what the player asked for, with `arcade_difficulty` on and its numbers in `[boss5]` of `arcade_difficulty.ini`.
