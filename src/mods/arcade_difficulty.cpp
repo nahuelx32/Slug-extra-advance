@@ -202,6 +202,38 @@ constexpr int kBallLowest = 36;
 constexpr std::uint32_t kRayMoves = 0x0806FF98u;
 constexpr std::uint32_t kKeptMinionWait = kKeptMore + 0x24u, kKeptBallRounds = kKeptMore + 0x28u, kBallRoundsDone = 0xFFFFu;
 
+// Allen, the sub-boss of Mission 5 part 15 (type 0x75, code from 0x08053D88). Read from the ROM: his data has +0 the soldier he goes for, +4 his fall
+// in a jump, +0x12 flags (1 no gun, 2 no knife, 4 he still has another fight in him: 6 with the gun and 1 with the knife), +0x1C not 0 in the air,
+// +0x22 the way he walks, 0 right and 0xFF left, +0x2A steps in which nothing hits him and he does not use the knife. His walk, 0x08054850, asks a row
+// of questions and the last yes is his next state: fire, knife, grenade, turn, jump, hop. 0x08054378 is the end of each of his steps.
+// His life comes from a table by the rank, 0x0802E090, as he is made and again as he loses the gun: r0 has it at these two.
+constexpr std::uint32_t kAllenLife = 0x080545AEu, kAllenLifeAgain = 0x0805553Cu, kAllenStepEnds = 0x08054378u, kAllenLosesGun = 0x08055520u;
+constexpr std::uint32_t kAllenType = 0x75u, kAllenFlags = 0x12u, kAllenInAir = 0x1Cu, kAllenWay = 0x22u, kAllenFall = 4u;
+constexpr std::uint32_t kAllenNoGun = 1u, kAllenNoKnife = 2u, kAllenHasMore = 4u;
+// His states, and where the end of a step returns to in three of them.
+constexpr std::uint32_t kAllenDecides = 0x080547E5u, kAllenWalks = 0x08054851u, kAllenTurns = 0x080549ADu, kAllenJumps = 0x08054CBDu, kAllenHops = 0x08054D91u;
+constexpr std::uint32_t kAllenOffEdge = 0x08054BBDu, kAllenKnife = 0x08054DE1u, kAllenKnifeOn = 0x08054E11u, kAllenLaughs = 0x08054751u;
+constexpr std::uint32_t kAllenWalkEnds = 0x08054909u, kAllenKnifeEnds = 0x08054E65u;
+// His laugh is his entrance's state, 0x08054750, which starts an animation and goes on in 0x08054798. With the gun that animation is the one he comes
+// in with: eight frames of him drawn from 84 rows up down to his place, one landing, and then the laugh, from its sound on (05 6A, 90 bytes in).
+// A laugh after a kill starts there, or he was seen in the air and coming down where he stood (the player's bug mark). An actor's animation is the
+// record at its +0x78, with +0 where it is in its list of commands and +8 where that list starts (0x080115DC writes both, 0x08011638 reads on from +0).
+constexpr std::uint32_t kAllenLaughGoesOn = 0x08054798u, kActorAnimation = 0x78u, kAnimationAt = 0u, kAnimationStart = 8u;
+constexpr std::uint32_t kAllenDropLength = 90u, kAnimationSound = 0x05u, kAllenLaughSound = 0x6Au;
+// 0x08054D34 is where every jump of his goes into the air, with its speeds set, and 0x08055498 the hit of his knife's animation, 0x0805E018 with this record.
+constexpr std::uint32_t kAllenInTheAir = 0x08054D34u, kAllenKnifeHits = 0x08055498u, kAttackTested = 0x0805E018u, kAllenKnifeRecord = 0x080A1130u;
+constexpr std::uint32_t kBodySpeedX = 8u, kBodySpeedY = 0xCu, kActorDead = 0xBCu, kDeadBit = 0x80u, kActorWasHit = 0xB4u, kLevelLoads = 0x08009090u;
+constexpr std::uint32_t kItemCodeFirst = 0x08058700u, kItemCodeEnd = 0x0805A800u, kItemSteps = 2u;
+constexpr double kAllenGravity = 1.5625;                    // 0x19000, a step.
+constexpr double kAllenJumpUp = 14.92, kAllenLeapFlat = 9.5;  // His own jump's start, 0xEEB33, and a lower one for a leap along a floor.
+constexpr int kAllenStillRange = 12, kAllenLeapRest = 16, kAllenLaughWaits = 60;
+// The hit with the gun in his hands: a frame of the sheet for each step of the knife's state, which lasts 14, and the step it hits on, once, as the game's:
+// the swing is in its frames 6 to 8. Each swing of his knife costs him 25 of his own life, in the game too, with everything off.
+constexpr int kAllenHitFrames = 12, kAllenHitAt = 7;
+// Where the sheet goes from the point he is drawn at, his feet: looking right, as the sheet has him, and looking left.
+constexpr int kAllenHitLeft = -41, kAllenHitLeftMirrored = -54, kAllenHitTop = -45;
+constexpr int kAllenGunLeft = -32, kAllenGunTop = -15, kAllenGunAhead = 24;
+
 // What this keeps, in memory that a saved state brings (all zero in the states from before): the gun's place in its list and its wait, which list, the
 // cannon just started, the steps until the tank's own picture comes back after a shell fired from the gun's attack, and the soldiers that came to help.
 constexpr std::uint32_t kKept = 0x0203FB80u;
@@ -213,6 +245,14 @@ constexpr std::uint32_t kKeptGrenadier = kKept + 0x60u, kKeptGrenadierWait = kKe
 constexpr std::uint32_t kKeptSideSoldiers = kKept + 0x70u, kSideSoldierSlots = 2u;
 // The second tank's row: which shot of it comes next, with the way it goes in the next byte, and the step of the last one.
 constexpr std::uint32_t kKeptRow = kKept + 0x78u, kKeptRowStep = kKept + 0x7Cu;
+
+// Allen's: who he is, the steps of his hit, the gun he left, flags (1 the gun was left, 2 a laugh is owed), the step that laugh is from, where the
+// soldier stood and for how long, the steps left of going for it, a leap's speeds until he is in the air, the steps until the next one, and who was dead.
+constexpr std::uint32_t kKeptAllen = kKeptMore + 0x40u, kKeptAllenHit = kKeptMore + 0x44u, kKeptAllenGun = kKeptMore + 0x48u, kKeptAllenFlags = kKeptMore + 0x4Cu;
+constexpr std::uint32_t kKeptAllenLaugh = kKeptMore + 0x50u, kKeptAllenStood = kKeptMore + 0x54u, kKeptAllenStill = kKeptMore + 0x58u, kKeptAllenChase = kKeptMore + 0x5Cu;
+constexpr std::uint32_t kKeptAllenLeapX = kKeptMore + 0x60u, kKeptAllenLeapY = kKeptMore + 0x64u, kKeptAllenLeapRest = kKeptMore + 0x68u, kKeptAllenDead = kKeptMore + 0x6Cu;
+constexpr std::uint32_t kKeptAllenEnd = kKeptMore + 0x70u;
+constexpr std::uint32_t kAllenGunLeft1 = 1u, kAllenLaughOwed = 2u, kAllenLaughStarts = 4u;
 
 bool g_on = false;
 int g_shell_speed = 0;  // Of the shell being made, 16.16, or 0 for the game's.
@@ -267,6 +307,19 @@ struct Boss5 {
     int rays_hurt_faster = 25;  // Percent.
 };
 Boss5 g_boss5;
+struct Allen {
+    int life = 200;                                   // In hundredths of the game's.
+    int hit_with_gun = 1, gun = 1, gun_steps = 900, laugh = 1, knife_costs_him = 0;
+    int still_steps = 30, chase_steps = 240;          // 0 still steps: he never goes for a soldier that stands.
+    int leap_from = 48, leap_to = 130, leap_up = 100; // A leap along a floor from so far to so far, and one up to so high.
+};
+Allen g_allen;
+// The sheet's pictures, and their mirrors, read once.
+std::vector<std::uint16_t> g_allen_hit[2][kAllenHitFrames], g_allen_gun_pixels;
+int g_allen_hit_width = 0, g_allen_hit_height = 0, g_allen_gun_width = 0, g_allen_gun_height = 0;
+bool g_allen_art_read = false;
+int g_allen_art_test = -1;  // MSA_ALLEN_ART=n: that frame of the sheet in place of all he draws, to place it by a picture, or -2 for nothing of him.
+
 // The bosses' lives but the first one's, in hundredths of the game's: Missions 2, 3 and 4, and the final one.
 int g_lives[4] = {170, 170, 170, 250};
 
@@ -403,6 +456,23 @@ void read_file() {
     };
     last.minion_life = times("boss5.minion_life", last.minion_life);
     g_boss5 = last;
+    Allen allen;
+    allen.life = times("allen.life", allen.life);
+    allen.hit_with_gun = number("allen.hit_with_gun", allen.hit_with_gun, 0, 1);
+    allen.gun = number("allen.gun", allen.gun, 0, 1);
+    allen.gun_steps = number("allen.gun_seconds", allen.gun_steps / 30, 2, 600) * 30;
+    allen.laugh = number("allen.laugh", allen.laugh, 0, 1);
+    allen.knife_costs_him = number("allen.knife_costs_him", allen.knife_costs_him, 0, 1);
+    const auto steps = [](const char* key, int otherwise) {
+        const auto found = g_values.find(key);
+        return found != g_values.end() && !found->second.empty() ? std::clamp(static_cast<int>(std::atof(found->second.c_str()) * 30.0 + 0.5), 0, 1800) : otherwise;
+    };
+    allen.still_steps = steps("allen.still", allen.still_steps);
+    allen.chase_steps = std::max(steps("allen.chase", allen.chase_steps), 30);
+    allen.leap_from = number("allen.leap_from", allen.leap_from, 16, 200);
+    allen.leap_to = number("allen.leap_to", allen.leap_to, 16, 200);
+    allen.leap_up = number("allen.leap_up", allen.leap_up, 0, 120);
+    g_allen = allen;
     g_lives[0] = times("boss2.life", 170);
     g_lives[1] = times("boss3.life", 170);
     g_lives[2] = times("boss4.life", 170);
@@ -1134,9 +1204,289 @@ void ray_moves(std::uint32_t) {
     msa::write32(body + 0xCu, static_cast<std::uint32_t>(static_cast<std::int32_t>(y * wanted / speed)));
 }
 
+// ----- Allen.
+
+int body_y(std::uint32_t actor) {
+    return static_cast<std::int32_t>(msa::read32(msa::read32(actor + kActorBody) + kBodyY)) >> 16;
+}
+
+bool allen_is(std::uint32_t actor) {
+    return actor >= kPool && actor < kPool + kPoolSize * kActorSize && msa::read16(actor + kActorType) == kAllenType;
+}
+
+void read_allen_art() {
+    g_allen_art_read = true;
+    if (const char* test = std::getenv("MSA_ALLEN_ART")) g_allen_art_test = std::atoi(test);
+    msa::ArtPicture picture{};
+    for (int frame = 0; frame < kAllenHitFrames; ++frame) {
+        if (!msa::art_picture("allenhit", frame, &picture)) {
+            g_allen_hit_width = 0;
+            break;
+        }
+        g_allen_hit_width = picture.width;
+        g_allen_hit_height = picture.height;
+        g_allen_hit[0][frame].assign(picture.pixels, picture.pixels + picture.width * picture.height);
+        g_allen_hit[1][frame].resize(g_allen_hit[0][frame].size());
+        for (int y = 0; y < picture.height; ++y) {
+            for (int x = 0; x < picture.width; ++x) g_allen_hit[1][frame][y * picture.width + x] = picture.pixels[y * picture.width + picture.width - 1 - x];
+        }
+    }
+    if (msa::art_picture("allengun", 0, &picture)) {
+        g_allen_gun_width = picture.width;
+        g_allen_gun_height = picture.height;
+        g_allen_gun_pixels.assign(picture.pixels, picture.pixels + picture.width * picture.height);
+    }
+    std::fprintf(stderr, "[msa] arcade difficulty: Allen's sheets: the hit %s, the gun %s\n", g_allen_hit_width != 0 ? "yes" : "no", g_allen_gun_width != 0 ? "yes" : "no");
+}
+
+// With the sheet and what draws it, he can hit with the gun in his hands: without them it would be the knife's frames, with no gun.
+bool allen_hits_with_gun() {
+    if (!g_allen_art_read) read_allen_art();
+    return g_on && g_allen.hit_with_gun != 0 && g_allen_hit_width != 0 && msa::feature_on("sprite_art") && msa::feature_on("view");
+}
+
+void allen_life(std::uint32_t) {
+    for (std::uint32_t at = kKeptAllen; at < kKeptAllenEnd; at += 4u) msa::write32(at, 0u);
+    msa::write32(kKeptAllen, g_cpu.R[5]);
+    life_times(0u, g_allen.life);
+}
+
+void allen_life_again(std::uint32_t) {
+    life_times(0u, g_allen.life);
+}
+
+void allen_level_loads(std::uint32_t) {
+    for (std::uint32_t at = kKeptAllen; at < kKeptAllenEnd; at += 4u) msa::write32(at, 0u);
+}
+
+// He loses the gun: it stays where he stood, a heavy machine gun for whoever takes it.
+void allen_loses_gun(std::uint32_t) {
+    const std::uint32_t allen = g_cpu.R[0], flags = msa::read32(kKeptAllenFlags);
+    if (!g_on || g_allen.gun == 0 || (flags & kAllenGunLeft1) != 0u) return;
+    msa::write32(kKeptAllenFlags, flags | kAllenGunLeft1);
+    const bool right = (msa::read8(allen + kActorFlips) & 1u) != 0u;
+    const std::uint32_t gun = msa::drop_gun(body_x(allen) + (right ? kAllenGunAhead : -kAllenGunAhead), body_y(allen));
+    if (gun == 0u) return;
+    write16(msa::read32(gun + kActorData) + kItemSteps, static_cast<std::uint32_t>(g_allen.gun_steps));
+    msa::write32(kKeptAllenGun, gun);
+}
+
+// His knife's hit finds him too: each swing takes 25 of his own life, in the game as it comes, with everything off (measured). Here it is made with
+// what it leaves on him put back.
+void allen_swings(std::uint32_t allen) {
+    const std::uint32_t life = msa::read16(allen + kActorLife), dead = msa::read8(allen + kActorDead), was_hit = msa::read8(allen + kActorWasHit);
+    guest_call(kAttackTested, allen, kAllenKnifeRecord);
+    write16(allen + kActorLife, life);
+    write8(allen + kActorDead, dead);
+    write8(allen + kActorWasHit, was_hit);
+}
+
+// The game's hit of the knife's animation comes on its second step: with the gun in his hands the sheet swings later, and the hit goes with it.
+bool allen_knife_hits(std::uint32_t, ArmCpuState* cpu) {
+    const std::uint32_t allen = cpu->R[0];
+    if (!g_on || !allen_is(allen)) return false;
+    const bool with_gun = (msa::read16(msa::read32(allen + kActorData) + kAllenFlags) & kAllenHasMore) != 0u && allen_hits_with_gun();
+    if (!with_gun && g_allen.knife_costs_him != 0) return false;
+    if (!with_gun) allen_swings(allen);
+    cpu->R[0] = 0u;
+    msa::guest_return(cpu);
+    return true;
+}
+
+// A leap that lands on a place: the jump's own fall, with a start that gets over it, and the speed sideways that gets there as it comes down.
+bool allen_leap(std::uint32_t allen, int x, int y, double start) {
+    const int dx = x - body_x(allen), dy = y - body_y(allen);
+    for (; start < 24.0; start += 0.5) {
+        double height = 0.0, speed = start, top = 0.0;
+        for (int step = 1; step <= 60; ++step) {
+            speed -= kAllenGravity;
+            height += speed;
+            top = std::max(top, height);
+            if (speed < 0.0 && height <= dy) {
+                if (top < dy + 10 || std::abs(dx) > step * 10) break;
+                msa::write32(kKeptAllenLeapX, static_cast<std::uint32_t>(static_cast<std::int32_t>(dx * 65536.0 / step)));
+                msa::write32(kKeptAllenLeapY, static_cast<std::uint32_t>(static_cast<std::int32_t>(start * 65536.0)));
+                msa::write32(kKeptAllenLeapRest, static_cast<std::uint32_t>(kAllenLeapRest + step));
+                msa::write32(allen + kActorState, kAllenJumps);
+                return true;
+            }
+        }
+        if (dy <= 0) break;
+    }
+    return false;
+}
+
+// The speeds of that leap, in place of the jump's own, which goes to fixed places of the room.
+void allen_in_the_air(std::uint32_t) {
+    const std::uint32_t allen = g_cpu.R[0], sideways = msa::read32(kKeptAllenLeapX), up = msa::read32(kKeptAllenLeapY);
+    if (up == 0u || allen != msa::read32(kKeptAllen)) return;
+    msa::write32(kKeptAllenLeapX, 0u);
+    msa::write32(kKeptAllenLeapY, 0u);
+    if (!g_on) return;
+    const std::uint32_t body = msa::read32(allen + kActorBody);
+    msa::write32(body + kBodySpeedX, sideways);
+    msa::write32(body + kBodySpeedY, up);
+}
+
+bool floor_at(int x, int y) {
+    const std::uint32_t here = msa::map_flags_at(x, y - 4) & 0xFFu, over = msa::map_flags_at(x, y + 4);
+    return msa::map_flags_at(x, y - 4) != 0u && (here == 0u || here == 4u) && over == 0u;
+}
+
+// A floor over him that brings him nearer the soldier, when that one is too high for one leap: the nearest in height, and then sideways.
+bool allen_floor_towards(std::uint32_t allen, int x, int y, int* at_x, int* at_y) {
+    const int from_x = body_x(allen), from_y = body_y(allen);
+    int best = 1 << 30;
+    for (int up = 40; up <= g_allen.leap_up; up += 8) {
+        const int floor = (from_y + up) & ~7;
+        for (int column = -128; column <= 128; column += 8) {
+            const int place = ((from_x + column) & ~7) + 4;
+            if (!floor_at(place, floor) || !floor_at(place - 8, floor) || !floor_at(place + 8, floor)) continue;
+            const int cost = std::abs(floor - y) * 4 + std::abs(place - x);
+            if (cost >= best) continue;
+            best = cost;
+            *at_x = place;
+            *at_y = floor;
+        }
+    }
+    return best != 1 << 30;
+}
+
+// With the knife, a soldier that stands in one place for a second is gone for: he walks its way, with no turning back from its fire, leaps at it along
+// a floor, and up to it floor by floor, until he uses the knife or the time runs out. What he chose at the end of his walk's step is changed here.
+void allen_goes_for(std::uint32_t allen, std::uint32_t data, bool walk_ends) {
+    const std::uint32_t soldier = msa::read32(data);
+    const bool there = soldier >= 0x02000000u && soldier < 0x02040000u && (msa::read8(soldier + kActorDead) & kDeadBit) == 0u;
+    std::uint32_t chase = msa::read32(kKeptAllenChase), still = msa::read32(kKeptAllenStill);
+    if (!there || g_allen.still_steps == 0 || msa::read16(data + kAllenFlags) != kAllenNoGun) {
+        msa::write32(kKeptAllenChase, 0u);
+        msa::write32(kKeptAllenStill, 0u);
+        return;
+    }
+    const int x = body_x(soldier), y = body_y(soldier);
+    const std::uint32_t stood = msa::read32(kKeptAllenStood);
+    const int stood_x = static_cast<std::int16_t>(stood & 0xFFFFu), stood_y = static_cast<std::int16_t>(stood >> 16);
+    if (std::abs(x - stood_x) > kAllenStillRange || std::abs(y - stood_y) > kAllenStillRange) {
+        msa::write32(kKeptAllenStood, (static_cast<std::uint32_t>(x) & 0xFFFFu) | static_cast<std::uint32_t>(y) << 16);
+        still = 0u;
+    } else if (chase == 0u) {
+        ++still;
+    }
+    const std::uint32_t next = msa::read32(allen + kActorState);
+    if (next == kAllenKnife || next == kAllenKnifeOn) chase = still = 0u;
+    if (chase == 0u && still >= static_cast<std::uint32_t>(g_allen.still_steps)) {
+        chase = static_cast<std::uint32_t>(g_allen.chase_steps);
+        still = 0u;
+    } else if (chase != 0u) {
+        --chase;
+    }
+    msa::write32(kKeptAllenChase, chase);
+    msa::write32(kKeptAllenStill, still);
+    const std::uint32_t rest = msa::read32(kKeptAllenLeapRest);
+    if (rest != 0u) msa::write32(kKeptAllenLeapRest, rest - 1u);
+    if (chase == 0u || !walk_ends) return;
+
+    const int dx = x - body_x(allen), dy = y - body_y(allen);
+    const bool can_leap = rest == 0u;
+    if (next == kAllenOffEdge) {
+        // Off the end of a floor: on to the soldier if it is not below, in place of the game's jump to a fixed place.
+        if (dy >= -8 && dy <= g_allen.leap_up && allen_leap(allen, x, y, dy > 8 ? kAllenJumpUp : kAllenLeapFlat)) return;
+        return;
+    }
+    if (next != kAllenWalks && next != kAllenTurns && next != kAllenJumps && next != kAllenHops) return;
+    if (msa::read8(data + kAllenInAir) != 0u) return;
+    const std::uint32_t way = msa::read8(data + kAllenWay), wanted = dx >= 0 ? 0u : 0xFFu;
+    const std::uint32_t walks_on = std::abs(dx) >= 16 && way != wanted ? kAllenTurns : next == kAllenTurns && std::abs(dx) < 16 ? kAllenTurns : kAllenWalks;
+    if (dy > 8) {
+        int to_x = x, to_y = y;
+        const bool reach = dy <= g_allen.leap_up || allen_floor_towards(allen, x, y, &to_x, &to_y);
+        if (can_leap && reach && allen_leap(allen, to_x, to_y, kAllenJumpUp)) return;
+    } else if (dy >= -8) {
+        const int away = std::abs(dx);
+        if (can_leap && away >= g_allen.leap_from && away <= g_allen.leap_to && allen_leap(allen, x - (dx > 0 ? 20 : -20), y, kAllenLeapFlat)) return;
+    }
+    msa::write32(allen + kActorState, walks_on);
+}
+
+// The end of each of his steps, with what comes next already chosen.
+void allen_step_ends(std::uint32_t) {
+    const std::uint32_t allen = g_cpu.R[0];
+    if (!allen_is(allen)) return;
+    const std::uint32_t data = msa::read32(allen + kActorData), back = g_cpu.R[14];
+    msa::write32(kKeptAllen, allen);
+    // The hit with the gun in his hands, for as long as he has it.
+    const std::uint32_t flags = msa::read16(data + kAllenFlags);
+    const bool with_gun = (flags & kAllenHasMore) != 0u, hits = with_gun && allen_hits_with_gun();
+    if (with_gun && ((flags & kAllenNoKnife) != 0u) == hits) write16(data + kAllenFlags, flags ^ kAllenNoKnife);
+    const std::uint32_t hit = back == kAllenKnifeEnds && hits ? msa::read32(kKeptAllenHit) + 1u : 0u;
+    msa::write32(kKeptAllenHit, hit);
+    if (hit == static_cast<std::uint32_t>(kAllenHitAt)) allen_swings(allen);
+    if (!g_on) return;
+    // A laugh as a soldier dies, as when he comes in, once he is on his feet.
+    std::uint32_t kept = msa::read32(kKeptAllenFlags);
+    const std::uint32_t second = msa::second_soldier();
+    const std::uint32_t dead = ((msa::read8(kPlayer + kActorDead) & kDeadBit) != 0u ? 1u : 0u) | (second != 0u && (msa::read8(second + kActorDead) & kDeadBit) != 0u ? 2u : 0u);
+    const std::uint32_t step = msa::read16(kStep);
+    if ((dead & ~msa::read32(kKeptAllenDead)) != 0u && g_allen.laugh != 0) {
+        kept |= kAllenLaughOwed;
+        msa::write32(kKeptAllenLaugh, step);
+    }
+    msa::write32(kKeptAllenDead, dead);
+    if ((kept & kAllenLaughOwed) != 0u) {
+        const std::uint32_t next = msa::read32(allen + kActorState);
+        if (static_cast<std::uint16_t>(step - msa::read32(kKeptAllenLaugh)) > kAllenLaughWaits) {
+            kept &= ~kAllenLaughOwed;
+        } else if ((next == kAllenWalks || next == kAllenDecides) && msa::read8(data + kAllenInAir) == 0u) {
+            kept = (kept & ~kAllenLaughOwed) | kAllenLaughStarts;
+            msa::write32(allen + kActorState, kAllenLaughs);
+            msa::write32(kKeptAllenFlags, kept);
+            return;
+        }
+    }
+    msa::write32(kKeptAllenFlags, kept);
+    allen_goes_for(allen, data, back == kAllenWalkEnds);
+}
+
+// A laugh of this file's has just started its animation: past the frames of his coming in from above, if it has them.
+void allen_laugh_goes_on(std::uint32_t) {
+    const std::uint32_t allen = g_cpu.R[0], kept = msa::read32(kKeptAllenFlags);
+    if ((kept & kAllenLaughStarts) == 0u || allen != msa::read32(kKeptAllen)) return;
+    msa::write32(kKeptAllenFlags, kept & ~kAllenLaughStarts);
+    const std::uint32_t animation = msa::read32(allen + kActorAnimation), start = msa::read32(animation + kAnimationStart), laugh = start + kAllenDropLength;
+    if (msa::read32(animation + kAnimationAt) != start || start < 0x08000000u) return;
+    if (msa::read8(laugh) != kAnimationSound || msa::read8(laugh + 1u) != kAllenLaughSound) return;
+    msa::write32(animation + kAnimationAt, laugh);
+}
+
+// His pictures from the sheets: the hit, in place of the knife's frames while he has the gun, and the gun he left, in place of the item's box.
+bool allen_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
+    if (!g_on) return false;
+    if (actor == msa::read32(kKeptAllenGun)) {
+        const std::uint32_t state = msa::read32(actor + kActorState);
+        if (state < kItemCodeFirst || state >= kItemCodeEnd || g_allen_gun_width == 0) return false;
+        *picture = {kAllenGunLeft, kAllenGunTop, g_allen_gun_width, g_allen_gun_height, g_allen_gun_pixels.data()};
+        return true;
+    }
+    if (actor != msa::read32(kKeptAllen) || !allen_is(actor)) return false;
+    const std::uint32_t state = msa::read32(actor + kActorState), hit = msa::read32(kKeptAllenHit);
+    int frame = g_allen_art_test;
+    if (frame == -2) return true;  // Nothing of him, for a picture of what is behind.
+    if (frame < 0) {
+        // He draws before his step ends, in the knife's state from its first step: the count is of the steps before this one.
+        if (state != kAllenKnifeOn || (msa::read16(msa::read32(actor + kActorData) + kAllenFlags) & kAllenHasMore) == 0u || !allen_hits_with_gun()) return false;
+        frame = static_cast<int>(hit);
+    } else if (!allen_hits_with_gun()) {
+        return false;
+    }
+    frame = std::clamp(frame, 0, kAllenHitFrames - 1);
+    *picture = {flipped ? kAllenHitLeft : kAllenHitLeftMirrored, kAllenHitTop, g_allen_hit_width, g_allen_hit_height, g_allen_hit[flipped ? 0 : 1][frame].data()};
+    return true;
+}
+
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if (++g_frames % 60 == 0) read_if_changed();
     if (!g_train_set) set_train();
+    if (gbarecomp::active_bus() != nullptr) msa::gun_step(kKeptAllenGun);
 }
 
 void install() {
@@ -1184,6 +1534,15 @@ void install() {
     msa::before(kMinionStarts, minion_starts);
     msa::before(kMinionShotStarts, minion_shot_starts);
     msa::before(kRayMoves, ray_moves);
+    msa::before(kAllenLife, allen_life);
+    msa::before(kAllenLifeAgain, allen_life_again);
+    msa::before(kAllenStepEnds, allen_step_ends);
+    msa::before(kAllenLosesGun, allen_loses_gun);
+    msa::before(kAllenInTheAir, allen_in_the_air);
+    msa::before(kAllenLaughGoesOn, allen_laugh_goes_on);
+    msa::before(kLevelLoads, allen_level_loads);
+    msa::replace("allen_knife_hits", kAllenKnifeHits, allen_knife_hits);
+    msa::actor_art(allen_art);
 }
 
 void changed(bool on) {

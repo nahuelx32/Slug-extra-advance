@@ -3,6 +3,8 @@
 // can be longer than they do, staying where they last were. It goes among the sprites by the depth the game gave them, and fades with them. It needs the camera, view, as it draws in its canvas.
 // A rule that loops, as the items' from art/items/renovados, plays its sequence again and again while its frame is drawn, and shows only on the steps it is,
 // so that an item blinks as the game makes it.
+// A feature can also give a picture of its own for an actor, by msa::actor_art: all that the actor draws in a step is left out, and the picture goes
+// where its first frame would, with that frame's depth.
 #include "mods.h"
 
 #include <algorithm>
@@ -60,14 +62,25 @@ struct Blast {
 };
 
 struct Shown {
-    const Cel* cel;
+    const std::uint16_t* pixels;
+    int width, height;
     int left, top, key;
 };
+
+// A picture of a feature's, for an actor, on this step.
+struct Direct {
+    std::uint32_t actor;
+    msa::Picture picture;
+    int x, y, priority, depth;
+};
+constexpr int kMostDirect = 16;
 
 std::vector<Rule> g_rules;
 std::map<std::uint32_t, std::vector<const Rule*>> g_rules_of_frame;
 std::vector<Blast> g_blasts;
-Shown g_built[kMostBlasts], g_shown[kMostBlasts];
+Shown g_built[kMostBlasts + kMostDirect], g_shown[kMostBlasts + kMostDirect];
+std::vector<msa::ActorArt> g_providers;
+std::vector<Direct> g_direct;
 int g_built_count = 0, g_shown_count = 0;
 std::uint16_t g_levels[3][32];
 bool g_faded = false;
@@ -83,10 +96,24 @@ int s16(std::uint32_t addr) {
 }
 
 bool drawing(std::uint32_t, ArmCpuState* cpu) {
-    if (!g_on) return false;
-    const auto found = g_rules_of_frame.find(cpu->R[0]);
-    if (found == g_rules_of_frame.end() || !gba::g_ws_obj_attr_y_provider) return false;
+    if (!g_on || !gba::g_ws_obj_attr_y_provider) return false;
     const std::uint32_t sp = cpu->R[13];
+    if (!g_providers.empty() && (cpu->R[14] == kAfterActorDrawn || cpu->R[14] == kAfterActorDrawnFromSet)) {
+        msa::Picture picture{};
+        for (const msa::ActorArt provider : g_providers) {
+            if (!provider(cpu->R[8], msa::read32(sp + 0xCu) != 0u, &picture)) continue;
+            const bool already = std::any_of(g_direct.begin(), g_direct.end(), [&](const Direct& direct) { return direct.actor == cpu->R[8]; });
+            if (picture.pixels != nullptr && !already && static_cast<int>(g_direct.size()) < kMostDirect) {
+                g_direct.push_back({cpu->R[8], picture, static_cast<std::int16_t>(cpu->R[1]), static_cast<std::int16_t>(cpu->R[2]),
+                                    static_cast<int>(msa::read32(sp + 0x20u) & 3u), static_cast<int>(msa::read32(sp + 0x28u) & 0xFFFFu)});
+            }
+            cpu->R[0] = 0u;
+            msa::guest_return(cpu);
+            return true;
+        }
+    }
+    const auto found = g_rules_of_frame.find(cpu->R[0]);
+    if (found == g_rules_of_frame.end()) return false;
     // From 16 on it is one of palette_slots.cpp: cut to 4 bits it read another one, as the Walter or Tyra of slots 0 and 1 when the vulcan had filled the game's 16.
     const std::uint32_t slot = msa::read32(sp + 4u) & 0xFFu;
     const std::uint32_t palette = msa::palette_id(slot);
@@ -153,8 +180,14 @@ void sorted_to_oam_buffer(std::uint32_t) {
         if (age >= blast.rule->sequence.size()) continue;
         const Cel& cel = blast.rule->cels[blast.rule->sequence[age]];
         const int in_front = msa::sprites_in_front(blast.depth);
-        g_built[g_built_count++] = {&cel, blast.x - (camera_x - blast.camera_x) + cel.left, blast.y + (camera_y - blast.camera_y) + cel.top, blast.priority * 256 + std::min(in_front, 127)};
+        g_built[g_built_count++] = {cel.pixels.data(), cel.width, cel.height, blast.x - (camera_x - blast.camera_x) + cel.left, blast.y + (camera_y - blast.camera_y) + cel.top,
+                                    blast.priority * 256 + std::min(in_front, 127)};
     }
+    for (const Direct& direct : g_direct) {
+        g_built[g_built_count++] = {direct.picture.pixels, direct.picture.width, direct.picture.height, direct.x + direct.picture.left, direct.y + direct.picture.top,
+                                    direct.priority * 256 + std::min(msa::sprites_in_front(direct.depth), 127)};
+    }
+    g_direct.clear();
 }
 
 void buffer_to_oam(std::uint32_t) {
@@ -177,10 +210,10 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
     if (index >= g_shown_count) return g_next_painter ? g_next_painter(index - g_shown_count, y, span) : 0;
     const Shown& shown = g_shown[index];
     const int line = y - shown.top;
-    if (line >= 0 && line < shown.cel->height) {
-        span->pixels = shown.cel->pixels.data() + static_cast<std::size_t>(line) * shown.cel->width;
+    if (line >= 0 && line < shown.height) {
+        span->pixels = shown.pixels + static_cast<std::size_t>(line) * shown.width;
         span->x = shown.left;
-        span->width = shown.cel->width;
+        span->width = shown.width;
         span->key = shown.key;
         span->levels = g_faded ? g_levels : nullptr;
     }
@@ -243,10 +276,12 @@ bool load() {
 void changed(bool on) {
     g_on = on;
     if (!on) g_blasts.clear();
+    if (!on) g_direct.clear();
 }
 
+// With no sheets there are no rules, and the hooks are still there for the pictures that other features give.
 void install() {
-    if (!load()) return;
+    load();
     msa::replace("sprite_art_draw", kDrawFrame, drawing);
     msa::before(kSortedToOamBuffer, sorted_to_oam_buffer);
     msa::before(kBufferToOam, buffer_to_oam);
@@ -256,5 +291,9 @@ void install() {
 }
 
 }  // namespace
+
+void msa::actor_art(ActorArt provider) {
+    g_providers.push_back(provider);
+}
 
 MSA_LIVE_FEATURE(sprite_art, "sprite_art", nullptr, install, nullptr, changed);

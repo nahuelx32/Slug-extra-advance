@@ -202,6 +202,18 @@ struct Floor {
 };
 Floor g_floors[2];
 
+// What a soldier stands on that is not the map: up to 8 bodies of 0x58 bytes, each with a small map of its own at +0x28 (0x0800F908 reads it), as the
+// platforms of the final battle, which are all there is to stand on in most of it. Which one each soldier last stood on and how far along it, whether
+// that was the last thing it stood on, and the one chosen for it to come back on, or 0 for the map.
+constexpr std::uint32_t kGrounds = 0x030022B8u, kGroundSize = 0x58u, kGroundCount = 8u, kGroundMap = 0x28u;
+struct Stood {
+    std::uint32_t ground = 0u, regions = 0u;
+    int along = 0;
+    bool last = false;
+};
+Stood g_stood[2];
+std::uint32_t g_ground_chosen[2];
+
 int s16(std::uint32_t addr) {
     return static_cast<std::int16_t>(msa::read16(addr));
 }
@@ -294,15 +306,48 @@ int pit_height(int x) {
     return s16(pair + 2u);
 }
 
-// Where a soldier last stood on the map, not on something that moves, riding or not.
-void remember_floor(Floor& floor, std::uint32_t soldier, std::uint32_t ridden) {
+bool is_ground(std::uint32_t parent) {
+    return parent >= kGrounds && parent < kGrounds + kGroundCount * kGroundSize && (parent - kGrounds) % kGroundSize == 0u;
+}
+
+// The top of a ground's own map, in the world: its columns from left to right and the height to stand at. The map: s16 x and y of its first tile, in
+// tiles of 8 from the ground's place, s16 width and height, a word to add, and its tiles' bytes, the top row first. False if it is not there.
+bool ground_top(std::uint32_t ground, int* left, int* right, int* top) {
+    const std::uint32_t map = msa::read32(ground + kGroundMap);
+    if (map < 0x08000000u || map >= 0x0A000000u) return false;
+    const int x0 = static_cast<std::int16_t>(msa::read16(map)), y0 = static_cast<std::int16_t>(msa::read16(map + 2u));
+    const int width = static_cast<std::int16_t>(msa::read16(map + 4u)), height = static_cast<std::int16_t>(msa::read16(map + 6u));
+    const std::uint32_t tiles = msa::read32(map + 0xCu);
+    if (width <= 0 || width > 64 || height <= 0 || height > 64 || tiles < 0x08000000u || tiles >= 0x0A000000u) return false;
+    int first = -1, last = -1;
+    for (int column = 0; column < width; ++column) {
+        if (msa::read8(tiles + static_cast<std::uint32_t>(column)) == 0u) continue;
+        if (first < 0) first = column;
+        last = column;
+    }
+    if (first < 0) return false;
+    const int x = static_cast<std::int16_t>(msa::read16(ground + kBodyX)), y = static_cast<std::int16_t>(msa::read16(ground + kBodyY));
+    *left = x + (x0 + first) * 8;
+    *right = x + (x0 + last) * 8 + 7;
+    *top = y + (y0 + height) * 8;
+    return true;
+}
+
+// Where a soldier last stood on the map, not on something that moves, riding or not. And which ground it last stood on, if it is on one.
+void remember_floor(int who, std::uint32_t soldier, std::uint32_t ridden) {
+    Floor& floor = g_floors[who];
     if (soldier == 0u || (msa::read8(soldier + kActorFlags) & kFlagDead) != 0u) return;
     const std::uint32_t actor = ridden != 0u ? 0x02000000u | ridden : soldier;
     if ((msa::read8(actor + kActorFlip) & kOnGround) == 0u) return;
     const std::uint32_t body = msa::read32(actor + kActorBody);
     if (body < 0x02000000u || body >= 0x02040000u) return;
     const std::uint32_t parent = msa::read32(body + kBodyParent);
+    if (is_ground(parent) && ridden == 0u) {
+        g_stood[who] = {parent, msa::read32(kFirstRegions), static_cast<std::int16_t>(msa::read16(body + kBodyX)) - static_cast<std::int16_t>(msa::read16(parent + kBodyX)), true};
+        return;
+    }
     if (parent != kOnTheMap && parent != kOnTheOtherMap) return;
+    g_stood[who].last = false;
     const std::int32_t x = static_cast<std::int32_t>(msa::read32(body + kBodyFixedX));
     const std::int32_t y = static_cast<std::int32_t>(msa::read32(body + kBodyFixedY));
     if ((y >> 16) < pit_height(x >> 16)) return;
@@ -401,9 +446,55 @@ bool on_a_floor(int* x, int* y) {
 }
 
 bool place_for_unchecked(int who, int* x, int* y);
+bool place_on_the_map(int who, int* x, int* y);
 
-// Where a soldier comes back, always on a floor of the map. With none there, it is put on the map and nowhere else.
+// A ground to come back on: the one it last stood on, as far along it as it was, if the view has that, or else the one nearest the middle of the view.
+bool place_on_a_ground(int who, int* x, int* y) {
+    constexpr int kFromItsEnds = 8;
+    const std::uint32_t regions = msa::read32(kFirstRegions);
+    int left = 0, right = 0, top = 0;
+    const Stood& stood = g_stood[who];
+    if (stood.ground != 0u && stood.regions == regions && ground_top(stood.ground, &left, &right, &top)) {
+        const int at = std::clamp(static_cast<std::int16_t>(msa::read16(stood.ground + kBodyX)) + stood.along, left + kFromItsEnds, right - kFromItsEnds);
+        if (in_view(at, top)) {
+            *x = at;
+            *y = top;
+            g_ground_chosen[who] = stood.ground;
+            return true;
+        }
+    }
+    const int middle_x = s16(kCameraX) + 120, middle_y = s16(kCameraY) + 80;
+    int best = 1 << 30;
+    for (std::uint32_t index = 0u; index < kGroundCount; ++index) {
+        const std::uint32_t ground = kGrounds + index * kGroundSize;
+        if (!ground_top(ground, &left, &right, &top) || right - left < 2 * kFromItsEnds) continue;
+        const int at = std::clamp(middle_x, left + kFromItsEnds, right - kFromItsEnds);
+        const int cost = std::abs(at - middle_x) + std::abs(top - middle_y);
+        if (cost >= best || !in_view(at, top)) continue;
+        best = cost;
+        *x = at;
+        *y = top;
+        g_ground_chosen[who] = ground;
+    }
+    return best != 1 << 30;
+}
+
+// Where a soldier comes back: on the ground it was last on, if that is what it stood on, or on the map, or on any ground the view has. The final battle
+// has only its platforms in view for most of it, and a death there found no floor of the map and started the part again (the player's bug mark).
 bool place_for(int who, int* x, int* y) {
+    g_ground_chosen[who] = 0u;
+    if (g_stood[who].last && place_on_a_ground(who, x, y)) {
+        std::fprintf(stderr, "[msa] arcade: back on the ground it stood on, %d,%d\n", *x, *y);
+        return true;
+    }
+    if (place_on_the_map(who, x, y)) return true;
+    if (!place_on_a_ground(who, x, y)) return false;
+    std::fprintf(stderr, "[msa] arcade: no floor of the map, on a ground at %d,%d\n", *x, *y);
+    return true;
+}
+
+// Always on a floor of the map. With none there, it is put on the map and nowhere else.
+bool place_on_the_map(int who, int* x, int* y) {
     if (!place_for_unchecked(who, x, y)) return false;
     const int chosen_x = *x, chosen_y = *y;
     if (!on_a_floor(x, y)) {
@@ -461,14 +552,16 @@ bool place_of_death(std::uint32_t soldier, int who, int* x, int* y) {
     return place_for(who, x, y);
 }
 
+// On a ground its own place is from that ground's.
 void put_soldier(std::uint32_t soldier, int x, int y, std::uint32_t parent) {
     const std::uint32_t body = msa::read32(soldier + kActorBody);
     const std::uint32_t fixed_x = static_cast<std::uint32_t>(x) << 16, fixed_y = static_cast<std::uint32_t>(y) << 16;
+    const bool on_ground = is_ground(parent);
     msa::write32(body + kBodyParent, parent);
-    msa::write32(body + kBodyLocalX, fixed_x);
+    msa::write32(body + kBodyLocalX, fixed_x - (on_ground ? msa::read32(parent + kBodyFixedX) : 0u));
     msa::write32(body + kBodyFixedX, fixed_x);
     msa::write32(body + kBodyLastX, fixed_x);
-    msa::write32(body + kBodyLocalY, fixed_y);
+    msa::write32(body + kBodyLocalY, fixed_y - (on_ground ? msa::read32(parent + kBodyFixedY) : 0u));
     msa::write32(body + kBodyFixedY, fixed_y);
     msa::write32(body + kBodyLastY, fixed_y);
     msa::write32(body + kBodySpeedX, 0u);
@@ -637,6 +730,7 @@ bool revive(ArmCpuState* cpu) {
     msa::gun_step(kKeptFirstGun);
     const std::uint32_t left = msa::read32(kKeptFirstGun);
     const bool on_the_gun = on_foot && g_comes_on_gun && gun_there(left, &x, &y) && in_view(x, y, 0);
+    g_ground_chosen[0] = 0u;
     bool placed = on_the_gun || (on_foot && place_for(0, &x, &y));
     if (on_the_gun) g_floors[0].parent = kOnTheMap;
     // With no floor in view and the second one playing, the part must not start again: where that one is.
@@ -675,7 +769,7 @@ bool revive(ArmCpuState* cpu) {
         return true;
     }
 
-    put_soldier(kPlayer, x, y, g_floors[0].parent);
+    put_soldier(kPlayer, x, y, g_ground_chosen[0] != 0u ? g_ground_chosen[0] : g_floors[0].parent);
     write16(kPlayer + 0x44u, 0u);
     soldier_anew(kPlayer, data);
     write8(kPlayer + kActorPlayers, msa::read8(kPlayer + kActorPlayers) | (1u << msa::read8(data + kDataIndex)));
@@ -1120,8 +1214,8 @@ void turn_number(const Cel& number, int width) {
 }
 
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
-    remember_floor(g_floors[0], kPlayer, msa::read16(kVehicle));
-    remember_floor(g_floors[1], msa::second_soldier(), msa::second_vehicle());
+    remember_floor(0, kPlayer, msa::read16(kVehicle));
+    remember_floor(1, msa::second_soldier(), msa::second_vehicle());
     caught_inside(0, kPlayer);
     caught_inside(1, msa::second_soldier());
     g_screen_count = 0;
@@ -1423,7 +1517,11 @@ bool msa::soldier_sign(int who, msa::Picture* picture) {
 // In place, on the floor, up to its drop from the sky. False if there is no sheet for that, or these rules are off, and it stands up at once.
 bool msa::second_drops(std::uint32_t soldier, int x, int y, bool by_start, bool keeps_what_it_has) {
     const std::uint32_t data = msa::read32(soldier + kActorData);
-    put_soldier(soldier, x, y, kOnTheMap);
+    // On the ground its place was chosen on, if it was one: the place comes from place_to_come_back, right before this.
+    int left = 0, right = 0, top = 0;
+    const bool on_ground = g_ground_chosen[1] != 0u && ground_top(g_ground_chosen[1], &left, &right, &top) && top == y && x >= left && x <= right;
+    put_soldier(soldier, x, y, on_ground ? g_ground_chosen[1] : kOnTheMap);
+    g_ground_chosen[1] = 0u;
     soldier_anew(soldier, data);
     g_short_blink[1] = by_start;
     g_keeps_what_it_has[1] = keeps_what_it_has;

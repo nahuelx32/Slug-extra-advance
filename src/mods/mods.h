@@ -131,6 +131,11 @@ struct Picture {
     int left, top, width, height;
     const std::uint16_t* pixels;
 };
+// A picture in place of all that an actor draws in a step, from the point it draws at: asked of each feature that gave a function, for each frame an
+// actor draws, with the flip the game draws it with. True if this actor is its own, and then its frames are not drawn; with pixels, the picture
+// is, once a step. From sprite_art.cpp, and only with it on.
+using ActorArt = bool (*)(std::uint32_t actor, bool flipped, Picture* picture);
+void actor_art(ActorArt provider);
 // The sign that goes over a soldier's head, as it is this step, from the middle of its bottom. who is 0 or 1.
 bool soldier_sign(int who, Picture* picture);
 // From two_players.cpp. Its actor, or 0.

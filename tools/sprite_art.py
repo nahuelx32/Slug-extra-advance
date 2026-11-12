@@ -467,6 +467,11 @@ TALLY_SETS = {
     "prisnew": ("prisionero recluta.png", (0, 42), range(0, 7)),
     "vehicons": ("iconos vehiculos.png", (0, 35), range(0, 5)),
 }
+# Allen's hit with his gun in his hands, for the arcade's difficulty: 12 frames in a row, by their columns, as some have loose pixels of the swing
+# apart from the rest. His body is at the right of each, so they are padded to the widest with their right sides together. And the gun he leaves.
+ALLEN_HIT = ("allen ataque cuerpo a cuerpo.png", [(11, 88), (95, 172), (179, 256), (262, 339), (345, 422), (429, 521), (539, 633), (641, 734), (742, 828),
+                                                  (839, 916), (927, 1004), (1011, 1088)])
+ALLEN_GUN = "arma tirada.png"
 # The arcade's HUD, from the player's rip of it, at its real size, on a pink back. Rows of glyphs 11 pixels apart, each 8 wide or less, found by the empty
 # columns between them: the score's digits, white to blue, and the orange letters, digits then capitals, with = and the wide infinity from other rows.
 HUD_SHEET = "hud.gif"
@@ -607,6 +612,32 @@ def tally_frames(path, top, bottom, which):
     return width, height, pictures
 
 
+def codes_of(rgba):
+    rgba = rgba.astype(np.uint16)
+    codes = 0x8000 | rgba[:, :, 0] >> 3 | rgba[:, :, 1] >> 3 << 5 | rgba[:, :, 2] >> 3 << 10
+    return np.where(rgba[:, :, 3] >= 128, codes, 0).astype(np.uint16)
+
+
+def allen_sets():
+    sets = {}
+    sheet, columns = ALLEN_HIT
+    if os.path.exists(os.path.join(ART, sheet)):
+        rgba = np.array(Image.open(os.path.join(ART, sheet)).convert("RGBA"))
+        rows = np.nonzero((rgba[:, :, 3] >= 128).any(axis=1))[0]
+        rgba = rgba[rows[0]:rows[-1] + 1]
+        width = max(x1 - x0 + 1 for x0, x1 in columns)
+        pictures = []
+        for x0, x1 in columns:
+            out = np.zeros((rgba.shape[0], width), dtype=np.uint16)
+            out[:, width - (x1 - x0 + 1):] = codes_of(rgba[:, x0:x1 + 1])
+            pictures.append(out)
+        sets["allenhit"] = (width, rgba.shape[0], pictures)
+    if os.path.exists(os.path.join(ART, ALLEN_GUN)):
+        picture = codes_of(np.array(Image.open(os.path.join(ART, ALLEN_GUN)).convert("RGBA")))
+        sets["allengun"] = (picture.shape[1], picture.shape[0], [picture])
+    return sets
+
+
 def write_interface_art():
     """"MSAI", u32 sets. A set: 8 bytes of name, u16 width, u16 height, u32 pictures, then the pictures' u16. A font has those of codes 0x20 to 0x7F."""
     path = os.path.join(ART, LETTERS_SHEET)
@@ -634,6 +665,7 @@ def write_interface_art():
         if os.path.exists(os.path.join(ART, sheet)):
             sets[name] = tally_frames(os.path.join(ART, sheet), top, bottom, which)
     sets.update(hud_sets())
+    sets.update(allen_sets())
     if "hudnum" in sets:
         for name, (x0, y0, width, height) in {"hud1up": LETTERS_ONE_UP, "hudinf": LETTERS_INFINITY}.items():
             sets[name] = (width, height, [sheet_cell(pixels, x0, y0, width, height)])
