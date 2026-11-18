@@ -638,6 +638,102 @@ def allen_sets():
     return sets
 
 
+# The menus' backs, the player's pictures, each of the canvas's size: the file, how many of its rows, and how many times its size. A picture narrower
+# than the canvas, 320, has the last columns of each side going on mirrored, and a wider one shows its middle. Which screen each is for is the player's
+# word: the title's, File Select's and the options', the map's, and Base Camp's, the machinery the game has behind its own menus. The last is their
+# first one, a gradient 304 wide, which goes where one of the others is missing.
+MENU_BACKS = {
+    "backtitl": ("titulo.png", 224, 1.0),
+    "backfile": ("menu fondo.png", 224, 1.0),
+    "backmap": ("para el mapa.png", 224, 1.0),
+    "backcamp": ("menu principal.png", 224, 1.0),
+    "backmenu": ("menu de stages y de antes de menu principal.png", 224, 1.0),
+    # All of Mission Failed's screen, not a back: nothing of the game's is shown with it.
+    "backover": ("game over.png", 224, 1.0),
+}
+CANVAS_WIDTH = 320
+
+# Soldier Select, whole: the player's picture of the screen, which goes over all, with a hole for each soldier's face, and their sheet of the faces,
+# a column for each soldier and a row for each way it is shown: not chosen, in gray; with the cursor on it; and once chosen, smiling. They are the
+# game's own faces, 88 by 104, with colors a little changed. The picture is see-through around each hole, a shadow on the face, so a face goes behind
+# all of that box and not only the hole. The set has the four screens there are: the cursor on the first or the second, and the first or the second chosen.
+SOLDIER_SELECT = ("solider select.png", "personajes estado de seleccion.png")
+# Pieces of a menu that the player drew again, each a picture of its own size on an empty back. Base Camp's title: the game's is BASE over CAMP, 65 by
+# 33, exported to art/menus, and the player's is both words in a row, in other colors, for the middle of the top of the screen.
+MENU_PIECES = {"camptitl": "base camp titulo.png"}
+FACE_NOT_CHOSEN, FACE_CURSOR, FACE_CHOSEN = 0, 1, 2
+
+
+def back_sets():
+    sets = {}
+    for name, (sheet, rows, times) in MENU_BACKS.items():
+        path = os.path.join(ART, sheet)
+        if not os.path.exists(path):
+            continue
+        rgba = np.array(Image.open(path).convert("RGBA"))
+        rgba[:, :, 3] = 255
+        if rows:
+            rgba = rgba[:rows]
+        if times != 1.0:
+            # Each pixel of the new size takes the one it falls on: no colors but the picture's own.
+            rgba = rgba[(np.arange(int(rgba.shape[0] * times)) / times).astype(int)][:, (np.arange(int(rgba.shape[1] * times)) / times).astype(int)]
+        side = (CANVAS_WIDTH - rgba.shape[1]) // 2
+        if side > 0:
+            rgba = np.concatenate([rgba[:, :side][:, ::-1], rgba, rgba[:, -side:][:, ::-1]], axis=1)
+        elif side < 0:
+            rgba = rgba[:, -side:-side + CANVAS_WIDTH]
+        picture = codes_of(rgba)
+        sets[name] = (picture.shape[1], picture.shape[0], [picture])
+    return sets
+
+
+def runs_of(flags):
+    runs, start = [], None
+    for i, flag in enumerate(list(flags) + [False]):
+        if flag and start is None:
+            start = i
+        if not flag and start is not None:
+            runs.append((start, i))
+            start = None
+    return runs
+
+
+def soldier_select_set():
+    screen_path, faces_path = (os.path.join(ART, name) for name in SOLDIER_SELECT)
+    if not os.path.exists(screen_path) or not os.path.exists(faces_path):
+        return {}
+    screen = np.array(Image.open(screen_path).convert("RGBA")).astype(np.float64)
+    faces = np.array(Image.open(faces_path).convert("RGBA"))
+    if screen.shape[:2] != (224, CANVAS_WIDTH):
+        print(f"soldier select: {SOLDIER_SELECT[0]} is not {CANVAS_WIDTH} by 224, left out")
+        return {}
+    columns, rows = runs_of((faces[:, :, 3] > 0).any(axis=0)), runs_of((faces[:, :, 3] > 0).any(axis=1))
+    if len(columns) != 2 or len(rows) != 3:
+        print(f"soldier select: {SOLDIER_SELECT[1]} has {len(columns)} columns and {len(rows)} rows of faces, not 2 and 3, left out")
+        return {}
+    # Where a face goes: the box of what the screen does not cover, in each half, by the columns and rows that are mostly so, as its shadow has loose pixels.
+    see_through = screen[:, :, 3] < 255
+    boxes = []
+    for x0 in (0, CANVAS_WIDTH // 2):
+        half = see_through[:, x0:x0 + CANVAS_WIDTH // 2]
+        tall = runs_of(half.sum(axis=1) > half.sum(axis=1).max() // 2)
+        wide = runs_of(half.sum(axis=0) > half.sum(axis=0).max() // 2)
+        boxes.append((x0 + wide[0][0], tall[0][0], wide[-1][1] - wide[0][0], tall[-1][1] - tall[0][0]))
+    pictures = []
+    for cursor, chosen in ((0, False), (1, False), (0, True), (1, True)):
+        behind = np.zeros((224, CANVAS_WIDTH, 3))
+        for soldier, (x, y, width, height) in enumerate(boxes):
+            row = FACE_NOT_CHOSEN if soldier != cursor else FACE_CHOSEN if chosen else FACE_CURSOR
+            # A cell wider than its box, as the second column is by one of its back's color, gives its first columns: that is how the game has them.
+            face = faces[rows[row][0]:rows[row][1], columns[soldier][0]:columns[soldier][1], :3][:height, :width]
+            behind[y:y + face.shape[0], x:x + face.shape[1]] = face
+        cover = screen[:, :, 3:4] / 255.0
+        mixed = np.rint(screen[:, :, :3] * cover + behind * (1.0 - cover))
+        pictures.append(codes_of(np.dstack([mixed, np.full((224, CANVAS_WIDTH), 255.0)])))
+    print("soldier select: faces at", ", ".join(f"{x},{y} {width}x{height}" for x, y, width, height in boxes))
+    return {"soldsel": (CANVAS_WIDTH, 224, pictures)}
+
+
 def write_interface_art():
     """"MSAI", u32 sets. A set: 8 bytes of name, u16 width, u16 height, u32 pictures, then the pictures' u16. A font has those of codes 0x20 to 0x7F."""
     path = os.path.join(ART, LETTERS_SHEET)
@@ -666,6 +762,12 @@ def write_interface_art():
             sets[name] = tally_frames(os.path.join(ART, sheet), top, bottom, which)
     sets.update(hud_sets())
     sets.update(allen_sets())
+    sets.update(back_sets())
+    sets.update(soldier_select_set())
+    for name, sheet in MENU_PIECES.items():
+        if os.path.exists(os.path.join(ART, sheet)):
+            piece = codes_of(np.array(Image.open(os.path.join(ART, sheet)).convert("RGBA")))
+            sets[name] = (piece.shape[1], piece.shape[0], [piece])
     if "hudnum" in sets:
         for name, (x0, y0, width, height) in {"hud1up": LETTERS_ONE_UP, "hudinf": LETTERS_INFINITY}.items():
             sets[name] = (width, height, [sheet_cell(pixels, x0, y0, width, height)])
@@ -797,6 +899,30 @@ def item_sets():
     return sets, rules, sequences
 
 
+# Pictures that go with a frame of the game's, which is drawn as always: each at a place from the point the frame is drawn at, with the frame's depth,
+# on the steps the frame is drawn. The boat of the first scene ends 8 pixels past the GBA's left edge, and the view shows where it is cut. The player's
+# two pictures are the rest of it, both of the same box, whose right side meets the frames' left one, at x -8, with its first row 27 over the point:
+# found by drawing them beside the frames from the ROM, where the hull, its rail and its line go on with no seam, and by the colors of the columns that
+# meet. The hull, frame 0x0875FDFC, is in front of the soldiers, depth 0xFFF0, and the far rail, 0x0876037C, behind them, depth 0.
+ATTACHED = [
+    {"set": "boat", "sheet": "intro barca.png", "frame": 0x0875FDFC, "left": -99, "top": -27},
+    {"set": "boatfar", "sheet": "intro barca fondo.png", "frame": 0x0876037C, "left": -99, "top": -27},
+]
+
+
+def attached_sets():
+    sets, rules, sequences = {}, [], {}
+    for spec in ATTACHED:
+        path = os.path.join(ART, spec["sheet"])
+        if not os.path.exists(path):
+            continue
+        image = codes_of(np.array(Image.open(path).convert("RGBA")))
+        sets[spec["set"]] = [(spec["left"], spec["top"], image.shape[1], image.shape[0], image)]
+        sequences[spec["set"]] = [0]
+        rules.append({"frames": (spec["frame"],), "palettes": (), "loop": True, "also": True, "set": spec["set"]})
+    return sets, rules, sequences
+
+
 def main():
     write_arcade_art()
     write_interface_art()
@@ -811,6 +937,10 @@ def main():
         if frames:
             sets[name] = frames
     item_set, item_rules, item_sequences = item_sets()
+    attached_set, attached_rules, attached_sequences = attached_sets()
+    item_set.update(attached_set)
+    item_rules += attached_rules
+    item_sequences.update(attached_sequences)
     if not sets and not item_set:
         if os.path.exists(TARGET):
             os.remove(TARGET)
@@ -836,7 +966,7 @@ def main():
             name = rule["set"]
             write_list(rule["frames"])
             write_list(rule["palettes"])
-            f.write(struct.pack("<IiII", rule.get("scale", 0), rule.get("hflip", -1), 1 if rule.get("once") else 0, 1 if rule.get("loop") else 0))
+            f.write(struct.pack("<IiIII", rule.get("scale", 0), rule.get("hflip", -1), 1 if rule.get("once") else 0, 1 if rule.get("loop") else 0, 1 if rule.get("also") else 0))
             write_list(rule.get("states", ()))
             write_list(list(sequences.get(name, range(len(sets[name])))) if name else [])
             f.write(struct.pack("<I", len(sets[name]) if name else 0))

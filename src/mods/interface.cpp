@@ -1,7 +1,7 @@
 // The game's menus in a new skin, at 320x224, with the Neo Geo's letters from the player's sheet (tools/sprite_art.py makes interface_art.bin from it), and the options menu,
 // which has all that settings.ini has. The game's logic stays: its menus go on as always, with their cursors and their text, which are read from its memory, and a picture over
 // the whole canvas takes the place of what it draws. File Select and Base Camp are made of the game's own pieces, its sprites, at other places, for a canvas 80 wider and 64
-// taller, and the map of the missions, a mission's picture and Mission Failed are the game's picture in the frame of Base Camp's panel. The pause and the options are this file's own. While they are open the game gets no buttons, and it is told what was chosen as if
+// taller, and the map of the missions, and a mission's picture are the game's picture in the frame of Base Camp's panel. Soldier Select and Mission Failed are the player's pictures of the whole screen. The pause and the options are this file's own. While they are open the game gets no buttons, and it is told what was chosen as if
 // its own button had been pressed. See CLAUDE.md, "The interface".
 #include "mods.h"
 
@@ -156,7 +156,7 @@ void fill(int x, int y, int width, int height, std::uint16_t color) {
     }
 }
 
-// What takes the place of the game's art for now, darker down the screen. The player's own goes here later.
+// What takes the place of the game's art with none of the player's, darker down the screen.
 void plain_back() {
     for (int row = 0; row < kHeight; ++row) {
         const std::uint16_t color = static_cast<std::uint16_t>(kDraws | (3 - row * 3 / kHeight) | (5 - row * 4 / kHeight) << 5 | (10 - row * 7 / kHeight) << 10);
@@ -177,6 +177,40 @@ void draw_cell(const std::uint16_t* cell, int cell_width, int cell_height, int x
     }
 }
 
+// A back of the player's: a set of the art file, as wide as the canvas (tools/sprite_art.py, MENU_BACKS), or nothing.
+const Font* back_set(const char* name) {
+    const auto found = g_other_sets.find(name);
+    return found != g_other_sets.end() && found->second.width > 0 && !found->second.pixels.empty() ? &found->second : nullptr;
+}
+
+// Behind a menu, all over the canvas: the player's picture for it, by its set's name, or their first one, a gradient, or the plain one. Theirs are
+// "backtitl" for the title, "backfile" for File Select and the options, "backmap" for the map of the missions and "backcamp" for Base Camp.
+void menu_back(const char* name) {
+    const Font* back = back_set(name);
+    if (back == nullptr) back = back_set("backmenu");
+    if (back == nullptr) {
+        plain_back();
+        return;
+    }
+    for (int row = 0; row < kHeight; ++row) {
+        const std::uint16_t* from = back->pixels.data() + static_cast<std::size_t>(std::min(row, back->height - 1)) * back->width;
+        for (int column = 0; column < kWidth; ++column) g_picture[row][column] = from[std::min(column, back->width - 1)];
+    }
+}
+
+// What is there seen through black: so much of each color is left, in 16ths.
+constexpr int kShowsThrough = 5;
+
+std::uint16_t seen_through(unsigned color) {
+    return static_cast<std::uint16_t>(kDraws | ((color & 31u) * kShowsThrough >> 4) | ((color >> 5 & 31u) * kShowsThrough >> 4) << 5 | ((color >> 10 & 31u) * kShowsThrough >> 4) << 10);
+}
+
+void see_through(int x, int y, int width, int height) {
+    for (int row = std::max(y, 0); row < std::min(y + height, kHeight); ++row) {
+        for (int column = std::max(x, 0); column < std::min(x + width, kWidth); ++column) g_picture[row][column] = seen_through(g_picture[row][column]);
+    }
+}
+
 void write(const Font& font, int x, int y, const std::string& text, const Colors* colors = nullptr) {
     for (const char c : text) {
         if (c != ' ') draw_cell(font.letter(static_cast<unsigned char>(c)), font.width, font.height, x, y, colors);
@@ -189,8 +223,8 @@ void write_centered(const Font& font, int middle, int y, const std::string& text
 }
 
 // Its pieces, as the sheet has them: top, bottom, left, right, and the corners.
-void window(int x, int y, int width, int height) {
-    fill(x + 4, y + 4, width - 8, height - 8, rgb(0x080818u));
+void window(int x, int y, int width, int height, bool filled = true) {
+    if (filled) fill(x + 4, y + 4, width - 8, height - 8, rgb(0x080818u));
     const auto piece = [](int index) { return g_border.pixels.data() + static_cast<std::size_t>(index) * g_border.width * g_border.height; };
     for (int at = 8; at < width - 8; at += 8) {
         const int shown = std::min(8, width - 8 - at);
@@ -385,23 +419,23 @@ void put_frame(int x, int y, int width, int height) {
     }
 }
 
-// The panel at another size: its picture twice as large, around its middle, and its frame.
+// The panel at another size: its frame, around what is behind it seen through black. The game's has a darker copy of its back's picture there, as
+// the GBA had no better way to show one thing through another, and the player asked for the real thing.
 void put_panel(int x, int y, int width, int height) {
-    const Sheet& sheet = panel_art();
     for (int row = kPanelEdge - 1; row < height - kPanelEdge + 1; ++row) {
         for (int column = kPanelEdge - 1; column < width - kPanelEdge + 1; ++column) {
-            const int from_x = kPanelX + kPanelWidth / 2 + ((column - width / 2) >> 1), from_y = kPanelY + kPanelHeight / 2 + ((row - height / 2) >> 1);
-            const bool inside = from_x >= kPanelX + kPanelCorner && from_x < kPanelX + kPanelWidth - kPanelCorner && from_y >= kPanelY + kPanelCorner && from_y < kPanelY + kPanelHeight - kPanelCorner;
-            const std::uint16_t color = inside ? sheet.pixels[from_y][from_x] : static_cast<std::uint16_t>(0u);
-            if (x + column >= 0 && x + column < kWidth && y + row >= 0 && y + row < kHeight) g_picture[y + row][x + column] = (color & kDraws) ? color : kDraws;
+            // Not past the frame's cut corners.
+            if (std::min(column, width - 1 - column) + std::min(row, height - 1 - row) < kPanelCorner - 1) continue;
+            if (x + column < 0 || x + column >= kWidth || y + row < 0 || y + row >= kHeight) continue;
+            g_picture[y + row][x + column] = seen_through(g_picture[y + row][x + column]);
         }
     }
     put_frame(x, y, width, height);
 }
 
 // The game's own picture, where it is, in the panel's frame, on the back of the other menus.
-void draw_framed() {
-    plain_back();
+void draw_framed(const char* back) {
+    menu_back(back);
     fill(kGameX, kGameY, kGameWidth, kGameHeight, 0u);
     put_frame(kGameX - kPanelEdge, kGameY - kPanelEdge, kGameWidth + 2 * kPanelEdge, kGameHeight + 2 * kPanelEdge);
 }
@@ -762,9 +796,11 @@ constexpr const char* kSecondSoldiers[] = {"WALTER", "TYRA"};
 constexpr const char* kIconChoices[] = {"AUTO", "XBOX", "PLAYSTATION", "SWITCH", "KEYBOARD"};
 constexpr const char* kDifficulties[] = {"NORMAL", "HARD"};
 // The game's difficulty: a byte of the file in play, 0 for Normal, which File Select's Difficulty writes (0x08007A5C) and the game saves and loads with the file. At each
-// mission's start 0x08007A04 makes the rank from it, 3 or 8, which is all that enemies and bosses read. This row is not a setting: it is that byte, and the rank at once.
-constexpr const char* kDifficultyKey = "save.difficulty";
-constexpr std::uint32_t kDifficultyByte = 0x0200CD6Au, kRank = 0x030047C0u, kRankNormal = 3u, kRankHard = 8u;
+// mission's start 0x08007A04 makes the rank from it, 3 or 8, which is all that enemies and bosses read. The player wants it chosen once and kept until it is changed, so it
+// is a setting: once it has a line, the byte is kept as that says, whatever file is loaded, and this row and a new file's question write the line. The row also writes the
+// rank at once. With no line yet, each file has its own, as the game has it.
+constexpr const char* kDifficultyKey = "game.difficulty";
+constexpr std::uint32_t kDifficultyByte = 0x0200CD6Au, kRank = 0x030047C0u, kRankNormal = 3u, kRankHard = 8u, kDifficultyWritten = 0x08007A5Cu;
 
 struct Row {
     const char* label;
@@ -793,7 +829,7 @@ Row g_rows[] = {
     {"Default controls", "", Kind::Action, When::Now, 0, 0, 0, "Jump, fire, grenade and the menu buttons of the player shown as they came, on the pad and the keyboard."},
     {"GAMEPLAY", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
     {"Arcade rules", "features.arcade_life", Kind::OnOff, When::Now, 0, 1, 1, "One hit kills, lives, continues and the signs on vehicles. Off, the game's life bar."},
-    {"Difficulty", kDifficultyKey, Kind::Choice, When::Now, 0, 1, 0, "Normal or Hard, for the file in play: how often enemies attack. Saved with it.", kDifficulties},
+    {"Difficulty", kDifficultyKey, Kind::Choice, When::Now, 0, 1, 0, "Normal or Hard: how often enemies attack. Kept for every file until it is changed here.", kDifficulties},
     {"Arcade difficulty", "features.arcade_difficulty", Kind::OnOff, When::Now, 0, 1, 1, "Harder attacks, as the arcade's, with their numbers in arcade_difficulty.ini."},
     {"Lives", "arcade.lives", Kind::Number, When::NextMission, 1, 9, 3, "How many lives a mission starts with."},
     {"Continues", "arcade.continues", Kind::Number, When::NextMission, -1, 9, 3, "How many continues a mission has. INF is as many as you want."},
@@ -849,11 +885,11 @@ const char* feature_of(const Row& row) {
 void read_rows() {
     for (Row& row : g_rows) {
         if (!row.key || row.kind == Kind::Control || row.kind == Kind::Action) continue;
-        if (row.key == kDifficultyKey) {
+        const std::string text = msa::setting(row.key);
+        if (row.key == kDifficultyKey && text.empty()) {
             row.value = gbarecomp::active_bus() != nullptr && msa::read8(kDifficultyByte) != 0u ? 1 : 0;
             continue;
         }
-        const std::string text = msa::setting(row.key);
         row.value = text.empty() ? row.otherwise : std::atoi(text.c_str());
         row.value = std::clamp(row.value, row.low, row.high);
     }
@@ -861,15 +897,13 @@ void read_rows() {
 
 void change_row(Row& row, int by) {
     const int range = row.high - row.low + 1;
-    // In File Select no file is in play yet: choosing one loads its own difficulty, and a new one asks for it.
-    if (row.key == kDifficultyKey && msa::read32(kSceneActor + kActorState) == kSceneFiles) return;
     row.value = row.low + (((row.value - row.low + by) % range) + range) % range;
+    msa::save_setting(row.key, std::to_string(row.value));
     if (row.key == kDifficultyKey) {
         write_byte(kDifficultyByte, static_cast<std::uint32_t>(row.value));
         write_byte(kRank, row.value != 0 ? kRankHard : kRankNormal);
         return;
     }
-    msa::save_setting(row.key, std::to_string(row.value));
     if (const char* feature = feature_of(row)) {
         if (row.when == When::Now) msa::set_feature(feature, row.value != 0);
     }
@@ -877,7 +911,6 @@ void change_row(Row& row, int by) {
 
 std::string value_text(const Row& row) {
     if (row.kind == Kind::OnOff) return row.value != 0 ? "ON" : "OFF";
-    if (row.key == kDifficultyKey && msa::read32(kSceneActor + kActorState) == kSceneFiles) return "BY FILE";
     if (row.kind == Kind::Choice) return row.names[row.value];
     if (row.value < 0) return "INF";
     if (std::string(row.key) == "window.scale") return "x" + std::to_string(row.value);
@@ -961,9 +994,11 @@ void options_step() {
     if (g_pressed & (kB | kStart)) close_options();
 }
 
-void draw_options(bool over_the_game) {
-    if (!over_the_game) plain_back();
-    window(2, 2, kWidth - 4, kHeight - 4);
+void draw_options() {
+    menu_back("backfile");
+    // Under the help's small gray letters, which a back can make hard to read.
+    see_through(6, kHelpY - 5, kWidth - 12, kHeight - 6 - (kHelpY - 5));
+    window(2, 2, kWidth - 4, kHeight - 4, false);
     write_centered(g_big, kWidth / 2, 9, "OPTIONS");
     // The tabs, with what changes them at the sides of the title.
     draw_button(kBitL, 14, 8);
@@ -1123,7 +1158,7 @@ void cursor_box(int x, int y, int width, int height) {
 }
 
 void draw_file_select(std::uint32_t state, std::uint32_t data) {
-    plain_back();
+    menu_back("backfile");
     read_sprites();
     Layer text, prompts;
     read_layer(1, &text);
@@ -1190,21 +1225,72 @@ void draw_file_select(std::uint32_t state, std::uint32_t data) {
     else draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
 }
 
-// ----- Base Camp. The game's own pieces again: its title and its five buttons at the left, further apart, and its panel, of the size the canvas leaves, with its
-// bar's two halves at its bottom corners. What the panel holds is written anew, larger, with the game's cursor around the row chosen, as wide as the panel.
+// ----- Base Camp. The game's own pieces again: its title and its buttons at the left, and its panel, of the size the canvas leaves, with its bar's two halves at
+// its bottom corners. What the panel holds is written anew, larger, with the game's cursor around the row chosen, as wide as the panel. The list has one more
+// than the game's five, the options, before its last: the game knows nothing of it, and its cursor stays on the row before or after while that one is chosen.
 
-constexpr const char* kCampItems[] = {"MISSION", "CARD", "PRISONER", "SAVE", "QUIT"};
+constexpr const char* kCampItems[] = {"MISSION", "CARD", "PRISONER", "SAVE", "OPTION", "QUIT"};
+constexpr int kCampShown = 6, kCampOptionRow = 4, kCampGameRows = 5;
 constexpr std::uint32_t kCampTitleId = 0x157u, kCampButtonsId = 0x156u, kCampBarId = 0x159u;
 // On the game's picture: its buttons, 24 apart, each with its end, which reaches the panel when it is the one chosen, and the middle of what is written on it.
 constexpr int kCampButtonsY = 44, kCampButtonsEvery = 24, kCampButtonWidth = 112, kCampButtonHeight = 16, kCampLabelMiddle = 48;
 // Its bar, 3 in from the panel's sides and 3 past its bottom, and its cursor in a list: an arrow and a box, 24 apart as the rows.
 constexpr int kCampBarX = 104, kCampBarY = 144, kCampBarHalf = 64, kCampBarHeight = 16, kCampBarInset = 3, kCampBarUp = 13;
 constexpr int kCampCursorX = 104, kCampCursorY = 20, kCampCursorWidth = 128, kCampCursorHeight = 24, kCampCursorSeam = 170;
-// On the canvas.
-constexpr int kCampLeft = 8, kCampTitleY = 10, kCampFirstButton = 58, kCampButtonsApart = 30;
-constexpr int kCampPanelX = kCampLeft + kPanelX, kCampPanelY = 8, kCampPanelWidth = kWidth - 8 - kCampPanelX, kCampPanelHeight = 190;
+// On the canvas. The player's back has a frame around its machinery, 6 thick, from 1,38 to 317,189, under a dark band for the title: the buttons go
+// inside it, and the panel takes its top, its right side and its bottom, with its own frame over the picture's.
+constexpr int kCampLeft = 8, kCampTitleY = 6, kCampFirstButton = 50, kCampButtonsApart = 22;
+constexpr int kCampPanelX = kCampLeft + kPanelX, kCampPanelY = 38, kCampPanelWidth = kWidth - 2 - kCampPanelX, kCampPanelHeight = 152;
 constexpr int kCampPanelMiddle = kCampPanelX + kCampPanelWidth / 2;
-constexpr int kCampListFirst = 34, kCampListApart = 28, kCampCardDown = 12;
+constexpr int kCampListFirst = 30, kCampListApart = 22;
+// A card open: its name, then the game's picture of it with its arrows and its ON and OFF, rows 25 to 103 of the game's, then what it does.
+constexpr int kCampCardName = 4, kCampCardFrom = 24, kCampCardRows = 80, kCampCardDown = 20, kCampCardLine = 15;
+
+// The step of the list, 0x08025320: its cursor at data +0xC, 0 to 4, moves by what is held (0x080252A0) when the count at +0xE is 0, to 3 after each move, with
+// sound 0x51, and A opens the item. Before it: on the way from SAVE down or from QUIT up, the move is held back and the options are what is chosen, and from there
+// the game gets its move only if its cursor is not yet on the row gone to. A there opens the options, and the game's item gets no button.
+constexpr std::uint32_t kCampList = 0x08025320u, kCampWait = 0xEu, kPlaySong = 0x08071FA8u, kCursorSound = 0x51u, kReturnsHere = 0xF0000001u;
+constexpr int kCampSave = 3, kCampQuit = 4, kCampMoveWait = 4;
+bool g_camp_on_options = false, g_camp_asks_options = false;
+
+void write_half(std::uint32_t addr, std::uint32_t value) {
+    const std::uint32_t word = addr & ~3u, shift = (addr & 2u) * 8u;
+    msa::write32(word, (msa::read32(word) & ~(0xFFFFu << shift)) | (value & 0xFFFFu) << shift);
+}
+
+void play_song(std::uint32_t song) {
+    const ArmCpuState saved = g_cpu;
+    g_cpu.R[0] = song;
+    g_cpu.R[14] = kReturnsHere;
+    g_cpu.R[15] = kPlaySong;
+    runtime_call_push_return(kReturnsHere);
+    runtime_dispatch(kPlaySong);
+    runtime_call_cancel_return(kReturnsHere);
+    g_cpu = saved;
+}
+
+void camp_list(std::uint32_t) {
+    const std::uint32_t data = msa::read32(g_cpu.R[0] + kActorData);
+    const int cursor = msa::read16(data + kCampCursor), held = static_cast<int>(msa::read16(kHeldButtons));
+    const bool free_to_move = msa::read16(data + kCampWait) == 0u, up = (held & kUp) != 0, down = !up && (held & kDown) != 0;
+    // The game does nothing but count down from this, and the cursor's sound is this one's to make.
+    const auto moved_here = [&]() {
+        write_half(data + kCampWait, static_cast<std::uint32_t>(kCampMoveWait));
+        play_song(kCursorSound);
+    };
+    if (!g_camp_on_options) {
+        if (free_to_move && ((down && cursor == kCampSave) || (up && cursor == kCampQuit))) {
+            g_camp_on_options = true;
+            moved_here();
+        }
+        return;
+    }
+    if (msa::read16(kNewButtons) & kA) g_camp_asks_options = true;
+    msa::write32(kNewButtons, msa::read32(kNewButtons) & ~static_cast<std::uint32_t>(kA | kB | kLeft | kRight));
+    if (!free_to_move || (!up && !down)) return;
+    g_camp_on_options = false;
+    if (cursor == (up ? kCampSave : kCampQuit)) moved_here();
+}
 
 // The actor of what is open beside the list, if something is.
 std::uint32_t camp_panel(std::uint32_t* state) {
@@ -1245,21 +1331,28 @@ void draw_list(const Layer& text, const Sheet& bar, bool cards, int cursor) {
 
 // A card has its own screen: its name above, its picture with its arrows and its ON and OFF, which are the game's, in the middle, and what it does below.
 void draw_card(const Layer& text) {
-    write_centered(g_tall, kCampPanelMiddle, kCampPanelY + 8, trimmed(text.rows[1]) + " " + trimmed(text.rows[2]));
-    const int inner = kPanelWidth - 2 * kPanelEdge, rows = 96;
+    write_centered(g_tall, kCampPanelMiddle, kCampPanelY + kCampCardName, trimmed(text.rows[1]) + " " + trimmed(text.rows[2]));
+    const int inner = kPanelWidth - 2 * kPanelEdge;
     for (const Sheet* sheet : sheets_far_to_near()) {
         if (sheet->id == kCampTitleId || sheet->id == kCampButtonsId || sheet->id == kPanelPalette) continue;
-        put(*sheet, kPanelX + kPanelEdge, 16, inner, rows, kCampPanelMiddle - inner / 2, 16 + kCampCardDown);
+        put(*sheet, kPanelX + kPanelEdge, kCampCardFrom, inner, kCampCardRows, kCampPanelMiddle - inner / 2, kCampPanelY + kCampCardDown);
     }
     std::vector<std::string> lines;
     for (int row = 3; row < kLayerRows; ++row) {
         if (!trimmed(text.rows[row]).empty()) lines.push_back(text.rows[row]);
     }
-    write_block(g_tall, kCampPanelMiddle, 16 + kCampCardDown + rows + 4, lines, 16);
+    write_block(g_tall, kCampPanelMiddle, kCampPanelY + kCampCardDown + kCampCardRows + 1, lines, kCampCardLine);
 }
 
-void draw_base_camp() {
-    plain_back();
+// The title: the player's, both words in a row, in the middle of the band over the back's frame, or the game's own, BASE over CAMP, at the left.
+void draw_camp_title() {
+    const Font* title = back_set("camptitl");
+    if (title != nullptr) draw_cell(title->pixels.data(), title->width, title->height, (kWidth - title->width) / 2, (kCampPanelY - title->height) / 2);
+    else put(sheet_of(kCampTitleId), 0, 0, kCampButtonWidth, kCampButtonsY, kCampLeft, kCampTitleY - kPanelY);
+}
+
+void draw_base_camp(std::uint32_t list) {
+    menu_back("backcamp");
     read_sprites();
     std::uint32_t state = 0u;
     const std::uint32_t data = camp_panel(&state);
@@ -1270,11 +1363,17 @@ void draw_base_camp() {
         if (!trimmed(row).empty()) lines.push_back(row);
     }
     if (sheet_of(kPanelPalette).any) put_panel(kCampPanelX, kCampPanelY, kCampPanelWidth, kCampPanelHeight);
-    put(sheet_of(kCampTitleId), 0, 0, kCampButtonWidth, kCampButtonsY, kCampLeft, kCampTitleY - kPanelY);
+    draw_camp_title();
     const Sheet& buttons = sheet_of(kCampButtonsId);
-    for (int i = 0; i < 5; ++i) {
+    // Each button is the game's own of its row, and the one chosen the game's chosen one, whichever row it is on: the options' has none of its own, and
+    // while it is the one chosen the game's is drawn as one that is not.
+    const int cursor = std::min<int>(msa::read16(list + kCampCursor), kCampGameRows - 1), not_chosen = (cursor + 1) % kCampGameRows;
+    for (int i = 0; i < kCampShown; ++i) {
         const int y = kCampFirstButton + i * kCampButtonsApart;
-        put(buttons, 0, kCampButtonsY + i * kCampButtonsEvery, kCampButtonWidth, kCampButtonHeight, kCampLeft, y);
+        const int own = i < kCampOptionRow ? i : i == kCampOptionRow ? -1 : i - 1;
+        const bool chosen = g_camp_on_options ? i == kCampOptionRow : own == cursor;
+        const int from = chosen ? cursor : own >= 0 && own != cursor ? own : not_chosen;
+        put(buttons, 0, kCampButtonsY + from * kCampButtonsEvery, kCampButtonWidth, kCampButtonHeight, kCampLeft, y);
         if (buttons.any) write_centered(*g_white, kCampLeft + kCampLabelMiddle, y + 4, kCampItems[i]);
     }
     if (data != 0u || !lines.empty()) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
@@ -1293,22 +1392,81 @@ void draw_base_camp() {
     draw_camp_bar(bar);
 }
 
-// ----- Mission Failed: its big letters and its picture stay, in a frame, and its two choices go in a window over its own.
+// ----- Soldier Select: the player's picture of the whole screen, in front of all the game's, with a face behind each of its two holes. The tool made
+// the four screens there are (tools/sprite_art.py, SOLDIER_SELECT): the cursor on the first or the second, and the first or the second chosen.
+
+// The menu's own actor is the scene's child, among others of its code: its data has the cursor at +0, 1 or 2, and at +2 not 0 once one is chosen
+// (states 0x08024A8D choosing, 0x08024B19, 0x08024B49 and 0x08024B95 chosen, then the one all menus leave by).
+constexpr std::uint32_t kActorParent = 0x14u, kSoldierCursor = 0u, kSoldierChosen = 2u;
+// The game stamps the face chosen, sprites of a palette of their own, from 7 to the left of the face and 32 down it. A face is at 24 or 128, 32 on the
+// game's picture, and at 53 or 180, 72 on the new one.
+constexpr std::uint32_t kSoldierStampId = 0x164u;
+constexpr int kGameFaceX[] = {24, 128}, kGameFaceY = 32, kSoldierFaceX[] = {53, 180}, kSoldierFaceY = 72;
+constexpr int kSoldierHintY = 180;  // Between the two names.
+
+std::uint32_t soldier_menu_data() {
+    for (std::uint32_t i = 0u; i < kPoolSize; ++i) {
+        const std::uint32_t actor = kPool + i * kActorSize, now = msa::read32(actor + kActorState);
+        if (msa::read32(actor + kActorParent) != kSceneActor) continue;
+        if (now == kMenuLeaves || (now >= kSoldierSelectFirst && now < kSoldierSelectEnd)) return msa::read32(actor + kActorData);
+    }
+    return 0u;
+}
+
+bool draw_soldier_select() {
+    const Font* screens = back_set("soldsel");
+    constexpr std::size_t kScreen = static_cast<std::size_t>(kWidth) * kHeight;
+    if (screens == nullptr || screens->width != kWidth || screens->height != kHeight || screens->pixels.size() < 4u * kScreen) return false;
+    const std::uint32_t data = soldier_menu_data();
+    const int cursor = data != 0u && msa::read8(data + kSoldierCursor) == 2u ? 1 : 0;
+    const bool chosen = data != 0u && msa::read16(data + kSoldierChosen) != 0u;
+    const std::uint16_t* screen = screens->pixels.data() + static_cast<std::size_t>(cursor + (chosen ? 2 : 0)) * kScreen;
+    std::copy(screen, screen + kScreen, &g_picture[0][0]);
+    if (chosen) {
+        read_sprites();
+        const Sheet& stamp = sheet_of(kSoldierStampId);
+        if (stamp.any) put(stamp, 0, 0, kGameWidth, kGameHeight, kSoldierFaceX[cursor] - kGameFaceX[cursor], kSoldierFaceY - kGameFaceY);
+    } else {
+        draw_hints(kWidth / 2, kSoldierHintY, {{kBitA, "OK"}});
+    }
+    return true;
+}
+
+// ----- Mission Failed. With the player's picture of the whole screen, that is all of it, from the first step of its letters, which it has written
+// itself, and its two choices go over its dark top. Without it, the game's big letters and picture stay, in a frame, and the choices in a window.
+
+constexpr const char* kFailedItems[] = {"Continue", "Back to camp"};
+constexpr int kOverChoicesY = 8, kOverChoicesApart = 18, kOverHintY = 46;
+
+void write_failed_choices(std::uint32_t data, int y, int apart) {
+    const int cursor = msa::read16(data + kFailedCursor);
+    for (int i = 0; i < 2; ++i) {
+        const bool chosen = i == cursor;
+        const std::string item = kFailedItems[i];
+        write_centered(g_tall, kWidth / 2, y + i * apart, item, chosen ? &g_yellow : nullptr);
+        if (chosen) write(g_tall, kWidth / 2 - static_cast<int>(item.size()) * 4 - 12, y + i * apart, ">", &g_yellow);
+    }
+}
+
+// The screen as its letters come and on its way out: nothing to choose.
+void draw_failed_scene() {
+    if (back_set("backover") != nullptr) menu_back("backover");
+    else draw_framed("backfile");
+}
 
 void draw_mission_failed(std::uint32_t data) {
+    if (back_set("backover") != nullptr) {
+        menu_back("backover");
+        write_failed_choices(data, kOverChoicesY, kOverChoicesApart);
+        draw_hints(kWidth / 2, kOverHintY, {{kBitA, "OK"}});
+        return;
+    }
     constexpr int kFailedWidth = 160, kFailedHeight = 56;
-    draw_framed();
+    draw_framed("backfile");
     const int x = (kWidth - kFailedWidth) / 2, y = 118;
     fill(x + 1, y + 1, kFailedWidth - 2, kFailedHeight - 2, rgb(0x101010u));
     put_frame(x, y, kFailedWidth, kFailedHeight);
-    const int cursor = msa::read16(data + kFailedCursor);
-    const char* const items[] = {"Continue", "Back to camp"};
-    for (int i = 0; i < 2; ++i) {
-        const bool chosen = i == cursor;
-        const std::string item = items[i];
-        write_centered(g_tall, kWidth / 2, y + 10 + i * 18, item, chosen ? &g_yellow : nullptr);
-        if (chosen) write(g_tall, kWidth / 2 - static_cast<int>(item.size()) * 4 - 12, y + 10 + i * 18, ">", &g_yellow);
-    }
+    write_failed_choices(data, y + 10, 18);
     draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
 }
 
@@ -1338,8 +1496,18 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
     return 1;
 }
 
+// The logos at the start, by the scene's state: from "Licensed by Nintendo" to the last one's fade, before the title's scene (0x08004CF5). The game's
+// picture as it is, and around it its backdrop, white under two of them, as the colors have it now, with the game's fade already in it.
+constexpr std::uint32_t kSceneLogosFirst = 0x08004700u, kSceneLogosEnd = 0x08004B00u;
+
+void draw_logos() {
+    const std::uint8_t* colors = gbarecomp::active_bus()->pal_ptr();
+    fill(0, 0, kWidth, kHeight, static_cast<std::uint16_t>(kDraws | ((colors[0] | colors[1] << 8) & 0x7FFFu)));
+    fill(kGameX, kGameY, kGameWidth, kGameHeight, 0u);
+}
+
 // Framed is the game's own picture with a frame around it: the map of the missions, and a mission's picture as it starts.
-enum class Screen { None, Title, FileSelect, SoldierSelect, BaseCamp, MissionFailed, Framed };
+enum class Screen { None, Title, FileSelect, SoldierSelect, BaseCamp, MissionFailed, Framed, Logos };
 
 // The menu on screen, by the actor that runs it.
 Screen find_menu(std::uint32_t* state, std::uint32_t* data) {
@@ -1370,12 +1538,29 @@ Screen find_menu(std::uint32_t* state, std::uint32_t* data) {
         *state = scene;
         return Screen::Framed;
     }
+    if (scene >= kSceneLogosFirst && scene < kSceneLogosEnd) return Screen::Logos;
     return Screen::None;
+}
+
+// The difficulty as the settings have it, if they do: whatever file is loaded, it is this one.
+void keep_difficulty() {
+    const std::string chosen = msa::setting(kDifficultyKey);
+    if (chosen.empty()) return;
+    const std::uint32_t wanted = std::atoi(chosen.c_str()) != 0 ? 1u : 0u;
+    if (msa::read8(kDifficultyByte) == wanted) return;
+    write_byte(kDifficultyByte, wanted);
+    write_byte(kRank, wanted != 0u ? kRankHard : kRankNormal);
+}
+
+// The game writes what was chosen in a new file's question: that is the difficulty from now on.
+void difficulty_written(std::uint32_t) {
+    msa::save_setting(kDifficultyKey, (g_cpu.R[0] & 0xFFu) != 0u ? "1" : "0");
 }
 
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     const std::uint32_t auto_fire = msa::setting("game.auto_fire") == "1" ? 1u : 0u;
     if (msa::read8(kAutoFire) != auto_fire) write_byte(kAutoFire, auto_fire);
+    keep_difficulty();
     read_host_buttons();
     const bool in_level = msa::read32(kManagerState) != kFreeActor;
     std::uint32_t state = 0u, data = 0u;
@@ -1395,7 +1580,8 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         g_host_menu_controls = in_menus;
         g_until_released = g_wait_release = true;
     }
-    if (g_options_open && !paused && menu != Screen::FileSelect) g_options_open = false;
+    if (g_options_open && !paused && menu != Screen::FileSelect && menu != Screen::BaseCamp) g_options_open = false;
+    if (menu != Screen::BaseCamp) g_camp_on_options = g_camp_asks_options = false;
 
     if (g_options_open) {
         options_step();
@@ -1404,30 +1590,40 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     } else if (menu == Screen::FileSelect && state == kFileList && (g_pressed & kA) && msa::read8(data + kFileCursor) == kFileOption) {
         open_section(0);
         open_options();
+    } else if (g_camp_asks_options) {
+        // The game saw that button first, and it may be new here only on the next frame.
+        open_section(0);
+        open_options();
+        g_wait_release = true;
     }
+    g_camp_asks_options = false;
 
     g_capture = g_options_open || g_pause_open || g_until_released;
     const bool continuing = msa::continue_on_screen();
     g_showing = g_options_open || g_pause_open || menu != Screen::None || continuing;
-    g_use_fade = !g_pause_open && !g_options_open && !continuing;
+    g_use_fade = !g_pause_open && !g_options_open && !continuing && menu != Screen::Logos;
     // These have art of their own all over, and the rest of the canvas stays as it is around it.
     msa::set_canvas_open(menu != Screen::None);
     if (!g_showing) return;
     // Out of the levels a screen can come with no fade, as the map of the missions does, on a step that sends no colors: the fade is read as it is now.
     if (!in_level) palettes_sent(0u);
-    // Soldier Select's art is at the back, with its faces and frames over it. The title's logo is part of its art.
-    g_key = g_options_open ? 0 : menu == Screen::SoldierSelect ? kKeyOverTheBack : menu == Screen::Title ? kKeyBehindAll : 0;
     clear_picture();
-    if (g_options_open) draw_options(paused);
+    bool whole_soldier_select = false;  // The player's picture of that screen, in front of all the game's.
+    if (g_options_open) draw_options();
     else if (g_pause_open) draw_pause();
     else if (menu == Screen::FileSelect) draw_file_select(state, data);
-    else if (menu == Screen::BaseCamp) draw_base_camp();
+    else if (menu == Screen::BaseCamp) draw_base_camp(data);
     else if (menu == Screen::MissionFailed) draw_mission_failed(data);
-    else if (menu == Screen::Framed) draw_framed();
-    else if (menu != Screen::None) plain_back();
+    else if (menu == Screen::Framed && (state == kSceneFailed || state == kSceneFailedEnd)) draw_failed_scene();
+    else if (menu == Screen::Framed) draw_framed("backmap");
+    else if (menu == Screen::Logos) draw_logos();
+    else if (menu == Screen::SoldierSelect && draw_soldier_select()) whole_soldier_select = true;
+    else if (menu != Screen::None) menu_back(menu == Screen::Title ? "backtitl" : "backfile");
+    // Without that picture Soldier Select's art is at the back, with the game's faces and frames over it. The title's logo is part of its art.
+    g_key = g_options_open || whole_soldier_select ? 0 : menu == Screen::SoldierSelect ? kKeyOverTheBack : menu == Screen::Title ? kKeyBehindAll : 0;
     // Beside the arcade's PUSH START, which goes from 120 to 198 and from row 150 to 163.
     if (continuing && !g_options_open && !g_pause_open) draw_button(kBitStart, 202, 149);
-    if (!g_options_open && !g_pause_open && menu == Screen::SoldierSelect) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
+    if (!g_options_open && !g_pause_open && menu == Screen::SoldierSelect && !whole_soldier_select) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
     if (!g_options_open && !g_pause_open && menu == Screen::Title) draw_hints(kWidth / 2, kHintsY, {{kBitStart, "START"}});
     if (!g_options_open && !g_pause_open && menu == Screen::Framed && state == kSceneMap) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
 }
@@ -1479,6 +1675,8 @@ void install() {
     msa::before(kPauseRuns, pause_runs);
     msa::before(kSendPalettes, palettes_sent);
     msa::before(kFileRows, file_rows);
+    msa::before(kCampList, camp_list);
+    msa::before(kDifficultyWritten, difficulty_written);
     g_next_painter = gba::g_ws_obj_paint_row;
     gba::g_ws_obj_paint_row = paint_row;
 }

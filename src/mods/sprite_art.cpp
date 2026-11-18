@@ -9,8 +9,10 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -45,6 +47,7 @@ struct Rule {
     std::int32_t hflip = -1;              // The flip it has to be drawn with, or any.
     std::uint32_t once = 0;               // Going back to an earlier frame is not a new start.
     std::uint32_t loop = 0;               // Again and again while drawn, and only on the steps it is.
+    std::uint32_t also = 0;               // The game's frame is drawn too: the picture goes with it, as the rest of the boat of the first scene.
     std::vector<std::uint32_t> states;    // The actor's, if it has to be in one of these.
     std::vector<std::uint32_t> sequence;  // The cel of each step of the game.
     std::vector<Cel> cels;                // None: the frames are not drawn, and nothing plays.
@@ -95,9 +98,23 @@ int s16(std::uint32_t addr) {
     return static_cast<std::int16_t>(msa::read16(addr));
 }
 
+// MSA_DRAW_LOG=1: each frame that an actor draws, once for each state of the actor and frame, with where and how. To find what draws something.
+bool g_draw_log = false;
+std::set<std::uint64_t> g_draws_logged;
+
+void log_drawn(const ArmCpuState* cpu, std::uint32_t sp) {
+    const std::uint32_t actor = cpu->R[8], state = msa::read32(actor + kActorState);
+    if (!g_draws_logged.insert(static_cast<std::uint64_t>(state) << 32 | cpu->R[0]).second) return;
+    std::fprintf(stderr, "[msa] draw: actor %08X type %02X state %08X frame %08X at %d,%d slot %u palette %03X tile %03X flip %u scale %X priority %u depth %04X step %u\n", actor,
+                 msa::read16(actor + 4u), state, cpu->R[0], static_cast<std::int16_t>(cpu->R[1]), static_cast<std::int16_t>(cpu->R[2]), msa::read32(sp + 4u) & 0xFFu,
+                 msa::palette_id(msa::read32(sp + 4u) & 0xFFu), msa::read32(sp + 8u) & 0xFFFFu, msa::read32(sp + 0xCu) != 0u ? 1u : 0u, msa::read32(sp + 0x14u) & 0xFFFFu,
+                 msa::read32(sp + 0x20u) & 3u, msa::read32(sp + 0x28u) & 0xFFFFu, msa::read16(kStep));
+}
+
 bool drawing(std::uint32_t, ArmCpuState* cpu) {
     if (!g_on || !gba::g_ws_obj_attr_y_provider) return false;
     const std::uint32_t sp = cpu->R[13];
+    if (g_draw_log && (cpu->R[14] == kAfterActorDrawn || cpu->R[14] == kAfterActorDrawnFromSet)) log_drawn(cpu, sp);
     if (!g_providers.empty() && (cpu->R[14] == kAfterActorDrawn || cpu->R[14] == kAfterActorDrawnFromSet)) {
         msa::Picture picture{};
         for (const msa::ActorArt provider : g_providers) {
@@ -154,6 +171,7 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
         g_blasts.push_back({rule, actor, static_cast<std::int16_t>(cpu->R[1]), static_cast<std::int16_t>(cpu->R[2]), s16(kCameraX), s16(kCameraY),
                             static_cast<int>(msa::read32(sp + 0x20u) & 3u), static_cast<int>(msa::read32(sp + 0x28u) & 0xFFFFu), step, step, current_part(), index});
     }
+    if (rule->also != 0u) return false;
     cpu->R[0] = 0u;  // No tiles of a frame to load.
     msa::guest_return(cpu);
     return true;
@@ -244,6 +262,7 @@ bool load() {
         rule.hflip = static_cast<std::int32_t>(read_u32(file));
         rule.once = read_u32(file);
         rule.loop = read_u32(file);
+        rule.also = read_u32(file);
         read_list(file, rule.states);
         read_list(file, rule.sequence);
         rule.cels.resize(read_u32(file));
@@ -282,6 +301,7 @@ void changed(bool on) {
 // With no sheets there are no rules, and the hooks are still there for the pictures that other features give.
 void install() {
     load();
+    g_draw_log = std::getenv("MSA_DRAW_LOG") != nullptr;
     msa::replace("sprite_art_draw", kDrawFrame, drawing);
     msa::before(kSortedToOamBuffer, sorted_to_oam_buffer);
     msa::before(kBufferToOam, buffer_to_oam);
