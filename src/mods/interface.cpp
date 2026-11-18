@@ -769,9 +769,9 @@ Family family_of_pad(int index) {
     return family >= 1 ? static_cast<Family>(family - 1) : Family::Keyboard;
 }
 
-void draw_controls_of(int control, int y) {
+void draw_controls_of(int control, int right, int y) {
     const std::string label = key_label(key_of_control(g_controls_player, control));
-    const int x = 248 - key_width(label);
+    const int x = right - key_width(label);
     draw_key(label, x, y);
     // The first player's pad is the one in use, as the menus go by it. The second one's is the pad it plays with.
     const Family family = g_controls_player == 0 ? family_of_the_pad() : family_of_pad(pad_of_player(1));
@@ -994,26 +994,51 @@ void options_step() {
     if (g_pressed & (kB | kStart)) close_options();
 }
 
+// Where things go in the options: as this file lays them out on a back of the menus, in a window, or on the player's picture of the screen, which has
+// the title on a plate from 87 to 233, a bar of five cells for the tabs' names between the lines at kOwnTabLines, rows 45 to 62, and a box for the
+// rows and their help, from 17,70 to 305,200, over a band for the buttons' hints.
+struct OptionsLayout {
+    int rows, first_row, cursor, label, value_right, tag, scroll, help_x, help_y, hints_y;
+};
+constexpr OptionsLayout kPlainOptions = {kRowsShown, kFirstRowY, 14, 24, 248, 252, 300, 14, kHelpY, kOptionHintsY};
+constexpr OptionsLayout kOwnOptions = {6, 73, 20, 30, 236, 240, 297, 17, 173, 207};
+constexpr int kOwnTabLines[] = {6, 79, 153, 206, 254, 312}, kOwnTabsY = 50, kOwnPlateLeft = 87, kOwnPlateRight = 233, kOwnTabButtonsY = 12;
+
 void draw_options() {
-    menu_back("backfile");
-    // Under the help's small gray letters, which a back can make hard to read.
-    see_through(6, kHelpY - 5, kWidth - 12, kHeight - 6 - (kHelpY - 5));
-    window(2, 2, kWidth - 4, kHeight - 4, false);
-    write_centered(g_big, kWidth / 2, 9, "OPTIONS");
-    // The tabs, with what changes them at the sides of the title.
-    draw_button(kBitL, 14, 8);
-    draw_button(kBitR, 306 - button_width(kBitR), 8);
-    int tabs_width = -kTabsApart;
+    const bool own = back_set("backopts") != nullptr;
+    const OptionsLayout& at = own ? kOwnOptions : kPlainOptions;
+    int tabs = 0, tabs_width = -kTabsApart;
     for (const Row& row : g_rows) {
-        if (row.kind == Kind::Section) tabs_width += static_cast<int>(std::string(row.label).size()) * g_small.width + kTabsApart;
+        if (row.kind != Kind::Section) continue;
+        ++tabs;
+        tabs_width += static_cast<int>(std::string(row.label).size()) * g_small.width + kTabsApart;
     }
-    int tab_x = (kWidth - tabs_width) / 2;
+    // The picture's cells are for the tabs there are: with another number of them, the names in a row as on the plain back.
+    const bool in_cells = own && tabs + 1 == static_cast<int>(std::size(kOwnTabLines));
+    if (own) {
+        menu_back("backopts");
+        // What changes the tabs, at the sides of the title's plate.
+        draw_button(kBitL, kOwnPlateLeft - 6 - button_width(kBitL), kOwnTabButtonsY);
+        draw_button(kBitR, kOwnPlateRight + 6, kOwnTabButtonsY);
+    } else {
+        menu_back("backfile");
+        // Under the help's small gray letters, which a back can make hard to read.
+        see_through(6, kHelpY - 5, kWidth - 12, kHeight - 6 - (kHelpY - 5));
+        window(2, 2, kWidth - 4, kHeight - 4, false);
+        write_centered(g_big, kWidth / 2, 9, "OPTIONS");
+        // The tabs, with what changes them at the sides of the title.
+        draw_button(kBitL, 14, 8);
+        draw_button(kBitR, 306 - button_width(kBitR), 8);
+    }
+    int tab_x = (kWidth - tabs_width) / 2, tab = 0;
     for (int index = 0; index < kRowCount; ++index) {
         if (g_rows[index].kind != Kind::Section) continue;
         const int width = static_cast<int>(std::string(g_rows[index].label).size()) * g_small.width;
-        write(g_small, tab_x, kTabsY, g_rows[index].label, index == g_section ? &g_yellow : &g_gray);
-        if (index == g_section) fill(tab_x, kTabsY + 9, width, 1, rgb(0xF8B800u));
+        const int x = in_cells ? (kOwnTabLines[tab] + 1 + kOwnTabLines[tab + 1] - width) / 2 : tab_x, y = own ? kOwnTabsY : kTabsY;
+        write(g_small, x, y, g_rows[index].label, index == g_section ? &g_yellow : &g_gray);
+        if (index == g_section) fill(x, y + 9, width, 1, rgb(0xF8B800u));
         tab_x += width + kTabsApart;
+        ++tab;
     }
     if (g_listening < 0) {
         // A number only goes with the sides, which on a pad are one icon.
@@ -1021,10 +1046,10 @@ void draw_options() {
         const Hint set = {number ? (both_sides ? kBitRight : kBitLeft) : kBitA, "SET"}, back = {kBitB, "BACK"};
         const int sides = both_sides ? button_width(kBitLeft) + kHintGap : 0;
         int x = (kWidth - sides - hint_width(set) - kHintsApart - hint_width(back)) / 2;
-        if (both_sides) draw_button(kBitLeft, x, kOptionHintsY);
+        if (both_sides) draw_button(kBitLeft, x, at.hints_y);
         x += sides;
-        draw_hint(set, x, kOptionHintsY);
-        draw_hint(back, x + hint_width(set) + kHintsApart, kOptionHintsY);
+        draw_hint(set, x, at.hints_y);
+        draw_hint(back, x + hint_width(set) + kHintsApart, at.hints_y);
     }
     bool waiting = false;
     for (const Row& row : g_rows) {
@@ -1032,38 +1057,39 @@ void draw_options() {
     }
     const int rows_end = section_end(g_section);
     // More rows than fit scroll with the one chosen.
-    const int scroll = std::max(0, g_option - (g_section + 1) - (kRowsShown - 1));
-    if (scroll > 0) write(g_small, 300, kFirstRowY - 6, "^", &g_gray);
-    if (g_section + 1 + scroll + kRowsShown < rows_end) write(g_small, 300, kFirstRowY + kRowsShown * kRowHeight - 10, "v", &g_gray);
-    for (int i = 0; i < kRowsShown && g_section + 1 + scroll + i < rows_end; ++i) {
+    const int scroll = std::max(0, g_option - (g_section + 1) - (at.rows - 1));
+    // Past the tags of the rows, in a column of their own on the picture, whose box starts 3 over its first row.
+    if (scroll > 0) write(g_small, at.scroll, at.first_row - (own ? 3 : 6), "^", &g_gray);
+    if (g_section + 1 + scroll + at.rows < rows_end) write(g_small, at.scroll, at.first_row + at.rows * kRowHeight - 10, "v", &g_gray);
+    for (int i = 0; i < at.rows && g_section + 1 + scroll + i < rows_end; ++i) {
         const int index = g_section + 1 + scroll + i;
         const Row& row = g_rows[index];
-        const int y = kFirstRowY + i * kRowHeight;
+        const int y = at.first_row + i * kRowHeight;
         const bool chosen = index == g_option;
         const Colors* colors = chosen ? &g_yellow : nullptr;
-        if (chosen) write(g_tall, 14, y, ">", &g_yellow);
-        write(g_tall, 24, y, row.label, colors);
+        if (chosen) write(g_tall, at.cursor, y, ">", &g_yellow);
+        write(g_tall, at.label, y, row.label, colors);
         if (row.kind == Kind::Action) continue;
         if (row.kind == Kind::Player || row.kind == Kind::Device) {
             const std::string value = row.kind == Kind::Player ? (g_controls_player == 0 ? "PLAYER 1" : "PLAYER 2") : kDeviceNames[host_device(g_controls_player)];
-            write(g_tall, 248 - static_cast<int>(value.size()) * 8, y, value, colors);
-            write(g_small, 252, y + 4, "NOW", &g_gray);
+            write(g_tall, at.value_right - static_cast<int>(value.size()) * 8, y, value, colors);
+            write(g_small, at.tag, y + 4, "NOW", &g_gray);
             continue;
         }
         if (row.kind == Kind::Control && g_controls_player == 1 && row.low >= kMenuOk) {
-            write(g_tall, 248 - 8 * 8, y, "PLAYER 1", &g_gray);
+            write(g_tall, at.value_right - 8 * 8, y, "PLAYER 1", &g_gray);
             continue;
         }
         if (row.kind == Kind::Control) {
-            if (g_listening != row.low) draw_controls_of(row.low, y);
-            else if (g_listen_left / 8 % 2 == 0) write(g_tall, 248 - 5 * 8, y, "PRESS", &g_yellow);
+            if (g_listening != row.low) draw_controls_of(row.low, at.value_right, y);
+            else if (g_listen_left / 8 % 2 == 0) write(g_tall, at.value_right - 5 * 8, y, "PRESS", &g_yellow);
         } else {
             const std::string value = value_text(row);
-            write(g_tall, 248 - static_cast<int>(value.size()) * 8, y, value, row.kind == Kind::OnOff && row.value == 0 && !chosen ? &g_gray : colors);
+            write(g_tall, at.value_right - static_cast<int>(value.size()) * 8, y, value, row.kind == Kind::OnOff && row.value == 0 && !chosen ? &g_gray : colors);
         }
         const char* tag = row.when == When::Now ? "NOW" : row.when == When::NextMission ? "NEXT" : "RESTART";
         const bool pending = row.when == When::Restart && row.value != row.at_start;
-        write(g_small, 252, y + 4, tag, pending ? &g_yellow : &g_gray);
+        write(g_small, at.tag, y + 4, tag, pending ? &g_yellow : &g_gray);
     }
     const Row& row = g_rows[g_option];
     const char* applies = row.when == When::Now ? "Changes now." : row.when == When::NextMission ? "Changes from the next mission." : "Changes when the game starts again.";
@@ -1072,8 +1098,9 @@ void draw_options() {
     // Who plays with what, as it is now, with the pads connected: the two lines of the device row.
     if (row.kind == Kind::Device) help = "P1: " + plays_with(0) + ". P2: " + plays_with(1) + ". " + std::to_string(host_pad_count()) + " pads connected.";
     const std::vector<std::string> lines = wrapped(g_listening >= 0 ? asked : help, 36);
-    for (std::size_t i = 0; i < lines.size() && i < (waiting ? 2u : 3u); ++i) write(g_small, 14, kHelpY + static_cast<int>(i) * 9, lines[i], &g_gray);
-    if (waiting) write(g_small, 14, kHelpY + 18, "Restart the game to apply the changes.", &g_yellow);
+    for (std::size_t i = 0; i < lines.size() && i < (waiting ? 2u : 3u); ++i) write(g_small, at.help_x, at.help_y + static_cast<int>(i) * 9, lines[i], &g_gray);
+    // 36 letters, as wide as the help's lines.
+    if (waiting) write(g_small, at.help_x, at.help_y + 18, "Restart the game to apply changes.", &g_yellow);
 }
 
 // ----- The pause, over the game's own, which goes on holding the logic back and the picture dim.

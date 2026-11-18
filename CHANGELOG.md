@@ -25,6 +25,14 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-11-18
 
+### The options on the player's picture of their screen
+
+- The options menu is drawn on the player's `option menu.png`: it has the title on a plate, a bar of five cells for the tabs and a box for the rows, so the menu's own title and window are gone and each thing goes in its place. A tab's name is in the middle of its cell, the one open in yellow as before, with the buttons that change tabs at the sides of the title's plate. The rows and their help are inside the box, and the buttons' hints on the band under it.
+- The box holds six rows where the window held eight, so a tab with more scrolls sooner, as it already did. Their marks, `^` and `v`, have a column of their own past the rows' tags, where a tag as long as RESTART used to be under them.
+- From the pause it is the same screen. Without the picture, the options as they were.
+- The player's newer `menu fondo.png` and `solider select.png` go in with the same build, with no change to the code.
+- Measured with no window: pictures of the five tabs, of a tab scrolled to its end, of a row waiting for a restart, and of the options from the pause; and the windowed path from a trace of buttons, with pictures of two tabs with a pad's buttons shown, ending well in Mission 1. Not played. `logs/menus/opciones_2026-11-18.png` has the pictures.
+
 ### Base Camp: the player's title, in the middle of the top, and the panel inside their frame
 
 - The game's title, BASE over CAMP at the top left, was exported to `art/menus/base camp titulo.png` for the player, who drew it again as both words in a row, in other colors: `art/sprites/base camp titulo.png`, 133 by 17. It goes in the middle of the top of the screen, in the dark band the player's new back has over its frame.

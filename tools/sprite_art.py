@@ -648,6 +648,8 @@ MENU_BACKS = {
     "backmap": ("para el mapa.png", 224, 1.0),
     "backcamp": ("menu principal.png", 224, 1.0),
     "backmenu": ("menu de stages y de antes de menu principal.png", 224, 1.0),
+    # The options' own screen: its title, a bar of five cells for the tabs' names, and a box for the rows and their help.
+    "backopts": ("option menu.png", 224, 1.0),
     # All of Mission Failed's screen, not a back: nothing of the game's is shown with it.
     "backover": ("game over.png", 224, 1.0),
 }
