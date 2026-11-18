@@ -23,6 +23,33 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Limits of the GBA that are left, read from the ROM and not reached in play so far: 64 targets at once in the hit grid, so past that one cannot be hit until another goes (`0x0805E6B2`), and 32 rotating sprites at once. Those added past the GBA's have their own ends: 256 actors, 160 blocks of tiles, 22 actors with vehicles' tiles, 1024 sprites in a step and 64 palettes.
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. The player has not said about the rest of what came after that.
 
+## 2026-11-18
+
+### The arcade's difficulty: each boss's life in points, for Normal and for Hard
+
+- The player's report after playing: so many times the game's life is too much the longer that life is, and most of all in Hard, where some bosses felt extremely hard, while Allen's, twice 700, is right. So each boss now has its own life in points, one number for Normal and one for Hard (`life_normal` and `life_hard` in each boss's section of `arcade_difficulty.ini`), in place of `life`, a factor. Allen's stays as it is, and the final boss's minions'.
+- The numbers as they come were a proposal, which the player approved on seeing them, before playing: 900 to 2000 points added to each in Normal, 3200 to the final one, and a little more than that in Hard, where a factor added most to the longest lives and to Hard.
+
+  | Boss | The game's | Until now | Now |
+  |---|---|---|---|
+  | Mission 1, the tank | 3600, 5400 in Hard | 6120, 9180 | 5400, 7500 |
+  | Mission 2, each tank | 2080, 2496 | 3536, 4243 | 3000, 3600 |
+  | Mission 3, the train | 3600, 4320 | 6120, 7344 | 5400, 6500 |
+  | Mission 4, the plane | 6000, 7200 | 10200, 12240 | 8000, 9500 |
+  | The final one | 4800, 7200 | 12000, 18000 | 8000, 11000 |
+
+- Where a boss changes at a part of its life, that part is still the same share of it: the last third for Mission 1's, the train's and the final one's, the last half for the plane's. A `life` line left in a boss's section is no longer read, and the log says so.
+- Measured with no window, from a blank save to each of the five bosses, in Normal and in Hard: each one's life as it is made is the file's number, all ten, and the second half's flag goes on between 5 points over and 5 under that share (1800 and 2500 for Mission 1's, 1800 and 2167 for the train, 2667 and 3667 for the final one). Not measured: the plane's second half, which the game only looks at when it is hit, and the second tank's life, written as the first one dies; both go by the same sum as the ones measured. A start on the windowed path, with no window, reads the file's ten numbers, and with the file as it was before, with `life`, the same ten and that note. Not played.
+
+## 2026-11-13
+
+### The arcade's difficulty: the second tank fires in volleys of three
+
+- From the player's two marks: the second tank of Mission 2's boss laid its row of fire with shells that went up to different heights, from two places, and came down out of order, so it read as shells thrown at random; and after the row's four shots, its next ones were the game's lone shells, straight up and down by the cannon, in the middle of the room.
+- Now each shot of its cannon is a volley of three shells (`row_volley`) that leave from the same place, rise to the same height (`row_high`, 200 pixels over the floor, inside the picture) and come down on the same step on three stretches of the floor side by side. The volleys go along the floor from the side the tank comes from, and after four of them (`row_shots`) the next ones come back from the other side, in place of the lone shells. `row_free` is gone: a row is its volleys.
+- The pause from one shot to the next is a quarter longer (`row_pause`, in percent): at rest, where the game waits 13 to 20 steps at random, and crossing the room, where it was a shot every 12 steps and is now one every 15. The rest between two attacks is as it was.
+- Measured from the marks' states, with no window: before, the shells of one shot rose to y 189 to 291, the highest out of the picture, from places 16 pixels apart, and landed up to 22 frames apart, not in the row's order; now every volley is three shells from one place, all to y 213, landing on the same frame at three stretches in a row (32, 64, 96; 128, 160, 192; and so on), with the fifth and sixth volleys coming back from the far side. Shots at rest 20, 20, 20, 24 and 16 steps apart, where the game's waits of 6, 8, 8, 11 and 9 became 9, 12, 12, 16 and 13; crossing, 15 steps apart where they were 12. Seen in pictures. The windowed path's test from that state ends well. Not played.
+
 ## 2026-11-12
 
 ### Dying in the final battle no longer starts it again

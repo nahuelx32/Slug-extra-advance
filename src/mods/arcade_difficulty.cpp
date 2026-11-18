@@ -112,8 +112,16 @@ constexpr double kShellFall = 0.315, kShellHeight = 133.2;
 // The floor that burns: 14 stretches of 32, each an actor at its middle, from x 32. Shots of one row come less than 40 steps apart, and rows more than 100.
 constexpr int kFloorFirst = 32, kFloorStretch = 32, kFloorStretches = 14, kRowGap = 40;
 constexpr std::uint32_t kStep = 0x03002B00u, kPlaceBody = 0x08009F20u, kInTheAir = 0x03004460u, kBodyY = 0x18u;
-// In a shell's data, past what the game uses: a mark, where it is to land, and how much faster it goes up, in 256ths.
-constexpr std::uint32_t kShellMark = 8u, kShellLands = 0xAu, kShellUp = 0xCu, kShellMarked = 0xA5C3u;
+// In a shell's data, past what the game uses: a mark, where it is to land, and how much faster it goes up, in 256ths. A shell of the second tank's
+// volleys has another mark: all of a volley go up alike, to the same height, so they come down together, side by side.
+constexpr std::uint32_t kShellMark = 8u, kShellLands = 0xAu, kShellUp = 0xCu, kShellMarked = 0xA5C3u, kShellOfVolley = 0xA5C4u;
+// The soldier's floor in that room, and in the tank's data what it shares with its cannon: flags, of which 2 is set by the cannon as it fires and
+// cleared when its picture ends, 11 steps later. At rest (state 4) the main actor then counts a wait of 3 to 10 steps, at random, written as the shell
+// is fired, so a shot every 13 to 20 steps. Crossing the room (state 5, step 2) it asks for a shot on any step that flag is clear, so one every 12.
+// The cannon at rest does not look at that flag, only at the one that asks, 4.
+constexpr int kTanksFloor = 16, kCannonFires = 9, kCrossingShot = 12;
+constexpr std::uint32_t kTankFlags = 0u, kTankFiring = 2u, kTankWait = 0x14u, kTankState = 0x10u, kTankPart = 0x12u;
+constexpr std::uint32_t kTankFiresAtRest = 4u, kTankCrosses = 5u, kTankCrossing = 2u;
 constexpr int kNearTheCannon = 60;
 // The end of 0x08000EC4, which reads the map: r7 has the word, r12 the x and r5 the row from the top, for the actor at 0x030045B8.
 constexpr std::uint32_t kMapRead = 0x08000F64u, kMovingActor = 0x030045B8u, kWorldHeight = 0x03002BB0u + 0x81Cu;
@@ -252,6 +260,8 @@ constexpr std::uint32_t kKeptAllen = kKeptMore + 0x40u, kKeptAllenHit = kKeptMor
 constexpr std::uint32_t kKeptAllenLaugh = kKeptMore + 0x50u, kKeptAllenStood = kKeptMore + 0x54u, kKeptAllenStill = kKeptMore + 0x58u, kKeptAllenChase = kKeptMore + 0x5Cu;
 constexpr std::uint32_t kKeptAllenLeapX = kKeptMore + 0x60u, kKeptAllenLeapY = kKeptMore + 0x64u, kKeptAllenLeapRest = kKeptMore + 0x68u, kKeptAllenDead = kKeptMore + 0x6Cu;
 constexpr std::uint32_t kKeptAllenEnd = kKeptMore + 0x70u;
+// The second tank's: whether its cannon was firing on its last step, and from the second byte up the steps its flag is still held on.
+constexpr std::uint32_t kKeptTankFiring = kKeptMore + 0x70u;
 constexpr std::uint32_t kAllenGunLeft1 = 1u, kAllenLaughOwed = 2u, kAllenLaughStarts = 4u;
 
 bool g_on = false;
@@ -270,7 +280,6 @@ struct Boss1 {
     std::vector<int> cannon_speeds;  // 16.16.
     int cannon_wait = 4;
     int soldiers = 2, soldiers_most = 4;
-    int life = 170;  // In hundredths of the game's.
     std::vector<int> soldier_types;
     std::vector<Event> near, far;
 };
@@ -278,7 +287,7 @@ Boss1 g_boss1;
 
 struct Boss2 {
     std::vector<int> shots;  // Where the first tank's shells land, from the cannon.
-    int row_free = 20, row_shots = 4, fire_steps = 40;
+    int row_volley = 3, row_shots = 4, row_high = 200, row_pause = 25, fire_steps = 40;
     int grenadier = 1, grenadier_back = 300, grenadier_x = 26;
     int soldiers_every = 300, soldiers_most = 2;
     std::vector<int> soldier_types;
@@ -320,8 +329,13 @@ int g_allen_hit_width = 0, g_allen_hit_height = 0, g_allen_gun_width = 0, g_alle
 bool g_allen_art_read = false;
 int g_allen_art_test = -1;  // MSA_ALLEN_ART=n: that frame of the sheet in place of all he draws, to place it by a picture, or -2 for nothing of him.
 
-// The bosses' lives but the first one's, in hundredths of the game's: Missions 2, 3 and 4, and the final one.
-int g_lives[4] = {170, 170, 170, 250};
+// The bosses' lives, in points, for Normal and for Hard, each with the game's own: Missions 1 to 4 (each of Mission 2's tanks) and the final one. A
+// number of each boss's own and not so many times the game's: the player found that the same factor is too much on a long life, and most in Hard.
+struct Life {
+    int normal, hard, game_normal, game_hard;
+};
+constexpr Life kLives[5] = {{5400, 7500, 3600, 5400}, {3000, 3600, 2080, 2496}, {5400, 6500, 3600, 4320}, {8000, 9500, 6000, 7200}, {8000, 11000, 4800, 7200}};
+Life g_lives[5] = {kLives[0], kLives[1], kLives[2], kLives[3], kLives[4]};
 
 std::map<std::string, std::string> g_values;
 std::string g_file;
@@ -392,8 +406,6 @@ void read_file() {
     boss.aim = number("boss1.gun_shells_aim", boss.aim, 0, 1);
     boss.cannon_wait = number("boss1.cannon_wait", boss.cannon_wait, 1, 60);
     boss.soldiers = number("boss1.jump_soldiers", boss.soldiers, 0, 4);
-    const auto life = g_values.find("boss1.life");
-    if (life != g_values.end() && !life->second.empty()) boss.life = std::clamp(static_cast<int>(std::atof(life->second.c_str()) * 100.0 + 0.5), 10, 500);
     boss.soldiers_most = number("boss1.jump_soldiers_most", boss.soldiers_most, 0, static_cast<int>(kHelperSlots));
     for (const std::string& word : words("boss1.cannon_speeds")) {
         const double speed = std::clamp(std::atof(word.c_str()), 0.5, 12.0);
@@ -412,8 +424,10 @@ void read_file() {
         if (tanks.shots.size() < 12u) tanks.shots.push_back(std::clamp(std::atoi(word.c_str()), -240, 240));
     }
     if (tanks.shots.empty()) tanks.shots = {-150, -100, -50, 50, 100, 150};
-    tanks.row_free = number("boss2.row_free", tanks.row_free, 0, 90);
-    tanks.row_shots = number("boss2.row_shots", tanks.row_shots, 1, 8);
+    tanks.row_volley = number("boss2.row_volley", tanks.row_volley, 1, 5);
+    tanks.row_shots = number("boss2.row_shots", tanks.row_shots, 1, 14);
+    tanks.row_high = number("boss2.row_high", tanks.row_high, 150, 260);
+    tanks.row_pause = number("boss2.row_pause", tanks.row_pause, 0, 300);
     tanks.fire_steps = number("boss2.fire_steps", tanks.fire_steps, 33, 80);
     tanks.grenadier = number("boss2.grenadier", tanks.grenadier, 0, 1);
     tanks.grenadier_back = number("boss2.grenadier_back", tanks.grenadier_back, 1, 3000);
@@ -473,12 +487,15 @@ void read_file() {
     allen.leap_to = number("allen.leap_to", allen.leap_to, 16, 200);
     allen.leap_up = number("allen.leap_up", allen.leap_up, 0, 120);
     g_allen = allen;
-    g_lives[0] = times("boss2.life", 170);
-    g_lives[1] = times("boss3.life", 170);
-    g_lives[2] = times("boss4.life", 170);
-    g_lives[3] = times("boss5.life", 250);
-    std::fprintf(stderr, "[msa] arcade difficulty: %s, %zu values. Boss 1: %d bursts of %d, %d shells, then again; %zu cannon shots; %d soldiers a jump; life x%.2f\n", g_file.c_str(), g_values.size(),
-                 boss.bursts, boss.burst_shots, boss.gun_shells, boss.cannon_speeds.size(), boss.soldiers, boss.life / 100.0);
+    for (int at = 0; at < 5; ++at) {
+        const std::string section = "boss" + std::to_string(at + 1);
+        g_lives[at].normal = number((section + ".life_normal").c_str(), kLives[at].normal, 100, kMostLife);
+        g_lives[at].hard = number((section + ".life_hard").c_str(), kLives[at].hard, 100, kMostLife);
+        if (g_values.count(section + ".life") != 0u) std::fprintf(stderr, "[msa] arcade difficulty: [%s] life is no longer read: life_normal and life_hard, in points\n", section.c_str());
+    }
+    std::fprintf(stderr, "[msa] arcade difficulty: %s, %zu values. Boss 1: %d bursts of %d, %d shells, then again; %zu cannon shots; %d soldiers a jump. Lives, Normal and Hard: %d %d, %d %d, %d %d, %d %d, %d %d\n",
+                 g_file.c_str(), g_values.size(), boss.bursts, boss.burst_shots, boss.gun_shells, boss.cannon_speeds.size(), boss.soldiers, g_lives[0].normal, g_lives[0].hard, g_lives[1].normal,
+                 g_lives[1].hard, g_lives[2].normal, g_lives[2].hard, g_lives[3].normal, g_lives[3].hard, g_lives[4].normal, g_lives[4].hard);
 }
 
 // The player's file is in the folder above, and the scripts copy it next to the exe at each start: the one above is read if it is there, so that a change
@@ -624,12 +641,21 @@ void shell_speed_set(std::uint32_t) {
 
 // ----- The jump.
 
-void life_scaled(std::uint32_t reg) {
-    if (g_on) g_cpu.R[reg] = static_cast<std::uint32_t>(std::min(static_cast<int>(g_cpu.R[reg] & 0xFFFFu) * g_boss1.life / 100, kMostLife));
+// A number of a boss's life, as the game has it, in the file's points for that boss: its whole life becomes the file's for the difficulty, and what
+// the game compares its life with, as where its second half starts, keeps its share of it.
+int boss_life(int value, int boss) {
+    const Life& life = g_lives[boss];
+    const bool hard = msa::read8(kRank) == kRankHard;
+    const long long ours = hard ? life.hard : life.normal, games = hard ? life.game_hard : life.game_normal;
+    return static_cast<int>(std::min<long long>((value * ours + games / 2) / games, kMostLife));
 }
 
-void life_written(std::uint32_t) { life_scaled(0u); }
-void second_half_tested(std::uint32_t) { life_scaled(1u); }
+void life_scaled(std::uint32_t reg, int boss) {
+    if (g_on) g_cpu.R[reg] = static_cast<std::uint32_t>(boss_life(static_cast<int>(g_cpu.R[reg] & 0xFFFFu), boss));
+}
+
+void life_written(std::uint32_t) { life_scaled(0u, 0); }
+void second_half_tested(std::uint32_t) { life_scaled(1u, 0); }
 
 void jump_starts(std::uint32_t) {
     if (!g_on || g_boss1.soldiers == 0 || (g_cpu.R[14] & ~1u) == kJumpsIn) return;
@@ -693,14 +719,19 @@ void tank_shell_made(std::uint32_t) {
         for (std::size_t at = aim * places.size() / 3u; at < (aim + 1u) * places.size() / 3u; ++at) lands.push_back(from + places[at]);
     } else {
         // A new row if the last shot was long ago. It goes the way the tank does: it fires to its left as it goes right, and at rest from the side it is on.
+        // Each shot is a volley on the next stretches of the floor, side by side, and at the row's end the next volley comes back from the other side.
         const std::uint32_t step = msa::read16(kStep), kept = msa::read32(kKeptRow);
         std::uint32_t shot = kept & 0xFFu, leftwards = kept >> 8 & 1u;
         if (kept == 0u || ((step - msa::read32(kKeptRowStep)) & 0xFFFFu) > static_cast<std::uint32_t>(kRowGap)) {
             shot = 0u;
             leftwards = aim == 2u ? 1u : aim == 1u ? (body_x(tanks) > static_cast<int>(msa::read16(kWorldWidth)) / 2 ? 1u : 0u) : 0u;
         }
-        const std::uint32_t covered = static_cast<std::uint32_t>(kFloorStretches * (100 - g_boss2.row_free) / 100), shots = static_cast<std::uint32_t>(g_boss2.row_shots);
-        for (std::uint32_t at = shot * covered / shots; shot < shots && at < (shot + 1u) * covered / shots; ++at) {
+        const std::uint32_t volley = static_cast<std::uint32_t>(g_boss2.row_volley);
+        if (shot >= static_cast<std::uint32_t>(g_boss2.row_shots) || shot * volley >= static_cast<std::uint32_t>(kFloorStretches)) {
+            shot = 0u;
+            leftwards ^= 1u;
+        }
+        for (std::uint32_t at = shot * volley; at < (shot + 1u) * volley && at < static_cast<std::uint32_t>(kFloorStretches); ++at) {
             const int stretch = leftwards != 0u ? kFloorStretches - 1 - static_cast<int>(at) : static_cast<int>(at);
             lands.push_back(kFloorFirst + stretch * kFloorStretch);
         }
@@ -708,23 +739,35 @@ void tank_shell_made(std::uint32_t) {
         msa::write32(kKeptRowStep, step);
     }
     for (std::size_t at = 0u; at < lands.size(); ++at) {
-        if (at == 0u) {
-            mark_shell(shell, lands[at], 0);
+        std::uint32_t one = shell;
+        if (at != 0u) {
+            one = guest_call(kNewActor, tanks, kTankShell, 0u);
+            if (one == 0u || one == kNoActor) break;
+        }
+        if (second) {
+            // All from the same place, as the cannon's own shell, which gets the cannon's aim after this, and to the same height.
+            if (at != 0u) write8(msa::read32(one + kActorData) + kShellAim, msa::read8(msa::read32(msa::read32(cannon + kActorData)) + kAimNow));
+            mark_shell(one, lands[at], 0);
+            write16(msa::read32(one + kActorData) + kShellMark, kShellOfVolley);
             continue;
         }
-        const std::uint32_t more = guest_call(kNewActor, tanks, kTankShell, 0u);
-        if (more == 0u || more == kNoActor) break;
-        write8(msa::read32(more + kActorData) + kShellAim, lands[at] - from < -kNearTheCannon ? 0u : lands[at] - from > kNearTheCannon ? 4u : 2u);
-        mark_shell(more, lands[at], static_cast<int>(at) * 0xC0);
+        if (at != 0u) write8(msa::read32(one + kActorData) + kShellAim, lands[at] - from < -kNearTheCannon ? 0u : lands[at] - from > kNearTheCannon ? 4u : 2u);
+        mark_shell(one, lands[at], static_cast<int>(at) * 0xC0);
     }
 }
 
 // A marked shell's speed sideways, for where it is to land: its flight is as long as its speed up makes it, and it loses a 32nd of its speed each step.
 void tank_shell_starts(std::uint32_t) {
     const std::uint32_t shell = g_cpu.R[4], data = msa::read32(shell + kActorData), body = msa::read32(shell + kActorBody);
-    if (!g_on || msa::read16(data + kShellMark) != kShellMarked) return;
+    const std::uint32_t mark = msa::read16(data + kShellMark);
+    if (!g_on || (mark != kShellMarked && mark != kShellOfVolley)) return;
     write16(data + kShellMark, 0u);
-    const std::int32_t up = static_cast<std::int32_t>(msa::read32(body + 0xCu)) + static_cast<std::int16_t>(msa::read16(data + kShellUp)) * 0x100;
+    std::int32_t up = static_cast<std::int32_t>(msa::read32(body + 0xCu)) + static_cast<std::int16_t>(msa::read16(data + kShellUp)) * 0x100;
+    if (mark == kShellOfVolley) {
+        // As fast up as takes it to the file's height over the floor, whichever way the cannon aims.
+        const int rise = kTanksFloor + g_boss2.row_high - (static_cast<std::int32_t>(msa::read32(body + kBodyY)) >> 16);
+        up = static_cast<std::int32_t>(std::sqrt(2.0 * kShellFall * std::max(rise, 8)) * 65536.0);
+    }
     const double speed = up / 65536.0, steps = (speed + std::sqrt(speed * speed + 2.0 * kShellFall * kShellHeight)) / kShellFall;
     const double reach = 31.0 * (1.0 - std::pow(31.0 / 32.0, steps));
     const int away = static_cast<std::int16_t>(msa::read16(data + kShellLands)) - (static_cast<std::int32_t>(msa::read32(body + kBodyX)) >> 16);
@@ -754,6 +797,31 @@ void tanks_step(std::uint32_t) {
     if (!g_on) return;
     const std::uint32_t tanks = g_cpu.R[0];
     const bool second = msa::read8(msa::read32(tanks + kActorData) + kTanksSecond) != 0u;
+    // The second tank's pause from a shot to the next is so much longer. At rest, as it fires, the wait it will count is made longer by that share of
+    // the whole pause, which is the cannon's steps and that wait. Crossing, the cannon's flag is held on for that share of a shot's 12 steps after
+    // the cannon clears it, so the next shot is asked for that much later.
+    const std::uint32_t tank_data = msa::read32(tanks + kActorData), kept = msa::read32(kKeptTankFiring);
+    const std::uint32_t flags = msa::read8(tank_data + kTankFlags), state = msa::read16(tank_data + kTankState), part = msa::read16(tank_data + kTankPart);
+    const bool crossing = second && state == kTankCrosses && part == kTankCrossing;
+    std::uint32_t was = kept & 1u, held = kept >> 8;
+    if (held != 0u) {
+        held = crossing ? held - 1u : 0u;
+        if (held == 0u) write8(tank_data + kTankFlags, flags & ~kTankFiring);
+        was = 0u;
+    } else {
+        const std::uint32_t firing = second && (flags & kTankFiring) != 0u ? 1u : 0u;
+        const std::uint32_t more = static_cast<std::uint32_t>(g_boss2.row_pause);
+        if (firing != 0u && was == 0u && state == kTankFiresAtRest) {
+            const std::uint32_t wait = msa::read16(tank_data + kTankWait);
+            if (wait != 0u && wait < 200u) write16(tank_data + kTankWait, wait + ((static_cast<std::uint32_t>(kCannonFires) + wait) * more + 50u) / 100u);
+        }
+        if (firing == 0u && was != 0u && crossing) {
+            held = (static_cast<std::uint32_t>(kCrossingShot) * more + 50u) / 100u;
+            if (held != 0u) write8(tank_data + kTankFlags, flags | kTankFiring);
+        }
+        was = firing;
+    }
+    msa::write32(kKeptTankFiring, was | held << 8);
     // On the first tank, a soldier with grenades beside the one with the bazooka, which goes with the tank and is drawn as that one is.
     std::uint32_t grenadier = msa::read32(kKeptGrenadier);
     if (!still_there(grenadier, kGrenadierType)) grenadier = 0u;
@@ -1097,16 +1165,16 @@ void life_times(std::uint32_t reg, int hundredths) {
     if (g_on) g_cpu.R[reg] = static_cast<std::uint32_t>(std::min(static_cast<int>(g_cpu.R[reg] & 0xFFFFu) * hundredths / 100, kMostLife));
 }
 
-void tanks_life(std::uint32_t) { life_times(0u, g_lives[0]); }
+void tanks_life(std::uint32_t) { life_scaled(0u, 1); }
 void tank_life_again(std::uint32_t) {
-    if (g_on) write16(g_cpu.R[0], static_cast<std::uint32_t>(std::min(static_cast<int>(msa::read16(g_cpu.R[0])) * g_lives[0] / 100, kMostLife)));
+    if (g_on) write16(g_cpu.R[0], static_cast<std::uint32_t>(boss_life(static_cast<int>(msa::read16(g_cpu.R[0])), 1)));
 }
-void train_life(std::uint32_t) { life_times(0u, g_lives[1]); }
-void train_half_tested(std::uint32_t) { life_times(2u, g_lives[1]); }
-void plane_life(std::uint32_t) { life_times(0u, g_lives[2]); }
-void plane_half_tested(std::uint32_t) { life_times(1u, g_lives[2]); }
-void final_life(std::uint32_t) { life_times(0u, g_lives[3]); }
-void final_hurt_tested(std::uint32_t) { life_times(1u, g_lives[3]); }
+void train_life(std::uint32_t) { life_scaled(0u, 2); }
+void train_half_tested(std::uint32_t) { life_scaled(2u, 2); }
+void plane_life(std::uint32_t) { life_scaled(0u, 3); }
+void plane_half_tested(std::uint32_t) { life_scaled(1u, 3); }
+void final_life(std::uint32_t) { life_scaled(0u, 4); }
+void final_hurt_tested(std::uint32_t) { life_scaled(1u, 4); }
 
 // ----- The final boss.
 
