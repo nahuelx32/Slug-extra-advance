@@ -853,6 +853,9 @@ Row g_rows[] = {
     {"AUDIO", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
     {"Cleaner sound", "features.better_sound", Kind::OnOff, When::Now, 0, 1, 1, "The same music without the GBA's 8 bits."},
     {"More sounds at once", "features.more_sounds", Kind::OnOff, When::Now, 0, 1, 1, "Sound effects no longer cut each other. Off, the game has 4 at a time."},
+    {"Stereo", "features.stereo", Kind::OnOff, When::Now, 0, 1, 1, "The game's own music and sounds to left and right, as its songs pan them. It needs the cleaner sound."},
+    {"Music from files", "features.music", Kind::OnOff, When::Now, 0, 1, 1, "The soundtrack of music.ini in place of the game's songs, in stereo."},
+    {"Music volume", "sound.music_volume", Kind::Number, When::Now, 0, 200, 100, "How loud the music from files is, in percent: 100 is as the files are."},
     {"SYSTEM", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
     {"Faster CPU", "features.overclock", Kind::OnOff, When::Now, 0, 1, 1, "No slowdowns in busy scenes. The game's speed stays the same."},
     {"Less input lag", "features.low_lag", Kind::OnOff, When::Now, 0, 1, 1, "Less time from a button to the picture. Works best with the faster CPU."},
@@ -897,7 +900,9 @@ void read_rows() {
 
 void change_row(Row& row, int by) {
     const int range = row.high - row.low + 1;
-    row.value = row.low + (((row.value - row.low + by) % range) + range) % range;
+    // A percent goes by fives, and stops at its ends.
+    if (range > 100) row.value = std::clamp(row.value + by * 5, row.low, row.high);
+    else row.value = row.low + (((row.value - row.low + by) % range) + range) % range;
     msa::save_setting(row.key, std::to_string(row.value));
     if (row.key == kDifficultyKey) {
         write_byte(kDifficultyByte, static_cast<std::uint32_t>(row.value));

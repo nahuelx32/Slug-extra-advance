@@ -1,0 +1,483 @@
+diff --git a/src/gba/gba_audio.cpp b/src/gba/gba_audio.cpp
+index 5ec3ce4..433c2c5 100644
+--- a/src/gba/gba_audio.cpp
++++ b/src/gba/gba_audio.cpp
+@@ -39,6 +39,7 @@ bool fifo_trace_enabled() {
+ GbaAudio::GbaAudio() {
+     ring_.assign(kRingSize, 0);
+     ring_rate_.assign(kRingSize, 0);
++    ring_side_.assign(kRingSize, 0);
+     cap_ring_.assign(kCapRingSize, CapSample{});
+     reset();
+ }
+@@ -121,6 +122,7 @@ void GbaAudio::deserialize(gbarecomp::debug::SnapshotReader& r) {
+     uint32_t ring_len = r.u32();
+     ring_.assign(ring_len, 0);
+     ring_rate_.assign(ring_len, 0);
++    ring_side_.assign(ring_len, 0);
+     if (ring_len) r.bytes(ring_.data(), ring_len * sizeof(int16_t));
+     ring_head_         = static_cast<std::size_t>(r.u64());
+     ring_tail_         = static_cast<std::size_t>(r.u64());
+@@ -128,6 +130,7 @@ void GbaAudio::deserialize(gbarecomp::debug::SnapshotReader& r) {
+     r.bytes(current_samples_, sizeof(current_samples_));
+     sample_index_      = r.u32();
+     std::fill(std::begin(current_sample_rates_), std::end(current_sample_rates_), uint8_t{0});
++    std::fill(std::begin(current_sides_), std::end(current_sides_), int16_t{0});
+ }
+ 
+ void GbaAudio::reset() {
+@@ -472,9 +475,10 @@ void GbaAudio::ch4_trigger() {
+     }
+ }
+ 
+-void GbaAudio::ring_push(int16_t s, uint8_t rate_tag) {
++void GbaAudio::ring_push(int16_t s, int16_t side, uint8_t rate_tag) {
+     ring_[ring_head_] = s;
+     ring_rate_[ring_head_] = rate_tag;
++    ring_side_[ring_head_] = side;
+     ring_head_ = (ring_head_ + 1) % kRingSize;
+     if (ring_head_ == ring_tail_) {
+         // Overrun — drop oldest by advancing tail.
+@@ -508,7 +512,8 @@ std::size_t GbaAudio::query_capture(uint64_t start, std::size_t count,
+     return n;
+ }
+ 
+-std::size_t GbaAudio::drain_sample_block(int16_t* out, std::size_t max, uint32_t& rate) {
++std::size_t GbaAudio::drain_sample_block(int16_t* out, std::size_t max, uint32_t& rate,
++                                         int16_t* side) {
+     while (ring_tail_ != ring_head_ && !ring_rate_[ring_tail_])
+         ring_tail_ = (ring_tail_ + 1) % kRingSize;
+     if (!max || ring_tail_ == ring_head_) return 0;
+@@ -516,6 +521,7 @@ std::size_t GbaAudio::drain_sample_block(int16_t* out, std::size_t max, uint32_t
+     rate = 32768u << (tag - 1);
+     std::size_t n = 0;
+     while (n < max && ring_tail_ != ring_head_ && ring_rate_[ring_tail_] == tag) {
++        if (side) side[n] = ring_side_[ring_tail_];
+         out[n++] = ring_[ring_tail_];
+         ring_tail_ = (ring_tail_ + 1) % kRingSize;
+     }
+@@ -1062,6 +1068,7 @@ void GbaAudio::mix_slot(uint32_t slot) {
+     // direct-sound render; otherwise the full canon mix (incl. FIFO).
+     ChannelTap tap;
+     int16_t s = mix_one_sample(slot, /*include_direct=*/!substitute, &tap);
++    int16_t side = 0;
+     if (substitute) {
+         // The PSG channels are synthesized with ideal hard edges. Under the
+         // canon mix the FIFO's 8-bit sample-and-hold at the driver rate
+@@ -1081,10 +1088,18 @@ void GbaAudio::mix_slot(uint32_t slot) {
+         const float fifo_b = sl * 512.0f;
+         const float a = fifo_a * (direct_a_full_volume_ ? 4.0f : 2.0f);
+         const float b = fifo_b * (direct_b_full_volume_ ? 4.0f : 2.0f);
+-        const float direct_left =
++        float direct_left =
+             (direct_a_left_ ? a : 0.0f) + (direct_b_left_ ? b : 0.0f);
+-        const float direct_right =
++        float direct_right =
+             (direct_a_right_ ? a : 0.0f) + (direct_b_right_ ? b : 0.0f);
++        if (shadow_stereo_) {
++            // Each of the engine's mixes to its own side, at FIFO A's level.
++            direct_right = a;
++            direct_left = fifo_b * (direct_a_full_volume_ ? 4.0f : 2.0f);
++            side = static_cast<int16_t>(std::clamp(
++                (direct_left - direct_right) * 0.5f * 48.0f,
++                -32767.0f, 32767.0f));
++        }
+         int32_t shadow_mix = static_cast<int32_t>(
+             (direct_left + direct_right) * 0.5f * 48.0f);
+         int32_t o = static_cast<int32_t>(s) + shadow_mix;
+@@ -1095,6 +1110,7 @@ void GbaAudio::mix_slot(uint32_t slot) {
+         psg_lp_.primed = false;
+     }
+     current_samples_[slot] = s;
++    current_sides_[slot] = side;
+     current_sample_rates_[slot] = 1 + ((soundbias_ >> 14) & 3);
+     CapSample& cap = current_caps_[slot];
+     cap.mixed = s;
+@@ -1116,7 +1132,7 @@ void GbaAudio::run_sample_event() {
+         // cap_push first (keyed by samples_generated_ pre-increment), then
+         // ring_push which bumps samples_generated_ — keeps the two aligned.
+         cap_push(current_caps_[i]);
+-        ring_push(current_samples_[i], current_sample_rates_[i]);
++        ring_push(current_samples_[i], current_sides_[i], current_sample_rates_[i]);
+     }
+     sample_index_ = 0;
+ 
+diff --git a/src/gba/gba_audio.h b/src/gba/gba_audio.h
+index e1942f4..9207a5c 100644
+--- a/src/gba/gba_audio.h
++++ b/src/gba/gba_audio.h
+@@ -76,9 +76,21 @@ public:
+ 
+     // Playback-only rate tags are deliberately absent from serialized state.
+     // Unknown restored tags are discarded by this API, never guessed.
+-    std::size_t drain_sample_block(int16_t* out, std::size_t max, uint32_t& rate);
++    // `side`, if given, gets for each sample half of left less right: the
++    // host's left is the sample plus it and its right the sample less it.
++    // It is 0 unless set_shadow_stereo is on and the shadow mixer is live.
++    std::size_t drain_sample_block(int16_t* out, std::size_t max, uint32_t& rate,
++                                   int16_t* side = nullptr);
+     void discard_playback() { ring_tail_ = ring_head_; }
+ 
++    // The MP2K shadow renders the engine's two mixes, right and left, from
++    // each voice's two volumes. A game that only sends FIFO A to both sides
++    // never plays the left one, though its songs pan their voices. With this
++    // on, the shadow's left goes to the host's left and its right to the
++    // right, whatever SOUNDCNT_H routes. Presentation only: nothing of the
++    // guest changes, and the sample that is serialized is their mean.
++    void set_shadow_stereo(bool on) { shadow_stereo_ = on; }
++
+     uint32_t sample_rate() const { return kSystemHz / cycles_per_sample_; }
+ 
+     // Total samples generated since reset — useful for sync diff.
+@@ -318,6 +330,7 @@ private:
+     // audio backend pulls from this in chunks.
+     std::vector<int16_t> ring_;
+     std::vector<uint8_t> ring_rate_;
++    std::vector<int16_t> ring_side_;   // playback only, as the rate tags
+     std::size_t ring_head_ = 0;
+     std::size_t ring_tail_ = 0;
+     uint64_t    samples_generated_ = 0;
+@@ -328,6 +341,8 @@ private:
+     void cap_push(const CapSample& s);
+     int16_t current_samples_[kMaxSamplesPerEvent] = {};
+     uint8_t current_sample_rates_[kMaxSamplesPerEvent] = {};
++    int16_t current_sides_[kMaxSamplesPerEvent] = {};
++    bool shadow_stereo_ = false;
+     CapSample current_caps_[kMaxSamplesPerEvent] = {};
+     // 2nd-order Butterworth low-pass (8 kHz) on the PSG part while the MP2K
+     // shadow substitutes; see mix_slot().
+@@ -342,7 +357,7 @@ private:
+     uint32_t trace_write_ = 0;
+     uint32_t trace_count_ = 0;
+ 
+-    void ring_push(int16_t s, uint8_t rate_tag);
++    void ring_push(int16_t s, int16_t side, uint8_t rate_tag);
+     void fifo_push_word(DirectFifo& fifo, uint32_t word);
+     void fifo_clear_queue(DirectFifo& fifo);
+     void fifo_reset(DirectFifo& fifo);
+diff --git a/src/gba/mod_audio.cpp b/src/gba/mod_audio.cpp
+index 3f8d198..2e2836c 100644
+--- a/src/gba/mod_audio.cpp
++++ b/src/gba/mod_audio.cpp
+@@ -410,6 +410,104 @@ extern "C" void gba_mod_audio_mix(int16_t* dst, size_t frame_count) {
+     gba_mod_audio_mix_at_rate(dst, frame_count, GBA_MOD_AUDIO_SAMPLE_RATE);
+ }
+ 
++namespace {
++
++struct StereoSource {
++    GBAModAudioStereoRead read = nullptr;
++    void* context = nullptr;
++    // For a producer faster than the source: the frame held, and for how
++    // many more producer frames.
++    int16_t hold[2] = {0, 0};
++    uint32_t hold_left = 0;
++};
++
++StereoSource& stereo_source() {
++    static StereoSource s;
++    return s;
++}
++
++}  // namespace
++
++extern "C" void gba_mod_audio_set_stereo_source(GBAModAudioStereoRead read,
++                                                void* context) {
++    stereo_source() = {};
++    stereo_source().read = read;
++    stereo_source().context = context;
++}
++
++extern "C" void gba_mod_audio_mix_stereo_at_rate(int16_t* mono,
++                                                 const int16_t* side,
++                                                 int16_t* stereo,
++                                                 size_t frame_count,
++                                                 uint32_t producer_rate) {
++    if (!mono || !stereo || frame_count == 0) return;
++    gba_mod_audio_mix_at_rate(mono, frame_count, producer_rate);
++    const int32_t native_gain = state().native_gain_percent;
++    for (size_t i = 0; i < frame_count; ++i) {
++        const int32_t s = side ? (side[i] * native_gain) / 100 : 0;
++        stereo[2 * i] = clamp_s16(mono[i] + s);
++        stereo[2 * i + 1] = clamp_s16(mono[i] - s);
++    }
++    StereoSource& s = stereo_source();
++    if (!s.read) return;
++    // As for the overlay: the producer is the source's rate, half of it, or
++    // two or four times it.
++    const uint32_t down = producer_rate == 32768u ? 2u : 1u;
++    const uint32_t up = producer_rate == 131072u ? 2u
++                      : producer_rate == 262144u ? 4u : 1u;
++    std::array<int16_t, 2 * kMixChunk> pcm;
++    size_t done = 0;
++    if (up > 1) {
++        while (done < frame_count && s.hold_left) {
++            stereo[2 * done] = clamp_s16(stereo[2 * done] + s.hold[0]);
++            stereo[2 * done + 1] = clamp_s16(stereo[2 * done + 1] + s.hold[1]);
++            --s.hold_left;
++            ++done;
++        }
++    } else {
++        s.hold_left = 0;
++    }
++    while (done < frame_count) {
++        const size_t left = frame_count - done;
++        // Source frames for this pass, and the producer frames they make.
++        const size_t want = std::min<size_t>(
++            up > 1 ? (left + up - 1) / up : left * down, kMixChunk);
++        size_t got = s.read(s.context, pcm.data(), want);
++        if (got > want) got = 0;
++        std::fill(pcm.begin() + 2 * got, pcm.begin() + 2 * want, int16_t{0});
++        if (up > 1) {
++            for (size_t i = 0; i < want; ++i) {
++                s.hold[0] = pcm[2 * i];
++                s.hold[1] = pcm[2 * i + 1];
++                s.hold_left = up;
++                while (done < frame_count && s.hold_left) {
++                    stereo[2 * done] = clamp_s16(stereo[2 * done] + s.hold[0]);
++                    stereo[2 * done + 1] =
++                        clamp_s16(stereo[2 * done + 1] + s.hold[1]);
++                    --s.hold_left;
++                    ++done;
++                }
++            }
++        } else {
++            const size_t frames = want / down;
++            for (size_t i = 0; i < frames; ++i) {
++                int32_t left_sum = 0, right_sum = 0;
++                for (uint32_t k = 0; k < down; ++k) {
++                    left_sum += pcm[2 * (i * down + k)];
++                    right_sum += pcm[2 * (i * down + k) + 1];
++                }
++                stereo[2 * done] = clamp_s16(
++                    stereo[2 * done] + left_sum / static_cast<int32_t>(down));
++                stereo[2 * done + 1] = clamp_s16(
++                    stereo[2 * done + 1] +
++                    right_sum / static_cast<int32_t>(down));
++                ++done;
++            }
++            if (frames == 0) break;
++        }
++    }
++}
++
+ // Stopping delivery also discards overlay frames rendered ahead for a
+ // non-65536-Hz producer, so nothing stale plays after a stop/reset/load.
+ static void reset_converter() { converter() = {}; }
+diff --git a/src/gba/mod_audio.h b/src/gba/mod_audio.h
+index 0a0d37c..64356d1 100644
+--- a/src/gba/mod_audio.h
++++ b/src/gba/mod_audio.h
+@@ -101,6 +101,26 @@ void gba_mod_audio_mix(int16_t* dst, size_t frame_count);
+ void gba_mod_audio_mix_at_rate(int16_t* dst, size_t frame_count,
+                                uint32_t producer_rate);
+ 
++// Two channels. The host's device is stereo: the mix above, which is mono,
++// goes to both sides, and one source of 65536-Hz stereo S16 frames, left
++// first, is added to them, as a game's music from files. The source is asked
++// on the emulation producer thread for up to max_frames and what it does not
++// give is silence. It is not part of an activation and nothing resets it: a
++// mod sets it once and decides by itself what it gives.
++typedef size_t (*GBAModAudioStereoRead)(void* context, int16_t* dst,
++                                        size_t max_frames);
++void gba_mod_audio_set_stereo_source(GBAModAudioStereoRead read,
++                                     void* context);
++
++// gba_mod_audio_mix_at_rate on `mono` in place, and then that to both sides
++// of `stereo`, 2 * frame_count samples, with the stereo source added. `side`,
++// if not null, is what the native mix has of stereo, half of left less right
++// for each frame: added on the left and taken off the right, at the native
++// gain.
++void gba_mod_audio_mix_stereo_at_rate(int16_t* mono, const int16_t* side,
++                                      int16_t* stereo, size_t frame_count,
++                                      uint32_t producer_rate);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index 0a66a17..edc2f6e 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -586,6 +586,7 @@ struct Backend {
+     int          fullscreen = 0;        // 0 windowed, 1 borderless, 2 exclusive
+     int          volume = 100;          // 0..100 gain on pushed samples
+     std::vector<int16_t> volume_buf;    // scratch for gain != 100
++    std::vector<int16_t> stereo_buf;    // a mono block, to both sides
+     // FPS readout (DisplayPerf hotkey): presents/sec in the title bar.
+     bool         fps_readout = false;
+     std::string  title;                 // base window title (readout restores it)
+@@ -1511,12 +1512,12 @@ runtime::ColorSettings resolve_color_settings(const char* toml_screen) {
+     return s;
+ }
+ 
+-// SDL audio pull callback: render exactly `len` bytes of device-rate mono S16
++// SDL audio pull callback: render exactly `len` bytes of device-rate stereo S16
+ // from the bridge ring. The bridge emits faded silence (not raw zeros) before
+ // prime / on underrun, so a momentarily-starved producer no longer clicks.
+ void gba_audio_callback(void* userdata, Uint8* stream, int len) {
+     auto* b = static_cast<Backend*>(userdata);
+-    int frames = len / static_cast<int>(sizeof(int16_t)); // mono
++    int frames = len / static_cast<int>(2 * sizeof(int16_t)); // stereo
+     if (b && b->bridge_ready) {
+         SDL_LockMutex(b->audio_mtx);
+         rab_pull(&b->bridge, reinterpret_cast<int16_t*>(stream), frames);
+@@ -2249,7 +2250,7 @@ bool HostWindow::open(int scale, int base_w, int base_h, const char* title,
+     SDL_AudioSpec want{};
+     want.freq     = 65536;
+     want.format   = AUDIO_S16SYS;
+-    want.channels = 1;
++    want.channels = 2;     // the game's mix on both sides, and a mod's stereo
+     want.samples  = 1024;  // ~15 ms callback quantum at 65 kHz
+     const char* direct_audio_env = std::getenv("GBARECOMP_AUDIO_DIRECT");
+     b->audio_direct =
+@@ -2295,7 +2296,7 @@ bool HostWindow::open(int scale, int base_w, int base_h, const char* title,
+             b->audio_mtx = SDL_CreateMutex();
+             rab_config cfg;
+             rab_config_defaults(&cfg);
+-            cfg.channels    = 1;
++            cfg.channels    = 2;
+             cfg.source_rate = 65536.0;                 // engine's standardized GBA mixer rate
+             cfg.host_rate   = static_cast<double>(got.freq);
+             cfg.target_ms   = 60.0;                     // steady cushion (matches NES)
+@@ -2326,9 +2327,40 @@ uint64_t overlay_game_thread_compile_ns();
+ 
+ void HostWindow::push_audio_block(const int16_t* samples, std::size_t count,
+                                   uint32_t rate) {
+-    if (!open_ || !impl_ || !samples || count == 0) return;
++    if (!samples || count == 0) return;
++    static std::vector<int16_t> s_both;
++    std::vector<int16_t>& both =
++        impl_ ? static_cast<Backend*>(impl_)->stereo_buf : s_both;
++    both.resize(count * 2);
++    for (std::size_t i = 0; i < count; ++i)
++        both[2 * i] = both[2 * i + 1] = samples[i];
++    push_audio_stereo(both.data(), count, rate);
++}
++
++void HostWindow::push_audio_stereo(const int16_t* samples, std::size_t frames,
++                                   uint32_t rate) {
++    if (!samples || frames == 0) return;
++    // What the producer made, for tests: with no window too, and the same
++    // whatever the device does with it.
++    static std::FILE* s_dump = nullptr;
++    static bool s_dump_asked = false;
++    if (!s_dump_asked) {
++        s_dump_asked = true;
++        const char* path = std::getenv("GBARECOMP_AUDIO_DUMP");
++        if (path && *path) s_dump = std::fopen(path, "wb");
++    }
++    if (s_dump) {
++        static uint32_t s_dump_rate = 0;
++        if (rate != s_dump_rate) {
++            std::fprintf(stderr, "host_window: audio dump at %u Hz\n", rate);
++            s_dump_rate = rate;
++        }
++        std::fwrite(samples, 2 * sizeof(int16_t), frames, s_dump);
++    }
++    if (!open_ || !impl_) return;
+     auto* b = static_cast<Backend*>(impl_);
+     if (b->audio_dev == 0) return;
++    const std::size_t count = frames * 2;  // samples
+ 
+     // Volume (launcher setting + VolumeUp/Down hotkeys): scale into scratch
+     // before the bridge. 100 = passthrough, byte-identical to before.
+@@ -2370,9 +2402,9 @@ void HostWindow::push_audio_block(const int16_t* samples, std::size_t count,
+         b->audio_direct_max_bytes =
+             std::max(b->audio_direct_max_bytes, queued_after);
+         ++b->audio_direct_pushes;
+-        b->audio_direct_samples += count;
++        b->audio_direct_samples += frames;
+ 
+-        constexpr Uint32 kDirectPrerollBytes = 16384;  // 125 ms at 65536 Hz S16
++        constexpr Uint32 kDirectPrerollBytes = 32768;  // 125 ms at 65536 Hz S16 stereo
+         if (!b->audio_direct_started &&
+             queued_after >= kDirectPrerollBytes) {
+             b->audio_direct_started = true;
+@@ -2398,7 +2430,7 @@ void HostWindow::push_audio_block(const int16_t* samples, std::size_t count,
+         if (s_direct_probe && (b->audio_direct_pushes % 120ULL) == 0ULL) {
+             const double bytes_per_ms =
+                 static_cast<double>(b->audio_direct_rate) *
+-                sizeof(int16_t) / 1000.0;
++                2 * sizeof(int16_t) / 1000.0;
+             const double audio_secs =
+                 static_cast<double>(b->audio_direct_samples) / 65536.0;
+             const double rms = b->audio_direct_probe_samples
+@@ -2457,11 +2489,11 @@ void HostWindow::push_audio_block(const int16_t* samples, std::size_t count,
+         SDL_UnlockMutex(b->audio_mtx);
+     }
+ 
+-    // Producer: append mono frames into the bridge ring. The SDL callback
++    // Producer: append stereo frames into the bridge ring. The SDL callback
+     // (gba_audio_callback) drains it at the device rate with band-limited
+     // resampling + a P-only fill servo — no queue underrun, no hard flush.
+     SDL_LockMutex(b->audio_mtx);
+-    rab_push(&b->bridge, samples, static_cast<int>(count)); // mono: count == frames
++    rab_push(&b->bridge, samples, static_cast<int>(frames));
+     SDL_UnlockMutex(b->audio_mtx);
+ 
+     // ── NES-mode crackle probe (measure step) ──────────────────────────
+@@ -2472,7 +2504,7 @@ void HostWindow::push_audio_block(const int16_t* samples, std::size_t count,
+     if (s_probe < 0) { const char* e = std::getenv("GBARECOMP_AUDIO_PROBE"); s_probe = (e && *e && *e != '0') ? 1 : 0; }
+     if (s_probe) {
+         static unsigned long long s_pushes = 0, s_samples = 0;
+-        s_pushes++; s_samples += count;
++        s_pushes++; s_samples += frames;
+         if ((s_pushes % 120ULL) == 0ULL) {
+             rab_stats st; rab_get_stats(&b->bridge, &st);
+             double secs = static_cast<double>(s_samples) / 65536.0;
+@@ -4306,6 +4338,8 @@ void HostWindow::push_audio_samples(const int16_t* /*samples*/,
+                                     std::size_t /*count*/) {}
+ void HostWindow::push_audio_block(const int16_t* /*samples*/,
+                                   std::size_t /*count*/, uint32_t /*rate*/) {}
++void HostWindow::push_audio_stereo(const int16_t* /*samples*/,
++                                   std::size_t /*frames*/, uint32_t /*rate*/) {}
+ 
+ void HostWindow::service_events() {}
+ 
+diff --git a/src/runtime/host_window.h b/src/runtime/host_window.h
+index 5c59fd8..891c3be 100644
+--- a/src/runtime/host_window.h
++++ b/src/runtime/host_window.h
+@@ -184,6 +184,12 @@ public:
+     // web backend forwards it to the AudioWorklet. Never blocks the guest.
+     void push_audio_block(const int16_t* samples, std::size_t count, uint32_t rate);
+ 
++    // The same for stereo PCM, `frames` pairs of left and right. The device
++    // has two channels, and push_audio_block gives its mono block to both.
++    // GBARECOMP_AUDIO_DUMP=path also writes what comes here to that file, as
++    // it comes, S16 stereo at the block's rate, with or without a device.
++    void push_audio_stereo(const int16_t* samples, std::size_t frames, uint32_t rate);
++
+ #if defined(GBARECOMP_WEB_HOST)
+     // Starts a new playback epoch (pause, state load, overflow). Samples are
+     // not accepted until the AudioWorklet acknowledges the reset.
+diff --git a/src/runtime/runtime.cpp b/src/runtime/runtime.cpp
+index 2698514..7556b7d 100644
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -4276,6 +4276,10 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+ #endif
+     auto drain_host_audio = [&]() {
+         int16_t audio_buf[2048];
++        // The mono mix to both sides, with what the mixer has of stereo and
++        // what a mod gives in stereo.
++        int16_t side_buf[2048];
++        int16_t stereo_buf[4096];
+ #if defined(GBARECOMP_WEB_HOST)
+         if (host_audio_state_epoch != g_runtime_state_epoch) {
+             // State restore owns audio invalidation through this epoch. Keep
+@@ -4295,10 +4299,10 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+         }
+ #else
+         uint32_t rate = 0;
+-        const auto n = bus.audio().drain_sample_block(audio_buf, 2048, rate);
++        const auto n = bus.audio().drain_sample_block(audio_buf, 2048, rate, side_buf);
+         if (n && !fast_forward_active) {
+-            gba_mod_audio_mix_at_rate(audio_buf, n, rate);
+-            win.push_audio_block(audio_buf, n, rate);
++            gba_mod_audio_mix_stereo_at_rate(audio_buf, side_buf, stereo_buf, n, rate);
++            win.push_audio_stereo(stereo_buf, n, rate);
+         }
+ #endif
+     };
