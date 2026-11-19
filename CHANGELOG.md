@@ -25,6 +25,23 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-11-19
 
+### The ending and the staff roll in the map's frame
+
+- After the final boss, the ending's pictures and the staff roll are shown through the same frame as the map of the missions, over the same back. Until now they were the game's small picture with black all around it.
+- The frame fades in and out with the game's picture, as the map's does.
+- Why: the player got to the ending and asked for the map's frame there.
+- Measured with no window, in pictures, from the states of the player's own game: two of the ending and two of the roll have the frame and the back; from the final battle's tally the game goes on into the ending with the frame fading in with it, and Start there fades it out and goes to Base Camp. The player's game also settles what was only read from the code: the ending plays song 15, and the roll song 16.
+
+### The last three songs from the player's files
+
+- Every song of the game now has a file. The three that were left: the Dungeon (`Assault Theme`), Mission Complete (`Carry Out`) and the ending's song before the staff roll (`End Title`, a WAV the player cut).
+- The Dungeon's goes round every 242 seconds, which is two of the game's rounds: of a file of 266 seconds, that is nearly all of it before its fade. The other two play once, as the game's do. Mission Complete's file is 8.3 seconds against the game's 10.6, and the ending's 17.8 against 21.7, so each ends a little before the game's own would, and then nothing sounds until the next song.
+- The Dungeon's and the ending's were measured against the game's songs, by the notes that sound, and each is clearly its song. Mission Complete's goes by its name, Stage Clear: 8 seconds are too few for that measure to tell.
+- The ending's song was noted before as 12 seconds: it is 21.7, measured.
+- `build/music` is 414 MB for the 18.
+- Why: the player brought the three that were missing.
+- Measured with no window, on the path the game is played on, from the dump of the sound: each in place of another song. Mission Complete's and the ending's, in Mission 1 part 0, are exact from their first second to their end (alike 1.000), and then the music is silent. The Dungeon's, in Base Camp for five minutes, is exact, and after its join it is where the round puts it, DUNGEON. Not heard by anyone, and not tried in their own scenes: the Dungeon, a mission's end and the game's ending. That the Dungeon's parts and a mission's end ask for those songs is read from the ROM; that song 15 is the ending's is inferred from the code, not seen.
+
 ### Seven more songs from the player's files
 
 - Seven more of the game's songs play from the player's files: the title and File Select (`file select and tittle screen`), Mission 3 (`mision 3`), Mission 5 (`Stage 5 tense music`), every boss (`boss battle music`), the final battle (`Final Attack`), the caves and the other short parts with that song, as Mission 1 part 3 (`cuevas`), and Mission Failed (`Gravestone`). With the first eight that is 15 of the game's 18 songs. Left with the game's own: the Dungeon, Mission Complete's 10 seconds, and a song of 12 seconds that is probably the ending's.

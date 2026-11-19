@@ -80,6 +80,9 @@ constexpr std::uint32_t kSceneFiles = 0x08004FD9u, kSceneFilesEnd = 0x0800500Du,
 constexpr std::uint32_t kSceneMapStart = 0x080051C1u;  // Two frames, and the map is on screen in the second one, with no fade.
 constexpr std::uint32_t kSceneMap = 0x08005205u, kSceneMapEnd = 0x08005231u, kSceneMissionFirst = 0x0800526Du, kSceneMissionLast = 0x0800535Du;
 constexpr std::uint32_t kSceneFailed = 0x080058A9u, kSceneFailedEnd = 0x08005965u;  // Mission Failed as its letters come, before its menu, and on its way out.
+// The ending and the staff roll, scene 5, after Mission 5's tally: a fade, their start with song 15, all of their pictures and the roll in one state,
+// with song 16 from its actor, and the way out to Base Camp. Seen in the states of the player's game that got there.
+constexpr std::uint32_t kSceneEndingFirst = 0x080059A9u, kSceneEndingLast = 0x08005A79u;
 // A menu's actor on its way out, as the screen fades: the same state for all of them, among Soldier Select's.
 constexpr std::uint32_t kMenuLeaves = 0x080248F1u;
 // In the data of that actor.
@@ -1538,7 +1541,7 @@ void draw_logos() {
     fill(kGameX, kGameY, kGameWidth, kGameHeight, 0u);
 }
 
-// Framed is the game's own picture with a frame around it: the map of the missions, and a mission's picture as it starts.
+// Framed is the game's own picture with a frame around it: the map of the missions, a mission's picture as it starts, and the ending with its staff roll.
 enum class Screen { None, Title, FileSelect, SoldierSelect, BaseCamp, MissionFailed, Framed, Logos };
 
 // The menu on screen, by the actor that runs it.
@@ -1566,7 +1569,8 @@ Screen find_menu(std::uint32_t* state, std::uint32_t* data) {
         *data = msa::read32(kMissionFailedActor + kActorData);
         return Screen::MissionFailed;
     }
-    if (scene == kSceneMapStart || scene == kSceneMap || (scene >= kSceneMissionFirst && scene <= kSceneMissionLast) || scene == kSceneFailed || scene == kSceneFailedEnd) {
+    if (scene == kSceneMapStart || scene == kSceneMap || (scene >= kSceneMissionFirst && scene <= kSceneMissionLast) || scene == kSceneFailed || scene == kSceneFailedEnd ||
+        (scene >= kSceneEndingFirst && scene <= kSceneEndingLast)) {
         *state = scene;
         return Screen::Framed;
     }
