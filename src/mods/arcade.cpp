@@ -177,6 +177,10 @@ int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;
 
 int g_lives = 3, g_continues = 3;  // From settings.ini. Continues below 0: no limit.
 int g_spare = 2, g_continues_left = 3;
+// The continues are the arcade's credits, and last a whole game: from a file chosen, or from the game's own continue after Mission Failed, on through
+// its missions. The scene's actor is in this state in File Select.
+bool g_credits_anew = true;
+constexpr std::uint32_t kSceneActorState = 0x020047C8u, kSceneFileSelect = 0x08004FD9u;
 bool g_continue_on = false, g_revive_now = false, g_game_over = false, g_level_asked = false;
 bool g_caught_inside[2] = {false, false};
 int g_continue_frames = 0;
@@ -246,18 +250,21 @@ int setting_number(const char* key, int otherwise) {
     return value.empty() ? otherwise : std::atoi(value.c_str());
 }
 
-// Those numbers count from each new mission, also when they change in the options menu.
+// The lives count from each new mission, also when they change in the options menu. The credits only from a new game, or when their number is changed
+// there, at the next mission.
 void new_mission() {
     g_lives = std::max(setting_number("arcade.lives", 3), 1);
-    g_continues = setting_number("arcade.continues", 3);
+    const int continues = setting_number("arcade.continues", 3);
     g_spare = g_lives - 1;
-    g_continues_left = g_continues;
+    if (g_credits_anew || continues != g_continues) g_continues_left = continues;
+    g_continues = continues;
+    g_credits_anew = false;
     g_continue_on = g_revive_now = g_game_over = g_comes_on_gun = false;
     g_falls[0] = g_falls[1] = Fall{};
     g_entering[0] = g_entering[1] = g_short_blink[0] = g_short_blink[1] = g_keeps_what_it_has[0] = g_keeps_what_it_has[1] = false;
     g_screen_count = 0;
     g_sign_until[0] = g_sign_until[1] = -1;
-    std::fprintf(stderr, "[msa] arcade: lives and continues anew\n");
+    std::fprintf(stderr, "[msa] arcade: lives anew, credits %d\n", g_continues_left);
 }
 
 void first_expires() {
@@ -927,7 +934,8 @@ void level_loading(std::uint32_t) {
     g_level_asked = g_entering[0] = g_entering[1] = g_caught_inside[0] = g_caught_inside[1] = g_by_parachute[0] = g_by_parachute[1] = false;
     g_ghost_steps = 0;
     if (!g_game_over) return;
-    // After Mission Failed, the game's own continue.
+    // After Mission Failed, the game's own continue: a new game, with its credits.
+    g_credits_anew = true;
     new_mission();
     everyone_back();
 }
@@ -1219,6 +1227,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     caught_inside(0, kPlayer);
     caught_inside(1, msa::second_soldier());
     g_screen_count = 0;
+    if (msa::read32(kSceneActorState) == kSceneFileSelect) g_credits_anew = true;
     if (!g_continue_on) return;
     // In the middle of the view, whatever part of it the original picture is in.
     const int middle_x = 160 - gba::g_ws_native_view_left, middle_y = 112 - gba::g_ws_native_view_top;
@@ -1420,6 +1429,10 @@ std::uint32_t msa::first_landing_gun() {
 
 bool msa::any_continue() {
     return g_continues_left != 0;
+}
+
+int msa::credits_left() {
+    return g_continues_left;
 }
 
 int msa::first_lives_left() {

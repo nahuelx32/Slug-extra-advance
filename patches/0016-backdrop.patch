@@ -1,0 +1,135 @@
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index edc2f6e..a142e47 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -49,6 +49,14 @@
+ 
+ // The name of the pad in use, for the game's own menus. Empty with none.
+ extern "C" { char g_host_pad_name[64] = ""; }
++// A picture behind the game's, for where the window has room around it, as full screen on a wide display: a BMP file's path, which the game sets, if
++// it is drawn, how much darker in percent, and whether the game's picture has a frame around it over it.
++extern "C" {
++char g_host_backdrop_path[512] = "";
++int g_host_backdrop = 1;
++int g_host_backdrop_dim = 0;
++int g_host_backdrop_frame = 1;
++}
+ // The kind of that pad, for the game's own menus to show its buttons: 0 with none, 1 with the names of an Xbox pad, 2 a PlayStation's, 3 a Switch's.
+ extern "C" { int g_host_pad_family = 0; }
+ // If a pad was the last thing touched, and not the keyboard.
+@@ -401,6 +409,11 @@ struct Backend {
+     std::vector<uint32_t> packed_upload;
+     unsigned      presentation_source_w = 0, presentation_source_h = 0;
+     std::vector<uint8_t> presentation_upload;
++    SDL_Texture*  backdrop_texture = nullptr;
++    SDL_Renderer* backdrop_renderer = nullptr;  // The one that texture is of: with another renderer it is gone.
++    std::string   backdrop_loaded;              // The path tried last, loaded or not.
++    int           backdrop_w = 0, backdrop_h = 0;
++    unsigned      presents = 0;
+     SDL_Texture*  sharp_texture = nullptr;
+     int           sharp_texture_w = 0;
+     int           sharp_texture_h = 0;
+@@ -1635,6 +1648,67 @@ void render_host_layers(Backend* b) {
+     SDL_SetRenderDrawBlendMode(b->renderer, SDL_BLENDMODE_NONE);
+ }
+ 
++// The backdrop, where the game's picture leaves room in the window: the picture as large as it takes to cover the window, its middle kept, and a frame
++// around the place the game's picture goes to, as wide as 4 of the game's pixels.
++void draw_backdrop(Backend* b, const PresentationLayout& layout, int drawable_w, int drawable_h) {
++    if (!g_host_backdrop || g_host_backdrop_path[0] == '\0' || layout.width <= 0 || layout.height <= 0) return;
++    if (layout.width >= drawable_w && layout.height >= drawable_h) return;
++    if (b->backdrop_renderer != b->renderer || b->backdrop_loaded != g_host_backdrop_path) {
++        if (b->backdrop_texture && b->backdrop_renderer == b->renderer) SDL_DestroyTexture(b->backdrop_texture);
++        b->backdrop_texture = nullptr;
++        b->backdrop_renderer = b->renderer;
++        b->backdrop_loaded = g_host_backdrop_path;
++        if (SDL_Surface* surface = SDL_LoadBMP(g_host_backdrop_path)) {
++            b->backdrop_texture = SDL_CreateTextureFromSurface(b->renderer, surface);
++            b->backdrop_w = surface->w;
++            b->backdrop_h = surface->h;
++            SDL_FreeSurface(surface);
++#if SDL_VERSION_ATLEAST(2, 0, 12)
++            if (b->backdrop_texture) SDL_SetTextureScaleMode(b->backdrop_texture, SDL_ScaleModeLinear);
++#endif
++        }
++        std::fprintf(stderr, "host_window: backdrop %s: %s\n", g_host_backdrop_path, b->backdrop_texture ? "loaded" : SDL_GetError());
++    }
++    if (b->backdrop_texture == nullptr || b->backdrop_w <= 0 || b->backdrop_h <= 0) return;
++    // The part of the picture with the window's shape.
++    SDL_Rect source{0, 0, b->backdrop_w, b->backdrop_h};
++    if (static_cast<long long>(b->backdrop_w) * drawable_h > static_cast<long long>(b->backdrop_h) * drawable_w) {
++        source.w = std::max(1, static_cast<int>(static_cast<long long>(b->backdrop_h) * drawable_w / drawable_h));
++        source.x = (b->backdrop_w - source.w) / 2;
++    } else {
++        source.h = std::max(1, static_cast<int>(static_cast<long long>(b->backdrop_w) * drawable_h / drawable_w));
++        source.y = (b->backdrop_h - source.h) / 2;
++    }
++    const int light = 255 * (100 - std::clamp(g_host_backdrop_dim, 0, 100)) / 100;
++    SDL_SetTextureColorMod(b->backdrop_texture, static_cast<Uint8>(light), static_cast<Uint8>(light), static_cast<Uint8>(light));
++    const SDL_Rect whole{0, 0, drawable_w, drawable_h};
++    SDL_RenderCopy(b->renderer, b->backdrop_texture, &source, &whole);
++    if (!g_host_backdrop_frame) return;
++    // From the outside in: a dark edge, a light one, the metal and a dark line against the picture, each as thick as one of the game's pixels.
++    const int unit = std::max(1, layout.height / std::max(1, b->base_h));
++    static const Uint8 kFrame[4][3] = {{16, 20, 16}, {200, 208, 184}, {112, 128, 112}, {40, 48, 40}};
++    for (int ring = 0; ring < 4; ++ring) {
++        const int out = (4 - ring) * unit;
++        const SDL_Rect box{layout.x - out, layout.y - out, layout.width + 2 * out, layout.height + 2 * out};
++        SDL_SetRenderDrawColor(b->renderer, kFrame[ring][0], kFrame[ring][1], kFrame[ring][2], 255);
++        SDL_RenderFillRect(b->renderer, &box);
++    }
++}
++
++// GBARECOMP_PRESENT_DUMP=file.bmp writes what one present drew, the window's own picture, for tests with no window: the present whose number is
++// GBARECOMP_PRESENT_DUMP_AT, 600 if it is not said.
++void dump_present(Backend* b, int drawable_w, int drawable_h) {
++    static const char* path = std::getenv("GBARECOMP_PRESENT_DUMP");
++    if (path == nullptr || path[0] == '\0') return;
++    static const unsigned at = std::getenv("GBARECOMP_PRESENT_DUMP_AT") ? static_cast<unsigned>(std::atoi(std::getenv("GBARECOMP_PRESENT_DUMP_AT"))) : 600u;
++    if (b->presents != at || drawable_w <= 0 || drawable_h <= 0) return;
++    SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, drawable_w, drawable_h, 24, SDL_PIXELFORMAT_BGR24);
++    if (surface == nullptr) return;
++    if (SDL_RenderReadPixels(b->renderer, nullptr, SDL_PIXELFORMAT_BGR24, surface->pixels, surface->pitch) == 0) SDL_SaveBMP(surface, path);
++    SDL_FreeSurface(surface);
++    std::fprintf(stderr, "host_window: present %u written to %s, %dx%d\n", at, path, drawable_w, drawable_h);
++}
++
+ // The presentation rectangle every present path uses, so touch mapping and
+ // host chrome follow exactly what was drawn.
+ PresentationLayout current_presentation_layout(Backend* b, int* out_w, int* out_h) {
+@@ -2029,8 +2103,16 @@ bool HostWindow::open(int scale, int base_w, int base_h, const char* title,
+         b->hotkeys[h] = parse_hotkey(kHotkeyDefaults[h]);
+     // Linear vs nearest scaling is a texture-creation-time hint.
+     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, linear_filter ? "linear" : "nearest");
+-    const int win_w = base_w * scale;
+-    const int win_h = base_h * scale;
++    int win_w = base_w * scale;
++    int win_h = base_h * scale;
++    // GBARECOMP_WINDOW_SIZE=1920x1080: a window of another shape than the game's, for tests of what goes around its picture.
++    if (const char* size = std::getenv("GBARECOMP_WINDOW_SIZE")) {
++        int asked_w = 0, asked_h = 0;
++        if (std::sscanf(size, "%dx%d", &asked_w, &asked_h) == 2 && asked_w > 0 && asked_h > 0) {
++            win_w = asked_w;
++            win_h = asked_h;
++        }
++    }
+     const char* hidden_env = std::getenv("GBARECOMP_WINDOW_HIDDEN");
+     const bool hidden_window = hidden_env && *hidden_env && *hidden_env != '0';
+     Uint32 window_flags = (hidden_window ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN) |
+@@ -2973,6 +3055,7 @@ void HostWindow::present(const uint8_t* rgb888, unsigned sampled_w, unsigned sam
+     if (!b->expanded_view && !b->resize_driven_view) {
+         SDL_RenderCopy(b->renderer, frame_texture, nullptr, nullptr);
+     } else {
++        draw_backdrop(b, layout, drawable_w, drawable_h);
+         if (layout.width > 0 && layout.height > 0) {
+             const SDL_Rect destination = {
+                 layout.x, layout.y, layout.width, layout.height};
+@@ -3007,6 +3090,8 @@ void HostWindow::present(const uint8_t* rgb888, unsigned sampled_w, unsigned sam
+     }
+ #endif
+     render_host_layers(b);
++    ++b->presents;
++    dump_present(b, drawable_w, drawable_h);
+     // MC-WS-002: time the present itself (vsync blocks here — or doesn't)
+     // and stamp the DWM refresh counter into the cadence ring.
+     if (b->cadence.active()) {

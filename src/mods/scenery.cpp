@@ -2,6 +2,10 @@
 // scenery/ next to the exe, from pictures of each layer in art/scenery. A file holds where a layer differs from the game's, in the coordinates of the world.
 // What it draws goes at that layer's place among the others, so far layers stay behind it and sprites go by the layer's priority, and it fades with the
 // layer. What it erases shows what is behind the layer. It is only a picture: what the game's walls and floors are does not change.
+//
+// The view shows more rows than a level has: above the world, and under what a column of it has, it goes on with the row of cells that the edge cut
+// (margin_tile in view.cpp). Those are the game's tiles, in the game's colors, so a layer painted in others changed color there. So the art goes on
+// the same way: where the picture has nothing of its own, it has what it has at the row the view repeats.
 #include "mods.h"
 
 #include <algorithm>
@@ -75,6 +79,10 @@ void load(const std::filesystem::path& path) {
 
 bool g_on = false;
 
+// A row of a layer that does not repeat sideways, made for the columns the view can show: from kRowPad before the original picture's first one.
+constexpr int kRowPad = 96, kRowWidth = kRowPad + 240 + kRowPad;
+std::uint16_t g_rows[4][kRowWidth];
+
 int paint_row(int bg, int y, gba::WsBgPaintRow* row) {
     if (!g_on) return 0;
     msa::ViewLayerRow layer;
@@ -83,19 +91,54 @@ int paint_row(int bg, int y, gba::WsBgPaintRow* row) {
     if (found == g_paints.end()) return 0;
     const Paint& paint = found->second;
     const int line = layer.world_y - paint.top;
-    if (line < 0 || line >= paint.height) return 0;
-    row->pixels = paint.pixels.data() + static_cast<std::size_t>(line) * paint.width;
-    row->width = paint.width;
-    row->x_at_zero = layer.x_at_zero - paint.left;
+    const bool has_line = line >= 0 && line < paint.height;
     row->repeats = 0;
     row->levels = g_faded ? g_levels : nullptr;
     const int first = layer.wrap_left - paint.left;
-    if (layer.wrap_width > 0 && first >= 0 && first + layer.wrap_width <= paint.width) {
-        row->pixels += first;
-        row->width = layer.wrap_width;
-        row->x_at_zero = layer.x_at_zero - layer.wrap_left;
-        row->repeats = 1;
+    if (layer.wrap_width > 0) {
+        // A far layer: the view repeats it sideways, and so does its art.
+        if (!has_line) return 0;
+        row->pixels = paint.pixels.data() + static_cast<std::size_t>(line) * paint.width;
+        row->width = paint.width;
+        row->x_at_zero = layer.x_at_zero - paint.left;
+        if (first >= 0 && first + layer.wrap_width <= paint.width) {
+            row->pixels += first;
+            row->width = layer.wrap_width;
+            row->x_at_zero = layer.x_at_zero - layer.wrap_left;
+            row->repeats = 1;
+        }
+        return 1;
     }
+    if (bg < 0 || bg >= 4) return 0;
+    std::uint16_t* out = g_rows[bg];
+    const std::uint16_t* own = has_line ? paint.pixels.data() + static_cast<std::size_t>(line) * paint.width : nullptr;
+    bool any = false;
+    // The view asks the same of all the pixels of a column of cells, so one answer serves 16 of them.
+    int answered_column = INT32_MIN;
+    const std::uint16_t* repeated = nullptr;
+    for (int i = 0; i < kRowWidth; ++i) {
+        const int world_x = layer.x_at_zero + i - kRowPad, at = world_x - paint.left;
+        std::uint16_t pixel = own != nullptr && at >= 0 && at < paint.width ? own[at] : 0u;
+        if (pixel == 0u && at >= 0 && at < paint.width) {
+            const int column = world_x >= 0 ? world_x / kCellSize : -((-world_x + kCellSize - 1) / kCellSize);
+            if (column != answered_column) {
+                answered_column = column;
+                int source_y = 0;
+                repeated = nullptr;
+                if (msa::view_repeated_row(bg, world_x, layer.world_y, layer.picture_top, &source_y)) {
+                    const int source_line = source_y - paint.top;
+                    if (source_line >= 0 && source_line < paint.height) repeated = paint.pixels.data() + static_cast<std::size_t>(source_line) * paint.width;
+                }
+            }
+            if (repeated != nullptr) pixel = repeated[at];
+        }
+        out[i] = pixel;
+        any = any || pixel != 0u;
+    }
+    if (!any) return 0;
+    row->pixels = out;
+    row->width = kRowWidth;
+    row->x_at_zero = kRowPad;
     return 1;
 }
 

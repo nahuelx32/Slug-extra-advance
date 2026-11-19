@@ -1320,6 +1320,30 @@ bool view_layer_row(int bg, int y, ViewLayerRow* row) {
     row->world_y = unwrap_scroll(layer.y, g_io[scroll + 2u]) + y + (placed ? layer.shift_y : 0);
     row->wrap_left = layer.cell_x0 * kCellSize;
     row->wrap_width = layer.parallax ? (layer.cell_x1 - layer.cell_x0 + 1) * kCellSize : 0;
+    row->picture_top = unwrap_scroll(layer.y, g_io[scroll + 2u]);
+    return true;
+}
+
+// The same questions as layer_entry asks, for the same answer.
+bool view_repeated_row(int bg, int world_x, int world_y, int picture_top, int* source_y) {
+    if (bg < 1 || bg > 3 || !g_layers[bg].active || g_io == nullptr) return false;
+    const Layer& layer = g_layers[bg];
+    if (layer.parallax) return false;
+    if (g_scrolling_world && g_world_width < kWidth) {
+        const int size = std::min(g_world_width, (layer.cell_x1 + 1) * kCellSize);
+        const int place = wrap(world_x, 2 * size);
+        world_x = place < size ? place : 2 * size - 1 - place;
+    }
+    if (world_x < 0 || world_x >= g_world_width) return false;
+    const int column = world_x / kCellSize;
+    const int art_bottom = std::min(column_art_bottom(layer, column), g_world_height);
+    const bool above = world_y < 0;
+    const bool below = !above && art_bottom != 0 && world_y >= art_bottom && art_bottom >= picture_top + kNativeHeight;
+    if ((above && layer.moved_by_game) || (!above && !below)) return false;
+    const int row = above ? 0 : art_bottom / kCellSize - 1;
+    const int solid = cell_edge_pixels(bg, layer, column, row, below);
+    if (above ? solid == 0 : solid < 16) return false;
+    *source_y = row * kCellSize + wrap(world_y, kCellSize);
     return true;
 }
 

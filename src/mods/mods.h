@@ -91,6 +91,8 @@ std::uint32_t first_landing_gun();
 // If there is a continue left, and taking one. Both players take from the same ones.
 bool any_continue();
 bool take_continue(int who = 0);
+// How many are left, the arcade's credits, below 0 for as many as wanted.
+int credits_left();
 // The game has taken the controls, as a boss dies, on a way out or at a part's start, or the mission is over: a Start to come in waits (PLEASE WAIT).
 bool game_waits();
 // The first one, out of lives, took a continue while the game waited, and comes in next.
@@ -197,8 +199,12 @@ struct ViewLayerRow {
     int x_at_zero;
     int world_y;
     int wrap_left, wrap_width;
+    int picture_top;  // The world's row at the top of the original picture, for view_repeated_row.
 };
 bool view_layer_row(int bg, int y, ViewLayerRow* row);
+// Past a layer's art, above the world or under what a column has, the view goes on with the row of cells the edge cut, if it was cut: which row of
+// the layer it shows at that place, for art painted over the layer to go on the same way. False where it shows the layer's own row, or nothing.
+bool view_repeated_row(int bg, int world_x, int world_y, int picture_top, int* source_y);
 // How far down the art drawn by hand goes in a column of 16 pixels of a layer, in pixels, or 0 if it has none. From scenery.cpp.
 int painted_bottom(std::uint32_t regions, int column);
 // Whether art/scenery has something for this layer.

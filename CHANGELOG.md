@@ -25,6 +25,31 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-11-19
 
+### Painted levels keep their colors past the map's edges
+
+- Where the view shows more than a level has, above its top and under its ground, a level painted by the player now goes on in the painted colors. Until now those rows were in the game's own: the view makes them by repeating the last row of the map, and it repeated the game's tiles, not what was painted over them. It showed in Mission 2 part 1, which is painted whole, as a band of other colors along the top of the trees and along the bottom of the ground.
+- What the player paints in those rows themselves is kept as it is: only where the picture has nothing does it take what it has in the row that is repeated.
+- Why: the player saw the change of color in two places of Mission 2, and guessed its cause.
+- Measured with no window, in pictures from four states of the player's game in Mission 2 part 1 and two in part 0, before and after: in the three where the view goes past the map (32 rows over it in two, 32 under it in one) those rows changed, 817, 1,674 and 7,195 pixels, and nothing else did; in the other three nothing changed. Seen in the pictures: the trunks go on to the top in the painted colors, and the ground to the bottom. Not played.
+- Not done: the rooms narrower than the view, which it mirrors past their sides, would need the same sideways if one is painted and shows it.
+
+### A backdrop around the game in full screen
+
+- Where the window is wider or taller than the game's picture, as in full screen on a wide display, the player's picture `art/fondo.jpg` is drawn behind it, where it was a flat dark blue, and the game's picture has a frame around it. The picture is made as large as it takes to cover the window, keeping its middle.
+- The game covers the middle of it. On a display of 1920 by 1080 the game is 1540 wide, so what shows is 190 columns at each side: with this picture, its sky and its sea, and not the soldiers in the middle. A picture made for those two strips would show whole.
+- In the options, VIDEO, `Backdrop` turns it on and off at once. In `settings.ini`, `[window] backdrop_dim` makes it darker, in percent, and `backdrop_frame = 0` leaves the frame out.
+- Why: the player asked for it, so that full screen is not black at the sides.
+- Measured with no window, from what the window itself draws (`GBARECOMP_PRESENT_DUMP`, new, with `GBARECOMP_WINDOW_SIZE` for a window of 1920 by 1080): File Select and a level with the picture at both sides and the frame, the same at half its light with `backdrop_dim = 50`, and on a display of 1024 by 768 the picture in the strips over and under the game. Not seen on the player's display, and the options' row not tried.
+
+### Credits at the bottom of the screen
+
+- With the arcade's rules, the credits left are written at the bottom left as it is played, `CREDITS 3`, as the arcade has them, and at the bottom right too when a second player can join, in the colors of the score's digits, white down to blue. A credit is a continue: each one taken is one less, and both players take from the same ones. With no limit it says `FREE PLAY`. The prisoners' icons go one row up, over them.
+- The credits last a whole game, as the player chose: a mission starts with the ones the last one left. They start anew when a file is chosen, with the game's own continue after Mission Failed, and when their number is changed in the options. Lives are still anew at each mission. Until now the continues were anew at each mission too.
+- In the options, GAMEPLAY, `Continues` is now `Credits`, and goes up to 99 where it stopped at 9. It is the same setting, `[arcade] continues`.
+- Why: the player asked for the credits to be chosen in the options and shown under the game, with a picture of the arcade, then for them to last the game, and for the score's colors.
+- Measured with no window. In pictures of a level: `CREDITS 20` at both sides with the setting at 20, `FREE PLAY` with it at -1, only the left one with two players off, and the letters' rows in the colors of the score's digits. With 20 credits and one life, in Mission 3's boss: the soldier killed, the continue taken with Start, 19 left; the mission won and the next one started, which the log says starts with 19. Not tried: the options' row, and a new file or Mission Failed giving them anew, which are read from the code.
+- A state or a rewind does not bring a credit back: they are counted outside the game's memory, as the lives are.
+
 ### Mission 3's boss: the train's ends, and the laser's ending up to the top
 
 - The train has its two ends. The game's train is three cars, and it only ever had the middle one and half of each of the others, as the GBA's screen never showed more: the wider view showed where they were cut. The player drew the missing halves (`boss 3 extendido solo lo nuevo.png`), and they are drawn past each end of the game's train, 68 pixels at the left and 71 at the right, as part of its layer: behind the sprites, fading with it, and moving with it.

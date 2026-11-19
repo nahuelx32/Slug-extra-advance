@@ -548,6 +548,66 @@ void draw_hud(int who) {
     cells(who, 1, kBombsColumn, 2, box_x + 58 - 16, box_y + 9, 0);
 }
 
+// The arcade has its credits at the bottom of each player's side, under the prisoners. Here a credit is a continue, of the ones both players share.
+constexpr int kCreditsHeight = 8, kCreditsGap = 1;
+
+// The white letters in the colors of the score's digits, which are the same shapes: white down to blue by rows, with a dark blue shadow where those are
+// black. Read from the digits themselves: a row's color is the first of it that is not the shadow, which is what their last row is all of.
+struct ScoreColors {
+    bool known = false;
+    std::uint16_t rows[8] = {}, shadow = 0;
+};
+
+const ScoreColors& score_colors() {
+    static ScoreColors colors;
+    static bool looked = false;
+    if (looked) return colors;
+    looked = true;
+    msa::ArtPicture digit{};
+    if (!art("hudnum", 0, &digit) || digit.width != 8 || digit.height != 8) return colors;
+    for (int x = 0; x < 8 && colors.shadow == 0u; ++x) colors.shadow = digit.pixels[7 * 8 + x];
+    std::uint16_t last = 0u;
+    for (int y = 0; y < 8; ++y) {
+        for (int x = 0; x < 8; ++x) {
+            const std::uint16_t pixel = digit.pixels[y * 8 + x];
+            if ((pixel & 0x8000u) != 0u && pixel != colors.shadow) {
+                last = pixel;
+                break;
+            }
+        }
+        colors.rows[y] = last;
+    }
+    colors.known = colors.shadow != 0u && colors.rows[0] != 0u;
+    return colors;
+}
+
+int text_as_score(const std::string& words, int x, int y) {
+    const ScoreColors& colors = score_colors();
+    if (!colors.known) return text("white", words, x, y);
+    constexpr std::uint16_t kWhite = 0xFFFFu;
+    msa::ArtPicture letter{};
+    std::uint16_t pixels[8 * 8];
+    for (const char c : words) {
+        if (!msa::art_picture("white", static_cast<unsigned char>(c) - 0x20, &letter) || letter.width != 8 || letter.height != 8) return x;
+        for (int i = 0; i < 64; ++i) {
+            const std::uint16_t pixel = letter.pixels[i];
+            pixels[i] = (pixel & 0x8000u) == 0u ? 0u : pixel == kWhite ? colors.rows[i / 8] : colors.shadow;
+        }
+        put(msa::ArtPicture{pixels, 8, 8}, x, y);
+        x += 8;
+    }
+    return x;
+}
+
+void draw_credits(bool right_side) {
+    const int credits = msa::credits_left();
+    char words[24];
+    if (credits < 0) std::snprintf(words, sizeof(words), "FREE PLAY");
+    else std::snprintf(words, sizeof(words), "CREDITS %d", credits);
+    const int width = number_width("white", words);
+    text_as_score(words, right_side ? kWidth - g_hud_left - width : g_hud_left, kHeight - g_hud_down - kCreditsHeight);
+}
+
 void read_hud_settings() {
     const auto hud_setting = [](const char* key, int* value) {
         const std::string words = msa::setting(key);
@@ -625,6 +685,13 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     // The arcade's HUD in place of the game's panel, and the prisoners in a row at the bottom.
     draw_hud(0);
     if (second) draw_hud(1);
+    // With the arcade's rules, the credits under them, and at the other side too when a second one can play.
+    const bool credits = msa::feature_on("arcade_life");
+    const int over_credits = credits ? kCreditsHeight + kCreditsGap : 0;
+    if (credits) {
+        draw_credits(false);
+        if (second || msa::feature_on("two_players")) draw_credits(true);
+    }
     msa::ArtPicture icon{};
     const bool has_icon = msa::art_picture("prison", 0, &icon);
     for (int who = 0; who < (second ? 2 : 1); ++who) {
@@ -634,7 +701,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         const int icons = std::min(kMostIcons, static_cast<int>(msa::read32(at(kCount, who)) - std::min(tallied, msa::read32(at(kCount, who)))));
         for (int i = 0; i < icons; ++i) {
             const int x = who == 0 ? g_hud_left + i * icon.width : kWidth - g_hud_left - (i + 1) * icon.width;
-            put(icon, x, kHeight - g_hud_down - icon.height);
+            put(icon, x, kHeight - g_hud_down - icon.height - over_credits);
         }
     }
     const std::uint32_t phase = msa::read32(kTally);
