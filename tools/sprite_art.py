@@ -911,6 +911,38 @@ ATTACHED = [
     {"set": "boatfar", "sheet": "intro barca fondo.png", "frame": 0x0876037C, "left": -99, "top": -27},
 ]
 
+# The wheels of the train of Mission 3's boss. The layer has them still, and as the train moves four actors (state 0x0806B195), one for each pair of
+# wheels the layer has whole, draw them over it, 64 by 16 from 16 over their place: two frames, 2 steps each, of which the first is the layer's own and the
+# second the other one, 17 rows under the first in the player's picture of the train (tools/scenery.py, TRAIN: measured, 894 of 894 pixels for each).
+# Two of them draw 0x085B8A74 and 0x085B8C82 from 96 before their place, at the cannon's and 224 after it, and two 0x085B8E90 and 0x085BE43A from 48 after
+# theirs, at the cannon's and 224 before it; the cannon is at the layer's column 224. The picture has two more pairs, of the ends that the layer lacks: each
+# goes with the second frame of the actor of the pair next to it, which "from" tells from the other one that draws that frame.
+TRAIN_WHEELS = {"layer_row": 48, "under": 17, "height": 16, "cannon": 224,
+                "ends": [{"set": "trainwl", "frame": 0x085BE43A, "from": -224}, {"set": "trainwr", "frame": 0x085B8C82, "from": 224}]}
+NO_PLACE = -0x80000000
+
+
+def train_wheel_sets():
+    import scenery
+    place = scenery.train_place()
+    if place is None:
+        return {}, []
+    left, top, new, layer = place
+    row = top + TRAIN_WHEELS["layer_row"] + TRAIN_WHEELS["under"]
+    rgba = np.array(new.crop((0, row, new.width, min(new.height, row + TRAIN_WHEELS["height"]))))
+    columns = np.nonzero((rgba[:, :, 3] >= 128).any(axis=0))[0]
+    sets, rules = {}, []
+    # What is before the layer's middle is the first end's, and the rest the other's.
+    middle = left + layer.width // 2
+    for spec, mine in zip(TRAIN_WHEELS["ends"], (columns[columns < middle], columns[columns >= middle])):
+        if len(mine) == 0:
+            continue
+        image = codes_of(rgba[:, mine[0]:mine[-1] + 1])
+        # From the actor's place: the layer's column, less the cannon's and how far from it the actor is.
+        sets[spec["set"]] = [(int(mine[0]) - left - TRAIN_WHEELS["cannon"] - spec["from"], -TRAIN_WHEELS["height"], image.shape[1], image.shape[0], image)]
+        rules.append({"frames": (spec["frame"],), "palettes": (), "loop": True, "also": True, "from": spec["from"], "set": spec["set"]})
+    return sets, rules
+
 
 def attached_sets():
     sets, rules, sequences = {}, [], {}
@@ -922,6 +954,11 @@ def attached_sets():
         sets[spec["set"]] = [(spec["left"], spec["top"], image.shape[1], image.shape[0], image)]
         sequences[spec["set"]] = [0]
         rules.append({"frames": (spec["frame"],), "palettes": (), "loop": True, "also": True, "set": spec["set"]})
+    wheel_sets, wheel_rules = train_wheel_sets()
+    for name in wheel_sets:
+        sequences[name] = [0]
+    sets.update(wheel_sets)
+    rules += wheel_rules
     return sets, rules, sequences
 
 
@@ -963,12 +1000,13 @@ def main():
         f.write(struct.pack("<I", len(values)) + struct.pack(f"<{len(values)}I", *values))
 
     with open(TARGET, "wb") as f:
-        f.write(b"MSAX" + struct.pack("<I", len(rules)))
+        f.write(b"MSAY" + struct.pack("<I", len(rules)))
         for rule in rules:
             name = rule["set"]
             write_list(rule["frames"])
             write_list(rule["palettes"])
-            f.write(struct.pack("<IiIII", rule.get("scale", 0), rule.get("hflip", -1), 1 if rule.get("once") else 0, 1 if rule.get("loop") else 0, 1 if rule.get("also") else 0))
+            f.write(struct.pack("<IiIIIi", rule.get("scale", 0), rule.get("hflip", -1), 1 if rule.get("once") else 0, 1 if rule.get("loop") else 0, 1 if rule.get("also") else 0,
+                                rule.get("from", NO_PLACE)))
             write_list(rule.get("states", ()))
             write_list(list(sequences.get(name, range(len(sets[name])))) if name else [])
             f.write(struct.pack("<I", len(sets[name]) if name else 0))

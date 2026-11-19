@@ -25,6 +25,16 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-11-19
 
+### Mission 3's boss: the train's ends, and the laser's ending up to the top
+
+- The train has its two ends. The game's train is three cars, and it only ever had the middle one and half of each of the others, as the GBA's screen never showed more: the wider view showed where they were cut. The player drew the missing halves (`boss 3 extendido solo lo nuevo.png`), and they are drawn past each end of the game's train, 68 pixels at the left and 71 at the right, as part of its layer: behind the sprites, fading with it, and moving with it.
+- The ends' wheels turn with the others. As the train moves the game draws its wheels turning over the still ones, two pictures that alternate every 2 steps. The player's picture has the second one for the new ends too, under the train, and each is shown on the same steps as the game's.
+- The train bent, as the boss dies, keeps the same ends: they join it with no seam.
+- The laser's ending reaches the top of the view. As the laser goes out it breaks up into wisps, which the game drew up to where the GBA's screen ended, 56 rows under the view's top, so the laser seemed to be cut there. Two more pieces go over them, as the player proposed, by mirrors: the first is the last of the game's upside down, starting where that one ends, and the second the same one again over it.
+- Why: the player asked, with the pictures and a mark of the attack.
+- Measured with no window, from the states of the player's mark. Placed over a picture of the game, the player's whole train is the same pixel for pixel at its new end, and differs only where the cannon and the turrets are in front of it. The left end's wheels are the still ones in 100% of their pixels on the frames the game shows its first picture, and the other ones in 100% on the frames it shows its second, over 24 frames of the train moving, and the right end's the same, over 78 frames in a longer run. The boss killed in a test (its last hit written in memory): the bent train has the ends. The laser's ending, in pictures every 2 frames: the wisps go on to the top with no step where the pieces join. Not played, and not tried on the path the game is played on: the new pieces are made as the beam's third piece is, which was.
+- One step of it is as the game has it: between the laser and the wisps the game draws only the lowest part of the laser, 32 rows short of the top, for a thirtieth of a second.
+
 ### The ending and the staff roll in the map's frame
 
 - After the final boss, the ending's pictures and the staff roll are shown through the same frame as the map of the missions, over the same back. Until now they were the game's small picture with black all around it.

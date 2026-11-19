@@ -24,7 +24,8 @@ namespace {
 constexpr std::uint32_t kDrawFrame = 0x080026DCu;
 // From these places it draws an actor's frame, and has the actor in r8.
 constexpr std::uint32_t kAfterActorDrawn = 0x0801191Fu, kAfterActorDrawnFromSet = 0x080119E7u;
-constexpr std::uint32_t kActorState = 8u;
+constexpr std::uint32_t kActorState = 8u, kActorParent = 0x14u, kActorBody = 0xA4u, kBodyX = 0x16u;
+constexpr std::int32_t kAnyPlace = INT32_MIN;
 constexpr std::uint32_t kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu;
 constexpr std::uint32_t kStep = 0x03002B00u;  // Counts the game's steps, and stops in the pause.
 constexpr std::uint32_t kGameData = 0x020001CCu, kGameDataPart = 6u;
@@ -48,6 +49,7 @@ struct Rule {
     std::uint32_t once = 0;               // Going back to an earlier frame is not a new start.
     std::uint32_t loop = 0;               // Again and again while drawn, and only on the steps it is.
     std::uint32_t also = 0;               // The game's frame is drawn too: the picture goes with it, as the rest of the boat of the first scene.
+    std::int32_t from_parent = kAnyPlace; // How far to the side of its parent the actor has to be, for one of several that draw the same frame.
     std::vector<std::uint32_t> states;    // The actor's, if it has to be in one of these.
     std::vector<std::uint32_t> sequence;  // The cel of each step of the game.
     std::vector<Cel> cels;                // None: the frames are not drawn, and nothing plays.
@@ -111,6 +113,15 @@ void log_drawn(const ArmCpuState* cpu, std::uint32_t sp) {
                  msa::read32(sp + 0x20u) & 3u, msa::read32(sp + 0x28u) & 0xFFFFu, msa::read16(kStep));
 }
 
+// How far to the side of its parent an actor is, by their bodies, or kAnyPlace with no parent.
+std::int32_t side_of_parent(std::uint32_t actor) {
+    const std::uint32_t parent = msa::read32(actor + kActorParent);
+    if (parent >> 24 != 2u) return kAnyPlace;
+    const std::uint32_t body = msa::read32(actor + kActorBody), parent_body = msa::read32(parent + kActorBody);
+    if (body >> 24 < 2u || body >> 24 > 3u || parent_body >> 24 < 2u || parent_body >> 24 > 3u) return kAnyPlace;
+    return s16(body + kBodyX) - s16(parent_body + kBodyX);
+}
+
 bool drawing(std::uint32_t, ArmCpuState* cpu) {
     if (!g_on || !gba::g_ws_obj_attr_y_provider) return false;
     const std::uint32_t sp = cpu->R[13];
@@ -144,6 +155,7 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
         if (candidate->hflip >= 0 && candidate->hflip != hflip) continue;
         if (!candidate->palettes.empty() && std::find(candidate->palettes.begin(), candidate->palettes.end(), palette) == candidate->palettes.end()) continue;
         if (!candidate->states.empty() && std::find(candidate->states.begin(), candidate->states.end(), state) == candidate->states.end()) continue;
+        if (candidate->from_parent != kAnyPlace && (actor == 0u || side_of_parent(actor) != candidate->from_parent)) continue;
         rule = candidate;
     }
     if (!rule) return false;
@@ -252,7 +264,7 @@ void read_list(std::ifstream& file, std::vector<std::uint32_t>& list) {
 bool load() {
     std::ifstream file(msa::next_to_exe("sprite_art.bin"), std::ios::binary);
     char magic[4] = {};
-    if (!file.read(magic, 4) || std::string(magic, 4) != "MSAX") return false;
+    if (!file.read(magic, 4) || std::string(magic, 4) != "MSAY") return false;
     g_rules.resize(read_u32(file));
     std::size_t cels = 0;
     for (Rule& rule : g_rules) {
@@ -263,6 +275,7 @@ bool load() {
         rule.once = read_u32(file);
         rule.loop = read_u32(file);
         rule.also = read_u32(file);
+        rule.from_parent = static_cast<std::int32_t>(read_u32(file));
         read_list(file, rule.states);
         read_list(file, rule.sequence);
         rule.cels.resize(read_u32(file));

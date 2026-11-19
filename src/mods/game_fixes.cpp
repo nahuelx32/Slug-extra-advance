@@ -26,6 +26,11 @@
 // The beam of Mission 3's boss. Its cannon makes it of two pieces, 104 and 136 over itself (0x08069ABA, first state 0x08069CDC), each a sprite 16 tall drawn
 // twice as tall, the most the GBA can, and hits with a box up to 160 over itself (the record at 0x083CB8E4). That ended at the top of the GBA's picture, and
 // 32 rows under the view's. So a third piece goes over those, and the box is 40 taller, in the copy of the ROM in memory.
+//
+// The beam's end. As it goes out the cannon makes two more actors (0x08069C5C, and 0x08069A56 from its wait, first state 0x08069E01), at 0 and 32 over
+// their parent, the second one mirrored sideways, each with frames 32 tall that sit 97 to 128 over its place: wisps from 105 to 168 over the train, with the
+// cannon's own under them. The view's top is 56 rows over that. So two more go over them, as the player asked, by mirrors: the third is the second one
+// upside down, starting where that one ends, and the fourth the second one again, over that.
 #include <cmath>
 
 #include "gba_bus.h"
@@ -95,6 +100,16 @@ constexpr std::uint32_t kBounceTimed = 0x0806F87Cu;  // The blue eye's step, whe
 constexpr std::uint32_t kBeamPiecesMade = 0x08069AF6u;  // After the second piece is placed: r5 the cannon's data, r7 the cannon.
 constexpr std::uint32_t kNewActor = 0x080041E0u, kNoActor = 0x020004E0u, kPlaceFromParent = 0x08006E70u, kBeamPiece = 0x08069CDDu, kActorParent = 0x14u;
 constexpr int kBeamThirdPiece = 0xA8;
+// After the second piece of the beam's end is placed, in the two places that make them: r5 points to the cannon's data, r6 is that piece, r7 the cannon.
+constexpr std::uint32_t kBeamEndMade = 0x08069C9Eu, kBeamEndMadeFromWait = 0x08069A98u, kBeamEndPiece = 0x08069E01u;
+// An actor's flips are the low two bits of its +0x27, sideways and up and down, which its draw (0x08011800) adds to its animation's own.
+constexpr std::uint32_t kActorFlipsWord = 0x24u, kFlipSideways = 0x01000000u, kFlipUpsideDown = 0x02000000u;
+// A frame upside down goes as far under its actor's place as it went over it, so that one's place is 256 over the second piece's.
+struct BeamEndPiece {
+    int over_parent;
+    std::uint32_t flips;
+};
+constexpr BeamEndPiece kBeamEndPieces[] = {{0x20 + 256, kFlipSideways | kFlipUpsideDown}, {0x60, kFlipSideways}};
 constexpr std::uint32_t kBeamBoxHeight = 0x083CB8E4u + 6u, kRomBase = 0x08000000u;
 constexpr std::uint16_t kBeamHeight = 94u, kBeamTaller = 134u;
 // A call to the game's code that comes back here, as a guest BL would, with a return address that is nowhere in the game.
@@ -242,6 +257,18 @@ void beam_pieces_made(std::uint32_t) {
     msa::write32(msa::read32(piece + kActorData), shared);
 }
 
+void beam_end_made(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t shared = msa::read32(g_cpu.R[5]), parent = msa::read32(g_cpu.R[7] + kActorParent);
+    for (const BeamEndPiece& more : kBeamEndPieces) {
+        const std::uint32_t piece = guest_call(kNewActor, parent, kBeamEndPiece, 0u);
+        if (piece == 0u || piece == kNoActor) return;
+        msa::write32(piece + kActorFlipsWord, msa::read32(piece + kActorFlipsWord) | more.flips);
+        guest_call(kPlaceFromParent, piece, 0u, static_cast<std::uint32_t>(more.over_parent));
+        msa::write32(msa::read32(piece + kActorData), shared);
+    }
+}
+
 // There is no machine yet when features install, so the box is set on a frame, and again when this is turned on or off.
 void set_beam_box() {
     const gba::GbaBus* bus = gbarecomp::active_bus();
@@ -272,6 +299,8 @@ void install() {
     msa::before(kBossHomeSet, boss_home_set);
     msa::before(kBounceTimed, bounce_timed);
     msa::before(kBeamPiecesMade, beam_pieces_made);
+    msa::before(kBeamEndMade, beam_end_made);
+    msa::before(kBeamEndMadeFromWait, beam_end_made);
     msa::before(kBallSpeedSet, ball_starts);
     msa::before(kBallWaits, ball_waits);
     msa::before(kBallMade, ball_made);
