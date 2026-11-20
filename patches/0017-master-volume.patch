@@ -1,0 +1,29 @@
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index a142e47..172a49a 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -57,6 +57,8 @@ int g_host_backdrop = 1;
+ int g_host_backdrop_dim = 0;
+ int g_host_backdrop_frame = 1;
+ }
++// How loud all that the game sends to the device is, in percent, 100 as it is made: the game's own setting, apart from the host's volume.
++extern "C" { int g_host_master_volume = 100; }
+ // The kind of that pad, for the game's own menus to show its buttons: 0 with none, 1 with the names of an Xbox pad, 2 a PlayStation's, 3 a Switch's.
+ extern "C" { int g_host_pad_family = 0; }
+ // If a pad was the last thing touched, and not the keyboard.
+@@ -2422,6 +2424,15 @@ void HostWindow::push_audio_block(const int16_t* samples, std::size_t count,
+ void HostWindow::push_audio_stereo(const int16_t* samples, std::size_t frames,
+                                    uint32_t rate) {
+     if (!samples || frames == 0) return;
++    // The game's master volume, on all of it.
++    if (g_host_master_volume != 100) {
++        static std::vector<int16_t> s_master;
++        s_master.resize(frames * 2);
++        const int level = g_host_master_volume < 0 ? 0 : g_host_master_volume > 100 ? 100 : g_host_master_volume;
++        for (std::size_t i = 0; i < frames * 2; ++i)
++            s_master[i] = static_cast<int16_t>((static_cast<int32_t>(samples[i]) * level) / 100);
++        samples = s_master.data();
++    }
+     // What the producer made, for tests: with no window too, and the same
+     // whatever the device does with it.
+     static std::FILE* s_dump = nullptr;

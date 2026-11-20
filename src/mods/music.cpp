@@ -1,6 +1,6 @@
 // The game's music from the player's files, in stereo. tools/music.py turns a soundtrack into build/music/songNN.msm, one for each of the game's songs
 // that music.ini names, at the framework's mixing rate, with the place where it goes round. Here the game's own song still plays, silent: its voices'
-// volumes are zeroed before the engine mixes them, so the engine, and whatever of the game looks at it, goes on as always. The file is played by what
+// volumes are zeroed before the engine mixes them (volumes.cpp, by music_file_plays), so the engine, and whatever of the game looks at it, goes on as always. The file is played by what
 // the game's music player says of that song each frame: playing, paused, fading, or another song. So the pause, the fades between scenes and a saved
 // state need nothing of their own. A song with no file is the game's, as it was. See CLAUDE.md, "Music from files".
 //
@@ -25,17 +25,12 @@ namespace {
 constexpr std::uint32_t kSongTable = 0x080A3798u, kSongs = 18u;  // 0 to 17 are the music, 0 the title's drums, all on player 0.
 constexpr int kNoSong = -1;
 // The music's player, the first of the table at 0x080A3750, and its 9 tracks.
-constexpr std::uint32_t kMusicPlayer = 0x0200E150u, kMusicTracks = 0x0200CEC8u, kTrackSize = 0x50u, kTrackCount = 9u;
+constexpr std::uint32_t kMusicPlayer = 0x0200E150u;
 // In a player: its song's header, its tracks alive in the low half of the status with the top bit for stopped (as the pause does, and a later
 // "continue" goes on from there), and its fade: a level from 64 down in the bits over the low 2 of +0x28, while +0x24 is not 0.
 constexpr std::uint32_t kPlayerSong = 0u, kPlayerStatus = 4u, kPlayerFadeSpeed = 0x24u, kPlayerFadeLevel = 0x28u;
 constexpr std::uint32_t kStopped = 0x80000000u, kTracksAlive = 0xFFFFu;
 constexpr std::uint32_t kStartSong = 0x08072694u;  // (player, song's header)
-// In the engine's main, 0x080712F8: the players have run, setting each voice's two volumes for the notes and changes of this frame, and what comes
-// next is the sound chip's voices (the call through +0x28) and the mixer, which make each voice's level from those two volumes again each frame.
-constexpr std::uint32_t kPlayersHaveRun = 0x0807133Au;
-constexpr std::uint32_t kSoundInfoPointer = 0x03007FF0u, kInfoChipVoices = 0x1Cu, kInfoVoices = 0x50u;
-constexpr std::uint32_t kVoices = 12u, kChipVoices = 4u, kVoiceSize = 0x40u, kVoiceTrack = 0x2Cu;  // A voice: status, type, right volume, left volume.
 
 // What a saved state brings, in memory the game does not use (zero in 201 recorded states from 0x0200E2B0 up): the song the file is playing for, as
 // its number and one, with a bit for a fade seen on its last frame alive and one for the game having ended it by that fade, which the player's own
@@ -234,24 +229,6 @@ std::uint32_t place_after(int song, std::uint32_t frames, bool alive, bool* ende
     return static_cast<std::uint32_t>(at);
 }
 
-// The game's song goes on, silent: no voice of the music's tracks has a volume when the mixer and the sound chip's step look at it.
-void players_have_run(std::uint32_t) {
-    if (!g_on || !g_any || !has_file(song_of(msa::read32(kMusicPlayer + kPlayerSong)))) return;
-    const std::uint32_t info = msa::read32(kSoundInfoPointer);
-    if (info >> 24 != 2u && info >> 24 != 3u) return;
-    const auto silence = [](std::uint32_t voice, std::uint32_t count) {
-        for (std::uint32_t i = 0u; i < count; ++i, voice += kVoiceSize) {
-            const std::uint32_t track = msa::read32(voice + kVoiceTrack);
-            if (track < kMusicTracks || track >= kMusicTracks + kTrackCount * kTrackSize) continue;
-            const std::uint32_t word = msa::read32(voice);
-            if (word >> 16 != 0u) msa::write32(voice, word & 0xFFFFu);
-        }
-    };
-    silence(info + kInfoVoices, kVoices);
-    const std::uint32_t chip = msa::read32(info + kInfoChipVoices);
-    if (chip >> 24 == 2u || chip >> 24 == 3u) silence(chip, kChipVoices);
-}
-
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     ++g_frames;
     if (!g_any) return;
@@ -342,9 +319,17 @@ void install() {
     msa::before(kStartSong, song_starts);
     if (!g_any) return;
     gba_mod_audio_set_stereo_source(read_frames, nullptr);
-    msa::before(kPlayersHaveRun, players_have_run);
 }
 
 }  // namespace
+
+namespace msa {
+
+// The game's song goes on, silent: volumes.cpp gives the voices of the music's tracks no volume while this says so.
+bool music_file_plays() {
+    return g_on && g_any && has_file(song_of(msa::read32(kMusicPlayer + kPlayerSong)));
+}
+
+}  // namespace msa
 
 MSA_LIVE_FEATURE(music, "music", nullptr, install, frame, changed);

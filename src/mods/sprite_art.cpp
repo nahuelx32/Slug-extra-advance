@@ -50,6 +50,7 @@ struct Rule {
     std::uint32_t loop = 0;               // Again and again while drawn, and only on the steps it is.
     std::uint32_t also = 0;               // The game's frame is drawn too: the picture goes with it, as the rest of the boat of the first scene.
     std::int32_t from_parent = kAnyPlace; // How far to the side of its parent the actor has to be, for one of several that draw the same frame.
+    std::int32_t way = -1;                // The way its parent has to be going, 0 right, 1 left, 2 up or down, or any: for what a shot leaves behind it.
     std::vector<std::uint32_t> states;    // The actor's, if it has to be in one of these.
     std::vector<std::uint32_t> sequence;  // The cel of each step of the game.
     std::vector<Cel> cels;                // None: the frames are not drawn, and nothing plays.
@@ -122,6 +123,38 @@ std::int32_t side_of_parent(std::uint32_t actor) {
     return s16(body + kBodyX) - s16(parent_body + kBodyX);
 }
 
+// The way an actor's parent is going, by its body's speed: 0 right, 1 left, 2 up or down. A parent that has stopped goes the way it last went,
+// kept here for a while by its address, or else the way it looks.
+constexpr std::uint32_t kBodySpeedX = 8u, kBodySpeedY = 0xCu, kActorFlips = 0x27u;
+constexpr std::uint16_t kWayLasts = 120u;  // Steps.
+struct ParentWay {
+    std::uint32_t parent;
+    int way;
+    std::uint16_t step;
+};
+std::vector<ParentWay> g_parent_ways;
+
+int way_of_parent(std::uint32_t actor) {
+    const std::uint32_t parent = msa::read32(actor + kActorParent);
+    if (parent >> 24 != 2u) return -1;
+    const std::uint32_t body = msa::read32(parent + kActorBody);
+    if (body >> 24 < 2u || body >> 24 > 3u) return -1;
+    const std::uint16_t step = msa::read16(kStep);
+    const std::int32_t speed_x = static_cast<std::int32_t>(msa::read32(body + kBodySpeedX)), speed_y = static_cast<std::int32_t>(msa::read32(body + kBodySpeedY));
+    const auto kept = std::find_if(g_parent_ways.begin(), g_parent_ways.end(), [&](const ParentWay& entry) { return entry.parent == parent; });
+    if (speed_x != 0 || speed_y != 0) {
+        const int way = std::abs(speed_y) > std::abs(speed_x) ? 2 : speed_x > 0 ? 0 : 1;
+        if (kept != g_parent_ways.end()) *kept = {parent, way, step};
+        else {
+            if (g_parent_ways.size() >= 16u) g_parent_ways.erase(g_parent_ways.begin());
+            g_parent_ways.push_back({parent, way, step});
+        }
+        return way;
+    }
+    if (kept != g_parent_ways.end() && static_cast<std::uint16_t>(step - kept->step) <= kWayLasts) return kept->way;
+    return (msa::read8(parent + kActorFlips) & 1u) != 0u ? 1 : 0;
+}
+
 bool drawing(std::uint32_t, ArmCpuState* cpu) {
     if (!g_on || !gba::g_ws_obj_attr_y_provider) return false;
     const std::uint32_t sp = cpu->R[13];
@@ -156,6 +189,14 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
         if (!candidate->palettes.empty() && std::find(candidate->palettes.begin(), candidate->palettes.end(), palette) == candidate->palettes.end()) continue;
         if (!candidate->states.empty() && std::find(candidate->states.begin(), candidate->states.end(), state) == candidate->states.end()) continue;
         if (candidate->from_parent != kAnyPlace && (actor == 0u || side_of_parent(actor) != candidate->from_parent)) continue;
+        if (candidate->way >= 0) {
+            // One that is already playing for this actor goes on, whatever its parent does since.
+            const std::uint16_t now = msa::read16(kStep);
+            const bool playing = actor != 0u && std::any_of(g_blasts.begin(), g_blasts.end(), [&](const Blast& blast) {
+                return blast.actor == actor && blast.rule == candidate && static_cast<std::uint16_t>(now - blast.last_drawn) <= kAlsoSameRun;
+            });
+            if (!playing && (actor == 0u || way_of_parent(actor) != candidate->way)) continue;
+        }
         rule = candidate;
     }
     if (!rule) return false;
@@ -264,7 +305,7 @@ void read_list(std::ifstream& file, std::vector<std::uint32_t>& list) {
 bool load() {
     std::ifstream file(msa::next_to_exe("sprite_art.bin"), std::ios::binary);
     char magic[4] = {};
-    if (!file.read(magic, 4) || std::string(magic, 4) != "MSAY") return false;
+    if (!file.read(magic, 4) || std::string(magic, 4) != "MSAZ") return false;
     g_rules.resize(read_u32(file));
     std::size_t cels = 0;
     for (Rule& rule : g_rules) {
@@ -276,6 +317,7 @@ bool load() {
         rule.loop = read_u32(file);
         rule.also = read_u32(file);
         rule.from_parent = static_cast<std::int32_t>(read_u32(file));
+        rule.way = static_cast<std::int32_t>(read_u32(file));
         read_list(file, rule.states);
         read_list(file, rule.sequence);
         rule.cels.resize(read_u32(file));

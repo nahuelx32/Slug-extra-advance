@@ -85,6 +85,21 @@ FLAME_STATES = (0x0801B14D, 0x0801B285, 0x0801B545)
 FLAME_SIDEWAYS = big_effects(list(range(22, 32)) + list(range(39, 55)))
 FLAME_UP_OR_DOWN = big_effects(list(range(107, 126)) + list(range(32, 39)))
 FLAME_OTHERS = big_effects(range(55, 107))
+# Behind the first cloud a flame shot leaves seven more, one every 2 or 3 steps, and then a last one. The last one has frames of its own, 26 for a shot
+# to a side and 26 for one up or down, the lower rows of the player's flameshoot.png. The seven show the first of those for a step and then go on with
+# four frames of the normal explosion at one and a half times their size, in palette 03D, which the GBA makes of blocks: likely for lack of room for
+# eight clouds' tiles. Here they play the last one's frames, at their own size, drawn from the ROM in the flame's colors, from where the game draws
+# theirs: each for its 26 steps, on with its actor while that lasts, 15 to 21 steps, and to its end where that left it. Which way: by the way the
+# shot's first actor, their parent, is going, as their own flip goes by turns.
+FLAME_BACK_SIDEWAYS = big_effects(range(55, 81))
+FLAME_BACK_UP_OR_DOWN = big_effects(range(81, 107))
+FLAME_BACK_STATES = (0x0801B545,)
+FLAME_BACK_SCALE = 0x180
+FLAME_BACK_RULES = [
+    {"frames": effects((5, 8, 10, 12)), "palettes": (0x03D,), "scale": FLAME_BACK_SCALE, "states": FLAME_BACK_STATES, "once": True, "way": 0, "set": "flameback"},
+    {"frames": effects((5, 8, 10, 12)), "palettes": (0x03D,), "scale": FLAME_BACK_SCALE, "states": FLAME_BACK_STATES, "once": True, "way": 1, "set": "flameback_left"},
+    {"frames": effects((5, 8, 10, 12)), "palettes": (0x03D,), "scale": FLAME_BACK_SCALE, "states": FLAME_BACK_STATES, "once": True, "way": 2, "set": "flameback_up"},
+]
 # The frames, the palettes they have to be drawn with (as others are a flash of another color), and the set, or None not to draw them. If they say: the least scale of the game's for this, as the game
 # draws a hand grenade's at 0x1C0 and the cannon of the player's tank at 0x200; hflip, 0 or 1 if it has to be that; states, of the actor; and once, if frames that go back are not a new start.
 # loop: it plays its sequence again and again for as long as its frames are drawn, and shows only on the steps they are, as the items do (item_sets). No palettes: any.
@@ -240,6 +255,25 @@ def mirrored(frames):
 def turned_up(frames):
     """Turned to go up, and centered sideways, as the frames' middle is above the point of the shot."""
     return [(y + 16, -x - w, h, w, np.rot90(image)) for x, y, w, h, image in frames]
+
+
+def flame_back_sets():
+    """The last cloud's frames from the ROM, in the flame's colors, each at its own place from the point it is drawn at."""
+    import items_export
+    colors = [(0, 0, 0, 0)] + [tuple(color) + (255,) for color in palette_with_changes(0x031)[1:]]
+
+    def cels(frames):
+        found = []
+        for frame in frames:
+            image = codes_of(np.array(sprites.draw_frame(frame, colors)))
+            left, top = items_export.frame_box(frame)
+            found.append((left, top, image.shape[1], image.shape[0], image))
+        return found
+
+    sideways = cels(FLAME_BACK_SIDEWAYS)
+    sets = {"flameback": sideways, "flameback_left": mirrored(sideways), "flameback_up": cels(FLAME_BACK_UP_OR_DOWN)}
+    # Its first frame is the one the game has just shown for it.
+    return sets, {name: range(1, len(frames)) for name, frames in sets.items()}
 
 
 def add_flame_sets(sets, sequences):
@@ -991,6 +1025,12 @@ def main():
         preview(sys.argv[2], sets)
     # Hiding the rest of the flame shot only goes with the picture that takes its place.
     rules = [rule for rule in RULES if rule["set"] in sets or (rule["set"] is None and "flame" in sets)]
+    # And with that picture the clouds behind are hidden, not redrawn.
+    if "flame" not in sets:
+        back_sets, back_sequences = flame_back_sets()
+        sets.update(back_sets)
+        sequences.update(back_sequences)
+        rules += FLAME_BACK_RULES
     # The item taken goes first: of two rules alike, the first that fits is drawn.
     rules = item_rules + rules
     sets.update(item_set)
@@ -1000,13 +1040,13 @@ def main():
         f.write(struct.pack("<I", len(values)) + struct.pack(f"<{len(values)}I", *values))
 
     with open(TARGET, "wb") as f:
-        f.write(b"MSAY" + struct.pack("<I", len(rules)))
+        f.write(b"MSAZ" + struct.pack("<I", len(rules)))
         for rule in rules:
             name = rule["set"]
             write_list(rule["frames"])
             write_list(rule["palettes"])
-            f.write(struct.pack("<IiIIIi", rule.get("scale", 0), rule.get("hflip", -1), 1 if rule.get("once") else 0, 1 if rule.get("loop") else 0, 1 if rule.get("also") else 0,
-                                rule.get("from", NO_PLACE)))
+            f.write(struct.pack("<IiIIIii", rule.get("scale", 0), rule.get("hflip", -1), 1 if rule.get("once") else 0, 1 if rule.get("loop") else 0, 1 if rule.get("also") else 0,
+                                rule.get("from", NO_PLACE), rule.get("way", -1)))
             write_list(rule.get("states", ()))
             write_list(list(sequences.get(name, range(len(sets[name])))) if name else [])
             f.write(struct.pack("<I", len(sets[name]) if name else 0))

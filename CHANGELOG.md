@@ -23,6 +23,24 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Limits of the GBA that are left, read from the ROM and not reached in play so far: 64 targets at once in the hit grid, so past that one cannot be hit until another goes (`0x0805E6B2`), and 32 rotating sprites at once. Those added past the GBA's have their own ends: 256 actors, 160 blocks of tiles, 22 actors with vehicles' tiles, 1024 sprites in a step and 64 palettes.
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. The player has not said about the rest of what came after that.
 
+## 2026-11-20
+
+### The flame shot's clouds, no longer made of blocks
+
+- Behind its first cloud, a flame shot leaves seven more and then a last one. The game only gave the first and the last a flame of their own: the seven were the normal explosion's pictures, drawn one and a half times as large by the GBA, which makes each pixel a block, in front of the good flame. Now each of the seven plays the last cloud's own pictures, at their own size: the lower rows of the player's `flameshoot.png`, which are the game's, drawn from the ROM. To a side, mirrored for the left, and up or down.
+- Each plays its 25 pictures to the end, a step each: it goes with its cloud while the game has it, half a second or so, and ends where the game took it away, so a flame lasts a little longer than it did, and rises as the last cloud does.
+- Only the picture changes: what the flame hits, and for how long, is as it was.
+- Why: the player marked the flame shot and pointed at the rows of their sheet that are for the clouds behind.
+- Measured with no window, from the state of the player's mark, a shot to the right, to the left and up, in pictures of each frame: no blocks in any, the clouds in the flame's colors, to the left on the left of the soldier, and up in a column. Each actor of a shot was followed by its address to know when it comes and goes. Not played, and a shot down not tried: it has the rule of a shot up.
+
+### Three volumes: master, music and effects
+
+- The options' AUDIO has three volumes, in percent, each changing at once and going by fives: `Master volume`, for all that sounds; `Music volume`, which was there for the music from files and now is for the game's own music too, when a song has no file or `Music from files` is off; and `Effects volume`, for shots, explosions, voices and the arcade's sounds.
+- Master and effects go from 0 to 100. Music goes to 200, but over 100 only the music from files gets louder: the game's own sound has no room over what it is.
+- The `Credits` row goes by ones again: since it went up to 99 it had been going by fives, as a volume does.
+- Why: the player asked for a master volume and one for each kind of sound.
+- Measured with no window, on the path the game is played on, from dumps of the sound in Mission 1 part 0. The effects alone, firing: a level of 1,237 at 100, 603 at 50, and silence at 0. The game's own music alone: 1,974 at 100 and 1,015 at 50. All of it at half the master: the same as half of it at full, sample by sample. With the effects at 0 and a file playing, the file is in the dump exactly and nothing else is. After loading a state, the effects at 50 are as loud as before it. Not heard by anyone, and the options' rows not tried: they are rows like the music's.
+
 ## 2026-11-19
 
 ### Painted levels keep their colors past the map's edges

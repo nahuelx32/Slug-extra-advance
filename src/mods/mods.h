@@ -93,6 +93,10 @@ bool any_continue();
 bool take_continue(int who = 0);
 // How many are left, the arcade's credits, below 0 for as many as wanted.
 int credits_left();
+// A file is playing in place of the game's song, which goes on with no sound. From music.cpp.
+bool music_file_plays();
+// How loud the effects are, in percent, for what sounds apart from the game's engine. From volumes.cpp.
+int effects_volume();
 // The game has taken the controls, as a boss dies, on a way out or at a part's start, or the mission is over: a Start to come in waits (PLEASE WAIT).
 bool game_waits();
 // The first one, out of lives, took a continue while the game waited, and comes in next.
