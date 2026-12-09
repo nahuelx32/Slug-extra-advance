@@ -47,6 +47,14 @@ constexpr std::uint32_t kNamed = kKept + 0x220u;                    // A bit for
 // each one rode as the boss ended (kBossRide), kept until the next level loads.
 constexpr std::uint32_t kTally = kKept + 0x240u, kTallySize = 0x38u, kTallyGiven = kTally + 0x20u, kTallyRode = kTally + 0x24u, kBossRide = kTally + 0x2Cu;
 constexpr std::uint32_t kGivenVehicle = 1u, kGivenPrisoners = 2u;
+// The run, for the final result (records in interface.cpp): the prisoners of each one in the missions won, and whether the last mission was won, which
+// Base Camp asks: who goes back to it from a mission not won, by the pause or Mission Failed, starts again from 0.
+constexpr std::uint32_t kRunPrisoners = kKept + 0x280u, kRunWon = kKept + 0x288u;
+// The credits each one used in the run, which kContinues counts only up to 9, for the points.
+constexpr std::uint32_t kRunCredits = kKept + 0x290u;
+// The scene's actor, whose state says which screen it is: Base Camp, and the ending from its first frame in the dark to Base Camp after it.
+constexpr std::uint32_t kScene = 0x020047C8u, kSceneCamp = 0x08005159u, kSceneEndingFirst = 0x080059A9u, kSceneEndingLast = 0x08005A79u;
+std::uint32_t g_scene_seen = 0u;
 constexpr std::uint32_t kGeneric = 0x100u;
 
 constexpr std::uint32_t kPointsHit = 100u, kPointsKnife = 500u, kPointsPrisoner = 10000u, kGreatBonus = 100000u, kGreatCount = 10u, kMostContinuePoints = 9u;
@@ -112,6 +120,17 @@ bool is_a_player(std::uint32_t actor) {
 
 void forget_prisoners(int who) {
     msa::write32(at(kCount, who), 0u);
+}
+
+// The whole run starts again: score, continues and prisoners.
+void run_again() {
+    for (int who = 0; who < 2; ++who) {
+        msa::write32(at(kScore, who), 0u);
+        msa::write32(at(kContinues, who), 0u);
+        msa::write32(at(kRunPrisoners, who), 0u);
+        msa::write32(at(kRunCredits, who), 0u);
+    }
+    msa::write32(kRunWon, 0u);
 }
 
 void new_mission() {
@@ -222,11 +241,17 @@ void level_loads(std::uint32_t) {
 // MISSION COMPLETE: what they rode as the boss ended goes to the tally.
 void mission_cleared(std::uint32_t) {
     if (!g_on || msa::read32(kTally) != kIdle) return;
-    for (int who = 0; who < 2; ++who) msa::write32(at(kTallyRode, who), msa::read32(at(kBossRide, who)));
+    for (int who = 0; who < 2; ++who) {
+        msa::write32(at(kTallyRode, who), msa::read32(at(kBossRide, who)));
+        msa::write32(at(kRunPrisoners, who), msa::read32(at(kRunPrisoners, who)) + msa::read32(at(kCount, who)));
+    }
+    msa::write32(kRunWon, 1u);
 }
 
 void mission_starts(std::uint32_t) {
-    if (!msa::second_is_the_player()) new_mission();
+    if (msa::second_is_the_player()) return;
+    new_mission();
+    msa::write32(kRunWon, 0u);
 }
 
 bool held_fire(int who) {
@@ -664,11 +689,17 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     std::memset(g_row_used, 0, sizeof(g_row_used));
     if (!g_on || !gba::g_ws_obj_attr_y_provider) return;
     if (g_settings_seen != msa::settings_version()) read_hud_settings();
-    // A game over starts the score again, as a new credit would.
-    if (msa::read32(kFailedMenu + kState) == kFailedMenuState) {
-        for (int who = 0; who < 2; ++who) msa::write32(at(kScore, who), 0u), msa::write32(at(kContinues, who), 0u);
+    // A game over starts the score again, as a new credit would. With the arcade's rules the result comes first, and its end starts it again.
+    if (msa::read32(kFailedMenu + kState) == kFailedMenuState && !msa::feature_on("arcade_life")) {
+        run_again();
         new_mission();
     }
+    // So does going back to Base Camp from a mission not won, as by the pause: what was made is lost, and the next mission starts from 0. After a mission
+    // won, as with the game's own rules, it goes on. The ending is the run's end: from there Base Camp starts it again too.
+    const std::uint32_t scene = msa::read32(kScene);
+    if (scene >= kSceneEndingFirst && scene <= kSceneEndingLast) msa::write32(kRunWon, 0u);
+    if (scene == kSceneCamp && g_scene_seen != kSceneCamp && msa::read32(kRunWon) == 0u) run_again();
+    g_scene_seen = scene;
     const bool in_level = msa::read32(kLevelManager + kState) != kFreeState;
     msa::hide_game_hud(in_level);
     if (!in_level) return;
@@ -756,10 +787,25 @@ void msa::score_reset(int who) {
     if (!g_on) return;
     msa::write32(at(kScore, who), 0u);
     msa::write32(at(kContinues, who), 0u);
+    msa::write32(at(kRunPrisoners, who), 0u);
+    msa::write32(at(kRunCredits, who), 0u);
+}
+
+bool msa::run_result(int who, RunResult* result) {
+    if (!g_on || who < 0 || who > 1) return false;
+    result->score = msa::read32(at(kScore, who));
+    result->continues = msa::read32(at(kRunCredits, who));
+    result->prisoners = msa::read32(at(kRunPrisoners, who));
+    return true;
+}
+
+void msa::run_over() {
+    if (g_on) run_again();
 }
 
 void msa::score_continue(int who) {
     if (!g_on) return;
+    msa::write32(at(kRunCredits, who), msa::read32(at(kRunCredits, who)) + 1u);
     const std::uint32_t used = msa::read32(at(kContinues, who));
     if (used < kMostContinuePoints) {
         msa::write32(at(kContinues, who), used + 1u);

@@ -1,0 +1,75 @@
+diff --git a/src/runtime/runtime.cpp b/src/runtime/runtime.cpp
+index 7556b7d..0e6c2ed 100644
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -140,6 +140,12 @@ uint8_t solar_host_brightness() {
+ 
+ // For a game that reads its buttons right after the vertical blank: see the present hook.
+ extern "C" { uint32_t g_runtime_late_input = 0; }
++// For mods: the window's mode, 0 a window, 1 borderless and 2 exclusive full screen, and its size in a window, both -1 with no
++// window; and the mode and the size a mod asks for, -1 for none, taken at the next pump.
++extern "C" {
++int g_host_window_mode = -1, g_host_window_scale = -1;
++int g_host_window_mode_asked = -1, g_host_window_scale_asked = -1;
++}
+ 
+ namespace gbarecomp {
+ 
+@@ -3815,6 +3821,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+         Save,
+         Load,
+         Rewind,
++        Fullscreen,
+     };
+     struct AssistScriptEvent {
+         uint64_t pump = 0;
+@@ -3855,6 +3862,8 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                 event.action = AssistScriptAction::FastOff;
+             } else if (action == "rewind") {
+                 event.action = AssistScriptAction::Rewind;
++            } else if (action == "fullscreen") {
++                event.action = AssistScriptAction::Fullscreen;
+             } else if (action.rfind("save", 0) == 0 ||
+                        action.rfind("load", 0) == 0) {
+                 const bool save = action.rfind("save", 0) == 0;
+@@ -3886,6 +3895,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                         assist_script_events.size());
+     }
+ 
++    int fullscreen_on_mode = 0;  // The last full screen mode the window had, for the hotkey to go back to.
+     auto pump_host_input = [&]() {
+         if (!args.window) return;
+         capture_rewind_point();
+@@ -3937,6 +3947,9 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                 case AssistScriptAction::Rewind:
+                     ev.rewind = true;
+                     break;
++                case AssistScriptAction::Fullscreen:
++                    ev.toggle_fullscreen = true;
++                    break;
+             }
+             std::printf("assist_script_event pump=%llu action=%s\n",
+                         static_cast<unsigned long long>(event.pump),
+@@ -4066,9 +4079,21 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+             // launched windowed (args.fullscreen == 0) defaults its on-mode
+             // to borderless (1); a session launched into a specific mode
+             // toggles back into that same mode.
+-            const int on_mode = args.fullscreen ? args.fullscreen : 1;
++            // Or into the one it last had, if a mod has set another since.
++            const int on_mode = fullscreen_on_mode ? fullscreen_on_mode : args.fullscreen ? args.fullscreen : 1;
+             win.set_fullscreen(win.fullscreen() ? 0 : on_mode);
+         }
++        if (g_host_window_mode_asked >= 0) {
++            win.set_fullscreen(g_host_window_mode_asked);
++            g_host_window_mode_asked = -1;
++        }
++        if (g_host_window_scale_asked >= 0) {
++            win.adjust_scale(g_host_window_scale_asked - win.window_scale());
++            g_host_window_scale_asked = -1;
++        }
++        if (win.fullscreen()) fullscreen_on_mode = win.fullscreen();
++        g_host_window_mode = win.fullscreen();
++        g_host_window_scale = win.window_scale();
+         if (ev.window_bigger)  win.adjust_scale(+1);
+         if (ev.window_smaller) win.adjust_scale(-1);
+         if (ev.volume_up)   win.set_volume(win.volume() + 10);

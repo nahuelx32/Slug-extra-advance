@@ -326,6 +326,12 @@ void install() {
 namespace msa {
 
 // The game's song goes on, silent: volumes.cpp gives the voices of the music's tracks no volume while this says so.
+bool music_heard() {
+    const std::uint32_t status = msa::read32(kMusicPlayer + kPlayerStatus);
+    if ((status & kTracksAlive) != 0u && (status & kStopped) == 0u) return true;
+    return g_on && g_file != nullptr && g_running && !g_ended;
+}
+
 bool music_file_plays() {
     return g_on && g_any && has_file(song_of(msa::read32(kMusicPlayer + kPlayerSong)));
 }

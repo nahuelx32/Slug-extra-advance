@@ -12,28 +12,35 @@ Rules set by the player:
 
 ## Next steps
 
-Where things stand at the end of 2026-11-11. The rest of this file has the detail of each item.
+Where things stand on 2026-11-29, by what the player said that day. The rest of this file has the detail of each item.
 
-Done and played: the camera, the settings file, pads, full screen, less input lag, arcade life and continues, lives and continues in the options, two players, and the score with its tally (items 1 to 4, 6 to 8, 15 and 17). On 2026-11-08 the player went through all the missions but the Dungeon from start to end with one player and found them in order.
+Done and played: the camera, the settings file, pads, full screen, less input lag, arcade life and continues, lives and continues in the options, two players, the score with its tally (items 1 to 4, 6 to 8, 15 and 17), and since then the arcade's difficulty, with several whole games played on it and every boss tried with no bug found, the new interface on all its screens, MISSION COMPLETE in the middle of the screen, and the flame shot's clouds. Every song has a file, in stereo, with three volumes in the options (items 5 and 11).
 
-What is left, by how much of it is the player's own work:
+The levels count as done for the player: those not painted look right, most of them, with the tiles the view adds around them. Their colors and their painting (items 9 and 16) go on only as the player has time, and are not in the list below.
 
-1. Colors of the levels (item 9). Mission 5 and the Dungeon have the beta's since 2026-11-11, from the player's rips, by `tools/palettes_from_rips.py`. Missions 1 to 4 have the player's painted ones in 11 of their 26 levels. Left: the other 15, by a rip of each or by painting, and looking at the lines that tool could not read from the rips.
-2. The interface (item 10): File Select, Base Camp, the map, the mission's start and Mission Failed are made of the game's own art for 320x224 since 2026-11-11, waiting for the player to see them. Since 2026-11-18 the player's backs are behind them (one of the canvas's size for the title, File Select and the options, the map, and Base Camp; the first scene also has the rest of its boat, from two more pictures of theirs), the logos' white reaches the edges, Base Camp has OPTION, the difficulty is a setting that stays, Soldier Select and Mission Failed are the player's pictures of the whole screen, with their faces of the soldiers behind the first one's holes, Base Camp has the player's title in the middle of its top, and the options are on the player's picture of their screen; measured, not played. Left: "You got a card", the mission's end, and the title with its pieces moved.
-- An arcade difficulty, the player's idea of 2026-11-11: bosses and some enemies harder, as the arcade's. The player marks each attack with F10 or L3 (`build/diagnostics/attacks`) and says what it should do; each change goes under one switch, `arcade_difficulty`, with its numbers in `arcade_difficulty.ini` for the player to tune as the game runs. Mission 1's boss is done since 2026-11-11, waiting for the player to play it: bursts, 6 shells, soldiers at each jump, and more life. Mission 2's since 2026-11-12: 6 shells with a gap, a soldier with grenades on the first tank, a row of fire in volleys of three and soldiers from the sides with the second. Mission 3's too: faster turrets, six mines spread over the floor, and the beam up to 10 pixels from the walls. Mission 4's: shots between the sweep's volleys, four shots from the gun that aims, two more soldiers, and the pass higher, firing twice as often but for the far corner. The final one's: three minions with twice the life, four at once when hurt, rounds of five balls to each side, and faster rays when hurt. And more life for all five bosses, since 2026-11-18 in points of each one's own for Normal and for Hard (`life_normal`, `life_hard`), as one factor was too much on the long lives and in Hard: the player approved the numbers as they come on seeing them, and has yet to play them. Allen, in Mission 5, since 2026-11-12: twice the life, a hit with the gun in his hands from the player's sheet, the gun left on the floor as a heavy machine gun, a laugh at each kill, and with the knife he goes for a soldier that stands still. The rest, as the player marks them. `CLAUDE.md`, "Difficulty", has what the game's own ranks are.
-- MISSION COMPLETE in the middle of the screen, in every mission: done on 2026-11-12, measured at the five bosses, waiting for the player to play it. Its letters are actors in state `0x08011EE1` (`CLAUDE.md`, "MISSION COMPLETE's letters"), placed for the GBA's picture, and `score.cpp` moves each one as it is drawn.
-3. Sound (items 5 and 11): the game's effects one by one, a number and a file in its place, then the music, last, as the player chose. Stereo and the music from the player's remastered soundtrack are in since 2026-11-19: all 18 of the game's songs have a file.
-4. Art, as the player has time: scenery painted by hand (item 16), and Neo Geo sprites for enemies that today are only palettes (item 14).
-5. Two players, to try: playing all of it with two, which the player has not done yet, two real pads of the same kind, and recordings, which keep only the first one's buttons.
-6. Projects of their own, not started: real 60 frames per second (item 12) and a menu at the start in place of the game's (item 13).
-7. An installer for whoever plays (the player's wish of 2026-11-18, for later, nothing done): an exe or a bat where each one chooses their own dump of the ROM and of the BIOS, and the recompiling and the build go by themselves and end in the game as it is here. What it has to bring or find is what `CLAUDE.md`, "Build", lists for this PC: the framework at its revision with `patches/`, the CLI's recompiler, `g++` and SDL2, CMake and Ninja, and Python with its libraries. It has to check the ROM's SHA-1 first, as every address here only fits this one. Nothing of the ROM or the BIOS, or made from them, can come with it.
+What is left, in the player's order:
+
+1. High scores, which end the arcade part (with item 17): done on 2026-12-09, measured and not played. After the final boss's tally the result and three letters for a place in the table, and Base Camp's RECORDS shows it (`CHANGELOG.md`). Leaving a mission for Base Camp starts the score from 0. The same after a game over with the arcade's rules, with no continue there, on to Base Camp, with the title's music and the player's blueprints behind (2026-12-09). Left, if the player wants it: both players writing at once.
+2. Two players choosing soldiers (item 15): both on the game's Soldier Select, and the one a player takes is locked for the other, so that they are always different. Then the player plays all of it with two from start to end, which is the other thing they have not tried.
+3. The mission's time (new, with item 17, to be researched): as the arcade has it in the middle of the top, counting down; at 0 a life is lost, and it starts anew on getting to each new zone. That is the arcade's answer to enemies that come back without end, so their points stay as they are.
+4. Smooth motion at 60, 120, 144 Hz or more (item 12), as the player described it: the logic untouched at the game's 30 steps a second, and frames added between two steps in which the camera and everything on screen move part of the way.
+5. Sprites of the Neo Geo (item 14), as the player brings the art: most of all the enemies' deaths by kind, as run over or burned by the flame shot.
+6. Sound effects one by one (items 5 and 11), as the player brings a file for each.
+7. An installer, last (the player's wish of 2026-11-18, nothing done): an exe or a bat where each one chooses their own dump of the ROM and of the BIOS, and the recompiling and the build go by themselves and end in the game as it is here. And apart from it, as a mod to download, what the player made for pictures and sound, so that each one does all of it within the law. What it has to bring or find is what `CLAUDE.md`, "Build", lists for this PC: the framework at its revision with `patches/`, the CLI's recompiler, `g++` and SDL2, CMake and Ninja, and Python with its libraries. It has to check the ROM's SHA-1 first, as every address here only fits this one. Nothing of the ROM or the BIOS, or made from them, can come with it. A reader of MP3 or Ogg in the exe goes with this, and the soundtrack is someone else's work.
+
+Left out by the player on 2026-11-29: a menu of the port's own at the start (item 13), as the game's menus in their new skin are that by now, and the mine's explosion from the sheet.
+
+Done on 2026-11-29, measured and not played: the window's mode and size stay as they were left, by Alt+Return or by the options, where both change at once; and only the last 10 sessions' recordings are kept.
 
 Tools for finding bugs, since 2026-11-08, not on the wishlist: rewind up to 60 seconds, and marks, a key at the start and the end of a bug that leaves notes and saved states (`CLAUDE.md`, "Bug marks"). The player's first three marks were fixed from them alone (`game_fixes`: the stairs of Mission 5 part 10 and the holes of the Dungeon).
 
 Small things left:
 
+- The interface: "You got a card", the mission's end, and the title with its pieces moved, which stay as the game has them.
+- Enemies that pop in at the sides of the view or wait for the GBA's screen (`CHANGELOG.md`, "Known problems"): the player has met no case of them to point at, at most one of those that come back.
 - `IN` for the third family of vehicles, whose free state is not known, as no recording has it. A recording with one would tell.
-- `build/diagnostics/replays` has every session since 2026-11-02, 3.8 GB on 2026-11-08, and nothing takes old ones away.
+- Recordings keep only the first player's buttons.
+- Two real pads of the same kind at once have not been tried.
 - If this is ever published: a README and a license decision (`CLAUDE.md`, "Documenting changes"). What comes from the ROM, the arcade's art and sounds and the rips stay out of git. `src/mods/arcade.cpp` has the shapes of U, P and = copied from the player's picture of the arcade, three letters of 8 by 8.
 
 ## First: finish the camera
@@ -55,7 +62,8 @@ The buttons can be changed in `keybinds.ini`, and since 2026-11-06 from the opti
 ### 3. Full screen and choosing the resolution
 
 Mostly there: Alt+Return, and windowed, borderless and exclusive modes in `host_window`, with the
-picture scaled. `settings.ini` says how it starts since 2026-11-03, and the options menu changes it, for the next start. To do: keep what Alt+Return chose.
+picture scaled. `settings.ini` says how it starts since 2026-11-03. Done on 2026-11-29: the options' rows change the mode and the size at once, and what Alt+Return or the size's
+hotkeys leave is written to `settings.ini`, so the next start is as the last one ended (`patches/0018-window-mode.patch`).
 
 ## Medium
 
@@ -151,7 +159,13 @@ are steady too. Real motion at 60 means making up the frames in between:
   wrong. That choice is worth a switch.
 - Running the logic itself at 60 does not look viable: speeds and timers are made for 30 (inferred).
 
+The player's word on 2026-11-29, which settles those: the logic stays as it is, with the game's clock at 30, and frames are only added, at 60, 120, 144, 180 Hz or whatever the screen
+has. What matters is that going from A to B looks smooth, for the camera, the soldiers and the rest: the animation itself can keep its 30 pictures a second, as a soldier that goes from
+A to B in 10 pictures still shows those 10. So no new pictures are made up, only places between two steps.
+
 ### 13. Replacing the game's own menus
+
+Left out by the player on 2026-11-29: the game's own menus in their new skin (item 10) are the port's menu by now. What follows is kept for the record.
 
 Base Camp, mission select and the rest are separate screens with their own logic and art, to be replaced one by
 one. Item 10 covers most of the need, so this can be done only where it matters.
@@ -168,7 +182,7 @@ followed by its tiles (`CLAUDE.md`, "Graphics"). Two ways, which can go together
 
 - In the game's format, 15 colors and the same shapes: change the tiles in the copy of the ROM in memory, as the palettes do. No limit but those, and no new renderer work. To do: a tool from PNG back to tiles, and a way to go through all the frames (they are found by logging them in play, as the animation tables were not researched). Tiles written like this were not tried yet.
 - With any colors and size: draw from a PNG in place of the GBA's tiles. Works since 2026-11-03 for the normal explosion and the grenade's, with the Neo Geo's from the player's sheet (`sprite_art` in `settings.ini`, and `CLAUDE.md`, "Sprites drawn from pictures"). The game's frames are not drawn at all, so nothing had to be traced, and the picture can last longer than they do without the game noticing. The grenades have their places from a GIF of the Neo Geo game, after the player saw them wobble, and their time from what the player measured in the arcade. The normal explosions have no such reference yet. The framework's internal resolution does not help: it says it adds no detail to sprites.
-  To do for explosions: the mine's of the sheet. The flame shot stays the game's for now, by the player's choice, as the new sheet is that same art. The normal explosions look right to the player as they are. The rest goes little by little: enemies that today are only new palettes can have whole animations later. For other things the same way needs a line in `RULES` and the art, if one picture can stand for a run of the game's frames, as with anything that only has to play and end. What has to follow the game frame by frame, as a character, needs a picture for each frame, drawn where the game says: not tried. Hit boxes stay the game's in any case.
+  The mine's explosion of the sheet is left out, by the player's word of 2026-11-29. What the player wants most from here on is each enemy's death by what killed it, as run over by a vehicle or burned by the flame shot, as the Neo Geo has them, with the art they bring. The flame shot stays the game's for now, by the player's choice, as the new sheet is that same art. The normal explosions look right to the player as they are. The rest goes little by little: enemies that today are only new palettes can have whole animations later. For other things the same way needs a line in `RULES` and the art, if one picture can stand for a run of the game's frames, as with anything that only has to play and end. What has to follow the game frame by frame, as a character, needs a picture for each frame, drawn where the game says: not tried. Hit boxes stay the game's in any case.
 
 ### 16. Filling parts of the scenery by hand
 
@@ -190,7 +204,7 @@ It works since 2026-11-04: `two_players`, `CLAUDE.md`, "Two players". What it di
 - The score and the prisoners freed on the HUD, as the arcade has them: item 17.
 - The air battle and the parachute with two: done on 2026-11-05 (`CHANGELOG.md`), a plane for each, waiting for both, and if one loses its plane the other one jumps, as the player proposed. Measured with no window, not played. Winning the battle with two was not reached.
 - Done since: a pad and a button map for each player in the options, the second one's soldier in the options (`two_players.soldier`), enemies that look at the second one too, the vehicle's bonus for each, and the rule for who lets its countdown run out (`CHANGELOG.md`, 2026-11-06).
-- A choice of soldier before the level for both, on the game's own screen.
+- A choice of soldier before the level for both, on the game's own screen. The player's rule, on 2026-11-29: when one chooses a soldier the other one cannot take it, so the two are always different.
 - Recordings with a second player, which keep only the first one's buttons.
 - Two pads of the same kind at once have not been tried with real ones.
 - The player has not played all of it with two yet.
@@ -198,7 +212,12 @@ It works since 2026-11-04: `two_players`, `CLAUDE.md`, "Two players". What it di
 
 ### 17. Score and prisoners, as the arcade has them
 
-Asked for by the player on 2026-11-05, for the arcade mode, with a description of the arcade's rules and two pictures of its mission's end. Done the same day (`CHANGELOG.md`, "Score and prisoners"), and on 2026-11-06 the tally with the arcade's times, sounds and pictures, and the vehicle's bonus for whoever rides as the boss dies. Left: enemies that come back without end giving no points, and seeing one of the game's 100 freed in play. What they asked for:
+Asked for by the player on 2026-11-05, for the arcade mode, with a description of the arcade's rules and two pictures of its mission's end. Done the same day (`CHANGELOG.md`, "Score and prisoners"), and on 2026-11-06 the tally with the arcade's times, sounds and pictures, and the vehicle's bonus for whoever rides as the boss dies. Left: seeing one of the game's 100 freed in play. Enemies that come back without end keep their points, by the player's word of 2026-11-29, as the arcade's do: what stops that there is the time. What they asked for then, in what is left:
+
+- The time, as the arcade has it in the middle of the top: it counts down, at 0 a life is lost, and it starts anew when a new zone is reached, so it is never a problem for who goes on. How to do it is to be researched: what a zone is here (the camera's zones, the locks, or the parts), and the time the game itself keeps at `0x0200CDE8`, which gives a prisoner at a mission's end (`CLAUDE.md`, "Prisoners saved"). The timer's digits are in the sheet of letters already, as `timer`.
+- High scores: done on 2026-12-09. The player's word: after the final boss, before the ending, and on to the ending once the letters are written; the table in Base Camp, which the player calls the main menu, its rows coming one by one from the first. Leaving a mission and coming back loses the points.
+
+What they asked for at first:
 
 - Points for each player, which is why a vehicle is its rider's and what it fires is its rider's (done that day, `two_players.cpp`, `rider_of`). The arcade's rules, from what the player gave, summed up:
   - Each hit on an enemy: 100 for a gun or a weapon, splash included (rockets, enemy chaser, bombs, a slug's cannon). A melee hit 300, or 500 in the later games. A slug's own attacks and crushing with it, 100. Enemies that come back without end, and shots that can be destroyed, give nothing.

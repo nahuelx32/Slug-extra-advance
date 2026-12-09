@@ -264,7 +264,22 @@ void set_feature(const char* name, bool on) {
     std::fprintf(stderr, "[msa] feature %s: %s now\n", feature->name, on ? "on" : "off");
 }
 
+// The save's place if the command line says it, as a test does, for the records to go next to it.
+std::string g_save_path;
+
+std::string records_file() {
+    if (const char* chosen = std::getenv("MSA_RECORDS")) return chosen;
+    // game.toml has the save in saves/, from the folder above the exe's.
+    const std::filesystem::path save = g_save_path.empty() ? g_exe_folder.parent_path() / "saves" / "metal_slug_advance.sav" : std::filesystem::path(g_save_path);
+    return (save.parent_path() / "records.ini").string();
+}
+
 std::vector<char*> arguments_with_settings(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string argument(argv[i]);
+        if ((argument == "--save" || argument == "--save-path") && i + 1 < argc) g_save_path = argv[i + 1];
+        else if (argument.rfind("--save-path=", 0) == 0) g_save_path = argument.substr(12);
+    }
     // Kept for as long as the game runs. They go before the command line's, which win.
     static std::vector<std::string> added;
     if (const std::string mode = setting("window.fullscreen"); !mode.empty()) added.push_back("--fullscreen=" + mode);

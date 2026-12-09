@@ -686,6 +686,9 @@ MENU_BACKS = {
     "backopts": ("option menu.png", 224, 1.0),
     # All of Mission Failed's screen, not a back: nothing of the game's is shown with it.
     "backover": ("game over.png", 224, 1.0),
+    # Behind the final result and the records: the player's two blueprints, 564 by 203 in a picture of 600 by 269, with the canvas from 8, 22 of it,
+    # so that the left one is whole and the right one starts at its right side, as the arcade's screen has them. Without it the map's, darker.
+    "backrec": ("pantalla de creditos.png", 224, 1.0, (8, 22)),
 }
 CANVAS_WIDTH = 320
 
@@ -702,12 +705,19 @@ FACE_NOT_CHOSEN, FACE_CURSOR, FACE_CHOSEN = 0, 1, 2
 
 def back_sets():
     sets = {}
-    for name, (sheet, rows, times) in MENU_BACKS.items():
+    for name, (sheet, rows, times, *window) in MENU_BACKS.items():
+        # In art/sprites, or in art.
         path = os.path.join(ART, sheet)
+        if not os.path.exists(path):
+            path = os.path.join(os.path.dirname(ART), sheet)
         if not os.path.exists(path):
             continue
         rgba = np.array(Image.open(path).convert("RGBA"))
         rgba[:, :, 3] = 255
+        if window:
+            # A window of the canvas's size, from that corner.
+            left, top = window[0]
+            rgba = rgba[top:top + rows, left:left + CANVAS_WIDTH]
         if rows:
             rgba = rgba[:rows]
         if times != 1.0:
@@ -732,6 +742,40 @@ def runs_of(flags):
             runs.append((start, i))
             start = None
     return runs
+
+
+# The result's back: the player's two blueprints, the tank from the front and from its side, as the two faces of a cube that turns, as the arcade's
+# does (interface.cpp, draw_cube_back). Each one by itself, found by the empty columns between them, with the rows of both.
+RECORD_FACES = "pantalla de creditos.png"
+
+
+def record_faces_set():
+    path = os.path.join(os.path.dirname(ART), RECORD_FACES)
+    if not os.path.exists(path):
+        path = os.path.join(ART, RECORD_FACES)
+    if not os.path.exists(path):
+        return {}
+    rgba = np.array(Image.open(path).convert("RGBA"))
+    rgba[:, :, 3] = 255
+    lit = rgba[:, :, :3].astype(int).sum(axis=2) > 30
+
+    def joined(runs, gap=8):
+        out = []
+        for start, end in runs:
+            if out and start - out[-1][1] <= gap:
+                out[-1] = (out[-1][0], end)
+            else:
+                out.append((start, end))
+        return out
+
+    columns = sorted(joined(runs_of(lit.any(axis=0))), key=lambda run: run[0] - run[1])[:2]
+    rows = joined(runs_of(lit.any(axis=1)), gap=1000)
+    if len(columns) < 2 or not rows:
+        return {}
+    width = min(end - start for start, end in columns)
+    top, bottom = rows[0]
+    faces = [codes_of(rgba[top:bottom, start:start + width]) for start, _ in sorted(columns)]
+    return {"recfaces": (width, bottom - top, faces)}
 
 
 def soldier_select_set():
@@ -799,6 +843,7 @@ def write_interface_art():
     sets.update(hud_sets())
     sets.update(allen_sets())
     sets.update(back_sets())
+    sets.update(record_faces_set())
     sets.update(soldier_select_set())
     for name, sheet in MENU_PIECES.items():
         if os.path.exists(os.path.join(ART, sheet)):

@@ -9,13 +9,17 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include "gba_ppu.h"
 #include "mods.h"
 
 extern "C" int host_pad_input_held(const char* name);
 extern "C" int host_key_held(const char* name);
+extern "C" int g_host_window_mode;  // From patches/0018-window-mode.patch: -1 with no window.
 
 namespace {
 
@@ -164,6 +168,8 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
     return 1;
 }
 
+void forget_old_sessions();
+
 void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     // One at a time: the states of a press are asked for with one request, which the next pump answers.
     for (Marks* marks : {&g_bugs, &g_attacks}) {
@@ -173,6 +179,72 @@ void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
         if (press && !gbarecomp::g_runtime_state_dump.pending) pressed(*marks, info.frame_count);
     }
     if (g_sign_frames > 0) --g_sign_frames;
+    // Once, on the first frame of a window: the session's own recording has its name by then.
+    static bool looked = false;
+    if (!looked && g_host_window_mode >= 0) {
+        looked = true;
+        forget_old_sessions();
+    }
+}
+
+// The recordings: every session in a window leaves its segments in diagnostics/replays, about 26 MB a minute, and nothing took old ones away.
+// At each start only the newest [debug] keep_sessions stay, 10, and 0 keeps them all. A session is the files whose names start alike, up to the
+// segment's number, and its name has its date and time, so the names sort by age. A session started with --frames is a test with no window: it
+// does not count among those kept, and goes when it is older than the oldest one kept. In a thread, as the first time it is thousands of files.
+// Only with a window, and not when the session itself is a test, so that a test never takes the player's away.
+void forget_old_sessions() {
+    const std::string asked = msa::setting("debug.keep_sessions");
+    const int keep = asked.empty() ? 10 : std::atoi(asked.c_str());
+    if (keep <= 0) return;
+    // GBARECOMP_DIAGNOSTICS_DIR names another folder for the recordings, as a test does, and then that is the one.
+    const char* named = std::getenv("GBARECOMP_DIAGNOSTICS_DIR");
+    const bool elsewhere = named != nullptr && named[0] != 0;
+    if (const char* driver = std::getenv("SDL_VIDEODRIVER"); !elsewhere && driver != nullptr && std::string(driver) == "dummy") return;
+    const std::filesystem::path dir = elsewhere ? std::filesystem::path(named) : std::filesystem::path(msa::next_to_exe("diagnostics/replays"));
+    std::thread([dir, keep] {
+        std::error_code ec;
+        std::map<std::string, std::vector<std::filesystem::path>> sessions;
+        for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+            const std::string name = entry.path().filename().string();
+            // <tag>-<date>-<time>-<process>-<segment, 6 digits>[-frame-N].replay...
+            const std::size_t end = name.find(".replay");
+            if (end == std::string::npos) continue;
+            std::size_t cut = name.find("-frame-");
+            if (cut == std::string::npos || cut > end) cut = end;
+            if (cut < 8u || name[cut - 7u] != '-') continue;
+            const std::string session = name.substr(0, cut - 7u);
+            std::size_t stamp = session.size();
+            for (int field = 0; field < 3 && stamp != std::string::npos && stamp > 0u; ++field) stamp = session.rfind('-', stamp - 1u);
+            if (stamp == std::string::npos) continue;
+            sessions[session.substr(stamp + 1u) + " " + session.substr(0, stamp)].push_back(entry.path());
+        }
+        const auto is_test = [&](const std::string& session) {
+            for (const auto& path : sessions[session]) {
+                if (path.filename().string().find(".replay.args.txt") == std::string::npos) continue;
+                std::ifstream file(path);
+                for (std::string line; std::getline(file, line);)
+                    if (line.rfind("--frames", 0) == 0) return true;
+                return false;
+            }
+            return false;
+        };
+        // Newest first: the player's to keep, and then the rest.
+        int kept = 0, gone = 0;
+        std::uintmax_t bytes = 0;
+        for (auto session = sessions.rbegin(); session != sessions.rend(); ++session) {
+            const bool test = is_test(session->first);
+            if (kept < keep) {
+                if (!test) ++kept;
+                continue;
+            }
+            for (const auto& path : session->second) {
+                const std::uintmax_t size = std::filesystem::file_size(path, ec);
+                if (std::filesystem::remove(path, ec)) bytes += ec ? 0u : size;
+            }
+            ++gone;
+        }
+        if (gone > 0) std::printf("[msa] recordings: %d old sessions taken away, %llu MB, the newest %d kept\n", gone, static_cast<unsigned long long>(bytes >> 20), kept);
+    }).detach();
 }
 
 void configure(gbarecomp::RunOptions& opts) {

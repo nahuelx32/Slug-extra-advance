@@ -95,6 +95,8 @@ bool take_continue(int who = 0);
 int credits_left();
 // A file is playing in place of the game's song, which goes on with no sound. From music.cpp.
 bool music_file_plays();
+// The music is still heard: the game's song has tracks going and is not stopped, or its file is still playing out.
+bool music_heard();
 // How loud the effects are, in percent, for what sounds apart from the game's engine. From volumes.cpp.
 int effects_volume();
 // The game has taken the controls, as a boss dies, on a way out or at a part's start, or the mission is over: a Start to come in waits (PLEASE WAIT).
@@ -187,6 +189,16 @@ void stop_sound(const char* name);
 void score_continue(int who);
 // Its score back to 0, for one out of the game as its countdown ran out. From score.cpp.
 void score_reset(int who);
+// What a player made in this run, for the final result: its score, the credits it used and the prisoners it freed in the missions won. False with the
+// score off. who is 0 or 1.
+struct RunResult {
+    std::uint32_t score, continues, prisoners;
+};
+bool run_result(int who, RunResult* result);
+// The run is over, as its result has been written down: all of it back to 0.
+void run_over();
+// Where the best scores are kept: records.ini next to the save, or MSA_RECORDS. From mods.cpp.
+std::string records_file();
 // A number in the game's code, at one of the places that tools/reviewed.toml opens for it, changed by a feature other than the view, which has the
 // hook: 1 and the new number, or 0. From arcade_difficulty.cpp.
 int other_immediate(std::uint32_t pc, std::uint32_t original, std::uint32_t* value);

@@ -7,8 +7,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
@@ -25,6 +27,8 @@
 // From the host: see patches/0008-controls-at-run-time.patch.
 extern "C" {
 extern int g_host_pad_family, g_host_pad_touched_last, g_host_menu_controls;
+// From patches/0018-window-mode.patch: the window's mode and size, -1 with no window, and what is asked of it.
+extern int g_host_window_mode, g_host_window_scale, g_host_window_mode_asked, g_host_window_scale_asked;
 const char* host_menu_key(int which);
 const char* host_menu_pad(int which);
 void host_set_menu_key(int which, const char* name);
@@ -865,8 +869,8 @@ Row g_rows[] = {
     {"SYSTEM", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
     {"Faster CPU", "features.overclock", Kind::OnOff, When::Now, 0, 1, 1, "No slowdowns in busy scenes. The game's speed stays the same."},
     {"Less input lag", "features.low_lag", Kind::OnOff, When::Now, 0, 1, 1, "Less time from a button to the picture. Works best with the faster CPU."},
-    {"Window mode", "window.fullscreen", Kind::Choice, When::Restart, 0, 2, 0, "Window, borderless or exclusive full screen. Alt+Return also changes it.", kWindowModes},
-    {"Window size", "window.scale", Kind::Number, When::Restart, 1, 8, 3, "How many times the game's size, in a window."},
+    {"Window mode", "window.fullscreen", Kind::Choice, When::Now, 0, 2, 0, "Window, borderless or exclusive full screen. Alt+Return also changes it, and it stays for the next time.", kWindowModes},
+    {"Window size", "window.scale", Kind::Number, When::Now, 1, 8, 3, "How many times the game's size, in a window."},
 };
 constexpr int kRowCount = static_cast<int>(std::size(g_rows));
 constexpr int kRowsShown = 8, kRowHeight = 16, kFirstRowY = 42, kTabsY = 28, kTabsApart = 8, kHelpY = 172, kOptionHintsY = 198;
@@ -891,6 +895,35 @@ const char* feature_of(const Row& row) {
     return key.rfind("features.", 0) == 0 ? row.key + 9 : nullptr;
 }
 
+// The window's mode and size as the settings have them. Alt+Return and the size's hotkeys change the window by themselves, and what they
+// leave is saved here, so the next start is as this one ended. Only a change is saved: what the command line asked for at the start is not.
+constexpr const char* kWindowModeKey = "window.fullscreen";
+constexpr const char* kWindowScaleKey = "window.scale";
+int g_window_mode_kept = -1, g_window_scale_kept = -1;
+bool g_window_scale_waits = false;  // A size chosen in full screen, for when it is a window again.
+
+void keep_window() {
+    if (g_host_window_mode < 0) return;
+    if (g_window_mode_kept < 0) {
+        g_window_mode_kept = g_host_window_mode;
+        g_window_scale_kept = g_host_window_scale;
+        return;
+    }
+    // What the options asked for is taken at the next pump: until then the window still has the old one.
+    if (g_host_window_mode_asked < 0 && g_host_window_mode != g_window_mode_kept) {
+        g_window_mode_kept = g_host_window_mode;
+        msa::save_setting(kWindowModeKey, std::to_string(g_window_mode_kept));
+    }
+    if (g_host_window_mode == 0 && g_host_window_scale_asked < 0 && g_host_window_scale != g_window_scale_kept && g_host_window_scale >= 1) {
+        if (g_window_scale_waits) g_host_window_scale_asked = g_window_scale_kept;
+        else {
+            g_window_scale_kept = g_host_window_scale;
+            msa::save_setting(kWindowScaleKey, std::to_string(g_window_scale_kept));
+        }
+    }
+    if (g_host_window_mode == 0) g_window_scale_waits = false;
+}
+
 void read_rows() {
     for (Row& row : g_rows) {
         if (!row.key || row.kind == Kind::Control || row.kind == Kind::Action) continue;
@@ -910,6 +943,18 @@ void change_row(Row& row, int by) {
     if (std::string(row.key).rfind("sound.", 0) == 0) row.value = std::clamp(row.value + by * 5, row.low, row.high);
     else row.value = row.low + (((row.value - row.low + by) % range) + range) % range;
     msa::save_setting(row.key, std::to_string(row.value));
+    if (std::string(row.key) == kWindowModeKey) {
+        g_host_window_mode_asked = row.value;
+        g_window_mode_kept = row.value;
+        return;
+    }
+    if (std::string(row.key) == kWindowScaleKey) {
+        // In full screen the window has no size to change: it gets this one when it is a window again.
+        g_window_scale_kept = row.value;
+        if (g_host_window_mode == 0) g_host_window_scale_asked = row.value;
+        else g_window_scale_waits = true;
+        return;
+    }
     if (row.key == kDifficultyKey) {
         write_byte(kDifficultyByte, static_cast<std::uint32_t>(row.value));
         write_byte(kRank, row.value != 0 ? kRankHard : kRankNormal);
@@ -1267,8 +1312,423 @@ void draw_file_select(std::uint32_t state, std::uint32_t data) {
 // its bottom corners. What the panel holds is written anew, larger, with the game's cursor around the row chosen, as wide as the panel. The list has one more
 // than the game's five, the options, before its last: the game knows nothing of it, and its cursor stays on the row before or after while that one is chosen.
 
-constexpr const char* kCampItems[] = {"MISSION", "CARD", "PRISONER", "SAVE", "OPTION", "QUIT"};
-constexpr int kCampShown = 6, kCampOptionRow = 4, kCampGameRows = 5;
+// ----- Records: the best ten scores, best first, in records.ini next to the save (msa::records_file). The final result's screen, between the last
+// mission's tally and the ending, gives a place in them to whoever made one, with three letters, and Base Camp's RECORDS shows them.
+
+constexpr int kRecordCount = 10, kInitials = 3;
+constexpr const char* kRecordsTitle = "HIGH SCORES";
+struct Record {
+    std::uint32_t score = 0u;
+    std::string initials;
+};
+std::vector<Record> g_records;
+bool g_records_read = false;
+int g_newest_record = -1;  // The place last given, which the list shows in another color, until the game closes.
+
+// Before anyone has made one: the two soldiers, from 500,000 down.
+void default_records() {
+    static const char* const kNames[] = {"WAL", "TYR"};
+    g_records.clear();
+    for (int i = 0; i < kRecordCount; ++i) g_records.push_back({static_cast<std::uint32_t>(500000 - i * 50000), kNames[i % 2]});
+}
+
+std::string initials_of(std::string text) {
+    for (char& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    text.resize(kInitials, ' ');
+    return text;
+}
+
+// A line each, "score initials", best first. Lines it does not understand are left out.
+void read_records() {
+    if (g_records_read) return;
+    g_records_read = true;
+    default_records();
+    std::ifstream file(msa::records_file());
+    if (!file) return;
+    std::vector<Record> read;
+    for (std::string line; std::getline(file, line) && static_cast<int>(read.size()) < kRecordCount;) {
+        line = line.substr(0, line.find('#'));
+        const std::size_t start = line.find_first_not_of(" \t\r");
+        if (start == std::string::npos || !std::isdigit(static_cast<unsigned char>(line[start]))) continue;
+        char* end = nullptr;
+        const unsigned long score = std::strtoul(line.c_str() + start, &end, 10);
+        std::string rest(end);
+        if (!rest.empty() && rest.front() == ' ') rest.erase(0, 1);
+        while (!rest.empty() && (rest.back() == '\r' || rest.back() == '\n')) rest.pop_back();
+        read.push_back({static_cast<std::uint32_t>(std::min<unsigned long>(score, 99999999ul)), initials_of(rest)});
+    }
+    if (read.empty()) return;
+    std::stable_sort(read.begin(), read.end(), [](const Record& a, const Record& b) { return a.score > b.score; });
+    while (static_cast<int>(read.size()) < kRecordCount) read.push_back({0u, "---"});
+    g_records = read;
+}
+
+void save_records() {
+    const std::filesystem::path path(msa::records_file());
+    std::error_code error;
+    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), error);
+    std::ofstream file(path, std::ios::trunc);
+    if (!file) {
+        std::fprintf(stderr, "[msa] records: could not write %s\n", path.string().c_str());
+        return;
+    }
+    file << "# The best scores, best first: the score, a space, and three letters. Written by the game at the end of each run.\n";
+    for (const Record& record : g_records) file << record.score << ' ' << initials_of(record.initials) << '\n';
+    std::fprintf(stderr, "[msa] records: written to %s\n", path.string().c_str());
+}
+
+// The place a score would take, or -1. It has to be more than the one it pushes down.
+int record_place(std::uint32_t score) {
+    read_records();
+    if (score == 0u) return -1;
+    for (int i = 0; i < kRecordCount; ++i) {
+        if (score > g_records[static_cast<std::size_t>(i)].score) return i;
+    }
+    return -1;
+}
+
+void add_record(std::uint32_t score, const std::string& initials) {
+    const int place = record_place(score);
+    if (place < 0) return;
+    g_records.insert(g_records.begin() + place, {score, initials_of(initials)});
+    g_records.resize(kRecordCount);
+    g_newest_record = place;
+}
+
+const char* place_suffix(int place) {
+    return place == 0 ? "ST" : place == 1 ? "ND" : place == 2 ? "RD" : "TH";
+}
+
+// Their back: the player's picture for it if there is one (set "backrec"), or the map's, darker so that the letters stand out.
+void records_back() {
+    if (back_set("backrec") != nullptr) {
+        menu_back("backrec");
+        return;
+    }
+    menu_back("backmap");
+    see_through(0, 0, kWidth, kHeight);
+}
+
+// Their place, as "1ST": the number in the big letters, and the two small ones at its foot. Its right side at right.
+void draw_place(int place, int right, int y, const Colors* colors = nullptr) {
+    const std::string number = std::to_string(place + 1);
+    write(g_big, right - 16 - static_cast<int>(number.size()) * g_big.width, y, number, colors);
+    write(*g_white, right - 16, y + g_big.height - g_white->height, place_suffix(place), colors);
+}
+
+void draw_digits_right(const Font& font, int right, int y, const std::string& digits, const Colors* colors = nullptr) {
+    write(font, right - static_cast<int>(digits.size()) * font.width, y, digits, colors);
+}
+
+// Behind the result, as the arcade has it: the player's two blueprints, the tank from the front and from its side (set "recfaces"), as the faces of a
+// cube that turns to the left around an upright axis, seen from in front, a face every kCubeQuarter frames, at an even speed. The face going away
+// narrows to the left as the next one comes in at the right, each as wide as its side of the cube shows, the cube's middle in the canvas's.
+// Without the set, the records' back.
+constexpr int kCubeQuarter = 132;  // 2.2 seconds, as a face takes to go by in the player's video of the arcade.
+
+void draw_cube_back(int frames) {
+    const Font* faces = back_set("recfaces");
+    if (faces == nullptr || faces->pixels.size() < static_cast<std::size_t>(faces->width) * faces->height * 2u) {
+        records_back();
+        return;
+    }
+    fill(0, 0, kWidth, kHeight, kDraws);
+    const int width = faces->width, height = faces->height, top = (kHeight - height) / 2;
+    const int turn = frames / kCubeQuarter;
+    const double angle = (frames % kCubeQuarter) * 1.5707963267948966 / kCubeQuarter, half = width / 2.0, middle = kWidth / 2.0;
+    const double left = middle - half * (std::cos(angle) + std::sin(angle)), seam = middle + half * (std::cos(angle) - std::sin(angle));
+    const double right = middle + half * (std::cos(angle) + std::sin(angle));
+    const auto face = [&](int which) { return faces->pixels.data() + static_cast<std::size_t>(which % 2) * width * height; };
+    // Each column of the canvas takes the column of its face that falls on it.
+    for (int x = std::max(0, static_cast<int>(std::floor(left))); x < std::min(kWidth, static_cast<int>(std::ceil(right))); ++x) {
+        const double at = x + 0.5;
+        if (at < left || at >= right) continue;
+        const bool going = at < seam;
+        const double from = going ? left : seam, to = going ? seam : right;
+        if (to - from < 0.5) continue;
+        const int column = std::clamp(static_cast<int>((at - from) / (to - from) * width), 0, width - 1);
+        const std::uint16_t* pixels = face(going ? turn : turn + 1);
+        for (int row = 0; row < height; ++row) {
+            const int y = top + row;
+            if (y < 0 || y >= kHeight) continue;
+            const std::uint16_t color = pixels[row * width + column];
+            if (color & kDraws) g_picture[y][x] = color;
+        }
+    }
+}
+
+// The list, from Base Camp: its rows come one by one from the first, each kRecordEvery frames.
+constexpr int kRecordsTitleY = 8, kRecordsFirstY = 32, kRecordsApart = 17, kRecordEvery = 5;
+constexpr int kRecordsPlaceRight = 74, kRecordsScoreRight = 232, kRecordsInitialsX = 248;
+bool g_records_open = false;
+int g_records_frames = 0;
+int g_records_turn = 0;  // Frames since it opened, for its back, which turns as the result's does.
+
+void open_records() {
+    read_records();
+    g_records_open = true;
+    g_records_frames = 0;
+    g_records_turn = 0;
+}
+
+void records_step() {
+    ++g_records_frames;
+    ++g_records_turn;
+    const bool all_shown = g_records_frames >= kRecordCount * kRecordEvery;
+    if ((g_pressed & (kA | kB | kStart)) == 0) return;
+    // A button shows the rest at once, and then closes.
+    if (!all_shown) {
+        g_records_frames = kRecordCount * kRecordEvery;
+        return;
+    }
+    g_records_open = false;
+    g_wait_release = true;
+}
+
+void draw_records() {
+    draw_cube_back(g_records_turn);
+    write_centered(g_big, kWidth / 2, kRecordsTitleY, kRecordsTitle);
+    const int shown = std::min(kRecordCount, g_records_frames / kRecordEvery + 1);
+    for (int i = 0; i < shown; ++i) {
+        const Record& record = g_records[static_cast<std::size_t>(i)];
+        const int y = kRecordsFirstY + i * kRecordsApart;
+        // The one just written blinks in yellow.
+        const Colors* colors = i == g_newest_record && (g_records_frames / 16) % 2 == 0 ? &g_yellow : nullptr;
+        draw_place(i, kRecordsPlaceRight, y, colors);
+        draw_digits_right(g_big, kRecordsScoreRight, y, std::to_string(record.score), colors);
+        write(g_big, kRecordsInitialsX, y, initials_of(record.initials), colors);
+    }
+    draw_hints(kWidth / 2, kHintsY, {{kBitB, "BACK"}});
+}
+
+// ----- The final result, as the arcade has it: after the last mission's tally, before the ending, and with the arcade's rules after the game over too,
+// on to Base Camp. The scene's actor goes from the ending's first frame, in the dark (0x080059A9), to its start (0x080059CD), which fades in, starts
+// song 15 and the actor that shows it all. That start is replaced by nothing while this screen is up, so the game waits in the dark, and when it is
+// over the start runs as always. After a game over it is Mission Failed's menu that waits, as it gets no buttons, and then gets Back to camp.
+constexpr std::uint32_t kEndingStarts = 0x080059CCu, kSceneEndingStart = 0x080059CDu;
+enum class ResultKind { Ending, GameOver };
+ResultKind g_result_kind = ResultKind::Ending;
+const char* result_title() { return g_result_kind == ResultKind::Ending ? "MISSION ALL CLEAR!" : "GAME OVER"; }
+// Its music is the title's, song 0, started as the scenes start theirs: 0x08002DCC keeps its number at 0x03001990 for the fade that ends it.
+constexpr std::uint32_t kStartSong = 0x08002DCCu, kTitleSong = 0u, kCallReturns = 0xF0000001u;
+
+// A call to the game's code with one argument, which comes back here: only from a hook in the game's logic.
+void call_with(std::uint32_t function, std::uint32_t argument) {
+    const ArmCpuState saved = g_cpu;
+    g_cpu.R[0] = argument;
+    g_cpu.R[14] = kCallReturns;
+    g_cpu.R[15] = function;
+    runtime_call_push_return(kCallReturns);
+    runtime_dispatch(function);
+    runtime_call_cancel_return(kCallReturns);
+    g_cpu = saved;
+}
+// The letters of a name, in order, and how long one has to write it.
+constexpr const char kLetters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ.!? ";
+constexpr int kLetterCount = static_cast<int>(sizeof(kLetters)) - 1;
+constexpr int kEntryFrames = 30 * 60;
+// Its times, in frames of 60 a second, measured in the player's video of the arcade: the title a letter at a time, then each line, its number running
+// for a while before it stops on its own, then the place and the letters, and at the end a second to see it and the fade out.
+constexpr int kResultFadeIn = 20, kTitleLetterEvery = 3, kResultLineGap = 30, kNumberRuns = 40, kResultHold = 60, kResultFadeOut = 30;
+
+enum class Result { Idle, Showing, Done };
+Result g_result = Result::Idle;
+int g_result_frames = 0, g_result_finished = -1;
+struct Entry {
+    bool plays = false;
+    msa::RunResult run{};
+    int place = -1;
+    std::string initials;
+    int slot = 0, letter = 0, frames = 0;
+    bool done = false;
+};
+Entry g_entries[2];
+int g_entering = 0;  // Who writes now: one at a time, as in the menus anyone's pad is the first one's.
+
+int result_title_end() { return kResultFadeIn + static_cast<int>(std::string(result_title()).size()) * kTitleLetterEvery; }
+int result_line_at(int line) { return result_title_end() + kResultLineGap * (line + 1) + (line >= 2 ? kNumberRuns : 0) + (line >= 3 ? kNumberRuns : 0); }
+int result_entry_at() { return result_line_at(4) + kResultLineGap; }
+
+bool start_result(ResultKind kind) {
+    if (!msa::feature_on("score") || !g_art) return false;
+    g_result_kind = kind;
+    for (int who = 0; who < 2; ++who) {
+        Entry& entry = g_entries[who];
+        entry = Entry{};
+        if (!msa::run_result(who, &entry.run)) return false;
+        entry.plays = who == 0 || entry.run.score != 0u;
+    }
+    // Both places, as they will be: the better score goes in first, and pushes the other one down if it is ahead of it.
+    read_records();
+    const int better = g_entries[1].plays && g_entries[1].run.score > g_entries[0].run.score ? 1 : 0;
+    g_entries[better].place = record_place(g_entries[better].run.score);
+    if (g_entries[1 - better].plays) {
+        int place = record_place(g_entries[1 - better].run.score);
+        if (place >= 0 && g_entries[better].place >= 0 && g_entries[better].place <= place) ++place;
+        g_entries[1 - better].place = place < kRecordCount ? place : -1;
+    }
+    for (Entry& entry : g_entries) entry.done = entry.place < 0;
+    g_entering = g_entries[0].done ? 1 : 0;
+    g_result = Result::Showing;
+    g_result_frames = 0;
+    g_result_finished = -1;
+    call_with(kStartSong, kTitleSong);
+    std::fprintf(stderr, "[msa] records: result after the %s, first %u (place %d), second %u (place %d)\n", kind == ResultKind::Ending ? "ending" : "game over", g_entries[0].run.score, g_entries[0].place, g_entries[1].plays ? g_entries[1].run.score : 0u,
+                 g_entries[1].plays ? g_entries[1].place : -1);
+    return true;
+}
+
+// The ending's start waits for this screen.
+bool ending_starts(std::uint32_t, ArmCpuState* cpu) {
+    if (g_result == Result::Done) return false;
+    if (g_result == Result::Idle && !start_result(ResultKind::Ending)) {
+        g_result_kind = ResultKind::Ending;
+        g_result = Result::Done;
+        return false;
+    }
+    msa::guest_return(cpu);
+    return true;
+}
+
+void finish_entry(Entry& entry) {
+    entry.initials = initials_of(entry.initials);
+    entry.done = true;
+}
+
+void entry_step(Entry& entry) {
+    ++entry.frames;
+    const int keys = g_repeated;
+    if (keys & (kRight | kUp)) entry.letter = (entry.letter + 1) % kLetterCount;
+    if (keys & (kLeft | kDown)) entry.letter = (entry.letter + kLetterCount - 1) % kLetterCount;
+    if (g_pressed & kA) {
+        entry.initials += kLetters[entry.letter];
+        if (static_cast<int>(entry.initials.size()) >= kInitials) finish_entry(entry);
+    } else if ((g_pressed & kB) && !entry.initials.empty()) {
+        // Back to the last letter, chosen again.
+        const char last = entry.initials.back();
+        entry.initials.pop_back();
+        for (int i = 0; i < kLetterCount; ++i) {
+            if (kLetters[i] == last) entry.letter = i;
+        }
+    } else if ((g_pressed & kStart) || entry.frames >= kEntryFrames) {
+        if (!(g_pressed & kStart) || entry.initials.size() < static_cast<std::size_t>(kInitials)) entry.initials += kLetters[entry.letter];
+        finish_entry(entry);
+    }
+}
+
+void result_step() {
+    ++g_result_frames;
+    // A hurries the lines to the letters.
+    if (g_result_frames < result_entry_at() && (g_pressed & kA)) {
+        g_result_frames = result_entry_at();
+        g_pressed = g_repeated = 0;
+    }
+    if (g_result_frames < result_entry_at() || g_result_finished >= 0) return;
+    if (g_entering < 2 && !g_entries[g_entering].done) {
+        entry_step(g_entries[g_entering]);
+        if (!g_entries[g_entering].done) return;
+        g_pressed = g_repeated = 0;
+    }
+    while (g_entering < 2 && (g_entries[g_entering].done || !g_entries[g_entering].plays)) ++g_entering;
+    if (g_entering < 2) return;
+    // All written: in the table, the better one first, and the run is over.
+    const int better = g_entries[1].plays && g_entries[1].run.score > g_entries[0].run.score ? 1 : 0;
+    int newest = -1;
+    for (const int who : {better, 1 - better}) {
+        const Entry& entry = g_entries[who];
+        if (!entry.plays || entry.place < 0) continue;
+        add_record(entry.run.score, entry.initials);
+        if (who == 0 || newest < 0) newest = g_newest_record;
+    }
+    g_newest_record = newest;
+    if (newest >= 0) save_records();
+    msa::run_over();
+    g_result_finished = g_result_frames;
+}
+
+// Dark at its start and end: 16 is as it is.
+void dim_picture(int level) {
+    if (level >= 16) return;
+    for (int row = 0; row < kHeight; ++row) {
+        for (int column = 0; column < kWidth; ++column) {
+            const std::uint16_t color = g_picture[row][column];
+            g_picture[row][column] = static_cast<std::uint16_t>(kDraws | ((color & 31u) * level >> 4) | ((color >> 5 & 31u) * level >> 4) << 5 | ((color >> 10 & 31u) * level >> 4) << 10);
+        }
+    }
+}
+
+// A number that runs before it stops on its own.
+std::string running_number(int line, std::uint32_t value) {
+    const int frames = g_result_frames - result_line_at(line);
+    if (frames >= kNumberRuns) return std::to_string(value);
+    const std::uint32_t mixed = static_cast<std::uint32_t>(g_result_frames / 2 * 2654435761u + static_cast<unsigned>(line) * 40503u);
+    return std::to_string((mixed >> 7) % 1000u);
+}
+
+void draw_result_column(int who, int x, int width) {
+    const Entry& entry = g_entries[who];
+    const int right = x + width;
+    const auto at = [&](int line) { return g_result_frames >= result_line_at(line); };
+    if (at(0)) write(g_tall, x + 8, 50, who == 0 ? "1P RESULT" : "2P RESULT", g_entering == who && g_result_frames >= result_entry_at() && !entry.done ? &g_yellow : nullptr);
+    if (at(1)) {
+        write(g_tall, x, 78, "CONTINUE");
+        draw_digits_right(g_tall, right, 78, running_number(1, entry.run.continues));
+    }
+    if (at(2)) {
+        write(*g_white, x, 102, "RECAPTURED");
+        write(*g_white, x, 110, "PRISONER");
+        draw_digits_right(g_tall, right, 102, running_number(2, entry.run.prisoners));
+    }
+    if (at(3)) {
+        write(g_tall, x, 132, "SCORE");
+        draw_digits_right(g_tall, right, 132, std::to_string(entry.run.score));
+    }
+    if (g_result_frames < result_entry_at() || entry.place < 0) return;
+    draw_place(entry.place, x + 40, 160);
+    // The letters written, and the one being chosen, blinking in yellow.
+    const int letters_x = x + 56;
+    write(g_big, letters_x, 160, entry.initials);
+    if (!entry.done && g_entering == who) {
+        const char shown = kLetters[entry.letter] == ' ' ? '_' : kLetters[entry.letter];
+        write(g_big, letters_x + static_cast<int>(entry.initials.size()) * g_big.width, 160, std::string(1, shown), (entry.frames / 8) % 2 == 0 ? &g_yellow : nullptr);
+    }
+}
+
+void draw_result() {
+    draw_cube_back(g_result_frames);
+    const std::string title(result_title());
+    const int letters = std::clamp((g_result_frames - kResultFadeIn) / kTitleLetterEvery + 1, 0, static_cast<int>(title.size()));
+    write(g_big, (kWidth - static_cast<int>(title.size()) * g_big.width) / 2, 10, title.substr(0, static_cast<std::size_t>(letters)));
+    if (g_entries[1].plays) {
+        draw_result_column(0, 16, 136);
+        draw_result_column(1, 168, 136);
+    } else {
+        draw_result_column(0, 88, 144);
+    }
+    const bool writing = g_result_frames >= result_entry_at() && g_result_finished < 0 && g_entering < 2;
+    if (writing) {
+        const int left = std::max(0, (kEntryFrames - g_entries[g_entering].frames + 59) / 60);
+        char time[16];
+        std::snprintf(time, sizeof(time), "TIME %02d", left);
+        draw_digits_right(g_tall, kWidth - 16, 186, time);
+        draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}, {kBitStart, "END"}});
+    }
+    int level = std::min(16, g_result_frames * 16 / kResultFadeIn);
+    if (g_result_finished >= 0) {
+        const int after = g_result_frames - g_result_finished - kResultHold;
+        if (after > 0) level = std::max(0, 16 - after * 16 / kResultFadeOut);
+    }
+    dim_picture(level);
+}
+
+// When its fade out is over, the ending goes on.
+bool result_over() {
+    return g_result_finished >= 0 && g_result_frames - g_result_finished >= kResultHold + kResultFadeOut;
+}
+
+constexpr const char* kCampItems[] = {"MISSION", "CARD", "PRISONER", "SAVE", "OPTION", "RECORDS", "QUIT"};
+// OPTION and RECORDS are this port's, between the game's SAVE and QUIT.
+constexpr int kCampShown = 7, kCampOptionRow = 4, kCampExtras = 2, kCampGameRows = 5;
 constexpr std::uint32_t kCampTitleId = 0x157u, kCampButtonsId = 0x156u, kCampBarId = 0x159u;
 // On the game's picture: its buttons, 24 apart, each with its end, which reaches the panel when it is the one chosen, and the middle of what is written on it.
 constexpr int kCampButtonsY = 44, kCampButtonsEvery = 24, kCampButtonWidth = 112, kCampButtonHeight = 16, kCampLabelMiddle = 48;
@@ -1277,7 +1737,7 @@ constexpr int kCampBarX = 104, kCampBarY = 144, kCampBarHalf = 64, kCampBarHeigh
 constexpr int kCampCursorX = 104, kCampCursorY = 20, kCampCursorWidth = 128, kCampCursorHeight = 24, kCampCursorSeam = 170;
 // On the canvas. The player's back has a frame around its machinery, 6 thick, from 1,38 to 317,189, under a dark band for the title: the buttons go
 // inside it, and the panel takes its top, its right side and its bottom, with its own frame over the picture's.
-constexpr int kCampLeft = 8, kCampTitleY = 6, kCampFirstButton = 50, kCampButtonsApart = 22;
+constexpr int kCampLeft = 8, kCampTitleY = 6, kCampFirstButton = 46, kCampButtonsApart = 20;
 constexpr int kCampPanelX = kCampLeft + kPanelX, kCampPanelY = 38, kCampPanelWidth = kWidth - 2 - kCampPanelX, kCampPanelHeight = 152;
 constexpr int kCampPanelMiddle = kCampPanelX + kCampPanelWidth / 2;
 constexpr int kCampListFirst = 30, kCampListApart = 22;
@@ -1285,11 +1745,12 @@ constexpr int kCampListFirst = 30, kCampListApart = 22;
 constexpr int kCampCardName = 4, kCampCardFrom = 24, kCampCardRows = 80, kCampCardDown = 20, kCampCardLine = 15;
 
 // The step of the list, 0x08025320: its cursor at data +0xC, 0 to 4, moves by what is held (0x080252A0) when the count at +0xE is 0, to 3 after each move, with
-// sound 0x51, and A opens the item. Before it: on the way from SAVE down or from QUIT up, the move is held back and the options are what is chosen, and from there
-// the game gets its move only if its cursor is not yet on the row gone to. A there opens the options, and the game's item gets no button.
+// sound 0x51, and A opens the item. Before it: on the way from SAVE down or from QUIT up, the move is held back and this port's rows are what is chosen,
+// OPTION and RECORDS, and from the last of them the game gets its move only if its cursor is not yet on the row gone to. A on one opens it, and the game's
+// item gets no button.
 constexpr std::uint32_t kCampList = 0x08025320u, kCampWait = 0xEu, kPlaySong = 0x08071FA8u, kCursorSound = 0x51u, kReturnsHere = 0xF0000001u;
 constexpr int kCampSave = 3, kCampQuit = 4, kCampMoveWait = 4;
-bool g_camp_on_options = false, g_camp_asks_options = false;
+int g_camp_extra = 0, g_camp_asks = 0;  // Which of this port's rows is chosen, 1 OPTION and 2 RECORDS, or 0; and which one A opens.
 
 void write_half(std::uint32_t addr, std::uint32_t value) {
     const std::uint32_t word = addr & ~3u, shift = (addr & 2u) * 8u;
@@ -1316,17 +1777,23 @@ void camp_list(std::uint32_t) {
         write_half(data + kCampWait, static_cast<std::uint32_t>(kCampMoveWait));
         play_song(kCursorSound);
     };
-    if (!g_camp_on_options) {
+    if (g_camp_extra == 0) {
         if (free_to_move && ((down && cursor == kCampSave) || (up && cursor == kCampQuit))) {
-            g_camp_on_options = true;
+            g_camp_extra = down ? 1 : kCampExtras;
             moved_here();
         }
         return;
     }
-    if (msa::read16(kNewButtons) & kA) g_camp_asks_options = true;
+    if (msa::read16(kNewButtons) & kA) g_camp_asks = g_camp_extra;
     msa::write32(kNewButtons, msa::read32(kNewButtons) & ~static_cast<std::uint32_t>(kA | kB | kLeft | kRight));
     if (!free_to_move || (!up && !down)) return;
-    g_camp_on_options = false;
+    const int next = g_camp_extra + (down ? 1 : -1);
+    if (next >= 1 && next <= kCampExtras) {
+        g_camp_extra = next;
+        moved_here();
+        return;
+    }
+    g_camp_extra = 0;
     if (cursor == (up ? kCampSave : kCampQuit)) moved_here();
 }
 
@@ -1403,13 +1870,13 @@ void draw_base_camp(std::uint32_t list) {
     if (sheet_of(kPanelPalette).any) put_panel(kCampPanelX, kCampPanelY, kCampPanelWidth, kCampPanelHeight);
     draw_camp_title();
     const Sheet& buttons = sheet_of(kCampButtonsId);
-    // Each button is the game's own of its row, and the one chosen the game's chosen one, whichever row it is on: the options' has none of its own, and
-    // while it is the one chosen the game's is drawn as one that is not.
+    // Each button is the game's own of its row, and the one chosen the game's chosen one, whichever row it is on: OPTION and RECORDS have none of their
+    // own, and while one of them is the one chosen the game's is drawn as one that is not.
     const int cursor = std::min<int>(msa::read16(list + kCampCursor), kCampGameRows - 1), not_chosen = (cursor + 1) % kCampGameRows;
     for (int i = 0; i < kCampShown; ++i) {
         const int y = kCampFirstButton + i * kCampButtonsApart;
-        const int own = i < kCampOptionRow ? i : i == kCampOptionRow ? -1 : i - 1;
-        const bool chosen = g_camp_on_options ? i == kCampOptionRow : own == cursor;
+        const int own = i < kCampOptionRow ? i : i < kCampOptionRow + kCampExtras ? -1 : i - kCampExtras;
+        const bool chosen = g_camp_extra != 0 ? i == kCampOptionRow + g_camp_extra - 1 : own == cursor;
         const int from = chosen ? cursor : own >= 0 && own != cursor ? own : not_chosen;
         put(buttons, 0, kCampButtonsY + from * kCampButtonsEvery, kCampButtonWidth, kCampButtonHeight, kCampLeft, y);
         if (buttons.any) write_centered(*g_white, kCampLeft + kCampLabelMiddle, y + 4, kCampItems[i]);
@@ -1492,15 +1959,41 @@ void draw_failed_scene() {
     else draw_framed("backfile");
 }
 
+// With the arcade's rules there is no continue there: the game over picture for a while, then the result, and Base Camp. failed_menu, before the
+// menu's step (0x080058E4, the scene's actor in r0), starts the result, and once it is over writes Back to camp in its cursor and A in the new buttons,
+// so the game goes on as if it was chosen.
+constexpr std::uint32_t kFailedMenuStep = 0x080058E4u, kFailedBackToCamp = 1u;
+// The game over's picture stays until its music, song 14, has ended, the file's if it has one, and a moment more, or at most kGameOverLongest.
+constexpr int kGameOverHold = 60, kGameOverQuiet = 30, kGameOverLongest = 20 * 60;  // Frames in the menu's state, after the 64 steps of its letters.
+int g_failed_frames = 0, g_failed_quiet = 0;
+
+bool arcade_game_over() {
+    return msa::feature_on("arcade_life") && msa::feature_on("score");
+}
+
+void failed_menu(std::uint32_t) {
+    if (!arcade_game_over()) return;
+    const bool waited = g_failed_frames >= kGameOverHold && (g_failed_quiet >= kGameOverQuiet || g_failed_frames >= kGameOverLongest);
+    if (g_result == Result::Idle && waited && !start_result(ResultKind::GameOver)) {
+        g_result_kind = ResultKind::GameOver;
+        g_result = Result::Done;
+    }
+    if (g_result != Result::Done || g_result_kind != ResultKind::GameOver || g_result_finished < 0) return;
+    write_half(msa::read32(g_cpu.R[0] + kActorData) + kFailedCursor, kFailedBackToCamp);
+    msa::write32(kNewButtons, msa::read32(kNewButtons) | kA);
+}
+
 void draw_mission_failed(std::uint32_t data) {
     if (back_set("backover") != nullptr) {
         menu_back("backover");
+        if (arcade_game_over()) return;
         write_failed_choices(data, kOverChoicesY, kOverChoicesApart);
         draw_hints(kWidth / 2, kOverHintY, {{kBitA, "OK"}});
         return;
     }
     constexpr int kFailedWidth = 160, kFailedHeight = 56;
     draw_framed("backfile");
+    if (arcade_game_over()) return;
     const int x = (kWidth - kFailedWidth) / 2, y = 118;
     fill(x + 1, y + 1, kFailedWidth - 2, kFailedHeight - 2, rgb(0x101010u));
     put_frame(x, y, kFailedWidth, kFailedHeight);
@@ -1600,6 +2093,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     const std::uint32_t auto_fire = msa::setting("game.auto_fire") == "1" ? 1u : 0u;
     if (msa::read8(kAutoFire) != auto_fire) write_byte(kAutoFire, auto_fire);
     keep_difficulty();
+    keep_window();
     read_host_buttons();
     const bool in_level = msa::read32(kManagerState) != kFreeActor;
     std::uint32_t state = 0u, data = 0u;
@@ -1620,35 +2114,60 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         g_until_released = g_wait_release = true;
     }
     if (g_options_open && !paused && menu != Screen::FileSelect && menu != Screen::BaseCamp) g_options_open = false;
-    if (menu != Screen::BaseCamp) g_camp_on_options = g_camp_asks_options = false;
+    if (menu != Screen::BaseCamp) g_camp_extra = g_camp_asks = 0, g_records_open = false;
+    // The final result, while the ending's start waits for it. A state loaded from somewhere else ends it.
+    const std::uint32_t scene = msa::read32(kSceneActor + kActorState);
+    const bool in_failed = scene >= kSceneFailed && scene <= kSceneFailedEnd;
+    g_failed_frames = scene == kMissionFailedMenu ? g_failed_frames + 1 : 0;
+    g_failed_quiet = scene == kMissionFailedMenu && !msa::music_heard() ? g_failed_quiet + 1 : 0;
+    const bool by_ending = g_result_kind == ResultKind::Ending;
+    if (g_result == Result::Showing && scene != (by_ending ? kSceneEndingStart : kMissionFailedMenu)) g_result = Result::Idle;
+    if (g_result == Result::Done && !(by_ending ? scene >= kSceneEndingFirst && scene <= kSceneEndingLast : in_failed)) g_result = Result::Idle;
+    const bool result_up = g_result == Result::Showing;
+    // After a game over's result, dark until Base Camp, where the game would show its picture of it again as it fades out.
+    const bool result_dark = g_result == Result::Done && !by_ending && g_result_finished >= 0;
 
-    if (g_options_open) {
+    if (result_up) {
+        result_step();
+        if (result_over()) g_result = Result::Done;
+    } else if (g_options_open) {
         options_step();
+    } else if (g_records_open) {
+        records_step();
     } else if (g_pause_open && g_pause_order < 0) {
         pause_step();
     } else if (menu == Screen::FileSelect && state == kFileList && (g_pressed & kA) && msa::read8(data + kFileCursor) == kFileOption) {
         open_section(0);
         open_options();
-    } else if (g_camp_asks_options) {
+    } else if (g_camp_asks != 0) {
         // The game saw that button first, and it may be new here only on the next frame.
-        open_section(0);
-        open_options();
+        if (g_camp_asks == 1) {
+            open_section(0);
+            open_options();
+        } else {
+            open_records();
+        }
         g_wait_release = true;
     }
-    g_camp_asks_options = false;
+    g_camp_asks = 0;
 
-    g_capture = g_options_open || g_pause_open || g_until_released;
+    // Screens of this port's own, over all of the game's.
+    const bool own_screen = g_options_open || g_records_open || result_up || result_dark;
+    g_capture = own_screen || g_pause_open || g_until_released;
     const bool continuing = msa::continue_on_screen();
-    g_showing = g_options_open || g_pause_open || menu != Screen::None || continuing;
-    g_use_fade = !g_pause_open && !g_options_open && !continuing && menu != Screen::Logos;
+    g_showing = own_screen || g_pause_open || menu != Screen::None || continuing;
+    g_use_fade = !g_pause_open && !own_screen && !continuing && menu != Screen::Logos;
     // These have art of their own all over, and the rest of the canvas stays as it is around it.
-    msa::set_canvas_open(menu != Screen::None);
+    msa::set_canvas_open(menu != Screen::None || result_up || result_dark);
     if (!g_showing) return;
     // Out of the levels a screen can come with no fade, as the map of the missions does, on a step that sends no colors: the fade is read as it is now.
     if (!in_level) palettes_sent(0u);
     clear_picture();
     bool whole_soldier_select = false;  // The player's picture of that screen, in front of all the game's.
-    if (g_options_open) draw_options();
+    if (result_up) draw_result();
+    else if (result_dark) fill(0, 0, kWidth, kHeight, kDraws);
+    else if (g_options_open) draw_options();
+    else if (g_records_open) draw_records();
     else if (g_pause_open) draw_pause();
     else if (menu == Screen::FileSelect) draw_file_select(state, data);
     else if (menu == Screen::BaseCamp) draw_base_camp(data);
@@ -1659,12 +2178,13 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     else if (menu == Screen::SoldierSelect && draw_soldier_select()) whole_soldier_select = true;
     else if (menu != Screen::None) menu_back(menu == Screen::Title ? "backtitl" : "backfile");
     // Without that picture Soldier Select's art is at the back, with the game's faces and frames over it. The title's logo is part of its art.
-    g_key = g_options_open || whole_soldier_select ? 0 : menu == Screen::SoldierSelect ? kKeyOverTheBack : menu == Screen::Title ? kKeyBehindAll : 0;
+    g_key = own_screen || whole_soldier_select ? 0 : menu == Screen::SoldierSelect ? kKeyOverTheBack : menu == Screen::Title ? kKeyBehindAll : 0;
+    if (own_screen || g_pause_open) return;
     // Beside the arcade's PUSH START, which goes from 120 to 198 and from row 150 to 163.
-    if (continuing && !g_options_open && !g_pause_open) draw_button(kBitStart, 202, 149);
-    if (!g_options_open && !g_pause_open && menu == Screen::SoldierSelect && !whole_soldier_select) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
-    if (!g_options_open && !g_pause_open && menu == Screen::Title) draw_hints(kWidth / 2, kHintsY, {{kBitStart, "START"}});
-    if (!g_options_open && !g_pause_open && menu == Screen::Framed && state == kSceneMap) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
+    if (continuing) draw_button(kBitStart, 202, 149);
+    if (menu == Screen::SoldierSelect && !whole_soldier_select) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
+    if (menu == Screen::Title) draw_hints(kWidth / 2, kHintsY, {{kBitStart, "START"}});
+    if (menu == Screen::Framed && state == kSceneMap) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
 }
 
 // "MSAI", u32 sets. A set: 8 bytes of name, u16 width, u16 height, u32 pictures, then their u16 pixels, with 0x8000 where they draw.
@@ -1715,6 +2235,8 @@ void install() {
     msa::before(kSendPalettes, palettes_sent);
     msa::before(kFileRows, file_rows);
     msa::before(kCampList, camp_list);
+    msa::replace("interface_ending", kEndingStarts, ending_starts);
+    msa::before(kFailedMenuStep, failed_menu);
     msa::before(kDifficultyWritten, difficulty_written);
     g_next_painter = gba::g_ws_obj_paint_row;
     gba::g_ws_obj_paint_row = paint_row;

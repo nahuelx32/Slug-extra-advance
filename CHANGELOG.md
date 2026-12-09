@@ -21,7 +21,57 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Two players: on coming back from the side room of Mission 4 part 1, the second one lands on a ledge that the first one falls past, 224 rows above it, so the first one is left out until it comes up with its Start or the 8 seconds. In a part that starts with a scene (Mission 3 part 5) the second one walks on the same spot as the first one until the scene ends. Those two are measured, and left as they are. Who comes back during the air battle, after running out of lives, has no plane, and would wait at the bottom of the view until the battle ends: that one only from reading the code.
 - An enemy that takes a hit flashes in one flat reddish brown, all of it, as the tank of Mission 2 part 0 and the enemy planes do. It comes with the game, with one player and all the features that touch pictures off (palette `039`, all its colors the same). It may be colored through `palettes.txt`, not tried. The dark circle and the white one at a missile's impact are something else: the first two frames of the normal explosion in the player's sheet of the Neo Geo, and they are not there with `sprite_art` off.
 - Limits of the GBA that are left, read from the ROM and not reached in play so far: 64 targets at once in the hit grid, so past that one cannot be hit until another goes (`0x0805E6B2`), and 32 rotating sprites at once. Those added past the GBA's have their own ends: 256 actors, 160 blocks of tiles, 22 actors with vehicles' tiles, 1024 sprites in a step and 64 palettes.
-- Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. The player has not said about the rest of what came after that.
+- The final result: with two players the second one writes after the first one, not at the same time as the arcade.
+- Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
+
+## 2026-12-09
+
+### The game over waits for its music, and the result's back turns as a cube
+
+- After a game over with the arcade's rules, its picture now stays until its music has ended, the game's song and the player's file, and half a second more, before the result comes: about 9.5 seconds from the picture's start, where it was about 4. At most 20 seconds in its menu.
+- Behind the result and its letters, the player's two blueprints, the tank from the front and from its side, are the faces of a cube that turns to the left, as the arcade's: the face going away narrows to the left as the next comes in at the right, a face every 2.2 seconds, as long as it takes one to go by in the player's video of the arcade, at an even speed and with nothing else on it. The records' list in Base Camp turns the same way, from its first face each time it opens, as the player asked after seeing it.
+- Why: the player asked for the game over to last until its music ends, and for the back to turn as the arcade's does while the letters are written.
+- Measured on the windowed path with no window, in real time, through its observe port, from a level with the byte that ends a mission: the picture from 1.2 seconds, its menu at 4.4, the game's song 14 over at 10.2, and the result with song 0 at 10.7; pictures of the back every 0.4 seconds, from the front face through the turn to the side one. The list's back in pictures as it opens, turning. Not played.
+
+### High scores after a game over, the title's music, and the player's blueprints behind them
+
+- With the arcade's rules there is no continue at Mission Failed: its picture shows for a moment with no choices, then the result with its initials, as after the ending, under the title GAME OVER, and then Base Camp. The game's own Back to camp is chosen for the player, and the card the game gives on going back comes as always.
+- While the result is up the title's music plays, song 0, from the player's file as the rest. On the ending's side its song starts after it, as before.
+- CONTINUE in the result is now the credits each one used in the whole run, with no limit: before it was the count the score keeps for its points, which stops at 9. The prisoners are those of all the missions won, and the score the run's.
+- The player's `art/pantalla de creditos.png`, their two blueprints, is behind the result and the records: the canvas takes it from 8, 22, so the left one is whole and the right one starts at the right side, as the arcade's screen has them. The tool now also looks in `art/` for the menus' backs, and can take a window of a larger picture.
+- With the game's own rules nothing changes there: Mission Failed keeps its two choices, and a game over starts the score from 0 at once.
+- Why: the player left that picture and said which music goes there, and asked for the name after a game over too, with no continue in the arcade's mode, and for the count to be the credits used.
+- Measured with no window, by the debug port: from a level with 654,321, 3 credits used and 7 prisoners, the byte that ends a mission: Mission Failed with song 14, a second after its menu the result with song 0, ZZZ written and put first, its menu taking Back to camp, and on to Base Camp with all at 0. From the final battle's tally, the result with song 0 two frames after the ending's dark frame, and song 15 as the ending starts. The back in pictures. Not played.
+
+### High scores: the final result with initials, and RECORDS in Base Camp
+
+- After the final boss's tally, before the ending, a screen of its own, as the arcade has it: its title a letter at a time, then each one's result, the continues taken, the prisoners freed in the missions won and the score, the first two numbers running before they stop. If the score makes the table, its place shows, as 8TH, and three letters are written: left and right (or up and down) choose one, OK takes it, BACK goes back one, Start ends there. 30 seconds for it, and the time runs out with the letter chosen. A second before that, OK takes the lines to the letters at once. Then a second to see it, a fade, and the ending as before.
+- With two players, the second one's column is beside the first one's, and each writes in turn, as in the menus any pad is the first one's.
+- The table: the ten best, best first, kept in `saves/records.ini` next to the save, a line each, the score and the letters. Before anyone makes one it has the two soldiers from 500,000 down.
+- Base Camp has a RECORDS row, between OPTION and QUIT: the table, its rows coming one by one from the first, and the place last written blinking in yellow. OK shows them all at once, and then OK or BACK goes back. The buttons are a little closer together, for seven.
+- Leaving a mission and going back to Base Camp, by the pause or by Mission Failed, starts the score from 0, with the continues and prisoners. After a mission won it goes on, as when the game's own rules go through Base Camp. Once the result is written the run is over and starts from 0 too.
+- Behind both screens the map's picture, darker. A picture of the player's, `art/sprites/records.png`, 320 by 224, would take its place.
+- Why: the player asked for the arcade's screen at the end, to write initials, and a place in the main menu to see the table, to end the arcade part.
+- Measured with no window, from the state of the player's final battle's tally (score 171,702, 2 continues), by the debug port: the result in pictures, CLA written with a B in the middle and put eighth, `records.ini` written, the scores at 0 as the ending starts, Start to Base Camp, the RECORDS row and its list coming in with CLA in yellow, and back. On the windowed path with no window, from the same state: the screen with the pad's hints, and the time running out with A. From a level by the pause's Back to camp: 12,345 at 0 at Base Camp, and kept with the run's flag of a mission won. Not played. The prisoners show 0 from that state, as its mission was won before it was saved: in a run they add up at each mission won.
+
+## 2026-11-29
+
+### The window stays as you left it
+
+- Alt+Return's choice is remembered: the game writes the window's mode to `settings.ini` when it changes, so the next start is as the last one ended. Before, each start went back to what the file said, and the hotkey had to be pressed again.
+- In the options, SYSTEM's `Window mode` and `Window size` change at once, where they waited for the next start. A size chosen in full screen is taken when it is a window again.
+- Alt+Return goes back to the last full screen mode the window had, so with exclusive chosen in the options it is exclusive again, and not borderless.
+- Why: the player asked for the choice to be remembered and to be in the options.
+- Measured with no window, on a copy of the settings: the hotkey from a window leaves `fullscreen = 1`, and twice leaves 0; started in exclusive, once leaves 0 and twice 2. Through the options, by a recording of buttons from Base Camp: borderless at once (the window's picture is the display's 1024 by 768), size 4 chosen there, back to a window, and the window's picture is 1280 by 896 with `fullscreen = 0` and `scale = 4` in the file. Not played: a real display's change of mode was not tried.
+
+### Only the last 10 sessions' recordings are kept
+
+- Each session in a window leaves a recording in `build/diagnostics/replays`, and nothing took old ones away: 250 sessions and 6.5 GB by now. At each start the game keeps the newest 10 and takes the rest away, in the background. `[debug] keep_sessions` in `settings.ini` says how many, and 0 keeps them all.
+- The first start after this takes away about 6 GB, so the folder may take a moment to shrink.
+- Bug and attack marks are apart, in their own folders, and stay until the player deletes them. A mark's own states are in its folder, but the segment of the recording it names goes with its session.
+- Tests with no window are not counted among the 10, and never clean the player's folder.
+- Why: the player asked for the last 10 to stay and the oldest to go.
+- Measured with no window on a folder of made-up sessions, 22 of them with tests and another exe's among them: the 10 newest of the player's stay, with the tests between them, the 7 older go, and a file that is not a recording stays. The player's own folder was not touched by it: it will be at their next start.
 
 ## 2026-11-20
 
