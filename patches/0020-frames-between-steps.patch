@@ -1,0 +1,75 @@
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index cabf627..ec1dd40 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -1700,17 +1700,23 @@ void draw_backdrop(Backend* b, const PresentationLayout& layout, int drawable_w,
+ }
+ 
+ // GBARECOMP_PRESENT_DUMP=file.bmp writes what one present drew, the window's own picture, for tests with no window: the present whose number is
+-// GBARECOMP_PRESENT_DUMP_AT, 600 if it is not said.
++// GBARECOMP_PRESENT_DUMP_AT, 600 if it is not said. GBARECOMP_PRESENT_DUMP_COUNT=n writes n in a row, each with its number before the extension.
+ void dump_present(Backend* b, int drawable_w, int drawable_h) {
+     static const char* path = std::getenv("GBARECOMP_PRESENT_DUMP");
+     if (path == nullptr || path[0] == '\0') return;
+     static const unsigned at = std::getenv("GBARECOMP_PRESENT_DUMP_AT") ? static_cast<unsigned>(std::atoi(std::getenv("GBARECOMP_PRESENT_DUMP_AT"))) : 600u;
+-    if (b->presents != at || drawable_w <= 0 || drawable_h <= 0) return;
++    static const unsigned count = std::getenv("GBARECOMP_PRESENT_DUMP_COUNT") ? static_cast<unsigned>(std::max(1, std::atoi(std::getenv("GBARECOMP_PRESENT_DUMP_COUNT")))) : 1u;
++    if (b->presents < at || b->presents >= at + count || drawable_w <= 0 || drawable_h <= 0) return;
++    std::string name(path);
++    if (count > 1u) {
++        const std::size_t dot = name.rfind('.');
++        name.insert(dot == std::string::npos ? name.size() : dot, "_" + std::to_string(b->presents));
++    }
+     SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, drawable_w, drawable_h, 24, SDL_PIXELFORMAT_BGR24);
+     if (surface == nullptr) return;
+-    if (SDL_RenderReadPixels(b->renderer, nullptr, SDL_PIXELFORMAT_BGR24, surface->pixels, surface->pitch) == 0) SDL_SaveBMP(surface, path);
++    if (SDL_RenderReadPixels(b->renderer, nullptr, SDL_PIXELFORMAT_BGR24, surface->pixels, surface->pitch) == 0) SDL_SaveBMP(surface, name.c_str());
+     SDL_FreeSurface(surface);
+-    std::fprintf(stderr, "host_window: present %u written to %s, %dx%d\n", at, path, drawable_w, drawable_h);
++    std::fprintf(stderr, "host_window: present %u written to %s, %dx%d\n", b->presents, name.c_str(), drawable_w, drawable_h);
+ }
+ 
+ // The presentation rectangle every present path uses, so touch mapping and
+diff --git a/src/runtime/runtime.cpp b/src/runtime/runtime.cpp
+index 0e6c2ed..c0f92d2 100644
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -140,6 +140,12 @@ uint8_t solar_host_brightness() {
+ 
+ // For a game that reads its buttons right after the vertical blank: see the present hook.
+ extern "C" { uint32_t g_runtime_late_input = 0; }
++// For a mod that draws the frames the game repeats as frames between its steps: at each present it is asked for the IO page to draw with, and
++// null shows the frame as the game drew it; after drawing with one, it is told so, to put back what it moved for it.
++extern "C" {
++const uint8_t* (*g_runtime_between_begin)(const uint8_t* io) = nullptr;
++void (*g_runtime_between_end)(void) = nullptr;
++}
+ // For mods: the window's mode, 0 a window, 1 borderless and 2 exclusive full screen, and its size in a window, both -1 with no
+ // window; and the mode and the size a mod asks for, -1 for none, taken at the next pump.
+ extern "C" {
+@@ -4620,7 +4626,11 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                          fast_forward_multiplier) == 0);
+                 if (present_frame) {
+                     const bool view_changed = sync_resize_driven_view();
+-                    if (ppu.has_latched_framebuffer() && !view_changed) {
++                    const uint8_t* between_io = !view_changed && g_runtime_between_begin ? g_runtime_between_begin(bus.io().raw()) : nullptr;
++                    if (between_io != nullptr) {
++                        ppu.render(live_fb.data(), bus.io().read16(0x000), between_io, bus.vram_read_view().data(), bus.oam_ptr(), bus.pal_ptr());
++                        if (g_runtime_between_end) g_runtime_between_end();
++                    } else if (ppu.has_latched_framebuffer() && !view_changed) {
+ #if defined(GBARECOMP_NATIVE_DRAW_JOBS)
+                         if (!ppu.native_draw_frame())
+ #endif
+@@ -5069,7 +5079,11 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                          fast_forward_multiplier) == 0);
+                 if (present_frame) {
+                     const bool view_changed = sync_resize_driven_view();
+-                    if (ppu.has_latched_framebuffer() && !view_changed) {
++                    const uint8_t* between_io = !view_changed && g_runtime_between_begin ? g_runtime_between_begin(bus.io().raw()) : nullptr;
++                    if (between_io != nullptr) {
++                        ppu.render(live_fb.data(), bus.io().read16(0x000), between_io, bus.vram_read_view().data(), bus.oam_ptr(), bus.pal_ptr());
++                        if (g_runtime_between_end) g_runtime_between_end();
++                    } else if (ppu.has_latched_framebuffer() && !view_changed) {
+ #if defined(GBARECOMP_NATIVE_DRAW_JOBS)
+                         if (!ppu.native_draw_frame())
+ #endif

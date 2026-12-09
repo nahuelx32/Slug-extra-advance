@@ -163,6 +163,17 @@ The player's word on 2026-11-29, which settles those: the logic stays as it is, 
 has. What matters is that going from A to B looks smooth, for the camera, the soldiers and the rest: the animation itself can keep its 30 pictures a second, as a soldier that goes from
 A to B in 10 pictures still shows those 10. So no new pictures are made up, only places between two steps.
 
+Done as a test on 2026-12-09, off as it comes, for the player to try (`Smooth motion` in the options, `CHANGELOG.md`): the frame the game repeats is drawn again half a step further on, by the motion of the last step, with no more lag. The player did not want frames between two known steps, for the lag, and asked to try this one. The player liked it, but for the camera going up and down after a jump: the frame between now takes the camera's next move by its own rules (the canvas's glide and the game's camera, read from the ROM), measured with no frame between going past the next one, and played: the player says it is fixed. Above 60 stays as below.
+
+How it was, measured on 2026-12-09 before that:
+
+- The host presents one picture per GBA frame, 59.73 a second, paced by its own clock (`FramePacer`), with no vsync unless `GBARECOMP_VSYNC=1`, so on a screen of 144 Hz each picture stays 2 or 3 refreshes, unevenly. The logic makes a step every 2 of those frames: walking in Mission 1, the soldier goes 3 pixels a step, and the picture changes on one frame and is the same on the next.
+- Each frame on the windowed path, in real time, walking in Mission 1: 4.8 ms to run the game and draw its lines (5.4 at the 90th), 0.4 ms to present, and 11.6 ms waiting, of 16.7. So there is room for more pictures between frames.
+- The renderer can draw a whole picture at any moment (`GbaPpu::render`), and in levels its sprites come from view.cpp's own list (`g_ws_objs`), placed by view.cpp's providers, as are the layers (`g_ws_native_view_left` and `_top`, `g_ws_bg_xy_provider`): so a picture between two steps can be drawn by moving those, with the game's memory untouched.
+- What is missing: which actor each sprite is, to move it by its own motion (the drawers have it in r8 when called from `0x0801191F` and `0x080119E7`, so a replacement of `0x080026DC` that declines can note it for `part_listed`), and the layers' motion, which view.cpp knows; the art drawn by rows (`g_ws_obj_paint_row`: explosions, signs, the HUD's) would need it too. A jump, as a new part or a soldier coming back, is not to be smoothed.
+- The limit: the picture is 320x224 and the motions are whole pixels, 3 a step walking. At 60 a half step is 1.5 pixels, so in-between pictures go 1 and 2 pixels by turns. Above 60, each refresh would move under a pixel of the game's, which needs the layers and the sprites put together at the window's size with places between pixels, on the GPU, not in this renderer.
+- Two ways to know where things are between steps: wait for the next step and go between the two (exact, a half step later, 16.7 ms more of lag at 60), or go on from the last motion (no more lag, a little wrong when something stops or turns, for one frame).
+
 ### 13. Replacing the game's own menus
 
 Left out by the player on 2026-11-29: the game's own menus in their new skin (item 10) are the port's menu by now. What follows is kept for the record.

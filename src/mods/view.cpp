@@ -14,7 +14,13 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <iterator>
+#include <vector>
+
+// From patches/0020-frames-between-steps.patch: asked at each present for the IO page to draw that frame with, null for the game's own picture.
+extern "C" const std::uint8_t* (*g_runtime_between_begin)(const std::uint8_t* io);
+extern "C" void (*g_runtime_between_end)(void);
 
 #include "view_config.h"
 
@@ -145,6 +151,10 @@ int g_top_speed = 0;
 bool g_new_step = false;  // This frame shows a new step of the game: see next_canvas_top.
 std::uint32_t g_animated_frames[kAnimatedMax];  // Each animated area's frame, as this frame shows it.
 int g_ground_top = 0;  // Where the canvas wants to be for the ground the player last stood on.
+// What next_canvas_top went by, for smooth motion to make its next step: where it glides to (in kTopUnit), the ground it would want for the camera's
+// middle at a row c, min(max(a, c), b), and the limits of that, in rows. And sideways, the picture's place.
+constexpr int kNoLimit = 1 << 28;
+int g_top_wanted = 0, g_top_next_a = 0, g_top_next_b = kNoLimit, g_top_min = 0, g_top_max = 0, g_picture_x = 0;
 constexpr int kUpperFeetRow = 48;  // With two soldiers in view, how far down the canvas the feet of the higher one are at least, so that it is seen.
 int g_world_width = 0;
 int g_world_height = 0;
@@ -409,6 +419,16 @@ gba::WsObj g_built_objs[kMostObjs], g_shown_objs[kMostObjs];
 int g_built_count = 0, g_shown_count = 0;
 std::uint32_t g_objs_left_out = 0u;
 std::uint32_t g_draw_tile = 0u, g_draw_palette = 0u;
+// For smooth motion (below): which actor drew each part, the actor being drawn just now, and each actor's first place of the step.
+std::uint32_t g_listed_actor[kMostObjs], g_built_actor[kMostObjs], g_shown_actor[kMostObjs];
+std::uint32_t g_drawing_actor = 0u;
+struct Anchor {
+    std::uint32_t actor;
+    int x, y;
+};
+std::vector<Anchor> g_building_anchors, g_built_anchors, g_shown_anchors;
+unsigned g_shown_generation = 0u;  // One more each time a step's sprites are shown.
+int g_level_bg = 1;                // The background layer that is the level.
 
 // Tiles and palettes past what OAM can say go aside, and the drawers go on as with tile and palette 0, so that what they add is what goes with this.
 void frame_being_drawn(std::uint32_t) {
@@ -421,6 +441,7 @@ void frame_being_drawn(std::uint32_t) {
 
 void step_starts_listing(std::uint32_t) {
     g_listed_count = 0;
+    g_building_anchors.clear();
 }
 
 void first_drawer_placed(std::uint32_t) { keep_part_y(g_cpu.R[8]); }
@@ -437,6 +458,7 @@ void part_listed(std::uint32_t) {
         ++g_objs_left_out;
         return;
     }
+    g_listed_actor[g_listed_count] = g_drawing_actor;
     ListedObj& listed = g_listed_objs[g_listed_count++];
     listed.word0 = g_cpu.R[0];
     listed.word1 = g_cpu.R[1];
@@ -463,8 +485,10 @@ void list_sorted(std::uint32_t) {
         const ListedObj& listed = g_listed_objs[order[g_listed_count - 1 - index]];
         g_built_objs[index] = {static_cast<std::uint16_t>(listed.word0), static_cast<std::uint16_t>(listed.word0 >> 16), static_cast<std::uint16_t>(listed.word1),
                                static_cast<std::int16_t>(listed.y), listed.tile, listed.palette};
+        g_built_actor[index] = g_listed_actor[order[g_listed_count - 1 - index]];
     }
     g_built_count = g_listed_count;
+    g_built_anchors = g_building_anchors;
 }
 
 // 0x08002B00: copies that buffer to OAM.
@@ -472,6 +496,9 @@ void sprites_shown(std::uint32_t) {
     if (msa::read32(kSpritesBeingBuilt) != 0u) return;
     std::copy(std::begin(g_built_y), std::end(g_built_y), std::begin(g_shown_y));
     std::copy(g_built_objs, g_built_objs + g_built_count, g_shown_objs);
+    std::copy(g_built_actor, g_built_actor + g_built_count, g_shown_actor);
+    g_shown_anchors = g_built_anchors;
+    ++g_shown_generation;
     g_shown_count = g_built_count;
     // On a screen that does not scroll, as the boat's, OAM says it all unless the second one is there.
     bool past_oam = g_scrolling_world;
@@ -1058,23 +1085,32 @@ int next_canvas_top(int camera_y, int canvas_left, int world_height, const Layer
         max_top = std::min(max_top, seen.bottom - kHeight);
         min_top = std::min(std::max(min_top, seen.top), max_top);
     }
+    g_top_min = min_top;
+    g_top_max = max_top;
 
     const int centered = camera_y - kCenteredTop;
     std::uint32_t followed = 0u, also = 0u;
     msa::followed_soldiers(&followed, &also);
+    g_top_next_b = kNoLimit;
     if (new_world) {
         g_ground_top = centered;
+        g_top_next_a = g_ground_top;
     } else if (also != 0u) {
         // Two: by the ground of the lower one, as for one, and higher if the other one would not be seen.
         const int one = world_height - msa::soldier_ground(0), other = world_height - msa::soldier_ground(1);
-        g_ground_top = std::min(std::max(std::max(one, other) - kPlayerRow, centered), std::min(one, other) - kUpperFeetRow);
+        g_top_next_a = std::max(one, other) - kPlayerRow;
+        g_top_next_b = std::min(one, other) - kUpperFeetRow;
+        g_ground_top = std::min(std::max(g_top_next_a, centered), g_top_next_b);
     } else if (followed != 0u && (msa::read8(followed + kActorFlip) & kOnGround) != 0u) {
         const int feet = world_height - s16(msa::read32(followed + kActorBody) + kBodyY);
-        g_ground_top = std::max(feet - kPlayerRow, centered);
+        g_top_next_a = feet - kPlayerRow;
+        g_ground_top = std::max(g_top_next_a, centered);
     } else {
         g_ground_top = std::max(g_ground_top, centered);  // Down with a fall, but not up with a jump.
+        g_top_next_a = g_ground_top;
     }
     const int wanted = std::clamp(g_ground_top, min_top, max_top) * kTopUnit;
+    g_top_wanted = wanted;
 
     if (new_world) {
         g_top_position = wanted;
@@ -1178,6 +1214,7 @@ void place_view() {
         if (!has_world && follows_camera) {
             has_world = true;
             level = &layer;
+            g_level_bg = bg;
             camera_x = layer.x;
             camera_y = layer.y;
             // The picture does not move with a layer that the game moves on its own: sprites go by the camera.
@@ -1211,6 +1248,7 @@ void place_view() {
         // The picture stays inside the canvas, also when an earthquake takes it out of the world. A new
         // zone can change where the canvas goes at once, so it glides there.
         const int wanted = std::clamp(canvas_left_for(picture_x, world_width, world_height) - picture_x, kNativeWidth - kWidth, 0);
+        g_picture_x = picture_x;
         if (new_world) g_left_offset = wanted;
         else if (g_new_step) g_left_offset += std::clamp(wanted - g_left_offset, -kLeftStep, kLeftStep);
         const int canvas_left = camera_x + g_left_offset;
@@ -1265,6 +1303,278 @@ void geometry(gbarecomp::ViewGeometry* view, int, int) {
 void configure(gbarecomp::RunOptions& opts) {
     opts.max_view_width = kWidth;
     opts.view_geometry = geometry;
+}
+
+// ----- Smooth motion (feature smooth_motion, live, off as it comes). The game's logic makes a step every two frames, and the second frame shows
+// the same picture again. With this on, that second frame is drawn anew with everything half a step further on, by the motion of its last step:
+// each actor's sprites by how far that actor moved on the canvas, the layers by how far they moved, and what has no actor, as effects drawn in the
+// world, with the level. Nothing of the game changes: only that picture. The same pictures of the game, at whole pixels, as 3 pixels a step make 2
+// and then 1. Something that stops or turns in that step shows half a step past where it stops, for that one frame. A move of more than
+// kMostMove pixels is a jump, as a new part or a soldier coming back, and is left where it is; the HUD and what is drawn on the canvas stay.
+// The host asks at each present (g_runtime_between_begin, patches/0020-frames-between-steps.patch) for the IO page to draw that frame with: the
+// game's with the layers' scroll moved, which the renderer adds to the far layers' places too, while the sprites' list is moved here, and put back
+// when it is drawn.
+constexpr int kMostMove = 24;
+constexpr std::uint32_t kDrawFrame = 0x080026DCu, kAfterActorDrawn = 0x0801191Fu, kAfterActorDrawnFromSet = 0x080119E7u;
+bool g_smooth_on = false;
+
+// Each actor's first place it draws at in a step, from the camera, as 0x080026DC gets it (r1, r2), with the actor in r8 when an actor draws.
+bool note_drawer(std::uint32_t, ArmCpuState* cpu) {
+    const bool by_actor = cpu->R[14] == kAfterActorDrawn || cpu->R[14] == kAfterActorDrawnFromSet;
+    g_drawing_actor = by_actor ? cpu->R[8] : 0u;
+    if (by_actor && std::none_of(g_building_anchors.begin(), g_building_anchors.end(), [&](const Anchor& anchor) { return anchor.actor == cpu->R[8]; }))
+        g_building_anchors.push_back({cpu->R[8], static_cast<int>(static_cast<std::int32_t>(cpu->R[1])), static_cast<int>(static_cast<std::int32_t>(cpu->R[2]))});
+    return false;
+}
+
+// What the picture of a step had, kept at the present that first shows it.
+struct Moment {
+    unsigned generation = ~0u, present = 0u;
+    std::uint16_t step = 0u;
+    int native_left = 0, native_top = 0, level_bg = 1;
+    int canvas_top = 0, left_offset = 0, picture_x = 0;  // The canvas's own glide, which view.cpp knows the next step of.
+    // The game's camera in 16.16, Y up, in this step and the ones before it, of which camera_known are known, and its row as the view has it.
+    std::int32_t camera_x[4] = {}, camera_y[4] = {};
+    int camera_known = 0, camera_top = 0;
+    unsigned mapped = 0u;
+    int scroll_x[4] = {}, scroll_y[4] = {}, shift_x[4] = {}, shift_y[4] = {};
+    std::vector<Anchor> anchors;
+};
+Moment g_now, g_before;
+unsigned g_presents = 0u;
+std::uint8_t g_between_io[0x400];
+gba::WsObj g_between_objs[kMostObjs];
+const gba::WsObj* g_kept_objs = nullptr;
+const std::uint8_t* g_kept_io = nullptr;
+int g_between_dx = 0, g_between_dy = 0;
+bool g_between_drawn = false;
+
+std::uint16_t io16_of(const std::uint8_t* io, std::uint32_t offset) { return static_cast<std::uint16_t>(io[offset] | (io[offset + 1u] << 8)); }
+
+void keep_moment(Moment& moment, const std::uint8_t* io) {
+    moment.generation = g_shown_generation;
+    moment.present = g_presents;
+    moment.step = msa::read16(kLogicSteps);
+    moment.native_left = g_native_left;
+    moment.native_top = g_native_top;
+    moment.level_bg = g_level_bg;
+    moment.canvas_top = g_canvas_top;
+    moment.left_offset = g_left_offset;
+    moment.picture_x = g_picture_x;
+    moment.camera_x[0] = static_cast<std::int32_t>(msa::read32(kCameraFixedX));
+    moment.camera_y[0] = static_cast<std::int32_t>(msa::read32(kCameraFixedY));
+    moment.camera_top = g_level_y;
+    moment.mapped = gba::g_ws_bg_xy_provider_layers;
+    for (int bg = 1; bg < 4; ++bg) {
+        moment.scroll_x[bg] = io16_of(io, 0x10u + static_cast<std::uint32_t>(bg) * 4u) & 0x1FF;
+        moment.scroll_y[bg] = io16_of(io, 0x12u + static_cast<std::uint32_t>(bg) * 4u) & 0x1FF;
+        moment.shift_x[bg] = g_layers[bg].shift_x;
+        moment.shift_y[bg] = g_layers[bg].shift_y;
+    }
+    moment.anchors = g_shown_anchors;
+}
+
+// A move of a layer's scroll, which goes round its map of 256.
+int wrapped(int difference) {
+    difference &= 0xFF;
+    return difference >= 0x80 ? difference - 0x100 : difference;
+}
+
+// The game's camera up and down, 0x0800879C, moves half of how far its points are past where it wants them, in 16.16, each step (read from the
+// ROM): so with the points going on as they went, its next move is (3 * its last - the one before) / 2, which is exact for points that stand
+// still (it slows down by halves) or move steadily. Its place, Y up, is at kCameraFixedY.
+
+int next_camera_top() {
+    const int last_top_move = g_now.camera_top - g_before.camera_top;
+    const std::int64_t now = g_now.camera_y[0], before = g_now.camera_y[1];
+    // The view's row goes down as the camera goes up. If it did not go by the camera (an earthquake moves the layer), the last move goes on.
+    if (last_top_move != -static_cast<int>((now >> 16) - (before >> 16))) return g_now.camera_top + last_top_move;
+    const std::int64_t last = now - before, one_before = g_now.camera_known >= 3 ? before - g_now.camera_y[2] : last;
+    const std::int64_t next = now + (3 * last - one_before) / 2;
+    return g_now.camera_top - static_cast<int>((next >> 16) - (now >> 16));
+}
+
+// Sideways, 0x080086B0 (read from the ROM) goes by a speed that each step goes half the way to an eighth of how far the points are past where it
+// wants them (kept at 0x0300223C, and no more than 0x03002244). From the last three speeds, how far the points were in the last two steps, and
+// with them going on as they went, the next speed. Exact for points that move steadily, and near it as the camera stops. The picture's next move.
+int next_camera_x_move(int last_picture_move) {
+    const std::int64_t now = g_now.camera_x[0];
+    if (g_now.camera_known < 4 || last_picture_move != static_cast<int>((now >> 16) - (std::int64_t(g_now.camera_x[1]) >> 16)))
+        return last_picture_move;
+    const std::int64_t v0 = now - g_now.camera_x[1], v1 = std::int64_t(g_now.camera_x[1]) - g_now.camera_x[2],
+                       v2 = std::int64_t(g_now.camera_x[2]) - g_now.camera_x[3];
+    // An eighth of how far, in this step and the one before: speed = (speed before + eighth) / 2. The camera had moved by the speed of its step.
+    const std::int64_t eighth = 2 * v0 - v1, eighth_before = 2 * v1 - v2;
+    std::int64_t eighth_next = 2 * eighth - eighth_before + (v1 - v0) / 8;
+    const std::int64_t most = static_cast<std::int32_t>(msa::read32(0x03002244u));
+    if (most > 0) eighth_next = std::clamp(eighth_next, -most, most);
+    const std::int64_t next = now + (v0 + eighth_next) / 2;
+    return static_cast<int>((next >> 16) - (now >> 16));
+}
+
+// The canvas's next step, by its own rules, as next_canvas_top will make it with the camera at that row: where it glides to, how fast, and where
+// the picture holds it. So a glide that slows down to stop is not taken on past its end.
+int next_canvas_top_move(int camera_top) {
+    const int ground = std::min(std::max(g_top_next_a, camera_top - kCenteredTop), g_top_next_b);
+    const int wanted = std::clamp(ground, g_top_min, g_top_max) * kTopUnit;
+    const int distance = wanted - g_top_position;
+    const int speed = distance / kTopEaseSteps;
+    const bool slowing = (speed >= 0) == (g_top_speed >= 0) && std::abs(speed) < std::abs(g_top_speed);
+    const int next_speed = slowing ? speed : g_top_speed + std::clamp(speed - g_top_speed, -kTopAcceleration, kTopAcceleration);
+    int next = g_top_position + next_speed;
+    if ((distance >= 0) != (wanted - next >= 0)) next = wanted;
+    next = std::clamp(next, (camera_top - kExtraRows) * kTopUnit, camera_top * kTopUnit);
+    return ((next + kTopUnit / 2) >> 4) - g_canvas_top;
+}
+
+// Sideways the canvas goes from the picture by an offset, which glides to where canvas_left_for wants the canvas for the picture's place: so for the
+// next step, the picture's next place.
+int next_left_offset_move(int picture_dx) {
+    const int picture_x = g_picture_x + picture_dx;
+    const int wanted = std::clamp(canvas_left_for(picture_x, g_world_width, g_world_height) - picture_x, kNativeWidth - kWidth, 0);
+    return std::clamp(wanted - g_left_offset, -kLeftStep, kLeftStep);
+}
+
+// Half a move, the same for all that moved as much, so that what moves together keeps together. Sideways away from 0, 3 is 2 and -3 is -2: the
+// camera goes 3 and 4 by turns as a soldier walks, and that keeps its frames even. Up and down towards 0, 3 is 1: a move of 1 is often the last of
+// one (the camera stopping, the top of a jump), and shown a frame early it would go back at the next.
+int half_of(int move) {
+    return move >= 0 ? (move + 1) / 2 : -((-move + 1) / 2);
+}
+
+int half_up_and_down(int move) {
+    return move / 2;
+}
+
+// MSA_SMOOTH_LOG=1 writes each present in a level: what it was, the step, the picture's place, each layer's scroll, the camera, and the level's move.
+void log_present(const char* what, const std::uint8_t* io, int dx, int dy) {
+    static const bool on = std::getenv("MSA_SMOOTH_LOG") != nullptr;
+    if (!on || !g_scrolling_world) return;
+    std::fprintf(stderr, "[smooth] %u %-8s step %u gen %u native %d,%d scroll1 %d,%d scroll2 %d,%d camera %d,%d level %d,%d\n", g_presents, what,
+                 msa::read16(kLogicSteps), g_shown_generation, g_native_left, g_native_top, io16_of(io, 0x14u) & 0x1FF, io16_of(io, 0x16u) & 0x1FF,
+                 io16_of(io, 0x18u) & 0x1FF, io16_of(io, 0x1Au) & 0x1FF, static_cast<std::int16_t>(msa::read16(0x0300443Au)), static_cast<std::int16_t>(msa::read16(0x0300443Eu)), dx, dy);
+}
+
+const std::uint8_t* between_begin(const std::uint8_t* io) {
+    ++g_presents;
+    if (!g_smooth_on || !g_scrolling_world || gba::g_ws_objs != g_shown_objs) {
+        g_now.generation = ~0u;
+        return nullptr;
+    }
+    // A new step's picture: kept, and shown as the game drew it.
+    if (g_shown_generation != g_now.generation) {
+        g_before = std::move(g_now);
+        g_now = Moment{};
+        keep_moment(g_now, io);
+        const bool follows = g_before.generation != ~0u && static_cast<std::uint16_t>(g_now.step - g_before.step) == 1u;
+        g_now.camera_known = follows ? std::min(g_before.camera_known + 1, 4) : 1;
+        for (int i = 1; i < 4; ++i) {
+            g_now.camera_x[i] = g_before.camera_x[i - 1];
+            g_now.camera_y[i] = g_before.camera_y[i - 1];
+        }
+        log_present("new", io, 0, 0);
+        return nullptr;
+    }
+    // The same step again, right after the frame that showed it, with the last two steps a step apart and two frames apart, as the game goes.
+    if (g_before.generation == ~0u || g_now.present + 1u != g_presents || g_before.present + 2u != g_now.present ||
+        static_cast<std::uint16_t>(g_now.step - g_before.step) != 1u || g_before.level_bg != g_now.level_bg)
+        return nullptr;
+    const int native_dx = g_now.native_left - g_before.native_left, native_dy = g_now.native_top - g_before.native_top;
+    // Everything moved on the canvas less the canvas's own move: that part goes by its next move, which is known, and not by its last.
+    const int canvas_dy_last = g_now.canvas_top - g_before.canvas_top, camera_top_next = next_camera_top(),
+              canvas_dy_next = next_canvas_top_move(camera_top_next);
+    const int picture_dx_last = g_now.picture_x - g_before.picture_x, picture_dx_next = next_camera_x_move(picture_dx_last);
+    const int offset_dx_last = g_now.left_offset - g_before.left_offset, offset_dx_next = next_left_offset_move(picture_dx_next);
+    const int fix_x = picture_dx_last + offset_dx_last - picture_dx_next - offset_dx_next, fix_y = canvas_dy_last - canvas_dy_next;
+    static const bool log = std::getenv("MSA_SMOOTH_LOG") != nullptr;
+    if (log)
+        std::fprintf(stderr, "[smooth] canvas dy %d next %d top %d wanted %d speed %d camera %d next %d, offset dx %d next %d, picture dx %d next %d\n",
+                     canvas_dy_last, canvas_dy_next, g_top_position, g_top_wanted, g_top_speed, g_now.camera_top, camera_top_next, offset_dx_last,
+                     offset_dx_next, picture_dx_last, picture_dx_next);
+    std::memcpy(g_between_io, io, sizeof(g_between_io));
+    int level_dx = 0, level_dy = 0;
+    for (int bg = 1; bg < 4; ++bg) {
+        const bool mapped = (g_now.mapped >> bg & 1u) != 0u;
+        // How far the layer's art moved on the canvas in the last step: its scroll, and for a far layer what map_layer adds to it.
+        int dx = native_dx - wrapped(g_now.scroll_x[bg] - g_before.scroll_x[bg]) - (mapped ? g_now.shift_x[bg] - g_before.shift_x[bg] : 0);
+        int dy = native_dy - wrapped(g_now.scroll_y[bg] - g_before.scroll_y[bg]) - (mapped ? g_now.shift_y[bg] - g_before.shift_y[bg] : 0);
+        // A far layer goes by the canvas at its own rate: its move scales with the canvas's. The level goes with the canvas whole.
+        if (!mapped) {
+            dx += fix_x;
+            dy += fix_y;
+        } else if (canvas_dy_last != 0) {
+            dy = dy * canvas_dy_next / canvas_dy_last;
+        } else if (canvas_dy_next != 0) {
+            dy = 0;
+        }
+        if (std::abs(dx) > kMostMove || std::abs(dy) > kMostMove) {
+            if (bg == g_now.level_bg) return nullptr;  // The level jumped: nothing in between.
+            dx = dy = 0;
+        }
+        dx = half_of(dx);
+        dy = half_up_and_down(dy);
+        if (bg == g_now.level_bg) level_dx = dx, level_dy = dy;
+        // The renderer adds the scroll to a far layer's place too, so the scroll moves every layer.
+        const std::uint32_t at = 0x10u + static_cast<std::uint32_t>(bg) * 4u;
+        const int x = (io16_of(io, at) - dx) & 0x1FF, y = (io16_of(io, at + 2u) - dy) & 0x1FF;
+        g_between_io[at] = static_cast<std::uint8_t>(x);
+        g_between_io[at + 1u] = static_cast<std::uint8_t>(x >> 8);
+        g_between_io[at + 2u] = static_cast<std::uint8_t>(y);
+        g_between_io[at + 3u] = static_cast<std::uint8_t>(y >> 8);
+    }
+    // Each sprite by its actor's move, or what has no actor in the world with the level. What is in front of the world, as the HUD, stays.
+    const auto anchor_of = [](const std::vector<Anchor>& anchors, std::uint32_t actor) -> const Anchor* {
+        for (const Anchor& anchor : anchors)
+            if (anchor.actor == actor) return &anchor;
+        return nullptr;
+    };
+    for (int index = 0; index < g_shown_count; ++index) {
+        gba::WsObj obj = g_shown_objs[index];
+        const std::uint32_t actor = g_shown_actor[index];
+        int dx = 0, dy = 0;
+        const Anchor* now = actor != 0u ? anchor_of(g_now.anchors, actor) : nullptr;
+        const Anchor* before = actor != 0u ? anchor_of(g_before.anchors, actor) : nullptr;
+        if (now != nullptr && before != nullptr) {
+            dx = now->x - before->x + native_dx + fix_x;
+            dy = now->y - before->y + native_dy + fix_y;
+            if (std::abs(dx) > kMostMove || std::abs(dy) > kMostMove) dx = dy = 0;
+            dx = half_of(dx);
+            dy = half_up_and_down(dy);
+        } else if ((obj.attr2 >> 10 & 3u) != 0u) {
+            dx = level_dx;
+            dy = level_dy;
+        }
+        obj.attr1 = static_cast<std::uint16_t>((obj.attr1 & ~0x1FFu) | ((obj.attr1 + dx) & 0x1FFu));
+        obj.y = static_cast<std::int16_t>(obj.y + dy);
+        g_between_objs[index] = obj;
+    }
+    g_kept_objs = gba::g_ws_objs;
+    gba::g_ws_objs = g_between_objs;
+    g_kept_io = g_io;
+    g_io = g_between_io;
+    g_between_dx = level_dx;
+    g_between_dy = level_dy;
+    g_between_drawn = true;
+    log_present("between", io, level_dx, level_dy);
+    return g_between_io;
+}
+
+void between_end() {
+    if (!g_between_drawn) return;
+    g_between_drawn = false;
+    gba::g_ws_objs = g_kept_objs;
+    g_io = g_kept_io;
+    g_between_dx = g_between_dy = 0;
+}
+
+void smooth_changed(bool on) {
+    g_smooth_on = on;
+}
+
+void smooth_install() {
+    msa::replace("view_drawer_actor", kDrawFrame, note_drawer, true);
+    g_runtime_between_begin = between_begin;
+    g_runtime_between_end = between_end;
 }
 
 void install() {
@@ -1451,4 +1761,10 @@ std::uint32_t msa::sprites_left_out() {
     return g_objs_left_out;
 }
 
+void msa::between_shift(int* dx, int* dy) {
+    *dx = g_between_dx;
+    *dy = g_between_dy;
+}
+
 MSA_FEATURE(view, "view", configure, install, frame);
+MSA_LIVE_FEATURE(smooth_motion, "smooth_motion", nullptr, smooth_install, nullptr, smooth_changed);

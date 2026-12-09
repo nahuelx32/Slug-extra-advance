@@ -280,10 +280,13 @@ void palettes_sent(std::uint32_t) {
 int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
     if (index >= g_shown_count) return g_next_painter ? g_next_painter(index - g_shown_count, y, span) : 0;
     const Shown& shown = g_shown[index];
-    const int line = y - shown.top;
+    // In a frame between two steps, with the world.
+    int dx = 0, dy = 0;
+    msa::between_shift(&dx, &dy);
+    const int line = y - shown.top - dy;
     if (line >= 0 && line < shown.height) {
         span->pixels = shown.pixels + static_cast<std::size_t>(line) * shown.width;
-        span->x = shown.left;
+        span->x = shown.left + dx;
         span->width = shown.width;
         span->key = shown.key;
         span->levels = g_faded ? g_levels : nullptr;

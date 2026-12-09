@@ -221,6 +221,9 @@ struct ViewLayerRow {
     int picture_top;  // The world's row at the top of the original picture, for view_repeated_row.
 };
 bool view_layer_row(int bg, int y, ViewLayerRow* row);
+// While a frame between two of the game's steps is drawn (smooth_motion), how far the level moves in it, for what is drawn in the world by rows,
+// as the explosions: 0 the rest of the time. From view.cpp.
+void between_shift(int* dx, int* dy);
 // Past a layer's art, above the world or under what a column has, the view goes on with the row of cells the edge cut, if it was cut: which row of
 // the layer it shows at that place, for art painted over the layer to go on the same way. False where it shows the layer's own row, or nothing.
 bool view_repeated_row(int bg, int world_x, int world_y, int picture_top, int* source_y);

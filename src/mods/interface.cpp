@@ -874,6 +874,7 @@ Row g_rows[] = {
     {"New colors", "features.palettes", Kind::OnOff, When::Restart, 0, 1, 1, "The colors of palettes.txt."},
     {"Tank and mine colors", "features.own_palettes", Kind::OnOff, When::Restart, 0, 1, 1, "Palettes of their own, so palettes.txt can change them alone."},
     {"Arcade explosions", "features.sprite_art", Kind::OnOff, When::Now, 0, 1, 1, "Explosions from the pictures in art/sprites."},
+    {"Smooth motion", "features.smooth_motion", Kind::OnOff, When::Now, 0, 1, 0, "The frame the game repeats, moved half a step on by the last step's motion: 60 moves a second instead of 30. Test."},
     {"HUD down", "hud.down", Kind::Number, When::Now, 0, 40, 7, "How far the HUD is from the top of the screen."},
     {"HUD panel down", "hud.panel_down", Kind::Number, When::Now, 0, 20, 4, "How much lower the panel goes than the soldier's picture."},
     {"HUD left", "hud.left", Kind::Number, When::Now, 0, 40, 7, "How far the HUD is from the left of the screen."},
