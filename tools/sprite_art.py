@@ -799,19 +799,46 @@ def soldier_select_set():
         tall = runs_of(half.sum(axis=1) > half.sum(axis=1).max() // 2)
         wide = runs_of(half.sum(axis=0) > half.sum(axis=0).max() // 2)
         boxes.append((x0 + wide[0][0], tall[0][0], wide[-1][1] - wide[0][0], tall[-1][1] - tall[0][0]))
-    pictures = []
-    for cursor, chosen in ((0, False), (1, False), (0, True), (1, True)):
+    def screen_with(rows_of):
         behind = np.zeros((224, CANVAS_WIDTH, 3))
         for soldier, (x, y, width, height) in enumerate(boxes):
-            row = FACE_NOT_CHOSEN if soldier != cursor else FACE_CHOSEN if chosen else FACE_CURSOR
+            row = rows_of[soldier]
             # A cell wider than its box, as the second column is by one of its back's color, gives its first columns: that is how the game has them.
             face = faces[rows[row][0]:rows[row][1], columns[soldier][0]:columns[soldier][1], :3][:height, :width]
             behind[y:y + face.shape[0], x:x + face.shape[1]] = face
         cover = screen[:, :, 3:4] / 255.0
         mixed = np.rint(screen[:, :, :3] * cover + behind * (1.0 - cover))
-        pictures.append(codes_of(np.dstack([mixed, np.full((224, CANVAS_WIDTH), 255.0)])))
+        return codes_of(np.dstack([mixed, np.full((224, CANVAS_WIDTH), 255.0)]))
+
+    pictures = []
+    for cursor, chosen in ((0, False), (1, False), (0, True), (1, True)):
+        pictures.append(screen_with([FACE_NOT_CHOSEN if soldier != cursor else FACE_CHOSEN if chosen else FACE_CURSOR for soldier in range(2)]))
+    # With two players each face can be any of its three, whatever the other one is: the screen of Walter's as row and Tyra's as row is number Walter's * 3 + Tyra's.
+    every = [screen_with([walter, tyra]) for walter in range(3) for tyra in range(3)]
     print("soldier select: faces at", ", ".join(f"{x},{y} {width}x{height}" for x, y, width, height in boxes))
-    return {"soldsel": (CANVAS_WIDTH, 224, pictures)}
+    return {"soldsel": (CANVAS_WIDTH, 224, pictures), "soldall": (CANVAS_WIDTH, 224, every)}
+
+
+# The signs over a soldier's head, for the cursors of Soldier Select with two players: each frame in a box as large as the largest, with the middle of
+# its bottom where the frame's is.
+def sign_sets():
+    sets = {}
+    for name in ("p1", "p2"):
+        path = os.path.join(ART, SIGNS[name])
+        if not os.path.exists(path):
+            continue
+        cels = cut_signs(path)
+        if not cels:
+            continue
+        half = max(max(-left, left + width) for left, top, width, height, codes in cels)
+        tall = max(-top for left, top, width, height, codes in cels)
+        pictures = []
+        for left, top, width, height, codes in cels:
+            picture = np.zeros((tall, 2 * half), dtype=np.uint16)
+            picture[tall + top:tall + top + height, half + left:half + left + width] = codes
+            pictures.append(picture)
+        sets[name + "sign"] = (2 * half, tall, pictures)
+    return sets
 
 
 def write_interface_art():
@@ -845,6 +872,7 @@ def write_interface_art():
     sets.update(back_sets())
     sets.update(record_faces_set())
     sets.update(soldier_select_set())
+    sets.update(sign_sets())
     for name, sheet in MENU_PIECES.items():
         if os.path.exists(os.path.join(ART, sheet)):
             piece = codes_of(np.array(Image.open(os.path.join(ART, sheet)).convert("RGBA")))

@@ -169,6 +169,9 @@ std::uint32_t soldier_playing(int who);
 std::uint32_t soldier_vehicle(int who);
 // If the game can go on with the second one when the first one runs out.
 bool second_plays();
+// If the second one is in the game, or has asked to come in, and its Start from the menus, as at Soldier Select or the map: in from the next mission's start.
+bool second_in_game();
+void second_joins();
 bool second_holds_start();
 void second_starts_anew();
 // Who the view goes by, one or both. 0 if nobody is there.

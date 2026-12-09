@@ -1,0 +1,31 @@
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index 172a49a..cabf627 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -67,6 +67,8 @@ extern "C" { int g_host_pad_touched_last = 0; }
+ extern "C" { int g_host_menu_controls = 0; }
+ // Two players: 0 is one, 1 is that a second one can join and 2 that it is in, which the game sets. The second one's KEYINPUT, as the first one's, active low.
+ extern "C" { int g_host_two_players = 0; unsigned g_host_keyinput2 = 0x3FFu; }
++// Menus where the second player has its own controls too, as in play, so that both can choose (a mod sets it, as for Soldier Select).
++extern "C" { int g_host_menu_two = 0; }
+ 
+ #if defined(__ANDROID__)
+ #include <atomic>
+@@ -4219,12 +4221,13 @@ HostWindow::Events HostWindow::pump() {
+     // inputs, and keybinds.ini [gamepad] can change it. Keyboard and controller
+     // are additive so either can be used at any time, including while testing motion.
+     // Two players in play: the second one has the second pad connected, or the only one, and then the first one has the keyboard.
+-    // In the menus the first one has any pad, whatever it chose.
+-    const bool two = g_host_two_players != 0 && !in_menus;
+-    SDL_GameController* pad_one = in_menus ? b->controller : pad_of_player(b, 0, two);
++    // In the menus the first one has any pad, whatever it chose, but in those where both players choose, each has its own, as in play.
++    const bool menu_two = in_menus && g_host_menu_two != 0;
++    const bool two = g_host_two_players != 0 && (!in_menus || menu_two);
++    SDL_GameController* pad_one = in_menus && !menu_two ? b->controller : pad_of_player(b, 0, two);
+     SDL_GameController* pad_two = two ? pad_of_player(b, 1, true) : nullptr;
+     uint16_t keys_two = 0x03FFu;
+-    if (g_host_two_players != 0 && !in_menus) {
++    if (two) {
+         for (int bit = 0; bit < 10; ++bit) {
+             const SDL_Scancode sc = b->bind_sc2[bit];
+             if (sc != SDL_SCANCODE_UNKNOWN && ks[sc]) keys_two &= static_cast<uint16_t>(~(1u << bit));

@@ -27,6 +27,9 @@
 // From the host: see patches/0008-controls-at-run-time.patch.
 extern "C" {
 extern int g_host_pad_family, g_host_pad_touched_last, g_host_menu_controls;
+// The second player's KEYINPUT, active low, and the menus where it has its own controls (patches/0019-second-player-in-menus.patch).
+extern unsigned g_host_keyinput2;
+extern int g_host_menu_two;
 // From patches/0018-window-mode.patch: the window's mode and size, -1 with no window, and what is asked of it.
 extern int g_host_window_mode, g_host_window_scale, g_host_window_mode_asked, g_host_window_scale_asked;
 const char* host_menu_key(int which);
@@ -549,6 +552,24 @@ void read_host_buttons() {
     if (g_wait_release) g_pressed = g_repeated = 0;
 }
 
+// The second player's, from its own controls, in the menus where it has them: Soldier Select and the map.
+int g_held2 = 0, g_pressed2 = 0, g_repeated2 = 0;
+int g_held_frames2[10] = {};
+
+// Tools drive it by the word two_players.cpp keeps for that, buttons held, as --tcp has no second control.
+constexpr std::uint32_t kSecondTestKeys = 0x0203E014u;
+
+void read_second_buttons() {
+    const int raw = static_cast<int>((~g_host_keyinput2 & 0x3FFu) | (msa::read32(kSecondTestKeys) & 0x3FFu));
+    g_pressed2 = raw & ~g_held2;
+    g_repeated2 = g_pressed2;
+    for (int bit = 0; bit < 10; ++bit) {
+        if ((raw >> bit & 1) == 0) g_held_frames2[bit] = 0;
+        else if (++g_held_frames2[bit] > kRepeatFirst && (g_held_frames2[bit] - kRepeatFirst) % kRepeatEvery == 0) g_repeated2 |= 1 << bit;
+    }
+    g_held2 = raw;
+}
+
 // As 0x08002FD0 with nothing pressed.
 bool read_buttons(std::uint32_t, ArmCpuState* cpu) {
     if (!g_capture) return false;
@@ -799,7 +820,6 @@ enum class Kind { Section, OnOff, Number, Choice, Control, Action, Player, Devic
 enum class When { Now, NextMission, Restart };
 
 constexpr const char* kWindowModes[] = {"WINDOW", "BORDER", "FULL"};
-constexpr const char* kSecondSoldiers[] = {"WALTER", "TYRA"};
 constexpr const char* kIconChoices[] = {"AUTO", "XBOX", "PLAYSTATION", "SWITCH", "KEYBOARD"};
 constexpr const char* kDifficulties[] = {"NORMAL", "HARD"};
 // The game's difficulty: a byte of the file in play, 0 for Normal, which File Select's Difficulty writes (0x08007A5C) and the game saves and loads with the file. At each
@@ -844,7 +864,6 @@ Row g_rows[] = {
     {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
     {"Game fixes", "features.game_fixes", Kind::OnOff, When::Now, 0, 1, 1, "Mission 5's stairs, the Dungeon's holes, and the final boss's balls reach the floor."},
     {"Two players (test)", "features.two_players", Kind::OnOff, When::Now, 0, 1, 0, "A second soldier joins with Start on another control. With one pad, player one has the keys."},
-    {"Second soldier", "two_players.soldier", Kind::Choice, When::NextMission, 0, 1, 1, "Who the second player is, from the next time they join.", kSecondSoldiers},
     {"Bubble", "features.bubble", Kind::OnOff, When::Now, 0, 1, 1, "Whoever the camera leaves out shows in a little bubble, with the ground they are on."},
     {"Comes down after", "two_players.come_down", Kind::Number, When::Now, 0, 30, 8, "Seconds until who the camera left out drops to the other player. 0 is only by Start."},
     {"Test menu on Select", "features.cheats", Kind::OnOff, When::Now, 0, 1, 1, "Invincible, weapons, hit boxes and going to any part."},
@@ -1918,6 +1937,80 @@ std::uint32_t soldier_menu_data() {
     return 0u;
 }
 
+// With two players (feature two_players), the second one comes in with its Start, and from then on has a cursor of its own: each moves its own
+// until one of them chooses, and that soldier is the other one's no more. The game's menu is the first one's, as always: if the second one chose first,
+// before the menu's step (0x08024A8C, the state 0x08024A8D while choosing) its cursor is written on the other soldier and the directions are taken off
+// its buttons, so it can only take that one. Once the first one has chosen, the second one has the other, and its Start from then on, or on the map
+// and a mission's picture, brings it in with that one. Whoever the second one is, it is the soldier the first one is not (two_players.cpp, new_second).
+// Each cursor has the player's sign over it, its arrow down to the top of the face's frame, and on one face both side by side, P1 at the left.
+constexpr std::uint32_t kSoldierChoosing = 0x08024A8Cu;
+struct SecondSelect {
+    bool joined = false, chosen = false;
+    int cursor = 1;  // 0 Walter, 1 Tyra.
+};
+SecondSelect g_second_select;
+bool g_was_in_soldier_select = false;
+unsigned g_ticks = 0;  // Frames, for what blinks and the signs.
+
+bool two_choose() {
+    return msa::feature_on("two_players") && g_second_select.joined;
+}
+
+void soldier_select_step(std::uint32_t data) {
+    if (!msa::feature_on("two_players") || data == 0u) return;
+    const int first_cursor = msa::read8(data + kSoldierCursor) == 2u ? 1 : 0;
+    const bool first_chose = msa::read16(data + kSoldierChosen) != 0u;
+    SecondSelect& second = g_second_select;
+    if (!g_was_in_soldier_select) {
+        second = SecondSelect{};
+        second.joined = msa::second_in_game();
+        second.cursor = 1 - first_cursor;
+    }
+    if (!second.joined) {
+        if ((g_pressed2 & kStart) == 0) return;
+        second.joined = true;
+        second.cursor = 1 - first_cursor;
+        msa::second_joins();
+    }
+    if (first_chose) {
+        second.cursor = 1 - first_cursor;
+        second.chosen = true;
+        return;
+    }
+    if (second.chosen) {
+        if (g_pressed2 & kB) second.chosen = false;
+        return;
+    }
+    if (g_repeated2 & kLeft) second.cursor = 0;
+    if (g_repeated2 & kRight) second.cursor = 1;
+    if (g_pressed2 & kA) second.chosen = true;
+}
+
+void soldier_choosing(std::uint32_t) {
+    if (!two_choose() || !g_second_select.chosen) return;
+    const std::uint32_t data = msa::read32(g_cpu.R[0] + kActorData);
+    write_byte(data + kSoldierCursor, static_cast<std::uint32_t>(1 - g_second_select.cursor) + 1u);
+    const std::uint32_t directions = static_cast<std::uint32_t>(kDirections);
+    for (const std::uint32_t buttons : {kNewButtons, kHeldButtons, kRepeatedButtons}) msa::write32(buttons, msa::read32(buttons) & ~directions);
+}
+
+// A sign's frame, from the middle of its bottom, a frame every 4 of the game's.
+void draw_sign(const char* set, int middle, int bottom) {
+    const Font* sign = back_set(set);
+    if (sign == nullptr) return;
+    const int frames = static_cast<int>(sign->pixels.size() / (static_cast<std::size_t>(sign->width) * sign->height));
+    if (frames <= 0) return;
+    const int frame = static_cast<int>(g_ticks / 4u) % frames;
+    draw_cell(sign->pixels.data() + static_cast<std::size_t>(frame) * sign->width * sign->height, sign->width, sign->height, middle - sign->width / 2, bottom - sign->height);
+}
+
+// For the second one, as long as it is not in: PRESS START, blinking, in the tall letters.
+void draw_second_prompt(int y) {
+    if (!msa::feature_on("two_players")) return;
+    if (msa::second_in_game()) return;
+    if ((g_ticks / 32u) % 2u == 0u) write_centered(g_tall, kWidth / 2, y, "2P PRESS START");
+}
+
 bool draw_soldier_select() {
     const Font* screens = back_set("soldsel");
     constexpr std::size_t kScreen = static_cast<std::size_t>(kWidth) * kHeight;
@@ -1926,7 +2019,27 @@ bool draw_soldier_select() {
     const int cursor = data != 0u && msa::read8(data + kSoldierCursor) == 2u ? 1 : 0;
     const bool chosen = data != 0u && msa::read16(data + kSoldierChosen) != 0u;
     const std::uint16_t* screen = screens->pixels.data() + static_cast<std::size_t>(cursor + (chosen ? 2 : 0)) * kScreen;
+    // With two, each face by both cursors: chosen by either, or with either's cursor on it, or neither.
+    const Font* every = back_set("soldall");
+    const bool two = two_choose() && every != nullptr && every->width == kWidth && every->height == kHeight && every->pixels.size() >= 9u * kScreen;
+    if (two) {
+        const SecondSelect& second = g_second_select;
+        int look[2];
+        for (int soldier = 0; soldier < 2; ++soldier) {
+            const bool taken = (chosen && cursor == soldier) || (second.chosen && second.cursor == soldier);
+            look[soldier] = taken ? 2 : cursor == soldier || second.cursor == soldier ? 1 : 0;
+        }
+        screen = every->pixels.data() + static_cast<std::size_t>(look[0] * 3 + look[1]) * kScreen;
+    }
     std::copy(screen, screen + kScreen, &g_picture[0][0]);
+    if (two) {
+        // Over the middle of the face, their arrows down to the top of its frame, which is at row 65 in the player's picture. Both on one face, side by side.
+        constexpr int kFaceWidth = 88, kFrameTop = 65, kSignsApart = 16;
+        const int second = g_second_select.cursor, apart = cursor == second ? kSignsApart : 0;
+        draw_sign("p1sign", kSoldierFaceX[cursor] + kFaceWidth / 2 - apart, kFrameTop);
+        draw_sign("p2sign", kSoldierFaceX[second] + kFaceWidth / 2 + apart, kFrameTop);
+    }
+    draw_second_prompt(kHintsY);
     if (chosen) {
         read_sprites();
         const Sheet& stamp = sheet_of(kSoldierStampId);
@@ -2127,6 +2240,15 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     // After a game over's result, dark until Base Camp, where the game would show its picture of it again as it fades out.
     const bool result_dark = g_result == Result::Done && !by_ending && g_result_finished >= 0;
 
+    // The second player in Soldier Select and on the way to a mission: its own controls, a cursor of its own, and its Start to come in.
+    ++g_ticks;
+    const bool map_screen = menu == Screen::Framed && (state == kSceneMapStart || state == kSceneMap || (state >= kSceneMissionFirst && state <= kSceneMissionLast));
+    g_host_menu_two = msa::feature_on("two_players") && (menu == Screen::SoldierSelect || map_screen) ? 1 : 0;
+    read_second_buttons();
+    if (menu == Screen::SoldierSelect) soldier_select_step(soldier_menu_data());
+    g_was_in_soldier_select = menu == Screen::SoldierSelect;
+    if (map_screen && msa::feature_on("two_players") && (g_pressed2 & kStart)) msa::second_joins();
+
     if (result_up) {
         result_step();
         if (result_over()) g_result = Result::Done;
@@ -2185,6 +2307,10 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if (menu == Screen::SoldierSelect && !whole_soldier_select) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
     if (menu == Screen::Title) draw_hints(kWidth / 2, kHintsY, {{kBitStart, "START"}});
     if (menu == Screen::Framed && state == kSceneMap) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
+    if (map_screen && msa::feature_on("two_players")) {
+        if (msa::second_in_game()) write_centered(g_tall, kWidth / 2, 8, "2P READY");
+        else draw_second_prompt(8);
+    }
 }
 
 // "MSAI", u32 sets. A set: 8 bytes of name, u16 width, u16 height, u32 pictures, then their u16 pixels, with 0x8000 where they draw.
@@ -2235,6 +2361,7 @@ void install() {
     msa::before(kSendPalettes, palettes_sent);
     msa::before(kFileRows, file_rows);
     msa::before(kCampList, camp_list);
+    msa::before(kSoldierChoosing, soldier_choosing);
     msa::replace("interface_ending", kEndingStarts, ending_starts);
     msa::before(kFailedMenuStep, failed_menu);
     msa::before(kDifficultyWritten, difficulty_written);

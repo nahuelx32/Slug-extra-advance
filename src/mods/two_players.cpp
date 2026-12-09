@@ -436,7 +436,8 @@ std::uint32_t new_second() {
     write8(actor + kInherited, msa::read8(kPlayer + kInherited));
 
     write8(data + kDataIndex, 1u);
-    const std::uint32_t soldier = msa::setting("two_players.soldier") == "0" ? 0u : 1u;
+    // The soldier the first one is not: the two always differ, as the player asked, and Soldier Select with two keeps the one each chose so.
+    const std::uint32_t soldier = msa::read8(msa::read32(kPlayer + kData) + kDataCharacter) != 0u ? 0u : 1u;
     write8(data + kDataCharacter, soldier);
     // As 0x08013778.
     const std::uint32_t tables = msa::read32(kSoldierTables + soldier * 4u);
@@ -1574,6 +1575,14 @@ bool msa::is_seconds(std::uint32_t actor) {
 
 bool msa::second_is_the_player() {
     return g_on && g_second_runs;
+}
+
+bool msa::second_in_game() {
+    return g_on && (msa::read32(kKeptWanted) != 0u || msa::read32(kKeptSecond) != 0u);
+}
+
+void msa::second_joins() {
+    if (g_on && !msa::second_in_game()) second_starts();
 }
 
 bool msa::second_plays() {

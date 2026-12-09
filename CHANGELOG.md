@@ -26,6 +26,15 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-09
 
+### Two players choose their soldiers in Soldier Select
+
+- With two players on, in Soldier Select the second player comes in with its Start, and from then on has a cursor of its own: the player's own signs, P1 and P2, as over the soldiers' heads in play, go over the middle of the face each one is on, with their arrows down to the top of its frame, as the player marked on a picture, side by side when both are on one face, and each face looks chosen, pointed at or gray by either of them. Both move freely, the second one with left and right and A to take its soldier and B to take it back, until one chooses: then that soldier is the other one's no more, and the first one's cursor stays on the one left.
+- If the first one has chosen already, the second one's Start brings it in with the other soldier. So does its Start on the map of the missions and on a mission's picture, where the top says 2P PRESS START, blinking, and 2P READY once it is in, and it comes in at the mission's start. In Soldier Select, PRESS START is at the bottom while it is out.
+- The two soldiers always differ: the second one is the soldier the first one is not. The option `Second soldier` and the line `two_players.soldier` of `settings.ini` are gone.
+- In those screens each player has its own controls, as in play (`[devices]` of `keybinds.ini`), where before the menus took any pad as the first one's and the second one had none (`patches/0019-second-player-in-menus.patch`).
+- Why: the player asked for both to choose, the soldier one takes locked for the other, a way to tell the cursors apart, and the second one's Start on the map too.
+- Measured with no window, by the debug port, from a blank save with the second one's buttons from the word tools use for it: the second one in by Start, both cursors on Walter, the second one takes him, the first one's left does nothing and it takes Tyra, and in play the first one is Tyra and the second one Walter; the first one takes Walter and the second one's Start then gives it Tyra, stamped as chosen; and alone to the map, where the second one's Start makes 2P READY and it comes in with the soldier the first one is not. Not played, and the host's change for the controls only read and built: no real keys or pads were tried there.
+
 ### The game over waits for its music, and the result's back turns as a cube
 
 - After a game over with the arcade's rules, its picture now stays until its music has ended, the game's song and the player's file, and half a second more, before the result comes: about 9.5 seconds from the picture's start, where it was about 4. At most 20 seconds in its menu.
