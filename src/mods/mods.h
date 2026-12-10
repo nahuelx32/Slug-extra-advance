@@ -185,9 +185,12 @@ struct ArtPicture {
 };
 bool art_picture(const char* set, int index, ArtPicture* picture);
 // The player's sounds from the arcade, build/sounds.bin, by their file's name in sonidos/, mixed into the game's. cut stops that sound first if it is
-// still playing. False with no such sound, or game_sounds off. From game_sounds.cpp.
-bool play_sound(const char* name, bool cut = false);
+// still playing. gain, in percent, goes with [sound] arcade_volume and the effects' volume. False with no such sound, or game_sounds off. From
+// game_sounds.cpp.
+bool play_sound(const char* name, bool cut = false, int gain = 100);
 void stop_sound(const char* name);
+// Whether play_sound would play it: game_sounds on and the sound there.
+bool has_sound(const char* name);
 // Points and prisoners, as the arcade has them. From score.cpp.
 void score_continue(int who);
 // Its score back to 0, for one out of the game as its countdown ran out. From score.cpp.

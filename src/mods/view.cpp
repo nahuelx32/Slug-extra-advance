@@ -1493,6 +1493,9 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
                      offset_dx_next, picture_dx_last, picture_dx_next);
     std::memcpy(g_between_io, io, sizeof(g_between_io));
     int level_dx = 0, level_dy = 0;
+    // How far each layer's scroll moves: the game's map has what it wrote that much further on, and the renderer asks margin_tile past that, as the
+    // game had not written there (a row of the ground showed on the picture's top row, the player's bug mark of 2026-12-09).
+    int shift_x[4] = {}, shift_y[4] = {};
     for (int bg = 1; bg < 4; ++bg) {
         const bool mapped = (g_now.mapped >> bg & 1u) != 0u;
         // How far the layer's art moved on the canvas in the last step: its scroll, and for a far layer what map_layer adds to it.
@@ -1514,6 +1517,8 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
         dx = half_of(dx);
         dy = half_up_and_down(dy);
         if (bg == g_now.level_bg) level_dx = dx, level_dy = dy;
+        shift_x[bg] = dx;
+        shift_y[bg] = dy;
         // The renderer adds the scroll to a far layer's place too, so the scroll moves every layer.
         const std::uint32_t at = 0x10u + static_cast<std::uint32_t>(bg) * 4u;
         const int x = (io16_of(io, at) - dx) & 0x1FF, y = (io16_of(io, at + 2u) - dy) & 0x1FF;
@@ -1554,6 +1559,10 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
     g_io = g_between_io;
     g_between_dx = level_dx;
     g_between_dy = level_dy;
+    for (int bg = 0; bg < 4; ++bg) {
+        gba::g_ws_native_shift_x[bg] = shift_x[bg];
+        gba::g_ws_native_shift_y[bg] = shift_y[bg];
+    }
     g_between_drawn = true;
     log_present("between", io, level_dx, level_dy);
     return g_between_io;
@@ -1565,6 +1574,7 @@ void between_end() {
     gba::g_ws_objs = g_kept_objs;
     g_io = g_kept_io;
     g_between_dx = g_between_dy = 0;
+    for (int bg = 0; bg < 4; ++bg) gba::g_ws_native_shift_x[bg] = gba::g_ws_native_shift_y[bg] = 0;
 }
 
 void smooth_changed(bool on) {

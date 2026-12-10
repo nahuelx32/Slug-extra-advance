@@ -1,0 +1,97 @@
+diff --git a/src/gba/gba_ppu.h b/src/gba/gba_ppu.h
+--- a/src/gba/gba_ppu.h
++++ b/src/gba/gba_ppu.h
+@@ -393,6 +393,11 @@
+ // The same for native Y=0 within the canvas: negative keeps the configured top
+ // margin; otherwise clamped to [0, render_height - 160]. Set before scanline 0.
+ extern "C" int g_ws_native_view_top;
++// Per BG layer, how far a frame drawn by the host moved that layer's scroll from the one the guest's map was written for. The map holds what the
++// guest wrote that much further on, so a sample past the native picture by that offset goes to the tilemap provider, as the margins do. All 0 but
++// in such a frame; never serialized.
++extern "C" int g_ws_native_shift_x[4];
++extern "C" int g_ws_native_shift_y[4];
+ extern "C" int g_ws_pillarbox;  // Step C policy: black margins on non-field screens
+ extern "C" int g_ws_pillarbox_left;
+ extern "C" int g_ws_pillarbox_right;
+diff --git a/src/gba/gba_ppu.cpp b/src/gba/gba_ppu.cpp
+--- a/src/gba/gba_ppu.cpp
++++ b/src/gba/gba_ppu.cpp
+@@ -54,6 +54,8 @@
+ extern "C" int g_ws_authored_margin_layers = 0;
+ extern "C" int g_ws_native_view_left = -1;
+ extern "C" int g_ws_native_view_top = -1;
++extern "C" int g_ws_native_shift_x[4] = {0, 0, 0, 0};
++extern "C" int g_ws_native_shift_y[4] = {0, 0, 0, 0};
+ 
+ // Widescreen pillarbox (Step C policy): when nonzero, the wide path renders the
+ // margin columns (outside the central 240) as solid black instead of extended
+@@ -1850,12 +1852,13 @@
+                         // The same scrolled tile can straddle native/margin
+                         // domains. A provider's tile-invariance promise covers
+                         // each domain separately, including signed outer rows.
++                        const int native_x = source_x - g_ws_native_shift_x[layer];
+                         if (direction > 0) {
+-                            if (source_x < 0) count = std::min(count, static_cast<uint32_t>(-source_x));
+-                            else if (source_x < 240) count = std::min(count, 240u - static_cast<uint32_t>(source_x));
++                            if (native_x < 0) count = std::min(count, static_cast<uint32_t>(-native_x));
++                            else if (native_x < 240) count = std::min(count, 240u - static_cast<uint32_t>(native_x));
+                         } else if (direction < 0) {
+-                            if (source_x >= 240) count = std::min(count, static_cast<uint32_t>(source_x - 239));
+-                            else if (source_x >= 0) count = std::min(count, static_cast<uint32_t>(source_x + 1));
++                            if (native_x >= 240) count = std::min(count, static_cast<uint32_t>(native_x - 239));
++                            else if (native_x >= 0) count = std::min(count, static_cast<uint32_t>(native_x + 1));
+                         }
+                         const uint32_t map_off = map_row + (tex_x >> 8) * 0x800u +
+                             ((tex_x >> 3) & 31u) * 2u;
+@@ -1877,8 +1880,10 @@
+                                 prepared = true;
+                                 if (map_off + 1u >= 96u * 1024u) continue;
+                                 entry = load_u16_le(vram + map_off);
++                                const int native_sample_x = sample_x - g_ws_native_shift_x[layer];
++                                const int native_y = y - g_ws_native_shift_y[layer];
+                                 if (g_ws_tilemap_provider &&
+-                                    (sample_x < 0 || sample_x >= 240 || y < 0 || y >= 160)) {
++                                    (native_sample_x < 0 || native_sample_x >= 240 || native_y < 0 || native_y >= 160)) {
+                                     uint16_t ext = 0;
+                                     const int action = g_ws_tilemap_provider(static_cast<int>(layer), sample_x, y, &ext);
+                                     if (action == kWsTilemapReplace) entry = ext;
+@@ -1921,11 +1926,14 @@
+         // retain their per-pixel contract; only columns with no such callback
+         // are batched. All source bytes are live for this immutable scanline,
+         // so direct plugin writes, DMA and restore need no cross-row cache.
+-        const bool span_row = native_row &&
++        // A layer whose scroll a host frame moved holds the guest's map that much further on: only there is it the native row's.
++        const int span_shift_x = g_ws_native_shift_x[layer], span_shift_y = g_ws_native_shift_y[layer];
++        const bool span_row = native_row && y - span_shift_y >= 0 && y - span_shift_y < static_cast<int>(kVanH) &&
+             !(g_ws_bg_xy_provider && (g_ws_bg_xy_provider_layers & (1u << layer))) &&
+             !(g_ws_bg_x_provider && (g_ws_bg_x_provider_layers & (1u << layer)));
+-        const uint32_t span_begin = g_ws_tilemap_provider ? ox : 0u;
+-        const uint32_t span_end = g_ws_tilemap_provider ? std::min(ox + kVanW, out_w) : out_w;
++        const uint32_t span_begin = g_ws_tilemap_provider ? ox + static_cast<uint32_t>(std::max(span_shift_x, 0)) : 0u;
++        const uint32_t span_end = g_ws_tilemap_provider
++            ? std::min(ox + kVanW - static_cast<uint32_t>(std::max(-span_shift_x, 0)), out_w) : out_w;
+         if (span_row) {
+             const uint32_t tex_y = (y + vofs) & (height_px - 1u);
+             const uint32_t tile_y = tex_y >> 3;
+@@ -2040,7 +2048,9 @@
+             // the true off-screen world tile, use it; if it's armed but has no
+             // data, leave the pixel transparent (no seam) rather than draw the
+             // wrap. With no sidecar, keep vanilla wide behavior.
+-            if (sample_hx < 0 || sample_hx >= 240 || sample_y < 0 || sample_y >= 160) {
++            const int native_hx = sample_hx - g_ws_native_shift_x[layer];
++            const int native_sample_y = sample_y - g_ws_native_shift_y[layer];
++            if (native_hx < 0 || native_hx >= 240 || native_sample_y < 0 || native_sample_y >= 160) {
+                 if (g_ws_tilemap_provider) {
+                     uint16_t ext = 0;
+                     int action;
+@@ -2049,8 +2059,8 @@
+                             static_cast<int64_t>(sample_hx) + hofs) >> 3;
+                         const uint64_t tile_y_tag = static_cast<uint64_t>(
+                             static_cast<int64_t>(sample_y) + vofs) >> 3;
+-                        const unsigned margin = (sample_hx < 0 ? 1u : sample_hx >= 240 ? 2u : 0u) |
+-                            (sample_y < 0 ? 4u : sample_y >= 160 ? 8u : 0u);
++                        const unsigned margin = (native_hx < 0 ? 1u : native_hx >= 240 ? 2u : 0u) |
++                            (native_sample_y < 0 ? 4u : native_sample_y >= 160 ? 8u : 0u);
+                         if (read_only_wide_bg.tilemap_tile_invariant && tile_cached &&
+                             tile_x_tag == cached_tile_x && tile_y_tag == cached_tile_y && margin == cached_margin) {
+                             action = cached_action; ext = cached_entry;

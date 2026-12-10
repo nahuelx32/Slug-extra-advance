@@ -16,6 +16,7 @@ goto python_done
 if exist art\palettes %PY% -I tools\palettes_from_art.py
 if exist art\scenery (%PY% -I tools\scenery.py) else if exist build\scenery rmdir /s /q build\scenery
 %PY% -I tools\sprite_art.py
+%PY% -I tools\soldier_deaths.py
 %PY% -I tools\sounds.py
 %PY% -I tools\music.py
 %PY% -I tools\backdrop.py

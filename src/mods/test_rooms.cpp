@@ -7,6 +7,7 @@
 #include "mods.h"
 
 #include <cstdio>
+#include <cstdlib>
 
 namespace {
 
@@ -292,11 +293,15 @@ void room_step(std::uint32_t) {
     if (msa::read32(kPrepared) == 0u) {
         msa::write32(kPrepared, 1u);
         msa::write32(kDebugOptions, msa::read32(kDebugOptions) | kInvincible | kInfiniteGrenades | kInfiniteAmmo);
-        msa::write32(kHowMany, room == 3u ? 40u : 8u);
+        msa::write32(kHowMany, room == 3u ? 40u : room == 1u ? kThingCount + 8u : 8u);
+        // MSA_ROOM_CROWD=n: how many soldiers room 3 keeps, to see a few of them die.
+        if (room == 3u && std::getenv("MSA_ROOM_CROWD") != nullptr) msa::write32(kHowMany, static_cast<std::uint32_t>(std::atoi(std::getenv("MSA_ROOM_CROWD"))));
         g_refused = 0u;
         msa::write32(kNextKind, 0u);
         read_records();
-        if (room == 3u) guest_call(kGiveWeapon, kPlayer, kMachineGun);
+        // MSA_ROOM_WEAPON=n gives weapon n of 0x0807ED5C instead, to see how each one kills.
+        const char* weapon = std::getenv("MSA_ROOM_WEAPON");
+        if (room == 3u) guest_call(kGiveWeapon, kPlayer, weapon != nullptr ? static_cast<std::uint32_t>(std::atoi(weapon)) : kMachineGun);
     }
     if (msa::read32(kClearAsked) != 0u) {
         msa::write32(kClearAsked, 0u);
@@ -304,6 +309,8 @@ void room_step(std::uint32_t) {
     }
     if (room == 1u) keep_things(step);
     else keep_crowd(step, room == 2u);
+    // MSA_ROOM_SOLDIERS=1 brings soldiers to the room of vehicles too, to see how vehicles kill.
+    if (room == 1u && std::getenv("MSA_ROOM_SOLDIERS") != nullptr) keep_crowd(step, false);
     make_status();
 }
 
