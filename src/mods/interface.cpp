@@ -822,6 +822,25 @@ enum class When { Now, NextMission, Restart };
 constexpr const char* kWindowModes[] = {"WINDOW", "BORDER", "FULL"};
 constexpr const char* kIconChoices[] = {"AUTO", "XBOX", "PLAYSTATION", "SWITCH", "KEYBOARD"};
 constexpr const char* kDifficulties[] = {"NORMAL", "HARD"};
+// The game's mode, the player's wish of 2026-12-13, so that nobody has to set the arcade's rules one by one: ARCADE puts them all at once (one hit,
+// 3 lives, 3 credits, the harder bosses, Soldier Select each time), ORIGINAL the GBA's, and CUSTOM leaves each to its own row. Only the rules: the
+// pictures and the sounds stay in VIDEO and AUDIO, as they will be mods. The rows of the rules show the mode's values and do not change but in
+// CUSTOM, whose own values are kept apart in [custom] when the mode leaves it and come back with it. With no line, CUSTOM, so that a settings file
+// from before keeps what it had.
+constexpr const char* kModes[] = {"ARCADE", "ORIGINAL", "CUSTOM"};
+constexpr const char* kModeKey = "arcade.mode";
+constexpr int kModeArcade = 0, kModeOriginal = 1, kModeCustom = 2;
+struct Preset {
+    const char* key;
+    int arcade, original;
+};
+constexpr Preset kPresets[] = {
+    {"features.arcade_life", 1, 0},
+    {"features.arcade_difficulty", 1, 0},
+    {"arcade.lives", 3, 3},
+    {"arcade.continues", 3, 3},
+    {"arcade.soldier_select", 1, 0},
+};
 // The game's difficulty: a byte of the file in play, 0 for Normal, which File Select's Difficulty writes (0x08007A5C) and the game saves and loads with the file. At each
 // mission's start 0x08007A04 makes the rank from it, 3 or 8, which is all that enemies and bosses read. The player wants it chosen once and kept until it is changed, so it
 // is a setting: once it has a line, the byte is kept as that says, whatever file is loaded, and this row and a new file's question write the line. The row also writes the
@@ -855,6 +874,7 @@ Row g_rows[] = {
     {"Button icons", "game.button_icons", Kind::Choice, When::Now, 0, 4, 0, "Which buttons the menus show. AUTO goes by what was touched last.", kIconChoices},
     {"Default controls", "", Kind::Action, When::Now, 0, 0, 0, "Jump, fire, grenade and the menu buttons of the player shown as they came, on the pad and the keyboard."},
     {"GAMEPLAY", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
+    {"Game mode", kModeKey, Kind::Choice, When::Now, 0, 2, kModeCustom, "ARCADE: all its rules at once. ORIGINAL: the GBA's. CUSTOM: each rule below as you like.", kModes},
     {"Arcade rules", "features.arcade_life", Kind::OnOff, When::Now, 0, 1, 1, "One hit kills, lives, continues and the signs on vehicles. Off, the game's life bar."},
     {"Difficulty", kDifficultyKey, Kind::Choice, When::Now, 0, 1, 0, "Normal or Hard: how often enemies attack. Kept for every file until it is changed here.", kDifficulties},
     {"Arcade difficulty", "features.arcade_difficulty", Kind::OnOff, When::Now, 0, 1, 1, "Harder attacks, as the arcade's, with their numbers in arcade_difficulty.ini."},
@@ -959,11 +979,82 @@ void read_rows() {
     }
 }
 
+Row* row_of(const char* key) {
+    for (Row& row : g_rows) {
+        if (row.key && std::string(row.key) == key) return &row;
+    }
+    return nullptr;
+}
+
+int game_mode() {
+    const Row* mode = row_of(kModeKey);
+    return mode ? mode->value : kModeCustom;
+}
+
+const Preset* preset_of(const Row& row) {
+    for (const Preset& preset : kPresets) {
+        if (row.key && std::string(row.key) == preset.key) return &preset;
+    }
+    return nullptr;
+}
+
+// A rule the game's mode sets: it changes only in CUSTOM.
+bool set_by_mode(const Row& row) {
+    return game_mode() != kModeCustom && preset_of(row) != nullptr;
+}
+
+// Where a rule's own value waits while the mode is not CUSTOM: [custom], by its key with the dot as an underscore.
+std::string custom_key(const char* key) {
+    std::string name(key);
+    std::replace(name.begin(), name.end(), '.', '_');
+    return "custom." + name;
+}
+
+void store_row(Row& row);
+
+// The rules as a mode has them, written as their rows would: in settings.ini, and a feature at once.
+void put_mode(int mode) {
+    for (const Preset& preset : kPresets) {
+        Row* row = row_of(preset.key);
+        if (!row) continue;
+        int value = mode == kModeArcade ? preset.arcade : preset.original;
+        if (mode == kModeCustom) {
+            const std::string kept = msa::setting(custom_key(preset.key).c_str());
+            if (kept.empty()) continue;
+            value = std::clamp(std::atoi(kept.c_str()), row->low, row->high);
+        }
+        if (row->value == value) continue;
+        row->value = value;
+        store_row(*row);
+    }
+}
+
+// A file whose mode says ARCADE or ORIGINAL but whose rules say other, as by a hand, gets the mode's.
+void keep_mode() {
+    if (game_mode() != kModeCustom) put_mode(game_mode());
+}
+
 void change_row(Row& row, int by) {
+    if (set_by_mode(row)) return;
     const int range = row.high - row.low + 1;
+    const int before = row.value;
     // A volume goes by fives, and stops at its ends.
     if (std::string(row.key).rfind("sound.", 0) == 0) row.value = std::clamp(row.value + by * 5, row.low, row.high);
     else row.value = row.low + (((row.value - row.low + by) % range) + range) % range;
+    if (std::string(row.key) == kModeKey) {
+        msa::save_setting(row.key, std::to_string(row.value));
+        if (before == kModeCustom) {
+            for (const Preset& preset : kPresets) {
+                if (const Row* rule = row_of(preset.key)) msa::save_setting(custom_key(preset.key).c_str(), std::to_string(rule->value));
+            }
+        }
+        put_mode(row.value);
+        return;
+    }
+    store_row(row);
+}
+
+void store_row(Row& row) {
     msa::save_setting(row.key, std::to_string(row.value));
     if (std::string(row.key) == kWindowModeKey) {
         g_host_window_mode_asked = row.value;
@@ -1017,6 +1108,7 @@ std::vector<std::string> wrapped(const std::string& text, std::size_t width) {
 
 void open_options() {
     read_rows();
+    keep_mode();
     remember_controls();
     g_listening = -1;
     g_options_open = true;
@@ -1163,9 +1255,11 @@ void draw_options() {
             else if (g_listen_left / 8 % 2 == 0) write(g_tall, at.value_right - 5 * 8, y, "PRESS", &g_yellow);
         } else {
             const std::string value = value_text(row);
-            write(g_tall, at.value_right - static_cast<int>(value.size()) * 8, y, value, row.kind == Kind::OnOff && row.value == 0 && !chosen ? &g_gray : colors);
+            const bool gray = set_by_mode(row) || (row.kind == Kind::OnOff && row.value == 0 && !chosen);
+            write(g_tall, at.value_right - static_cast<int>(value.size()) * 8, y, value, gray ? &g_gray : colors);
         }
-        const char* tag = row.when == When::Now ? "NOW" : row.when == When::NextMission ? "NEXT" : "RESTART";
+        // A rule the game's mode sets says so in place of when it changes.
+        const char* tag = set_by_mode(row) ? "MODE" : row.when == When::Now ? "NOW" : row.when == When::NextMission ? "NEXT" : "RESTART";
         const bool pending = row.when == When::Restart && row.value != row.at_start;
         write(g_small, at.tag, y + 4, tag, pending ? &g_yellow : &g_gray);
     }
@@ -1173,6 +1267,7 @@ void draw_options() {
     const char* applies = row.when == When::Now ? "Changes now." : row.when == When::NextMission ? "Changes from the next mission." : "Changes when the game starts again.";
     const std::string asked = "Press the new button or key for " + std::string(row.label) + ". This ends in " + std::to_string((g_listen_left + 59) / 60) + ".";
     std::string help = std::string(row.help) + " " + applies;
+    if (set_by_mode(row)) help = std::string("Set by the game mode, ") + kModes[game_mode()] + ". Choose CUSTOM there to change it.";
     // Who plays with what, as it is now, with the pads connected: the two lines of the device row.
     if (row.kind == Kind::Device) help = "P1: " + plays_with(0) + ". P2: " + plays_with(1) + ". " + std::to_string(host_pad_count()) + " pads connected.";
     const std::vector<std::string> lines = wrapped(g_listening >= 0 ? asked : help, 36);
@@ -2210,6 +2305,12 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if (msa::read8(kAutoFire) != auto_fire) write_byte(kAutoFire, auto_fire);
     keep_difficulty();
     keep_window();
+    // Once, with the features all in: a file whose mode and rules differ gets the mode's.
+    static bool mode_kept = false;
+    if (!mode_kept) {
+        mode_kept = true;
+        keep_mode();
+    }
     read_host_buttons();
     const bool in_level = msa::read32(kManagerState) != kFreeActor;
     std::uint32_t state = 0u, data = 0u;
