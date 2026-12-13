@@ -1,0 +1,76 @@
+diff --git a/src/gba/gba_ppu.cpp b/src/gba/gba_ppu.cpp
+index 8aaa418..1791517 100644
+--- a/src/gba/gba_ppu.cpp
++++ b/src/gba/gba_ppu.cpp
+@@ -44,6 +44,7 @@ extern "C" unsigned g_ws_bg_xy_provider_layers = 0xFu;
+ extern "C" int (*g_ws_ui_pixel_provider)(int, int, std::uint16_t*) = nullptr;
+ extern "C" int (*g_ws_bg_paint_row)(int, int, WsBgPaintRow*) = nullptr;
+ extern "C" int (*g_ws_obj_paint_row)(int, int, WsObjPaintSpan*) = nullptr;
++extern "C" int (*g_ws_shade_row)(int, WsShadeRow*) = nullptr;
+ extern "C" const WsObj* g_ws_objs = nullptr;
+ extern "C" int g_ws_obj_count = 0;
+ extern "C" const std::uint8_t* g_ws_obj_extra_tiles = nullptr;
+@@ -2605,6 +2606,8 @@ void render_scanline_wide_impl(uint8_t* rgb, int y, uint16_t dispcnt,
+         }
+     }
+     GBA_RENDER_PHASE_MARK(profile, WideOutput);
++    WsShadeRow shade{};
++    const bool shading = g_ws_shade_row && g_ws_shade_row(y, &shade) && shade.amounts && shade.width > 0;
+     for (uint32_t x = 0; x < out_w; ++x) {
+         uint16_t ui_color = 0;
+         if (g_ws_ui_pixel_provider &&
+@@ -2659,6 +2662,17 @@ void render_scanline_wide_impl(uint8_t* rgb, int y, uint16_t dispcnt,
+             dst[2] = top[x].rgb[2];
+ #endif
+         }
++        if (shading) {
++            const int at = static_cast<int>(x) - static_cast<int>(ox) - shade.x0;
++            if (at >= 0 && at < shade.width && shade.amounts[at] != 0 && top[x].key >= (shade.keys ? shade.keys[at] : shade.key) &&
++                (shade.key_last == 0 || top[x].key <= shade.key_last)) {
++                const unsigned keep = 256u - shade.amounts[at];
++                dst[0] = static_cast<uint8_t>(dst[0] * keep >> 8);
++                dst[1] = static_cast<uint8_t>(dst[1] * keep >> 8);
++                dst[2] = static_cast<uint8_t>(dst[2] * keep >> 8);
++                if (native_equivalent) *native_equivalent = false;
++            }
++        }
+     }
+     GBA_RENDER_PHASE_STOP(profile);
+     if (hd) hd->resolve();
+diff --git a/src/gba/gba_ppu.h b/src/gba/gba_ppu.h
+index 7bd135e..ffaa277 100644
+--- a/src/gba/gba_ppu.h
++++ b/src/gba/gba_ppu.h
+@@ -364,6 +364,20 @@ struct WsObjPaintSpan {
+     const std::uint16_t (*levels)[32];
+ };
+ extern "C" int (*g_ws_obj_paint_row)(int index, int y, WsObjPaintSpan* span);
++// Optional shade over what is seen, as a shadow on the ground. For row y in native-origin coordinates it fills row and returns nonzero if it has
++// any: amounts[i] darkens column x0 + i of those coordinates, from 0 for nothing up to 255, as color * (256 - amount) / 256, where what is seen
++// there has a key of at least keys[i], or of key if keys is null, and of at most key_last unless that is 0: a sprite, a painted sprite or a layer
++// behind what casts the shadow and not behind the ground it falls on, so that what casts it, all in front of it and the far layers stay as they
++// are. Native 240x160 rendering never calls this.
++struct WsShadeRow {
++    const std::uint8_t* amounts;
++    const int* keys;
++    int x0;
++    int width;
++    int key;
++    int key_last;
++};
++extern "C" int (*g_ws_shade_row)(int y, WsShadeRow* row);
+ // Optional list of sprites for the expanded renderer, in place of OAM, front first, as many as it says. y, tile and palette are
+ // whole, so tiles from 1024 on come from g_ws_obj_extra_tiles and palettes from 16 on from g_ws_obj_extra_palettes (32 bytes each).
+ struct WsObj {
+diff --git a/src/runtime/runtime.cpp b/src/runtime/runtime.cpp
+index c0f92d2..3e4f87b 100644
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -1397,6 +1397,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+     gba::g_ws_bg_xy_provider_layers = 0xFu;
+     gba::g_ws_bg_paint_row = nullptr;
+     gba::g_ws_obj_paint_row = nullptr;
++    gba::g_ws_shade_row = nullptr;
+     gba::g_ws_affine_filter_enabled = 0;
+     gba::g_ws_affine_filter_provider = nullptr;
+     gba::g_ws_authored_margin_layers = 0;

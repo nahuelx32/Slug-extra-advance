@@ -127,6 +127,19 @@ bool second_drops(std::uint32_t soldier, int x, int y, bool by_start, bool keeps
 bool soldier_parachuting(std::uint32_t soldier);
 // The top of the floor at a place: floors only stop what comes from above, so feet under that fall through. False if it goes on up, as a wall does.
 bool floor_top(int x, int y, int* top);
+// The top of a ground that moves (the bodies at 0x030022B8, as the final battle's platforms) under a place, the highest at or under y. From arcade.cpp.
+bool moving_floor_under(int x, int y, int* top);
+// The soldiers' deaths drawn from the player's sheets as they are now, for their shadows: each picture at its place in the GBA's picture, its pixels
+// not 0 where it draws. And whether an actor's frames are one of those, not shown. From soldier_deaths.cpp.
+struct DeathPicture {
+    const std::uint16_t* pixels;
+    int left, top, width, height;
+    bool mirrored;
+    int priority;
+    std::uint32_t depth;  // As the game's sprites have it, 0x80026DC's: the greater goes in front.
+};
+int death_pictures(DeathPicture* pictures, int most);
+bool death_drawn_by_sheet(std::uint32_t actor);
 // In the air battle, what the first one brings is a plane if it was nothing.
 void first_needs_a_plane();
 void second_by_parachute();

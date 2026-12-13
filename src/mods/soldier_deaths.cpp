@@ -58,7 +58,11 @@ constexpr std::uint16_t kUniforms[] = {0x006, 0x007, 0x008, 0x009, 0x00A, 0x015,
 
 // The classes of the hits' records (0x0805D948), measured on soldiers in the test rooms, and records read from the vehicles' code.
 constexpr std::uint32_t kClassKnife = 2u, kClassRam = 4u, kClassBlast = 5u, kClassBullet = 6u, kClassFire = 7u, kClassExplosive = 9u, kClassShotgun = 10u,
-                        kClassHeavy = 12u, kClassShell = 13u, kClassLaser = 15u;
+                        kClassShotgunUp = 11u, kClassHeavy = 12u, kClassShell = 13u, kClassLaser = 15u;
+// The shotgun's nine records (read from the ROM): sideways, a box of 88 by 48 in class 10, and up and down, 48 by 96 or 136, in classes 11 and 10, at
+// 200 of damage or 240 with a card. Shot up at soldiers on parachutes it hit with 0x0807F998, class 11, which went as a bullet (the player's bug
+// mark of 2026-12-10).
+constexpr std::uint32_t kShotgunFirst = 0x0807F938u, kShotgunLast = 0x0807F9F8u;
 constexpr std::uint32_t kShellHits[] = {0x08080674u, 0x080806BCu, 0x080806A4u, 0x080806D4u};  // The tank's cannon, its shell going through.
 constexpr std::uint32_t kShellBlast = 0x0808068Cu;                                                // Its explosion.
 constexpr std::uint32_t kTankRams[] = {0x08080088u, 0x08080058u, 0x08080EFCu};                     // A tank's and the walker's body.
@@ -71,7 +75,7 @@ enum Set { kShot0, kShot1, kShot2, kShot3, kKnifeAny, kKnifeGround, kBlownAir, k
 constexpr const char* kSetNames[kSetCount] = {"shot0", "shot1", "shot2", "shot3", "knifeany", "knifegnd", "blownair", "blowngnd", "thrown", "burnrun",
                                               "burnend", "bloodsht", "bloodkn1", "bloodkn2", "bloodbig"};
 
-enum class Kind { Shot, Knife, Pierced, Thrown, Blown, Burn, Vanish };
+enum class Kind { Shot, Knife, Pierced, Thrown, Blown, Burn, Vanish, Blasted };
 
 // Motion in 16ths of a pixel a step, Y up as the game's world has it.
 constexpr int kUnit = 16;
@@ -212,9 +216,11 @@ Kind kind_of(const Hit& hit, std::uint32_t state) {
     if (in(kShellHits, std::size(kShellHits), hit.record)) return Kind::Pierced;
     if (in(kTankRams, std::size(kTankRams), hit.record)) return Kind::Thrown;
     if (hit.record >= kKnifeFirst && hit.record <= kKnifeLast && (hit.record - kKnifeFirst) % kRecordSize == 0u) return Kind::Knife;
+    if (hit.record >= kShotgunFirst && hit.record <= kShotgunLast && (hit.record - kShotgunFirst) % kRecordSize == 0u) return Kind::Blasted;
     switch (hit.klass) {
         case kClassKnife: return Kind::Knife;
-        case kClassRam: case kClassShotgun: return Kind::Thrown;
+        case kClassRam: return Kind::Thrown;
+        case kClassShotgun: case kClassShotgunUp: return Kind::Blasted;
         case kClassBlast: case kClassExplosive: case kClassHeavy: case kClassShell: return Kind::Blown;
         case kClassBullet: case kClassLaser: return Kind::Shot;
         case kClassFire: return Kind::Burn;
@@ -263,7 +269,12 @@ void start(std::uint32_t actor) {
             death.vx = back * kThrownSide;
             death.vy = kThrownUp;
             death.airborne = true;
-            if (hit.klass == kClassShotgun) start_blood(death, kBloodBig, kMiddle);
+            break;
+        case Kind::Blasted:
+            // The shotgun: the soldier comes apart, with the knife's sheet that does, in the big blood (the player's wish of 2026-12-10, in place of
+            // flying off as a vehicle throws it).
+            death.set = kKnifeAny;
+            start_blood(death, kBloodBig, kMiddle);
             break;
         case Kind::Blown:
             death.set = kBlownAir;
@@ -283,7 +294,7 @@ void start(std::uint32_t actor) {
     if (hit.record != 0u) {
         switch (death.kind) {
             case Kind::Burn: case Kind::Blown: death.voice = kFireScream; break;
-            case Kind::Pierced: case Kind::Thrown: case Kind::Vanish: death.voice = kHeavyScream; break;
+            case Kind::Pierced: case Kind::Thrown: case Kind::Vanish: case Kind::Blasted: death.voice = kHeavyScream; break;
             case Kind::Shot: case Kind::Knife: death.voice = (chance >> 16 & 1u) != 0u ? kOtherScream : nullptr; break;
         }
     }
@@ -326,7 +337,7 @@ void step(Death& death) {
         if (death.set == kKnifeAny) death.set = -1;
     };
     switch (death.kind) {
-        case Kind::Shot: case Kind::Knife: case Kind::Pierced:
+        case Kind::Shot: case Kind::Knife: case Kind::Pierced: case Kind::Blasted:
             if (death.airborne && fly(death)) death.airborne = false;
             if (death.frame < last) death.frame += turn ? 1 : 0;
             else ended();
@@ -631,5 +642,26 @@ void install() {
 }
 
 }  // namespace
+
+int msa::death_pictures(DeathPicture* pictures, int most) {
+    if (!g_on || !g_loaded) return 0;
+    const int camera_x = s16(kCameraX), camera_y = s16(kCameraY);
+    int count = 0;
+    for (const Death& death : g_deaths) {
+        if (count == most) break;
+        const bool blink_off = death.phase == 1 && death.phase_steps > kHoldSteps && (death.phase_steps & 1) != 0;
+        if (death.set < 0 || blink_off) continue;
+        const Cels& cels = g_sets[death.set][death.mirrored ? 1 : 0];
+        if (death.frame < 0 || death.frame >= static_cast<int>(cels.size())) continue;
+        const Cel& cel = cels[static_cast<std::size_t>(death.frame)];
+        pictures[count++] = {cel.pixels.data(), death.x / kUnit - camera_x + cel.left, 160 - (death.y / kUnit - camera_y) + cel.top, cel.width, cel.height,
+                             death.mirrored, death.priority, death.depth};
+    }
+    return count;
+}
+
+bool msa::death_drawn_by_sheet(std::uint32_t actor) {
+    return g_on && g_loaded && msa::actor_number(actor) >= 0 && dying(actor) && in_uniform(actor);
+}
 
 MSA_LIVE_FEATURE(soldier_deaths, "soldier_deaths", nullptr, install, frame, changed);

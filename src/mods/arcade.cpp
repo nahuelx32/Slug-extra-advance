@@ -1560,6 +1560,17 @@ bool msa::floor_top(int x, int y, int* top) {
     return false;
 }
 
+bool msa::moving_floor_under(int x, int y, int* top) {
+    bool found = false;
+    for (std::uint32_t index = 0u; index < kGroundCount; ++index) {
+        int left = 0, right = 0, at = 0;
+        if (!ground_top(kGrounds + index * kGroundSize, &left, &right, &at) || x < left || x > right || at > y) continue;
+        if (!found || at > *top) *top = at;
+        found = true;
+    }
+    return found;
+}
+
 bool msa::soldier_parachuting(std::uint32_t soldier) {
     const std::uint32_t state = msa::read32(soldier + kActorState);
     for (const std::uint32_t parachute : kParachuteStates) {
