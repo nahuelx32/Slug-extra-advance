@@ -1,0 +1,215 @@
+// Two features. no_cards: the game's cards give nothing, as the arcade has none: not the ammo, the power, the armor nor the other vehicles. And soldier_abilities, for the game
+// mode MS6-MS7: what Walter and Tyra each do better, as each soldier of Metal Slug 6 has something of its own. What each has is the player's, of 2026-12-15, and not final.
+//   Walter: takes one hit each life, which puts the pistol in his hand; 5 grenades, of twice the damage.
+//   Tyra: 10 fire bombs; her knife hurts vehicles; her pistol, close, and her knife do half as much again; a tank she leaves to blow up, twice; she runs faster; and a kill with
+//   the knife fills the gauge of points as a grenade does (rush_blaster.cpp).
+// See CLAUDE.md, "Cards and abilities".
+#include "mods.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+
+#include "runtime_bus_bridge.h"
+
+namespace {
+
+constexpr std::uint32_t kPlayer = 0x020048A0u, kState = 8u, kBody = 0xA4u, kBodyX = 0x16u, kBodyY = 0x1Au, kFlags = 0xBCu, kIsDead = 0x80u, kIsSafe = 0x40u, kData = 0xCCu;
+constexpr std::uint32_t kBombType = 0x5Eu, kBombs = 0x5Fu;
+constexpr std::uint32_t kLevelManager = 0x02000100u, kFreeState = 0x080040A9u, kManagerPlays = 0x08009319u;
+constexpr std::uint32_t kUpdateButtons = 0x0800315Cu, kNewMission = 0x080125B8u, kMakeHit = 0x0805D948u, kDamage = 0x0805DB08u, kWalkScript = 0x030019B8u;
+
+// 0x08007BB4(card) says the player has one and 0x08007BD8(card) that it is on, two bits for each from 0x0200CD70. All the game's code that a card changes asks one of them, read
+// from the ROM: 0 to 0x2A do something in a level, and from there on they are trophies, which the levels' scripts and Base Camp ask for.
+constexpr std::uint32_t kCardOwned = 0x08007BB4u, kCardOn = 0x08007BD8u, kCards = 0x0200CD70u, kLastThatHelps = 0x2Au, kSword = 2u;
+
+// The bombs of each, at a life's start and for each box of them, and which: 1 the grenade, 2 the fire bomb.
+constexpr int kWalterBombs = 5, kTyraBombs = 10, kMostBombs = 99;
+constexpr std::uint32_t kGrenade = 1u, kFireBomb = 2u;
+
+// Records of a hit, by whose it is: the grenade's, the pistol's with and without its card, the knife's, and those of a tank left alone (0x0801E694, 0x0801E7A8).
+constexpr std::uint32_t kRecordDamage = 0xCu;
+constexpr std::uint32_t kGrenadeHit = 0x0807F360u, kGrenadeHitCard = 0x0807F3A8u;
+constexpr std::uint32_t kPistolFirst = 0x0807F420u, kPistolLast = 0x0807F4C8u, kKnifeFirst = 0x0807F1B0u, kKnifeLast = 0x0807F2D0u;
+constexpr std::uint32_t kLeftTank[] = {0x08080028u, 0x08080040u, 0x08080070u};
+constexpr int kClose = 56;  // In pixels, from the soldier to where the bullet hits.
+
+// How fast a soldier goes: 0x08013614(soldier, buttons, speed) keeps the speed along a floor, of its table's (0x080134F0) for walking, ducking and others, and 0x0801353C has in r2,
+// at 0x08013584, what it goes up to in the air, with the soldier in r5.
+constexpr std::uint32_t kGoesOnFloor = 0x08013614u, kGoesInAir = 0x08013584u;
+constexpr int kTyraSpeed = 115;  // In percent.
+
+
+// Kept in memory that a saved state brings, 4 bytes a player: the hit used, the bombs at the last step, if those are known, and if they start anew.
+constexpr std::uint32_t kKept = 0x0200FB80u, kUsed = 0u, kLastBombs = 1u, kKnown = 2u, kAnew = 3u;
+
+bool g_no_cards = false, g_abilities = false, g_log = false, g_adjusted = false;
+
+std::uint32_t at(int who, std::uint32_t what) { return kKept + static_cast<std::uint32_t>(who) * 4u + what; }
+
+void write8(std::uint32_t address, std::uint32_t value) {
+    const std::uint32_t shift = (address & 3u) * 8u;
+    msa::write32(address & ~3u, (msa::read32(address & ~3u) & ~(0xFFu << shift)) | (value & 0xFFu) << shift);
+}
+
+void write16(std::uint32_t address, std::uint32_t value) {
+    const std::uint32_t shift = (address & 2u) * 8u;
+    msa::write32(address & ~3u, (msa::read32(address & ~3u) & ~(0xFFFFu << shift)) | (value & 0xFFFFu) << shift);
+}
+
+int s16(std::uint32_t address) { return static_cast<std::int16_t>(msa::read16(address)); }
+
+std::uint32_t soldier_of(int who) { return who == 0 ? kPlayer : msa::second_soldier(); }
+bool is_tyra(std::uint32_t soldier) { return msa::read8(msa::read32(soldier + kData)) == 1u; }
+bool in_level() { return msa::read32(kLevelManager + kState) != kFreeState; }
+
+// ----- The cards.
+
+// 1 or 0 for one that does not go by what the player has, or -1.
+int card_answer(std::uint32_t card) {
+    if (card > kLastThatHelps || !in_level()) return -1;
+    const int tank = msa::tank_card(card);
+    if (tank >= 0) return tank;
+    if (msa::room_now() != 0 && card >= 4u && card <= 6u) return -1;  // Each tank of the test room has its own.
+    if (g_abilities && card == kSword) {
+        const std::uint32_t soldier = soldier_of(msa::second_is_the_player() ? 1 : 0);
+        if (soldier != 0u && is_tyra(soldier)) return 1;
+    }
+    return g_no_cards ? 0 : -1;
+}
+
+// What the levels' scripts ask goes by the cards: 0x080300BC, for them alone.
+constexpr std::uint32_t kAfterScriptAsks = 0x080300C7u;
+
+bool card_asked(std::uint32_t, ArmCpuState* cpu) {
+    if (cpu->R[14] == kAfterScriptAsks) return false;
+    const int answer = card_answer(cpu->R[0] & 0xFFFFu);
+    if (answer < 0) return false;
+    cpu->R[0] = static_cast<std::uint32_t>(answer);
+    msa::guest_return(cpu);
+    return true;
+}
+
+// ----- The soldiers.
+
+void mission_starts(std::uint32_t) {
+    if (g_cpu.R[0] != kPlayer) return;
+    for (int who = 0; who < 2; ++who) msa::write32(at(who, 0u), 1u << 24u);
+}
+
+// Each step of the level: a life's start gives each one's own bombs, and more of any kind are of its own, as many as a box of them has.
+void step(std::uint32_t) {
+    if (!g_abilities || msa::read32(kLevelManager + kState) != kManagerPlays) return;
+    for (int who = 0; who < 2; ++who) {
+        const std::uint32_t soldier = soldier_of(who);
+        if (soldier == 0u) {
+            if (!msa::second_in_game() && msa::read32(at(who, 0u)) != 1u << 24u) msa::write32(at(who, 0u), 1u << 24u);
+            continue;
+        }
+        if ((msa::read8(soldier + kFlags) & kIsDead) != 0u) {
+            if (msa::read32(at(who, 0u)) != 1u << 24u) msa::write32(at(who, 0u), 1u << 24u);
+            continue;
+        }
+        if (msa::soldier_playing(who) == 0u) continue;
+        const std::uint32_t data = msa::read32(soldier + kData);
+        const bool tyra = is_tyra(soldier);
+        const int each = tyra ? kTyraBombs : kWalterBombs, last = msa::read8(at(who, kLastBombs));
+        int bombs = static_cast<std::int8_t>(msa::read8(data + kBombs));
+        if (msa::read8(at(who, kAnew)) != 0u) bombs = each;
+        else if (msa::read8(at(who, kKnown)) != 0u && bombs > last) bombs = std::min(last + each, kMostBombs);
+        if (bombs != static_cast<std::int8_t>(msa::read8(data + kBombs))) write8(data + kBombs, static_cast<std::uint32_t>(bombs));
+        const std::uint32_t type = tyra ? kFireBomb : kGrenade;
+        if (msa::read8(data + kBombType) != type) write8(data + kBombType, type);
+        msa::write32(at(who, 0u), msa::read8(at(who, kUsed)) | static_cast<std::uint32_t>(bombs & 0xFF) << 8u | 1u << 16u);
+    }
+}
+
+void hit_made(std::uint32_t) { g_adjusted = false; }
+
+// In no script's hands, as walking in or out of a part, which have to get to a place.
+std::uint32_t faster(std::uint32_t soldier, std::uint32_t speed) {
+    if (!g_abilities || (soldier != kPlayer && soldier != msa::second_soldier()) || !is_tyra(soldier) || msa::read32(kWalkScript) != 0u) return speed;
+    return static_cast<std::uint32_t>(static_cast<std::int64_t>(static_cast<std::int32_t>(speed)) * kTyraSpeed / 100);
+}
+
+void goes_on_floor(std::uint32_t) { g_cpu.R[2] = faster(g_cpu.R[0], g_cpu.R[2]); }
+void goes_in_air(std::uint32_t) { g_cpu.R[2] = faster(g_cpu.R[5], g_cpu.R[2]); }
+
+void damage(std::uint32_t) { msa::adjust_hit(); }
+
+void cards_changed(bool on) { g_no_cards = on; }
+
+void cards_install() {
+    msa::replace("card_owned", kCardOwned, card_asked);
+    msa::replace("card_on", kCardOn, card_asked);
+}
+
+void changed(bool on) { g_abilities = on; }
+
+void install() {
+    g_log = std::getenv("MSA_ABILITY_LOG") != nullptr;
+    msa::before(kMakeHit, hit_made);
+    msa::before(kDamage, damage);
+    msa::before(kUpdateButtons, step);
+    msa::before(kNewMission, mission_starts);
+    msa::before(kGoesOnFloor, goes_on_floor);
+    msa::before(kGoesInAir, goes_in_air);
+}
+
+}  // namespace
+
+bool msa::card_helps(std::uint32_t card, bool owned) {
+    const int answer = card_answer(card);
+    if (answer >= 0) return answer != 0;
+    return (msa::read16(kCards + (card >> 3u) * 2u) >> ((card & 7u) * 2u + (owned ? 1u : 0u)) & 1u) != 0u;
+}
+
+// Once for each hit, whoever asks first: 0x0805DB08 is about to take what its stack has at +4.
+void msa::adjust_hit() {
+    if (g_adjusted) return;
+    g_adjusted = true;
+    if (!g_abilities) return;
+    const std::uint32_t attacker = g_cpu.R[0], target = g_cpu.R[1], record = g_cpu.R[2], where = g_cpu.R[13] + 4u;
+    const int hurts = msa::read16(where);
+    if (hurts == 0 || msa::actor_number(target) < 0 || target == kPlayer || target == msa::second_soldier()) return;
+    const std::uint32_t soldier = soldier_of(msa::is_seconds(attacker) ? 1 : 0);
+    if (soldier == 0u) return;
+    int now = hurts;
+    if (!is_tyra(soldier)) {
+        if (record == kGrenadeHit || record == kGrenadeHitCard) now = hurts * 2;
+    } else if (record >= kKnifeFirst && record <= kKnifeLast) {
+        now = hurts * 3 / 2;
+    } else if (record >= kPistolFirst && record <= kPistolLast) {
+        if (std::abs(s16(msa::read32(attacker + kBody) + kBodyX) - s16(msa::read32(soldier + kBody) + kBodyX)) <= kClose &&
+            std::abs(s16(msa::read32(attacker + kBody) + kBodyY) - s16(msa::read32(soldier + kBody) + kBodyY)) <= kClose)
+            now = hurts * 3 / 2;
+    } else if (std::find(std::begin(kLeftTank), std::end(kLeftTank), record) != std::end(kLeftTank)) {
+        now = hurts * 2;
+    }
+    if (now == hurts) return;
+    write16(where, static_cast<std::uint32_t>(now));
+    if (g_log) std::fprintf(stderr, "[abilities] record %08X does %d for %d\n", record, now, hurts);
+}
+
+// Walter's one hit of each life, on foot: the game's own, with its animation and the moment he is safe after it, and his weapon goes away.
+bool msa::takes_the_hit(std::uint32_t soldier) {
+    const int who = soldier == kPlayer ? 0 : 1;
+    if (!msa::hit_to_spare(who) || msa::soldier_vehicle(who) != 0u) return false;
+    write8(at(who, kUsed), 1u);
+    msa::weapon_put_away(who);
+    if (g_log) std::fprintf(stderr, "[abilities] player %d takes the hit\n", who + 1);
+    return true;
+}
+
+bool msa::kills_up_close(int who) {
+    const std::uint32_t soldier = soldier_of(who);
+    return g_abilities && soldier != 0u && is_tyra(soldier);
+}
+
+bool msa::hit_to_spare(int who) {
+    const std::uint32_t soldier = soldier_of(who);
+    return g_abilities && soldier != 0u && !is_tyra(soldier) && (msa::read8(soldier + kFlags) & kIsDead) == 0u && msa::read8(at(who, kUsed)) == 0u;
+}
+
+MSA_LIVE_FEATURE(no_cards, "no_cards", nullptr, cards_install, nullptr, cards_changed);
+MSA_LIVE_FEATURE(soldier_abilities, "soldier_abilities", nullptr, install, nullptr, changed);

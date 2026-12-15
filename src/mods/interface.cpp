@@ -817,7 +817,7 @@ std::string plays_with(int player) {
 
 // ----- The options menu.
 
-enum class Kind { Section, OnOff, Number, Choice, Control, Action, Player, Device };
+enum class Kind { Section, OnOff, Number, Choice, Control, Action, Player, Device, Hidden };
 enum class When { Now, NextMission, Restart };
 
 constexpr const char* kWindowModes[] = {"WINDOW", "BORDER", "FULL"};
@@ -844,6 +844,9 @@ constexpr Preset kPresets[] = {
     {"arcade.soldier_select", 1, 0, 1},
     {"features.weapon_slots", 0, 0, 1},
     {"features.rush_blaster", 0, 0, 1},
+    {"features.no_cards", 1, 0, 1},
+    {"features.arcade_tanks", 1, 0, 1},
+    {"features.soldier_abilities", 0, 0, 1},
 };
 // The game's difficulty: a byte of the file in play, 0 for Normal, which File Select's Difficulty writes (0x08007A5C) and the game saves and loads with the file. At each
 // mission's start 0x08007A04 makes the rank from it, 3 or 8, which is all that enemies and bosses read. The player wants it chosen once and kept until it is changed, so it
@@ -906,7 +909,6 @@ Row g_rows[] = {
     {"Button icons", "game.button_icons", Kind::Choice, When::Now, 0, 4, 0, "Which buttons the menus show. AUTO goes by what was touched last.", kIconChoices},
     {"Default controls", "", Kind::Action, When::Now, 0, 0, 0, "Jump, fire, grenade and the menu buttons of the player shown as they came, on the pad and the keyboard."},
     {"GAMEPLAY", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
-    {"Game mode", kModeKey, Kind::Choice, When::Now, 0, 3, kModeCustom, "ARCADE: its rules. MS6-MS7: and their weapons and gauge. ORIGINAL: the GBA's. CUSTOM: each row.", kModes},
     {"Arcade rules", "features.arcade_life", Kind::OnOff, When::Now, 0, 1, 1, "One hit kills, lives, continues and the signs on vehicles. Off, the game's life bar."},
     {"Difficulty", kDifficultyKey, Kind::Choice, When::Now, 0, 1, 0, "Normal or Hard: how often enemies attack. Kept for every file until it is changed here.", kDifficulties},
     {"Arcade difficulty", "features.arcade_difficulty", Kind::OnOff, When::Now, 0, 1, 1, "Harder attacks, as the arcade's, with their numbers in arcade_difficulty.ini."},
@@ -915,6 +917,9 @@ Row g_rows[] = {
     {"Soldier Select", "arcade.soldier_select", Kind::OnOff, When::Now, 0, 1, 1, "With arcade rules, choose Walter or Tyra each time before the map of the missions."},
     {"Two weapons", "features.weapon_slots", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: carry two, change with Switch weapon, and Throw the one in hand."},
     {"Rush Blaster", "features.rush_blaster", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: quick hits fill a gauge, kills give up to 16 times, and coins at MAX."},
+    {"Without cards", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "The cards give no ammo, power, armor or other tanks, as the arcade has none. They are still kept."},
+    {"Tanks by mission", "features.arcade_tanks", Kind::OnOff, When::Now, 0, 1, 1, "Red in Mission 2, walker in 3, black in 4, either in 5. With two players, two of them."},
+    {"Soldier abilities", "features.soldier_abilities", Kind::OnOff, When::Now, 0, 1, 1, "Walter takes a hit and has strong grenades. Tyra has fire bombs, and hits harder up close."},
     {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
     {"Game fixes", "features.game_fixes", Kind::OnOff, When::Now, 0, 1, 1, "Mission 5's stairs, the Dungeon's holes, and the final boss's balls reach the floor."},
     {"Two players (test)", "features.two_players", Kind::OnOff, When::Now, 0, 1, 0, "A second soldier joins with Start on another control. With one pad, player one has the keys."},
@@ -947,6 +952,8 @@ Row g_rows[] = {
     {"Less input lag", "features.low_lag", Kind::OnOff, When::Now, 0, 1, 1, "Less time from a button to the picture. Works best with the faster CPU."},
     {"Window mode", "window.fullscreen", Kind::Choice, When::Now, 0, 2, 0, "Window, borderless or exclusive full screen. Alt+Return also changes it, and it stays for the next time.", kWindowModes},
     {"Window size", "window.scale", Kind::Number, When::Now, 1, 8, 3, "How many times the game's size, in a window."},
+    // Not in a tab: Base Camp's MODES is where it is chosen, as the player asked.
+    {"Game mode", kModeKey, Kind::Hidden, When::Now, 0, 3, kModeCustom, "", kModes},
 };
 constexpr int kRowCount = static_cast<int>(std::size(g_rows));
 constexpr int kRowsShown = 8, kRowHeight = 16, kFirstRowY = 42, kTabsY = 28, kTabsApart = 8, kHelpY = 172, kOptionHintsY = 198;
@@ -957,7 +964,7 @@ int g_section = 0, g_option = 1;  // Rows of g_rows: the section whose tab is op
 // Where a tab's rows end: at the next section.
 int section_end(int section) {
     int end = section + 1;
-    while (end < kRowCount && g_rows[end].kind != Kind::Section) ++end;
+    while (end < kRowCount && g_rows[end].kind != Kind::Section && g_rows[end].kind != Kind::Hidden) ++end;
     return end;
 }
 
@@ -1086,21 +1093,24 @@ void change_row(Row& row, int by) {
         return;
     }
     const int range = row.high - row.low + 1;
-    const int before = row.value;
     // A volume goes by fives, and stops at its ends.
     if (std::string(row.key).rfind("sound.", 0) == 0) row.value = std::clamp(row.value + by * 5, row.low, row.high);
     else row.value = row.low + (((row.value - row.low + by) % range) + range) % range;
-    if (std::string(row.key) == kModeKey) {
-        msa::save_setting(row.key, std::to_string(row.value));
-        if (before == kModeCustom) {
-            for (const Preset& preset : kPresets) {
-                if (const Row* rule = row_of(preset.key)) msa::save_setting(custom_key(preset.key).c_str(), std::to_string(rule->value));
-            }
-        }
-        put_mode(row.value);
-        return;
-    }
     store_row(row);
+}
+
+// The game's mode, from its screen in Base Camp: what CUSTOM has goes to its own section as it is left, and the rules are the new mode's at once.
+void choose_mode(int mode) {
+    Row* const row = row_of(kModeKey);
+    if (row == nullptr || row->value == mode) return;
+    if (row->value == kModeCustom) {
+        for (const Preset& preset : kPresets) {
+            if (const Row* rule = row_of(preset.key)) msa::save_setting(custom_key(preset.key).c_str(), std::to_string(rule->value));
+        }
+    }
+    row->value = mode;
+    msa::save_setting(kModeKey, std::to_string(mode));
+    put_mode(mode);
 }
 
 void store_row(Row& row) {
@@ -1183,7 +1193,7 @@ void options_step() {
     }
     if (g_pressed & kR) {
         const int next = section_end(g_section);
-        open_section(next < kRowCount ? next : 0);
+        open_section(next < kRowCount && g_rows[next].kind == Kind::Section ? next : 0);
     } else if (g_pressed & kL) {
         int previous = g_section == 0 ? kRowCount - 1 : g_section - 1;
         while (g_rows[previous].kind != Kind::Section) --previous;
@@ -1323,7 +1333,7 @@ void draw_options() {
     const char* applies = row.when == When::Now ? "Changes now." : row.when == When::NextMission ? "Changes from the next mission." : "Changes when the game starts again.";
     const std::string asked = "Press the new button or key for " + std::string(row.label) + ". This ends in " + std::to_string((g_listen_left + 59) / 60) + ".";
     std::string help = std::string(row.help) + " " + applies;
-    if (set_by_mode(row)) help = std::string("Set by the game mode, ") + kModes[game_mode()] + ". Choose CUSTOM there to change it.";
+    if (set_by_mode(row)) help = std::string("Set by the game mode, ") + kModes[game_mode()] + ". Choose CUSTOM in Base Camp's MODES to change it.";
     // Who plays with what, as it is now, with the pads connected: the two lines of the device row.
     if (row.kind == Kind::Device) help = "P1: " + plays_with(0) + ". P2: " + plays_with(1) + ". " + std::to_string(host_pad_count()) + " pads connected.";
     const std::vector<std::string> lines = wrapped(g_listening >= 0 ? asked : help, 36);
@@ -1674,6 +1684,100 @@ void draw_records() {
     draw_hints(kWidth / 2, kHintsY, {{kBitB, "BACK"}});
 }
 
+// ----- The game's modes, the player's wish of 2026-12-15: a screen of their own in Base Camp, beside the cards and the records, and not a row of the options. The four at the
+// left, and at the right the rules of the one pointed at, CUSTOM's being the player's own, which the options change.
+struct ModeShown {
+    int mode;
+    const char* help;
+};
+constexpr ModeShown kModesShown[] = {
+    {kModeArcade, "One hit, lives, credits, and a tank of its own in each mission."},
+    {kModeSixSeven, "ARCADE with two weapons, Rush Blaster and soldier abilities."},
+    {kModeOriginal, "The game as it came out on the GBA, with its life bar and its cards."},
+    {kModeCustom, "Your own rules. Change each one in OPTION, GAMEPLAY."},
+};
+constexpr int kModeCount = static_cast<int>(std::size(kModesShown));
+struct RuleShown {
+    const char* label;
+    const char* key;
+};
+constexpr RuleShown kRulesShown[] = {
+    {"One hit kills", "features.arcade_life"},       {"Lives", "arcade.lives"},                   {"Credits", "arcade.continues"},
+    {"Harder bosses", "features.arcade_difficulty"}, {"Soldier Select", "arcade.soldier_select"}, {"Without cards", "features.no_cards"},
+    {"Tanks by mission", "features.arcade_tanks"},   {"Two weapons", "features.weapon_slots"},    {"Rush Blaster", "features.rush_blaster"},
+    {"Abilities", "features.soldier_abilities"},
+};
+constexpr int kModesTitleY = 10, kModesTop = 34, kModesHeight = 132, kModesLeft = 10, kModesWidth = 106, kRulesLeft = 122, kRulesWidth = 188;
+constexpr int kModesFirst = 50, kModesApart = 26, kRulesFirst = 44, kRulesApart = 12, kModesHelpY = 172;
+bool g_modes_open = false;
+int g_mode_cursor = 0;
+
+void open_modes() {
+    read_rows();
+    keep_mode();
+    g_modes_open = true;
+    for (int i = 0; i < kModeCount; ++i) {
+        if (kModesShown[i].mode == game_mode()) g_mode_cursor = i;
+    }
+}
+
+void modes_step() {
+    if (g_repeated & kDown) g_mode_cursor = (g_mode_cursor + 1) % kModeCount;
+    if (g_repeated & kUp) g_mode_cursor = (g_mode_cursor + kModeCount - 1) % kModeCount;
+    if (g_pressed & (kA | kStart)) choose_mode(kModesShown[g_mode_cursor].mode);
+    if (g_pressed & kB) {
+        g_modes_open = false;
+        g_wait_release = true;
+    }
+}
+
+// What a mode has for a rule: CUSTOM's is the row's own while it is the mode, and what was put aside for it if not.
+int rule_in_mode(const char* key, int mode) {
+    const Row* const row = row_of(key);
+    const Preset* const preset = row != nullptr ? preset_of(*row) : nullptr;
+    if (preset == nullptr) return 0;
+    if (mode == kModeArcade) return preset->arcade;
+    if (mode == kModeSixSeven) return preset->six_seven;
+    if (mode == kModeOriginal) return preset->original;
+    if (game_mode() == kModeCustom) return row->value;
+    const std::string kept = msa::setting(custom_key(key).c_str());
+    return kept.empty() ? row->otherwise : std::atoi(kept.c_str());
+}
+
+void draw_modes() {
+    menu_back("backfile");
+    see_through(kModesLeft, kModesTop, kModesWidth, kModesHeight);
+    see_through(kRulesLeft, kModesTop, kRulesWidth, kModesHeight);
+    see_through(kModesLeft, kModesHelpY - 4, kRulesLeft + kRulesWidth - kModesLeft, 26);
+    window(kModesLeft, kModesTop, kModesWidth, kModesHeight, false);
+    window(kRulesLeft, kModesTop, kRulesWidth, kModesHeight, false);
+    write_centered(g_big, kWidth / 2, kModesTitleY, "GAME MODE");
+    const int now = game_mode();
+    for (int i = 0; i < kModeCount; ++i) {
+        const int y = kModesFirst + i * kModesApart;
+        const bool pointed = i == g_mode_cursor;
+        if (pointed) write(g_tall, kModesLeft + 8, y, ">", &g_yellow);
+        write(g_tall, kModesLeft + 20, y, kModes[kModesShown[i].mode], pointed ? &g_yellow : nullptr);
+        if (kModesShown[i].mode == now) write(g_small, kModesLeft + 20, y + 15, "NOW", &g_yellow);
+    }
+    const ModeShown& shown = kModesShown[g_mode_cursor];
+    const bool one_hit = rule_in_mode("features.arcade_life", shown.mode) != 0;
+    int line = 0;
+    for (const RuleShown& rule : kRulesShown) {
+        const int y = kRulesFirst + line++ * kRulesApart, value = rule_in_mode(rule.key, shown.mode);
+        const std::string key(rule.key);
+        const bool number = key == "arcade.lives" || key == "arcade.continues";
+        // Lives and credits are of the arcade's rules: with the game's own there are none.
+        std::string words = number ? (!one_hit ? "-" : value < 0 ? "FREE" : std::to_string(value)) : value != 0 ? "ON" : "OFF";
+        const bool off = words == "OFF" || words == "-";
+        write(*g_white, kRulesLeft + 12, y, rule.label, off ? &g_gray : nullptr);
+        write(*g_white, kRulesLeft + kRulesWidth - 12 - static_cast<int>(words.size()) * 8, y, words, off ? &g_gray : &g_white_yellow);
+    }
+    const std::vector<std::string> help = wrapped(shown.help, 36);
+    for (std::size_t i = 0; i < help.size() && i < 2u; ++i) write(g_small, kModesLeft + 6, kModesHelpY + static_cast<int>(i) * 9, help[i], nullptr);
+    draw_hints(kWidth / 2, kHintsY, {{kBitA, "CHOOSE"}, {kBitB, "BACK"}});
+}
+
 // ----- The final result, as the arcade has it: after the last mission's tally, before the ending, and with the arcade's rules after the game over too,
 // on to Base Camp. The scene's actor goes from the ending's first frame, in the dark (0x080059A9), to its start (0x080059CD), which fades in, starts
 // song 15 and the actor that shows it all. That start is replaced by nothing while this screen is up, so the game waits in the dark, and when it is
@@ -1899,9 +2003,9 @@ bool result_over() {
     return g_result_finished >= 0 && g_result_frames - g_result_finished >= kResultHold + kResultFadeOut;
 }
 
-constexpr const char* kCampItems[] = {"MISSION", "CARD", "PRISONER", "SAVE", "OPTION", "RECORDS", "QUIT"};
-// OPTION and RECORDS are this port's, between the game's SAVE and QUIT.
-constexpr int kCampShown = 7, kCampOptionRow = 4, kCampExtras = 2, kCampGameRows = 5;
+constexpr const char* kCampItems[] = {"MISSION", "CARD", "PRISONER", "SAVE", "MODES", "OPTION", "RECORDS", "QUIT"};
+// MODES, OPTION and RECORDS are this port's, between the game's SAVE and QUIT.
+constexpr int kCampShown = 8, kCampOptionRow = 4, kCampExtras = 3, kCampGameRows = 5;
 constexpr std::uint32_t kCampTitleId = 0x157u, kCampButtonsId = 0x156u, kCampBarId = 0x159u;
 // On the game's picture: its buttons, 24 apart, each with its end, which reaches the panel when it is the one chosen, and the middle of what is written on it.
 constexpr int kCampButtonsY = 44, kCampButtonsEvery = 24, kCampButtonWidth = 112, kCampButtonHeight = 16, kCampLabelMiddle = 48;
@@ -1910,7 +2014,7 @@ constexpr int kCampBarX = 104, kCampBarY = 144, kCampBarHalf = 64, kCampBarHeigh
 constexpr int kCampCursorX = 104, kCampCursorY = 20, kCampCursorWidth = 128, kCampCursorHeight = 24, kCampCursorSeam = 170;
 // On the canvas. The player's back has a frame around its machinery, 6 thick, from 1,38 to 317,189, under a dark band for the title: the buttons go
 // inside it, and the panel takes its top, its right side and its bottom, with its own frame over the picture's.
-constexpr int kCampLeft = 8, kCampTitleY = 6, kCampFirstButton = 46, kCampButtonsApart = 20;
+constexpr int kCampLeft = 8, kCampTitleY = 6, kCampFirstButton = 45, kCampButtonsApart = 17;
 constexpr int kCampPanelX = kCampLeft + kPanelX, kCampPanelY = 38, kCampPanelWidth = kWidth - 2 - kCampPanelX, kCampPanelHeight = 152;
 constexpr int kCampPanelMiddle = kCampPanelX + kCampPanelWidth / 2;
 constexpr int kCampListFirst = 30, kCampListApart = 22;
@@ -1919,11 +2023,11 @@ constexpr int kCampCardName = 4, kCampCardFrom = 24, kCampCardRows = 80, kCampCa
 
 // The step of the list, 0x08025320: its cursor at data +0xC, 0 to 4, moves by what is held (0x080252A0) when the count at +0xE is 0, to 3 after each move, with
 // sound 0x51, and A opens the item. Before it: on the way from SAVE down or from QUIT up, the move is held back and this port's rows are what is chosen,
-// OPTION and RECORDS, and from the last of them the game gets its move only if its cursor is not yet on the row gone to. A on one opens it, and the game's
+// MODES, OPTION and RECORDS, and from the last of them the game gets its move only if its cursor is not yet on the row gone to. A on one opens it, and the game's
 // item gets no button.
 constexpr std::uint32_t kCampList = 0x08025320u, kCampWait = 0xEu, kPlaySong = 0x08071FA8u, kCursorSound = 0x51u, kReturnsHere = 0xF0000001u;
 constexpr int kCampSave = 3, kCampQuit = 4, kCampMoveWait = 4;
-int g_camp_extra = 0, g_camp_asks = 0;  // Which of this port's rows is chosen, 1 OPTION and 2 RECORDS, or 0; and which one A opens.
+int g_camp_extra = 0, g_camp_asks = 0;  // Which of this port's rows is chosen, 1 MODES, 2 OPTION and 3 RECORDS, or 0; and which one A opens.
 
 void write_half(std::uint32_t addr, std::uint32_t value) {
     const std::uint32_t word = addr & ~3u, shift = (addr & 2u) * 8u;
@@ -2387,7 +2491,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         g_until_released = g_wait_release = true;
     }
     if (g_options_open && !paused && menu != Screen::FileSelect && menu != Screen::BaseCamp) g_options_open = false;
-    if (menu != Screen::BaseCamp) g_camp_extra = g_camp_asks = 0, g_records_open = false;
+    if (menu != Screen::BaseCamp) g_camp_extra = g_camp_asks = 0, g_records_open = g_modes_open = false;
     // The final result, while the ending's start waits for it. A state loaded from somewhere else ends it.
     const std::uint32_t scene = msa::read32(kSceneActor + kActorState);
     const bool in_failed = scene >= kSceneFailed && scene <= kSceneFailedEnd;
@@ -2416,6 +2520,8 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         options_step();
     } else if (g_records_open) {
         records_step();
+    } else if (g_modes_open) {
+        modes_step();
     } else if (g_pause_open && g_pause_order < 0) {
         pause_step();
     } else if (menu == Screen::FileSelect && state == kFileList && (g_pressed & kA) && msa::read8(data + kFileCursor) == kFileOption) {
@@ -2424,6 +2530,8 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     } else if (g_camp_asks != 0) {
         // The game saw that button first, and it may be new here only on the next frame.
         if (g_camp_asks == 1) {
+            open_modes();
+        } else if (g_camp_asks == 2) {
             open_section(0);
             open_options();
         } else {
@@ -2434,7 +2542,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     g_camp_asks = 0;
 
     // Screens of this port's own, over all of the game's.
-    const bool own_screen = g_options_open || g_records_open || result_up || result_dark;
+    const bool own_screen = g_options_open || g_records_open || g_modes_open || result_up || result_dark;
     g_capture = own_screen || g_pause_open || g_until_released;
     const bool continuing = msa::continue_on_screen();
     g_showing = own_screen || g_pause_open || menu != Screen::None || continuing;
@@ -2450,6 +2558,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     else if (result_dark) fill(0, 0, kWidth, kHeight, kDraws);
     else if (g_options_open) draw_options();
     else if (g_records_open) draw_records();
+    else if (g_modes_open) draw_modes();
     else if (g_pause_open) draw_pause();
     else if (menu == Screen::FileSelect) draw_file_select(state, data);
     else if (menu == Screen::BaseCamp) draw_base_camp(data);

@@ -819,7 +819,7 @@ void ask_hud(std::uint32_t second) {
     g_hud_lives = static_cast<int>(msa::read32(kKeptLives));
     // As 0x08029678, and empty on foot with the arcade's rules, as arcade.cpp has it for the first one.
     g_hud_bar = most > 0 && life > 0 ? life * 40 / most : 0;
-    if (!g_hud_riding && msa::feature_on("arcade_life")) g_hud_bar = 0;
+    if (!g_hud_riding && msa::feature_on("arcade_life")) g_hud_bar = msa::hit_to_spare(1) ? 40 : 0;
     if (g_hud_bar > 40) g_hud_bar = 40;
 }
 

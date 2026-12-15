@@ -299,6 +299,11 @@ void damage_coming(std::uint32_t) {
     // Out, on its way through a part's way in, it has no picture, and nothing can hit it. The game clears this flag at its own step.
     if (target == kPlayer && msa::read32(kKeptFirstOut) != 0u) write8(kPlayer + kActorFlags, msa::read8(kPlayer + kActorFlags) | kFlagSafe);
     if ((msa::read32(g_cpu.R[13] + 4u) & 0xFFFFu) == 0u || (msa::read8(target + kActorFlags) & (kFlagDead | kFlagSafe)) != 0u) return;
+    // One that does not die of this hit has the game's own for it, with its life bar's rules: 1 left after it, and its state of being hit.
+    if (msa::takes_the_hit(target)) {
+        write16(target + kActorLife, (msa::read32(g_cpu.R[13] + 4u) & 0xFFFFu) + 1u);
+        return;
+    }
     write16(target + kActorLife, 1u);
     const std::uint32_t attack_class = msa::read16(g_cpu.R[2] + kAttackClass);
     g_falls[target == kPlayer ? 0 : 1].by_knife = attack_class == kClassKnife;
@@ -990,7 +995,7 @@ void first_box_kept(std::uint32_t) {
 // On foot the bar is empty, as the arcade's. Riding, it has the vehicle's life, and the game draws it orange.
 void life_bar_value(std::uint32_t) {
     if (!g_on || g_cpu.R[14] != kAfterLifeBarValue || msa::read16(kVehicle) != 0u) return;
-    g_cpu.R[0] = 0u;
+    g_cpu.R[0] = msa::hit_to_spare(0) ? 50u : 0u;  // Full while a hit does not kill.
     g_cpu.R[1] = 50u;
 }
 

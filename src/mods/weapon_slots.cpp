@@ -28,7 +28,6 @@ constexpr std::uint32_t kUpdateButtons = 0x0800315Cu, kNewButtons = 0x03004448u,
 constexpr std::uint32_t kWeapon = 0x5Du, kAmmo = 0x62u, kShotsMost = 0x5Cu, kShotsNow = 0x5Bu, kShotsOther = 0x46u;
 constexpr std::uint32_t kSetForm = 0x08012B84u, kLoadBullets = 0x08012B2Cu, kDepth = 0x32u, kDepth2 = 0x34u, kSoldierDepth = 0x8834u;
 constexpr std::uint32_t kWeapons = 0x0807ED5Cu, kWeaponSize = 0x10u, kFamily = 1u, kMostShots = 2u, kMore = 6u, kMoreWithCard = 0xCu, kCard = 0xEu, kNoCard = 0xFFFFu;
-constexpr std::uint32_t kCards = 0x0200CD70u;
 // The game's sound as a soldier goes back to the pistol, in the animation for that (measured: the only change that has one), here for every change.
 constexpr std::uint32_t kPlaySong = 0x08071FA8u, kChangeSong = 38u;
 constexpr int kMostAmmo = 999, kWeaponCount = 19;
@@ -63,6 +62,7 @@ constexpr std::uint32_t kKept = 0x0200F900u, kKeptSize = 0x20u;
 constexpr std::uint32_t kSlotWeapon = 0u, kInHand = 2u, kHeld = 3u, kSlotAmmo = 4u, kLit = 8u, kThrowing = 9u, kOnFoot = 0xAu, kAsked = 0xBu, kTaken = 0xCu;
 // Measured in the video: the box is solid for 1.6 seconds after a change, then over half a second goes to about half see-through.
 constexpr int kLitSteps = 63, kFadeSteps = 15, kRestGlass = 128;
+constexpr std::uint32_t kAskedAway = 2u;  // Of kAsked: the pistol, and not the next one.
 constexpr int kThrowSteps = 13, kAskEvery = 6, kStepsOnFoot = 10;
 
 bool g_on = false;
@@ -121,7 +121,7 @@ int family_of(int weapon) {
 // The card that gives a weapon more ammo, as 0x08007BB4 looks at it.
 bool has_card(int weapon) {
     const std::uint32_t card = msa::read16(kWeapons + static_cast<std::uint32_t>(weapon) * kWeaponSize + kCard);
-    return card != kNoCard && (msa::read16(kCards + (card >> 3u) * 2u) >> ((card & 7u) * 2u + 1u) & 1u) != 0u;
+    return card != kNoCard && msa::card_helps(card, true);
 }
 
 // What the game adds for one of a kind already in hand.
@@ -240,8 +240,9 @@ void soldier_steps(std::uint32_t) {
     const int hand = msa::read8(at(who, kInHand));
     // One with no more is the game's to take away, this step.
     if (hand != 0 && slot_ammo(who, hand) == 0) return;
+    const bool away = msa::read8(at(who, kAsked)) == kAskedAway;
     write8(at(who, kAsked), 0u);
-    const int next = hand < 2 && slot_weapon(who, hand + 1) != 0 ? hand + 1 : 0;
+    const int next = away ? 0 : hand < 2 && slot_weapon(who, hand + 1) != 0 ? hand + 1 : 0;
     light(who);
     if (next == hand) return;
     put_in_hand(soldier, slot_weapon(who, next), next != 0 ? slot_ammo(who, next) : -1);
@@ -523,6 +524,10 @@ void install() {
 
 void msa::second_weapon_buttons(std::uint32_t* held, std::uint32_t* fresh, bool switch_down) {
     if (g_on) buttons_step(1, switch_pressed(1, switch_down), held, fresh);
+}
+
+void msa::weapon_put_away(int who) {
+    if (g_on && msa::read8(at(who, kInHand)) != 0u) write8(at(who, kAsked), kAskedAway);
 }
 
 bool msa::weapon_slots_on() {

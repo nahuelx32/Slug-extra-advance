@@ -32,6 +32,7 @@ constexpr std::uint32_t kFreeList = 0x02004890u;
 // A hit's record: its class, 2 for a knife, but the player's own knife has records of classes 2, 3 and 6 by the attack and the card on (0x08017230, as
 // soldier_deaths.cpp goes by), so those are the knife's by where they are: 0x0807F1B0 to 0x0807F2D0, 0x18 bytes each.
 constexpr std::uint32_t kRecordClass = 8u, kKnife = 2u, kKnifeFirst = 0x0807F1B0u, kKnifeLast = 0x0807F2D0u;
+constexpr std::uint32_t kPlayersRecords = 0x0807F000u, kPlayersRecordsEnd = 0x08082000u;
 // What an item gives as it is taken, 0x080592CC(player, kind), from 0x080594A0 with the item in r4: of the table at 0x083E0B1C, the kinds 24 to 28 are
 // the food, the only ones with life to give (+0xC), which under the arcade's rules is worth nothing: banana, turkey, canned food, bread and fish, by the cards they
 // give, with the arcade's points for each, from the player's notes. And 29 to 32 the stones of the arcade, which do nothing in the game and were not found in its levels.
@@ -168,9 +169,7 @@ void hit_made(std::uint32_t) {
     g_knife = msa::read16(record + kRecordClass) == kKnife || (record >= kKnifeFirst && record <= kKnifeLast);
 }
 
-bool card_on(std::uint32_t card) {
-    return (msa::read16(kCards + (card >> 3) * 2u) >> ((card & 7u) * 2u) & 1u) != 0u;
-}
+bool card_on(std::uint32_t card) { return msa::card_helps(card, false); }
 
 // What a soldier rides, as a ride word: which vehicle and how much life it has, or 0 on foot, dead or out.
 std::uint32_t ride_word(int who) {
@@ -198,8 +197,10 @@ void damage(std::uint32_t) {
     const std::uint32_t record = g_record;
     g_knife = false;
     g_record = 0u;
-    // The records from 0x083C0000 on are the enemies': what they do to each other and to their own things, as the second tank's fire to the floor, is nobody's points.
-    if (!g_on || (record >> 20u) == 0x083u) return;
+    // The players' records are all in this stretch of the ROM. The rest are the enemies': what they do to each other and to their own things, as the second tank's fire to the
+    // floor, is nobody's points.
+    if (!g_on || (record != 0u && (record < kPlayersRecords || record >= kPlayersRecordsEnd))) return;
+    msa::adjust_hit();
     const std::uint32_t attacker = g_cpu.R[0], target = g_cpu.R[1];
     if (msa::actor_number(target) < 0 || is_a_player(target)) return;
     const int who = msa::is_seconds(attacker) ? 1 : 0;

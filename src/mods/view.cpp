@@ -473,7 +473,7 @@ void part_listed(std::uint32_t) {
     listed.y = part < std::size(g_part_y) ? g_part_y[part] : static_cast<int>(g_cpu.R[0] & 0xFFu);
     const std::uint32_t attr2 = g_cpu.R[1] & 0xFFFFu;
     listed.tile = static_cast<std::uint16_t>(g_draw_tile >= 1024u ? g_draw_tile + (attr2 & 0x3FFu) : attr2 & 0x3FFu);
-    listed.palette = static_cast<std::uint16_t>(g_draw_palette >= 16u ? g_draw_palette : attr2 >> 12);
+    listed.palette = static_cast<std::uint16_t>(msa::tinted_palette(g_drawing_actor, g_draw_palette >= 16u ? g_draw_palette : attr2 >> 12));
     listed.depth = static_cast<std::uint16_t>(g_cpu.R[3]);
 }
 

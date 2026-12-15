@@ -33,7 +33,7 @@ constexpr int kCoinGain = 35;  // Its file is four times as loud as the other so
 constexpr std::uint32_t kFirstCoin = 10u, kMostCoinPoints = 6400u, kMostDoubled = 10u, kChainSteps = 45u;
 
 // The records of a hit, as CLAUDE.md has them by weapon: the grenade's own hit and its explosions, then by class.
-constexpr std::uint32_t kRecordClass = 8u, kGrenadeFirst = 0x0807F360u, kGrenadeLast = 0x0807F3A8u + 0x18u, kVehicleRecords = 0x08080000u, kVehicleRecordsEnd = 0x08081000u;
+constexpr std::uint32_t kKnifeFirst = 0x0807F1B0u, kKnifeLast = 0x0807F2D0u, kRecordClass = 8u, kGrenadeFirst = 0x0807F360u, kGrenadeLast = 0x0807F3A8u, kFireFirst = 0x0807F3C0u, kFireLast = 0x0807F408u, kVehicleRecords = 0x08080000u, kVehicleRecordsEnd = 0x08081000u;
 
 // Kept in memory that a saved state brings. For each player 16 bytes: the gauge, if it is emptying from MAX, how many coins in a row, the steps left to go on with them, and the last
 // target hit with the step of that hit. And 32 coins of 16: its place in the world as 16.16, its speeds in 256ths of a pixel, its steps and if it is there.
@@ -82,13 +82,14 @@ int times(int who) {
 }
 
 int worth(std::uint32_t record) {
+    if (record >= kFireFirst && record <= kFireLast) return kHeavy;
     if (record >= kGrenadeFirst && record <= kGrenadeLast) return kGreat;
     const std::uint32_t kind = msa::read16(record + kRecordClass);
     const bool vehicle = record >= kVehicleRecords && record < kVehicleRecordsEnd;
     switch (kind) {
         case 5: case 9: case 12: case 13: return vehicle ? kGreat : kHeavy;  // Rockets and what explodes: from a vehicle, its cannon.
         case 2: case 3: case 10: case 11: return kHeavy;                     // The knife and the shotgun.
-        default: return record >= 0x0807F1B0u && record <= 0x0807F2D0u ? kHeavy : kLight;
+        default: return record >= kKnifeFirst && record <= kKnifeLast ? kHeavy : kLight;
     }
 }
 
@@ -183,10 +184,10 @@ void coins_step() {
         for (int who = 0; who < 2; ++who) {
             const std::uint32_t soldier = msa::soldier_playing(who);
             if (soldier == 0u) continue;
-            const std::uint32_t body = msa::read32(soldier + kBody);
-            const bool rides = msa::soldier_vehicle(who) != 0u;
+            // What it rides takes them, from its own place on the floor: the rider's is 30 over it in a tank.
+            const std::uint32_t vehicle = msa::soldier_vehicle(who), body = msa::read32((vehicle != 0u ? vehicle : soldier) + kBody);
             const int across = (x >> 16) - s16(body + kBodyX), up = (y >> 16) - s16(body + kBodyY);
-            if (std::abs(across) > (rides ? 26 : 14) || up < (rides ? -28 : -12) || up > 38) continue;
+            if (std::abs(across) > (vehicle != 0u ? 30 : 14) || up < (vehicle != 0u ? -16 : -12) || up > (vehicle != 0u ? 60 : 38)) continue;
             take_coin(who, i);
             break;
         }
@@ -369,7 +370,8 @@ std::uint32_t msa::rush_hit(int who, std::uint32_t target, std::uint32_t record,
     int gauge = msa::read16(at(who, kGauge));
     if (!full) {
         const bool same = (target & 0xFFFFu) == msa::read16(at(who, kLastTarget)) && ((step - msa::read16(at(who, kLastStep))) & 0xFFFFu) < static_cast<std::uint32_t>(kSameHitSteps);
-        const int adds = worth(record);
+        const bool knife = record >= kKnifeFirst && record <= kKnifeLast;
+        const int adds = kills && knife && msa::kills_up_close(who) ? kGreat : worth(record);
         // Bullets count one by one.
         gauge = std::min(gauge + (same && adds != kLight ? 0 : adds) + (kills ? kKill : 0), kFull);
         write16(at(who, kGauge), static_cast<std::uint32_t>(gauge));

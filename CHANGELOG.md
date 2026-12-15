@@ -31,11 +31,39 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-15
 
+### MODES in Base Camp, a screen of its own for the game's modes
+
+- What plays: Base Camp has MODES, between SAVE and OPTION. Its screen has the four modes, ARCADE, MS6-MS7, ORIGINAL and CUSTOM, the one in use marked NOW, and beside them the ten rules as the one pointed at has them, before choosing it. The choice is at once, and CUSTOM keeps the player's own rules. The options no longer have `Game mode`: GAMEPLAY is where CUSTOM's rules change, and with another mode its rows say so.
+- The mode can only change in Base Camp now, and not in the middle of a mission.
+- Why: the player's wish, beside the cards and the records.
+- Measured with no window, with buttons from a recorded moment of Base Camp: the eight rows, choosing ARCADE and going back to CUSTOM with its 10 credits as they were. Not played.
+
+### The red tank, the black one and the walker in the levels, and two of each with two players
+
+- What plays, with `Tanks by mission` in GAMEPLAY, which ARCADE and MS6-MS7 turn on and ORIGINAL off:
+  - Each mission's tank, where it always was, is now the normal one in Mission 1, the red one in 2, the walker in 3, the black one in 4, and the red or the black one by chance in 5, the same for all of that mission. These three only came with cards, which those modes leave out.
+  - The red one's gun goes where one aims, as the normal one's. In the game it goes the other way.
+  - With two players there are two tanks side by side, the second one bluer, and it keeps that color in the next parts. If the second player joins later, the second tank comes if where the first one was is still near.
+  - The game's limit of one free tank a mission is gone, so going back into a part brings its tank again.
+- Why: the player's wish and their choice for each mission. They differ in more than looks: the red one is faster, 3.0 pixels a step against 2.6, the black one fires missiles in place of its gun, and the walker is slower, jumps half as high again and has more life.
+- Measured with no window: both tanks in each of the five parts, in pictures; the red one's gun to the right, to the left, up and up to the right; in Mission 1 both players in theirs, firing, and the same tanks and colors in the next part. The walker went through Mission 3's cave as far as the fight at x 1624 of 2048, over all its wider gaps, where the test could not finish that fight; what is left has lower steps than its jump and one gap of 16 pixels. Not played.
+
+### Walter and Tyra each with their own abilities, and no cards in ARCADE and MS6-MS7
+
+- What plays, with `Soldier abilities` in GAMEPLAY, which the game mode MS6-MS7 turns on:
+  - Walter takes one hit in each life without dying, on foot. It is the game's own hit, the one its life bar has: he is thrown back with its animation and voice, and is safe for about a second and a half, blinking. The pistol comes to his hand, and the other weapons stay in their slots. The bar by his score is full while he has that hit. A pit still kills him. He starts each life with 5 grenades, a box of them gives 5, and they do twice the damage.
+  - Tyra has fire bombs in place of grenades, 10 a life and 10 a box. Her knife hurts vehicles. Her knife always, and her pistol within 56 pixels, do half as much damage again, and a tank she gets out of to let it blow up does twice as much. She runs 15% faster, and jumps that much further, and a kill with her knife fills the gauge of Rush Blaster as a grenade does, 22% against the 8% of anyone else's.
+  - Any bombs found are of the soldier's own kind.
+- With `Without cards`, which ARCADE and MS6-MS7 turn on and ORIGINAL off, the cards give nothing in the levels: not twice the ammo, more power, armor, or the red and black tanks and the walker. They are still found, kept and shown in Base Camp.
+- Why: the player's wish, from a first list of theirs that is not final. With the cards out of the way, what some of them gave can be a soldier's own, as the knife against vehicles is.
+- Also: what enemies' hits do to other enemies gave the player points in more cases than the fire of Mission 2's second tank. Now only the players' own hits count.
+- Measured with no window: from a recorded state of Mission 2's boss, Walter took a hit, went through the game's states for it, in pictures, and was safe for 49 steps with the laser still in its slot, and the next one killed him, while Tyra died of the first; the bombs at a life's start and a box's, each kind; a grenade of 200 in place of 100, the knife's 45 for 30 and the pistol's 15 for 10 only up close; and with all the cards written in a file, the heavy machine gun gave 100 shots, and 200 with `Without cards` off. Tyra goes at 3.45 pixels a step on the ground where Walter goes at 3.0, and at 4.55 against 3.95 in a jump. Her tank left to blow up was only read in the code. Not played.
+
 ### Rush Blaster, the gauge of Metal Slug 6 and 7, with its coins, and their corner of the screen
 
 - What plays:
   - Hits fill a gauge of four bars at the bottom, quicker with grenades, explosions and strong weapons. Each bar full doubles what a kill is worth: x2, x4, x8, and with the four MAX, 16 times. A hit that does not kill gives what it always did, and so does what is broken in the scenery, though both fill the gauge.
-  - At MAX the bars flash and empty in 5 seconds. Whoever dies then shows `x16` and leaves coins, 2 with the gauge full and up to 5 as it runs out. A coin gives 10, and each one taken within a second and a half of the one before twice as much: 20, 40 and on to 5,120, and 6,400 from the eleventh on.
+  - At MAX the bars flash and empty in 5 seconds. Whoever dies then shows `x16` and leaves coins, 2 with the gauge full and up to 5 as it runs out. They are taken on foot and in any vehicle: in a tank they were not at first, by 2 pixels, which the player marked. A coin gives 10, and each one taken within a second and a half of the one before twice as much: 20, 40 and on to 5,120, and 6,400 from the eleventh on.
   - Not hitting anything, the gauge goes down slowly, about 45 seconds from top to bottom. Dying empties it, and so does a new mission. With two players each one has its own.
   - The corner is those games': one prisoner and how many (`x02`) in place of a row of them, the bars over it, the multiplier beside them, and then the weapons' box, down to the last row. The second player's is the same, at the right. The credits go to the right corner, or between the two boxes with two players. It is so with either of `Two weapons` and `Rush Blaster` on; with both off the corner is as it was.
   - In the options: `Rush Blaster` in GAMEPLAY, and the game mode MS6-MS7 turns it on. ARCADE and ORIGINAL turn it off.
@@ -47,6 +75,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Measured with no window:
   - In pictures, the corner beside the video's: the bars, the text and the box are at the same places, and the text has the same colors.
   - In 76 stretches of 10 seconds of the player's recorded games, each one from an empty gauge, 7 reached MAX, most of them against bosses and the helicopter.
+  - From the player's mark, the tank takes the coins it runs over, three of them in two seconds, where it took none.
   - In Mission 1 from a recorded state: a kill at MAX with its coins, thirteen coins in a row and one after a rest, coins resting on both floors of a ledge and on the soldiers' floor in the room of Mission 2's boss, two players with a gauge each, and a death.
   - Not played.
 

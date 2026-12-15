@@ -208,6 +208,22 @@ bool has_sound(const char* name);
 // From weapon_slots.cpp.
 void second_weapon_buttons(std::uint32_t* held, std::uint32_t* fresh, bool switch_down);
 bool weapon_slots_on();
+// The weapon in hand goes away in the soldier's next step and the pistol comes, with nothing lost. Nothing with the slots off.
+void weapon_put_away(int who);
+// The tanks of the arcade's modes, from arcade_tanks.cpp: whether the card of the red, black or walking tank is on for this mission, 1 or 0, or -1 for what the cards say. And the
+// palette for an actor's frame: another one if it is the second tank's, of those kept for that at the end of the extra ones.
+int tank_card(std::uint32_t card);
+constexpr std::uint32_t kTintPalettes = 4u, kFirstTintPalette = 16u + 48u - kTintPalettes;
+std::uint32_t tinted_palette(std::uint32_t actor, std::uint32_t slot);
+// If a card of the game helps now, by having it (owned) or having it on: not with no_cards, and some for a soldier of their own. From abilities.cpp.
+bool card_helps(std::uint32_t card, bool owned);
+// What each soldier does better, to a hit about to take life, in 0x0805DB08's registers. Once a hit, whoever asks first.
+void adjust_hit();
+// Under the arcade's rules: whether a soldier still has a hit to take in this life, and taking it, true if it does not die of this one.
+bool hit_to_spare(int who);
+// Whose kills with the knife fill the gauge of points as a grenade does.
+bool kills_up_close(int who);
+bool takes_the_hit(std::uint32_t soldier);
 // Metal Slug 6 and 7's gauge of points: what a hit is worth with it, whose hit it is, if it kills, and how much it multiplies by now, MAX being 16. From rush_blaster.cpp.
 bool rush_on();
 std::uint32_t rush_hit(int who, std::uint32_t target, std::uint32_t record, bool kills, std::uint32_t points);
