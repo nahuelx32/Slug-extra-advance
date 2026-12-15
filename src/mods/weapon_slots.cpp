@@ -29,6 +29,8 @@ constexpr std::uint32_t kWeapon = 0x5Du, kAmmo = 0x62u, kShotsMost = 0x5Cu, kSho
 constexpr std::uint32_t kSetForm = 0x08012B84u, kLoadBullets = 0x08012B2Cu, kDepth = 0x32u, kDepth2 = 0x34u, kSoldierDepth = 0x8834u;
 constexpr std::uint32_t kWeapons = 0x0807ED5Cu, kWeaponSize = 0x10u, kFamily = 1u, kMostShots = 2u, kMore = 6u, kMoreWithCard = 0xCu, kCard = 0xEu, kNoCard = 0xFFFFu;
 constexpr std::uint32_t kCards = 0x0200CD70u;
+// The game's sound as a soldier goes back to the pistol, in the animation for that (measured: the only change that has one), here for every change.
+constexpr std::uint32_t kPlaySong = 0x08071FA8u, kChangeSong = 38u;
 constexpr int kMostAmmo = 999, kWeaponCount = 19;
 
 // A soldier's common step, which each of its states ends with, in a vehicle too, with the soldier in r0. And the first one's new mission, 0x080125B8(soldier).
@@ -243,6 +245,7 @@ void soldier_steps(std::uint32_t) {
     light(who);
     if (next == hand) return;
     put_in_hand(soldier, slot_weapon(who, next), next != 0 ? slot_ammo(who, next) : -1);
+    if (next != 0) guest_call(kPlaySong, kChangeSong);
     write8(at(who, kInHand), static_cast<std::uint32_t>(next));
     log_slots(who, "switched");
 }
@@ -388,8 +391,8 @@ void mission_starts(std::uint32_t) {
 // rest, each a cell of 24 by 30 with its part of the frame. The same size as in the video.
 
 constexpr int kWidth = 320, kHeight = 224, kBoxWidth = 56, kBoxHeight = 30, kCellWidth = 24, kFirstCell = 4;
-// Beside the credits, which are at most 80 wide, as in the video the box is beside what is in that corner.
-constexpr int kBesideCredits = 84;
+// As in the video: beside the corner with the gauge and the prisoners, which score.cpp draws, down to the last row.
+constexpr int kBesideCorner = 62;
 // In front of the world and of the HUD's layer, and behind what goes over all, with key 0: the pause, the continue and the tally.
 constexpr int kBoxKey = 1;
 constexpr std::uint32_t kFade = 0x030020B0u, kSendPalettes = 0x08003B64u;
@@ -448,8 +451,8 @@ void build_box(int who) {
         const int weapon = slot_weapon(who, slot), index = weapon != 0 ? cell_of(weapon) : -1;
         if (index >= 0 && msa::art_picture(slot == in_hand ? "armlit" : "armdark", index, &cell)) put_cell(&box, cell, kFirstCell + (slot - 1) * kCellWidth);
     }
-    box.left = who == 0 ? g_hud_left + kBesideCredits : kWidth - g_hud_left - kBesideCredits - kBoxWidth;
-    box.top = kHeight - g_hud_down - kBoxHeight;
+    box.left = who == 0 ? g_hud_left + kBesideCorner : kWidth - g_hud_left - kBesideCorner - kBoxWidth;
+    box.top = kHeight - kBoxHeight;
     const int lit = msa::read8(at(who, kLit));
     box.glass = lit >= kFadeSteps ? 0 : kRestGlass + (256 - kRestGlass) * lit / kFadeSteps;
     box.shown = true;

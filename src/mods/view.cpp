@@ -1358,6 +1358,8 @@ const gba::WsObj* g_kept_objs = nullptr;
 const std::uint8_t* g_kept_io = nullptr;
 int g_between_dx = 0, g_between_dy = 0;
 bool g_between_drawn = false;
+std::uint32_t g_between_part = 0u;
+std::vector<Anchor> g_between_moves;  // Of each actor, for pictures drawn by rows in place of its frames.
 
 std::uint16_t io16_of(const std::uint8_t* io, std::uint32_t offset) { return static_cast<std::uint16_t>(io[offset] | (io[offset + 1u] << 8)); }
 
@@ -1574,18 +1576,22 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
             if (anchor.actor == actor) return &anchor;
         return nullptr;
     };
+    g_between_moves.clear();
+    for (const Anchor& now : g_now.anchors) {
+        const Anchor* const before = anchor_of(g_before.anchors, now.actor);
+        if (before == nullptr) continue;
+        int dx = now.x - before->x + native_dx + fix_x, dy = now.y - before->y + native_dy + fix_y;
+        if (std::abs(dx) > kMostMove || std::abs(dy) > kMostMove) dx = dy = 0;
+        g_between_moves.push_back({now.actor, part_of(dx, part), part_up_and_down(dy, part)});
+    }
     for (int index = 0; index < g_shown_count; ++index) {
         gba::WsObj obj = g_shown_objs[index];
         const std::uint32_t actor = g_shown_actor[index];
         int dx = 0, dy = 0;
-        const Anchor* now = actor != 0u ? anchor_of(g_now.anchors, actor) : nullptr;
-        const Anchor* before = actor != 0u ? anchor_of(g_before.anchors, actor) : nullptr;
-        if (now != nullptr && before != nullptr) {
-            dx = now->x - before->x + native_dx + fix_x;
-            dy = now->y - before->y + native_dy + fix_y;
-            if (std::abs(dx) > kMostMove || std::abs(dy) > kMostMove) dx = dy = 0;
-            dx = part_of(dx, part);
-            dy = part_up_and_down(dy, part);
+        const Anchor* const move = actor != 0u ? anchor_of(g_between_moves, actor) : nullptr;
+        if (move != nullptr) {
+            dx = move->x;
+            dy = move->y;
         } else if ((obj.attr2 >> 10 & 3u) != 0u) {
             dx = level_dx;
             dy = level_dy;
@@ -1600,6 +1606,7 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
     g_io = g_between_io;
     g_between_dx = level_dx;
     g_between_dy = level_dy;
+    g_between_part = part;
     for (int bg = 0; bg < 4; ++bg) {
         gba::g_ws_native_shift_x[bg] = shift_x[bg];
         gba::g_ws_native_shift_y[bg] = shift_y[bg];
@@ -1615,6 +1622,7 @@ void between_end() {
     gba::g_ws_objs = g_kept_objs;
     g_io = g_kept_io;
     g_between_dx = g_between_dy = 0;
+    g_between_part = 0u;
     for (int bg = 0; bg < 4; ++bg) gba::g_ws_native_shift_x[bg] = gba::g_ws_native_shift_y[bg] = 0;
 }
 
@@ -1820,6 +1828,19 @@ void msa::between_shift(int* dx, int* dy) {
     *dx = g_between_dx;
     *dy = g_between_dy;
 }
+
+void msa::between_actor(std::uint32_t actor, int* dx, int* dy) {
+    msa::between_shift(dx, dy);
+    if (g_between_part == 0u || actor == 0u) return;
+    for (const Anchor& move : g_between_moves) {
+        if (move.actor != actor) continue;
+        *dx = move.x;
+        *dy = move.y;
+        return;
+    }
+}
+
+std::uint32_t msa::between_part() { return g_between_part; }
 
 MSA_FEATURE(view, "view", configure, install, frame);
 MSA_LIVE_FEATURE(smooth_motion, "smooth_motion", nullptr, smooth_install, nullptr, smooth_changed);

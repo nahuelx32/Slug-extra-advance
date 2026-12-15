@@ -71,6 +71,7 @@ struct Shown {
     const std::uint16_t* pixels;
     int width, height;
     int left, top, key;
+    std::uint32_t actor;  // Whose frame it is in place of on this step, or 0 for one that stays in the world.
 };
 
 // A picture of a feature's, for an actor, on this step.
@@ -252,11 +253,11 @@ void sorted_to_oam_buffer(std::uint32_t) {
         const Cel& cel = blast.rule->cels[blast.rule->sequence[age]];
         const int in_front = msa::sprites_in_front(blast.depth);
         g_built[g_built_count++] = {cel.pixels.data(), cel.width, cel.height, blast.x - (camera_x - blast.camera_x) + cel.left, blast.y + (camera_y - blast.camera_y) + cel.top,
-                                    blast.priority * 256 + std::min(in_front, 127)};
+                                    blast.priority * 256 + std::min(in_front, 127), blast.last_drawn == step ? blast.actor : 0u};
     }
     for (const Direct& direct : g_direct) {
         g_built[g_built_count++] = {direct.picture.pixels, direct.picture.width, direct.picture.height, direct.x + direct.picture.left, direct.y + direct.picture.top,
-                                    direct.priority * 256 + std::min(msa::sprites_in_front(direct.depth), 127)};
+                                    direct.priority * 256 + std::min(msa::sprites_in_front(direct.depth), 127), direct.actor};
     }
     g_direct.clear();
 }
@@ -280,9 +281,9 @@ void palettes_sent(std::uint32_t) {
 int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
     if (index >= g_shown_count) return g_next_painter ? g_next_painter(index - g_shown_count, y, span) : 0;
     const Shown& shown = g_shown[index];
-    // In a frame between two steps, with the world.
+    // In a frame between two steps, with its actor, or with the world.
     int dx = 0, dy = 0;
-    msa::between_shift(&dx, &dy);
+    msa::between_actor(shown.actor, &dx, &dy);
     const int line = y - shown.top - dy;
     if (line >= 0 && line < shown.height) {
         span->pixels = shown.pixels + static_cast<std::size_t>(line) * shown.width;

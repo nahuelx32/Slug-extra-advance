@@ -262,9 +262,14 @@ What is known so far: what makes a hit is `0x0805D948` and `0x0805DB08`, with th
 
 Asked for by the player on 2026-12-15, as a game mode beside ARCADE, with a video of Metal Slug XX and a description of Metal Slug 6's rules.
 
-- Two weapons carried, a button to change and the throw: done that day (`CHANGELOG.md`, "Two weapons at once"), not played yet.
-- What each character can do: the player has ideas for it and will say them.
-- The rest of what the player gave, not asked for yet: the gauge that fills with kills and multiplies points by 2 up to 16 (Rush Blaster), coins, the big weapons' 1.5 times the damage, and a hit with the weapon by fire and grenade together.
+- Two weapons carried, a button to change and the throw: done that day (`CHANGELOG.md`, "Two weapons at once"), and played.
+- What each character can do: the player's first list, of 2026-12-15, to be talked over and not final.
+  - Walter: 5 grenades a life with twice the damage, and "home cooking", two foods to take a hit. Weak: few grenades.
+  - Tyra: 10 fire bombs a life, "no fear", half as much damage again up close, for the pistol only, and leaving a vehicle to blow up does twice the damage. Weak: fire bombs do little to vehicles.
+  - To settle: grenade boxes giving 5 and 10, the count of food kept on dying, two places beside the lives that fill, food for points only with the hit ready, and a second safe after it.
+  - Known: fire bombs are bomb type 2 (`+0x5E` of the soldier's data) and the game has them. The food read in the levels' scripts, which may not be all: Mission 1 five (three of bread in part 0, two turkeys in part 5), Mission 2 none, Mission 3 one, Mission 4 six, Mission 5 two, the Dungeon none. So two before each boss needs food added.
+- The gauge that multiplies points, Rush Blaster, and its coins: done the same day, not played yet.
+- The rest of what the player gave, not asked for yet: the big weapons' 1.5 times the damage, and a hit with the weapon by fire and grenade together.
 
 ## Suggested order
 

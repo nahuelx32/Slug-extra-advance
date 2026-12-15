@@ -827,8 +827,8 @@ constexpr const char* kDifficulties[] = {"NORMAL", "HARD"};
 // 3 lives, 3 credits, the harder bosses, Soldier Select each time), ORIGINAL the GBA's, and CUSTOM leaves each to its own row. Only the rules: the
 // pictures and the sounds stay in VIDEO and AUDIO, as they will be mods. The rows of the rules show the mode's values and do not change but in
 // CUSTOM, whose own values are kept apart in [custom] when the mode leaves it and come back with it. With no line, CUSTOM, so that a settings file
-// from before keeps what it had. MS6-MS7, the player's wish of 2026-12-15, is ARCADE with what Metal Slug 6 and 7 add to it, so far their two weapons
-// carried at once (weapon_slots.cpp). It is the number after CUSTOM, as those were there first, and next to ARCADE, as the row goes round.
+// from before keeps what it had. MS6-MS7, the player's wish of 2026-12-15, is ARCADE with what Metal Slug 6 and 7 add to it, their two weapons
+// carried at once (weapon_slots.cpp) and their gauge of points (rush_blaster.cpp). It is the number after CUSTOM, as those were there first, and next to ARCADE, as the row goes round.
 constexpr const char* kModes[] = {"ARCADE", "ORIGINAL", "CUSTOM", "MS6-MS7"};
 constexpr const char* kModeKey = "arcade.mode";
 constexpr int kModeArcade = 0, kModeOriginal = 1, kModeCustom = 2, kModeSixSeven = 3;
@@ -843,6 +843,7 @@ constexpr Preset kPresets[] = {
     {"arcade.continues", 3, 3, 3},
     {"arcade.soldier_select", 1, 0, 1},
     {"features.weapon_slots", 0, 0, 1},
+    {"features.rush_blaster", 0, 0, 1},
 };
 // The game's difficulty: a byte of the file in play, 0 for Normal, which File Select's Difficulty writes (0x08007A5C) and the game saves and loads with the file. At each
 // mission's start 0x08007A04 makes the rank from it, 3 or 8, which is all that enemies and bosses read. The player wants it chosen once and kept until it is changed, so it
@@ -905,7 +906,7 @@ Row g_rows[] = {
     {"Button icons", "game.button_icons", Kind::Choice, When::Now, 0, 4, 0, "Which buttons the menus show. AUTO goes by what was touched last.", kIconChoices},
     {"Default controls", "", Kind::Action, When::Now, 0, 0, 0, "Jump, fire, grenade and the menu buttons of the player shown as they came, on the pad and the keyboard."},
     {"GAMEPLAY", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
-    {"Game mode", kModeKey, Kind::Choice, When::Now, 0, 3, kModeCustom, "ARCADE: its rules. MS6-MS7: and two weapons. ORIGINAL: the GBA's. CUSTOM: each row as you like.", kModes},
+    {"Game mode", kModeKey, Kind::Choice, When::Now, 0, 3, kModeCustom, "ARCADE: its rules. MS6-MS7: and their weapons and gauge. ORIGINAL: the GBA's. CUSTOM: each row.", kModes},
     {"Arcade rules", "features.arcade_life", Kind::OnOff, When::Now, 0, 1, 1, "One hit kills, lives, continues and the signs on vehicles. Off, the game's life bar."},
     {"Difficulty", kDifficultyKey, Kind::Choice, When::Now, 0, 1, 0, "Normal or Hard: how often enemies attack. Kept for every file until it is changed here.", kDifficulties},
     {"Arcade difficulty", "features.arcade_difficulty", Kind::OnOff, When::Now, 0, 1, 1, "Harder attacks, as the arcade's, with their numbers in arcade_difficulty.ini."},
@@ -913,6 +914,7 @@ Row g_rows[] = {
     {"Credits", "arcade.continues", Kind::Number, When::NextMission, -1, 99, 3, "How many continues a whole game has, shown at the bottom as it is played. INF is free play."},
     {"Soldier Select", "arcade.soldier_select", Kind::OnOff, When::Now, 0, 1, 1, "With arcade rules, choose Walter or Tyra each time before the map of the missions."},
     {"Two weapons", "features.weapon_slots", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: carry two, change with Switch weapon, and Throw the one in hand."},
+    {"Rush Blaster", "features.rush_blaster", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: quick hits fill a gauge, kills give up to 16 times, and coins at MAX."},
     {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
     {"Game fixes", "features.game_fixes", Kind::OnOff, When::Now, 0, 1, 1, "Mission 5's stairs, the Dungeon's holes, and the final boss's balls reach the floor."},
     {"Two players (test)", "features.two_players", Kind::OnOff, When::Now, 0, 1, 0, "A second soldier joins with Start on another control. With one pad, player one has the keys."},

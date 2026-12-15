@@ -208,6 +208,15 @@ bool has_sound(const char* name);
 // From weapon_slots.cpp.
 void second_weapon_buttons(std::uint32_t* held, std::uint32_t* fresh, bool switch_down);
 bool weapon_slots_on();
+// Metal Slug 6 and 7's gauge of points: what a hit is worth with it, whose hit it is, if it kills, and how much it multiplies by now, MAX being 16. From rush_blaster.cpp.
+bool rush_on();
+std::uint32_t rush_hit(int who, std::uint32_t target, std::uint32_t record, bool kills, std::uint32_t points);
+int rush_times(int who, bool* full);
+// The left of a player's corner at the bottom, with the gauge and the prisoners as those games have them. The second one's is as the first one's, moved.
+int corner_left(int who, int hud_left);
+// Points for a player, and a number over a place of the world, or times that number, as the arcade shows them. From score.cpp.
+void score_points(int who, std::uint32_t points);
+void show_number(std::uint32_t number, bool times, int x, int y);
 // Points and prisoners, as the arcade has them. From score.cpp.
 void score_continue(int who);
 // Its score back to 0, for one out of the game as its countdown ran out. From score.cpp.
@@ -244,6 +253,10 @@ bool view_layer_row(int bg, int y, ViewLayerRow* row);
 // While a frame between two of the game's steps is drawn (smooth_motion), how far the level moves in it, for what is drawn in the world by rows,
 // as the explosions: 0 the rest of the time. From view.cpp.
 void between_shift(int* dx, int* dy);
+// The same for a picture that an actor's frame has in its place: how far that actor goes by its last move, or the level if it is not known. And for
+// what a feature moves by itself, the part of the step, in 65536ths, 0 the rest of the time.
+void between_actor(std::uint32_t actor, int* dx, int* dy);
+std::uint32_t between_part();
 // Past a layer's art, above the world or under what a column has, the view goes on with the row of cells the edge cut, if it was cut: which row of
 // the layer it shows at that place, for art painted over the layer to go on the same way. False where it shows the layer's own row, or nothing.
 bool view_repeated_row(int bg, int world_x, int world_y, int picture_top, int* source_y);

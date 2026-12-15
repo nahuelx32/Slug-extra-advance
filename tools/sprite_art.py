@@ -861,6 +861,39 @@ def weapon_box_sets():
     return sets
 
 
+# The coins that the dead leave with the gauge full (rush_blaster.cpp): the player's strip of one turning, 9 pictures with sparkles that touch no column of
+# the next one. Each is found by its dark outline, which the sparkles have not, and goes in a cell with the outline's middle and its bottom always in one place.
+COINS, COIN_CELL, COIN_COUNT = "moneda.png", (22, 18), 9
+
+
+def coin_set():
+    path = os.path.join(ART, COINS)
+    if not os.path.exists(path):
+        return {}
+    rgba = np.array(Image.open(path).convert("RGBA"))
+    dark = (rgba[:, :, 3] > 0) & (rgba[:, :, :3].astype(int).sum(axis=2) < 60)
+    coins = []
+    for start, end in runs_of(dark.any(axis=0)):
+        if end - start >= 3:
+            coins.append((start, end))
+    if len(coins) != COIN_COUNT:
+        print("coins:", len(coins), "found in", COINS, "and not", COIN_COUNT)
+        return {}
+    codes, (width, height) = codes_of(rgba), COIN_CELL
+    cuts = [0] + [(a[1] + b[0]) // 2 for a, b in zip(coins, coins[1:])] + [rgba.shape[1]]
+    pictures = []
+    for (start, end), left, right in zip(coins, cuts, cuts[1:]):
+        middle, bottom = (start + end) // 2, int(np.nonzero(dark[:, start:end].any(axis=1))[0].max())
+        picture = np.zeros((height, width), dtype=codes.dtype)
+        for y in range(rgba.shape[0]):
+            for x in range(left, right):
+                to_x, to_y = x - middle + width // 2, y - bottom + height - 2
+                if 0 <= to_x < width and 0 <= to_y < height:
+                    picture[to_y, to_x] = codes[y, x]
+        pictures.append(picture)
+    return {"coin": (width, height, pictures)}
+
+
 def write_interface_art():
     """"MSAI", u32 sets. A set: 8 bytes of name, u16 width, u16 height, u32 pictures, then the pictures' u16. A font has those of codes 0x20 to 0x7F."""
     path = os.path.join(ART, LETTERS_SHEET)
@@ -897,6 +930,7 @@ def write_interface_art():
     sets.update(soldier_select_set())
     sets.update(sign_sets())
     sets.update(weapon_box_sets())
+    sets.update(coin_set())
     for name, sheet in MENU_PIECES.items():
         if os.path.exists(os.path.join(ART, sheet)):
             piece = codes_of(np.array(Image.open(os.path.join(ART, sheet)).convert("RGBA")))

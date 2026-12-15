@@ -19,7 +19,7 @@ extern unsigned g_host_keyinput2;
 
 namespace {
 
-constexpr std::uint32_t kPlayer = 0x020048A0u, kState = 8u, kType = 4u, kData = 0xCCu, kDead = 0xBCu, kIsDead = 0x80u, kIsSafe = 0x40u, kLife = 0xA8u;
+constexpr std::uint32_t kPlayer = 0x020048A0u, kState = 8u, kType = 4u, kData = 0xCCu, kDead = 0xBCu, kIsDead = 0x80u, kIsSafe = 0x40u, kLife = 0xA8u, kTougher = 0xB7u;
 constexpr std::uint32_t kFirstRides = 0x03004730u;
 constexpr std::uint32_t kLevelManager = 0x02000100u, kFreeState = 0x080040A9u, kManagerTimer = 4u;
 constexpr std::uint32_t kEndLettersStep = 0x08009500u;  // The level manager's state 0x08009501: MISSION COMPLETE for 160 steps, then the fade out.
@@ -34,9 +34,10 @@ constexpr std::uint32_t kFreeList = 0x02004890u;
 constexpr std::uint32_t kRecordClass = 8u, kKnife = 2u, kKnifeFirst = 0x0807F1B0u, kKnifeLast = 0x0807F2D0u;
 // What an item gives as it is taken, 0x080592CC(player, kind), from 0x080594A0 with the item in r4: of the table at 0x083E0B1C, the kinds 24 to 28 are
 // the food, the only ones with life to give (+0xC), which under the arcade's rules is worth nothing: banana, turkey, canned food, bread and fish, by the cards they
-// give, with points by that life, 10, 20, 15, 10 and 15. And 29 to 32 the stones of the arcade, which do nothing in the game and were not found in its levels.
+// give, with the arcade's points for each, from the player's notes. And 29 to 32 the stones of the arcade, which do nothing in the game and were not found in its levels.
 constexpr std::uint32_t kItemGiven = 0x080592CCu, kFoodFirst = 24u, kBody = 0xA4u, kBodyX = 0x16u, kBodyY = 0x1Au;
-constexpr std::uint32_t kPointsFood[] = {100u, 500u, 300u, 100u, 300u, 100u, 100u, 100u, 100u};
+constexpr std::uint32_t kPointsFood[] = {100u, 1000u, 1000u, 500u, 500u, 100u, 100u, 100u, 100u};
+constexpr const char kFoodSound[] = "metal_slug_coin";  // The same as a coin's (rush_blaster.cpp), each one cutting the one before.
 // Canned food and bread left on the floor for 120 steps go bad (0x08059A09, then 0x08059A75): the can spills, kind 135, and the bread grows a mushroom, 136.
 // They take 8 and 5 of life in the game, and its table has 10 for both where it has the arcade's points.
 constexpr std::uint32_t kSpoiledFirst = 135u, kSpoiledLast = 136u, kPointsSpoiled = 10u;
@@ -76,7 +77,7 @@ constexpr std::uint32_t kPointsForAPart = 10000u;
 constexpr std::uint32_t kHudOwner = 0x020002B0u, kHudBarAt = 0xCu, kCards = 0x0200CD70u;
 constexpr std::uint32_t kPlaneCodeFirst = 0x0801F000u, kWalkerCodeFirst = 0x08020980u, kVehicleCodeEnd = 0x08024000u;
 enum : std::uint32_t { kIconTank = 1u, kIconRedTank = 2u, kIconBlackTank = 3u, kIconWalker = 4u, kIconPlane = 5u };
-constexpr int kMostIcons = 14, kIconsBesideBox = 80;
+constexpr int kMostIcons = 14;
 
 // The tally's phases.
 enum : std::uint32_t { kIdle = 0u, kDimming = 1u, kCounting = 2u, kBonus = 3u, kDone = 5u };
@@ -194,8 +195,11 @@ std::uint32_t ride_word(int who) {
 // 0x0805DB08(attacker, target, ?, ?, damage), the damage on the stack at +4.
 void damage(std::uint32_t) {
     const bool knife = g_knife;
+    const std::uint32_t record = g_record;
     g_knife = false;
-    if (!g_on) return;
+    g_record = 0u;
+    // The records from 0x083C0000 on are the enemies': what they do to each other and to their own things, as the second tank's fire to the floor, is nobody's points.
+    if (!g_on || (record >> 20u) == 0x083u) return;
     const std::uint32_t attacker = g_cpu.R[0], target = g_cpu.R[1];
     if (msa::actor_number(target) < 0 || is_a_player(target)) return;
     const int who = msa::is_seconds(attacker) ? 1 : 0;
@@ -203,8 +207,12 @@ void damage(std::uint32_t) {
     // A prisoner counts when it thanks someone (thanked), not when it is shot.
     if (msa::read16(target + kType) == kPrisonerType && state >= kPrisonerCodeFirst && state < kPrisonerCodeEnd) return;
     if ((msa::read8(target + kDead) & (kIsDead | kIsSafe)) != 0u || msa::read16(g_cpu.R[13] + 4u) == 0u) return;
-    add_points(who, knife ? kPointsKnife : kPointsHit);
-    if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, record %08X class %u\n", msa::read16(kStepCounter), knife ? kPointsKnife : kPointsHit, who + 1, g_record, msa::read16(g_record + kRecordClass));
+    // As 0x0805DB08 takes it from the life, less the part the target says at +0xB7, in percent.
+    const int hurts = msa::read16(g_cpu.R[13] + 4u), life = static_cast<std::int16_t>(msa::read16(target + kLife));
+    const bool kills = life - (hurts - hurts * msa::read8(target + kTougher) / 100) <= 0;
+    const std::uint32_t points = msa::rush_hit(who, target, record, kills, knife ? kPointsKnife : kPointsHit);
+    add_points(who, points);
+    if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, record %08X class %u\n", msa::read16(kStepCounter), points, who + 1, record, msa::read16(record + kRecordClass));
 }
 
 // A prisoner, once freed, walks until it touches a soldier: 0x0805054C asks 0x08050C9C, keeps who it was at data+0x2D, and goes to this state, which
@@ -234,7 +242,7 @@ void thanked(std::uint32_t) {
 constexpr int kThrow[] = {13, 18, 23, 28, 33, 38, 43, 48, 51, 54, 55, 55, 54, 51, 48, 43, 39, 36, 35};  // A digit's top, in rows over the item's feet.
 constexpr int kThrowSteps = static_cast<int>(sizeof(kThrow) / sizeof(kThrow[0])), kRestUntil = 36;
 constexpr const char kLeaving[] = "R-RYR-RY-YR-RY-YR-R-R--R--R---R";  // Each step of the way up: yellow, red or not there.
-constexpr int kLeavingSteps = static_cast<int>(sizeof(kLeaving)) - 1, kGlyph = 8, kMostNumbers = 8, kMostDigits = 32;
+constexpr int kLeavingSteps = static_cast<int>(sizeof(kLeaving)) - 1, kGlyph = 8, kMostNumbers = 24, kMostDigits = 96, kTimes = 10;  // The times sign goes after the digits.
 // In front of the world's sprites and behind the HUD's, as arcade.cpp's signs.
 constexpr int kNumbersKey = 256;
 constexpr std::uint32_t kSortedToOamBuffer = 0x080028E4u, kBufferToOam = 0x08002B00u, kSpritesBeingBuilt = 0x03000C88u, kSendPalettes = 0x08003B64u;
@@ -243,6 +251,7 @@ constexpr std::uint32_t kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu;
 struct Number {
     int x, y, age;  // Its middle and the item's feet, in the world, and its steps, -1 until the sprites of its first one.
     std::uint32_t points;
+    bool times;  // Times that, as x16.
 };
 struct Digit {
     int left, top;
@@ -253,7 +262,7 @@ int g_number_count = 0;
 Digit g_digits_built[kMostDigits], g_digits[kMostDigits];
 int g_digits_built_count = 0, g_digit_count = 0;
 std::uint32_t g_numbers_step = ~0u;
-std::uint16_t g_thin[2][10][kGlyph * kGlyph];  // Yellow and red.
+std::uint16_t g_thin[2][11][kGlyph * kGlyph];  // Yellow and red.
 bool g_has_thin = false;
 std::uint16_t g_fade_levels[3][32];
 bool g_faded = false;
@@ -270,13 +279,23 @@ void read_thin_digits() {
             for (int ink = 0; ink < 2; ++ink) g_thin[ink][i][at_pixel] = (pixel & 0x8000u) == 0u ? 0u : pixel == kWhite ? kInks[ink] : kBlack;
         }
     }
+    // The times sign, as thin as they are, with their shadow under and to the right of it.
+    for (int ink = 0; ink < 2; ++ink) {
+        std::uint16_t* const sign = g_thin[ink][kTimes];
+        std::fill(sign, sign + kGlyph * kGlyph, static_cast<std::uint16_t>(0u));
+        for (int pass = 0; pass < 2; ++pass) {
+            for (int i = 0; i < 7; ++i) {
+                for (const int column : {i, 6 - i}) sign[(i + 1 - pass) * kGlyph + column + 1 - pass] = pass == 0 ? kBlack : kInks[ink];
+            }
+        }
+    }
     g_has_thin = true;
 }
 
-void show_points(std::uint32_t points, int x, int y) {
+void show_points(std::uint32_t points, int x, int y, bool times = false) {
     if (!g_has_thin) return;
     if (g_number_count == kMostNumbers) std::copy(g_numbers + 1, g_numbers + g_number_count--, g_numbers);
-    g_numbers[g_number_count++] = {x, y, -1, points};
+    g_numbers[g_number_count++] = {x, y, -1, points, times};
 }
 
 std::uint32_t points_of(std::uint32_t kind) {
@@ -290,6 +309,7 @@ void item_given(std::uint32_t) {
     const int who = msa::second_is_the_player() ? 1 : 0;
     const std::uint32_t item_body = msa::read32(item + kBody), body = msa::read32(soldier(who) + kBody);
     add_points(who, points);
+    msa::play_sound(kFoodSound, true, 35);
     if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, item %u\n", msa::read16(kStepCounter), points, who + 1, kind);
     show_points(points, (s16(item_body + kBodyX) + s16(body + kBodyX)) / 2, s16(item_body + kBodyY));
 }
@@ -314,11 +334,11 @@ void numbers_step(std::uint32_t) {
         // The way up, within a pixel of the video's at each of its 17 steps seen: 1 2 3 4 7 8 12 15 20 23 29 32 39 47 61 76 99.
         const int lift = leaving > 0 ? (7000 + 2900 * leaving + 930 * leaving * leaving) / 10000 : 0;
         char words[12];
-        const int length = std::snprintf(words, sizeof(words), "%u", number.points);
+        const int length = std::snprintf(words, sizeof(words), number.times ? "x%u" : "%u", number.points);
         for (int place = 0; place < length && place <= number.age && g_digits_built_count < kMostDigits; ++place) {
             const int rows = kThrow[std::min(number.age - place, kThrowSteps - 1)] + lift;
             g_digits_built[g_digits_built_count++] = {number.x - camera_x - length * kGlyph / 2 + place * kGlyph, 160 - (number.y - camera_y) - rows,
-                                                      g_thin[look == 'R' ? 1 : 0][words[place] - '0']};
+                                                      g_thin[look == 'R' ? 1 : 0][words[place] == 'x' ? kTimes : words[place] - '0']};
         }
     }
 }
@@ -759,6 +779,71 @@ void draw_credits(bool right_side) {
     text_as_score(words, right_side ? kWidth - g_hud_left - width : g_hud_left, kHeight - g_hud_down - kCreditsHeight);
 }
 
+// The sign before a count, 5 by 5 with a shadow, in the colors of five rows of the letters it goes with.
+void put_times(const std::uint16_t* rows, std::uint16_t shadow, int x, int y) {
+    std::uint16_t pixels[7 * 7] = {};
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int i = 0; i < 5; ++i) {
+            for (const int column : {i, 4 - i}) pixels[(i + 1 - pass) * 7 + column + 1 - pass] = pass == 0 ? shadow : rows[i + 2];
+        }
+    }
+    put(msa::ArtPicture{pixels, 7, 7}, x, y);
+}
+
+// The colors of what the gauge says, by rows: yellow to orange, sampled in the player's video, where the sheet's letters have white.
+constexpr std::uint16_t gauge_color(int r, int g, int b) { return static_cast<std::uint16_t>(0x8000 | b << 10 | g << 5 | r); }
+constexpr std::uint16_t kGaugeRows[8] = {gauge_color(31, 29, 14), gauge_color(31, 29, 14), gauge_color(31, 29, 14), gauge_color(30, 25, 8),
+                                         gauge_color(31, 20, 1),  gauge_color(31, 17, 0),  gauge_color(27, 12, 0),  gauge_color(27, 12, 0)};
+
+// Where each thing is, from the corner's left and the last row of the prisoners' line, measured in the player's video: one prisoner, the sign and two digits, and over
+// them, past the bars (rush_blaster.cpp), how much the gauge multiplies by, or MAX, which is white on every other step.
+void draw_corner(int who, const msa::ArtPicture& icon, int count) {
+    const int left = msa::corner_left(who, g_hud_left), line = kHeight - g_hud_down - 8;
+    const ScoreColors& colors = score_colors();
+    put(icon, left + 3, line);
+    char words[8];
+    std::snprintf(words, sizeof(words), "%02d", count);
+    put_times(colors.rows, colors.shadow, left + 11, line + 1);
+    msa::ArtPicture letter{};
+    for (int i = 0; words[i] != 0; ++i)
+        if (art("hudnum", words[i] - '0', &letter)) put(letter, left + 18 + i * 8, line);
+    if (!msa::rush_on()) return;
+    bool full = false;
+    const int by = msa::rush_times(who, &full);
+    const int over = line - 8;
+    const bool white = full && (msa::read16(kStepCounter) & 1u) != 0u;
+    const auto put_letter = [&](int glyph, int x) {
+        if (!art("hudorng", glyph, &letter) || letter.width != 8 || letter.height != 8) return;
+        std::uint16_t pixels[64];
+        for (int i = 0; i < 64; ++i) {
+            const std::uint16_t pixel = letter.pixels[i];
+            const bool ink = (pixel & 0x8000u) != 0u && (pixel & 31u) > 10u;
+            pixels[i] = !ink ? pixel : white ? 0xFFFFu : kGaugeRows[i / 8];
+        }
+        put(msa::ArtPicture{pixels, 8, 8}, x, over);
+    };
+    if (full) {
+        constexpr const char kMaxWord[] = "MAX";
+        for (int i = 0; i < 3; ++i) put_letter(10 + kMaxWord[i] - 'A', left + 34 + i * 8);
+        return;
+    }
+    put_times(kGaugeRows, 0x9084u, left + 43, over + 1);
+    put_letter(by, left + 50);
+}
+
+// The credits where nothing else is at the bottom: the right corner, or with two players between their boxes, in two lines.
+void draw_credits_apart(bool second) {
+    if (!second) {
+        draw_credits(true);
+        return;
+    }
+    const int credits = msa::credits_left();
+    const std::string words = credits < 0 ? "FREE" : "CREDITS", count = credits < 0 ? "PLAY" : std::to_string(credits);
+    const int bottom = kHeight - g_hud_down - kCreditsHeight;
+    text_as_score(words, (kWidth - number_width("white", words)) / 2, bottom - kCreditsHeight - kCreditsGap);
+    text_as_score(count, (kWidth - number_width("white", count)) / 2, bottom);
+}
+
 void read_hud_settings() {
     const auto hud_setting = [](const char* key, int* value) {
         const std::string words = msa::setting(key);
@@ -848,7 +933,11 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     // With the arcade's rules, the credits under them, and at the other side too when a second one can play.
     const bool credits = msa::feature_on("arcade_life");
     const int over_credits = credits ? kCreditsHeight + kCreditsGap : 0;
-    if (credits) {
+    // As Metal Slug 6 and 7 have it, with two weapons or their gauge: one prisoner and how many, and the credits out of the way.
+    const bool corner = msa::weapon_slots_on() || msa::rush_on();
+    if (corner && credits) {
+        draw_credits_apart(second);
+    } else if (credits) {
         draw_credits(false);
         if (second || msa::feature_on("two_players")) draw_credits(true);
     }
@@ -858,11 +947,13 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         if (!has_icon) continue;
         const std::uint32_t phase = msa::read32(kTally);
         const std::uint32_t tallied = phase == kIdle ? 0u : msa::read32(kTally + 8u + static_cast<std::uint32_t>(who) * 4u);
-        const int icons = std::min(kMostIcons, static_cast<int>(msa::read32(at(kCount, who)) - std::min(tallied, msa::read32(at(kCount, who)))));
-        // With the weapons' box beside them, many go closer together.
-        const int apart = msa::weapon_slots_on() && icons * icon.width > kIconsBesideBox ? (kIconsBesideBox - icon.width) / (icons - 1) : icon.width;
+        const int icons = std::min(corner ? 99 : kMostIcons, static_cast<int>(msa::read32(at(kCount, who)) - std::min(tallied, msa::read32(at(kCount, who)))));
+        if (corner) {
+            if (who != 0 || !msa::first_is_out()) draw_corner(who, icon, icons);
+            continue;
+        }
         for (int i = 0; i < icons; ++i) {
-            const int x = who == 0 ? g_hud_left + i * apart : kWidth - g_hud_left - icon.width - i * apart;
+            const int x = who == 0 ? g_hud_left + i * icon.width : kWidth - g_hud_left - icon.width - i * icon.width;
             put(icon, x, kHeight - g_hud_down - icon.height - over_credits);
         }
     }
@@ -939,6 +1030,14 @@ void msa::score_reset(int who) {
     msa::write32(at(kContinues, who), 0u);
     msa::write32(at(kRunPrisoners, who), 0u);
     msa::write32(at(kRunCredits, who), 0u);
+}
+
+void msa::score_points(int who, std::uint32_t points) {
+    if (g_on) add_points(who, points);
+}
+
+void msa::show_number(std::uint32_t number, bool times, int x, int y) {
+    if (g_on) show_points(number, x, y, times);
 }
 
 bool msa::run_result(int who, RunResult* result) {
