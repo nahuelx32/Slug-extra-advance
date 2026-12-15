@@ -7,7 +7,8 @@
 // Song 0 is the title's and File Select's, one track of drums going round. A song of the game's that gets to its end by itself, as Mission Failed's,
 // leaves a file that plays once playing to its end.
 //
-// [sound] music_volume in settings.ini, in percent, 100 as the files are. MSA_MUSIC_LOG=1 writes each song the game starts to the log, and
+// [sound] music_volume in settings.ini, in percent, 100 as the files are, and under it each song's own, [volumes] of music.ini, as some files are
+// made louder than others: build/music/volumes.txt, read at the start. MSA_MUSIC_LOG=1 writes each song the game starts to the log, and
 // MSA_SONG=n makes every one of them song n, both for tests.
 #include "mods.h"
 
@@ -45,6 +46,7 @@ constexpr double kSamplesPerFrame = 65536.0 * 280896.0 / 16777216.0;
 struct Track {
     std::string path;
     std::uint32_t frames = 0u, loop_start = 0u, loop_end = 0u;
+    float volume = 1.0f;  // Its own, under the options' music volume.
 };
 
 constexpr std::size_t kHeaderBytes = 24u;
@@ -183,13 +185,13 @@ std::size_t read_frames(void*, std::int16_t* out, std::size_t frames) {
     return frames;
 }
 
-float volume() {
+float volume(int song) {
     if (g_volume_version != msa::settings_version()) {
         g_volume_version = msa::settings_version();
         const std::string value = msa::setting("sound.music_volume");
         g_volume = value.empty() ? 100 : std::max(0, std::min(200, std::atoi(value.c_str())));
     }
-    return static_cast<float>(g_volume) / 100.0f;
+    return static_cast<float>(g_volume) / 100.0f * g_tracks[song].volume;
 }
 
 void song_starts(std::uint32_t) {
@@ -209,7 +211,7 @@ void song_starts(std::uint32_t) {
     const int starts = g_forced > 0 && song > 0 ? g_forced : song;
     if (g_on && has_file(starts) && open_file(starts, 0u)) {
         g_running = true;
-        g_level = g_level_asked = volume();
+        g_level = g_level_asked = volume(starts);
         g_started = true;
     }
 }
@@ -268,7 +270,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
             // Failed's: that file may be the shorter of the two.
             if (g_ended && goes_round(song)) seek(0u);
             g_running = true;
-            g_level_asked = volume() * fade;
+            g_level_asked = volume(song) * fade;
             ++frames;
         } else if (alive) {
             g_running = false;  // Held, as in the pause.
@@ -278,7 +280,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         } else {
             // The game's song got to its end by itself: a file that plays once plays out.
             if (!g_ended) g_running = true;
-            g_level_asked = volume();
+            g_level_asked = volume(song);
             ++frames;
         }
         was_fading = fading && alive;
@@ -315,6 +317,15 @@ void install() {
         g_tracks[song] = {path, header[2], header[3], header[4]};
         g_any = true;
         std::fprintf(stderr, "[msa] music: song %u, %.1f s%s\n", song, header[2] / 65536.0, header[4] ? "" : ", once");
+    }
+    if (std::FILE* volumes = std::fopen(msa::next_to_exe("music/volumes.txt").c_str(), "r")) {
+        unsigned song = 0u, percent = 0u;
+        while (std::fscanf(volumes, "%u %u", &song, &percent) == 2) {
+            if (song >= kSongs || percent > 100u) continue;
+            g_tracks[song].volume = static_cast<float>(percent) / 100.0f;
+            std::fprintf(stderr, "[msa] music: song %u at %u%%\n", song, percent);
+        }
+        std::fclose(volumes);
     }
     msa::before(kStartSong, song_starts);
     if (!g_any) return;

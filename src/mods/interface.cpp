@@ -32,6 +32,7 @@ extern unsigned g_host_keyinput2;
 extern int g_host_menu_two;
 // From patches/0018-window-mode.patch: the window's mode and size, -1 with no window, and what is asked of it.
 extern int g_host_window_mode, g_host_window_scale, g_host_window_mode_asked, g_host_window_scale_asked;
+extern int g_host_display_hz;  // The screen's rate, 0 when not known (patches/0023-presents-at-the-screens-rate.patch).
 const char* host_menu_key(int which);
 const char* host_menu_pad(int which);
 void host_set_menu_key(int which, const char* name);
@@ -848,6 +849,33 @@ constexpr Preset kPresets[] = {
 constexpr const char* kDifficultyKey = "game.difficulty";
 constexpr std::uint32_t kDifficultyByte = 0x0200CD6Au, kRank = 0x030047C0u, kRankNormal = 3u, kRankHard = 8u, kDifficultyWritten = 0x08007A5Cu;
 
+// The frame rate, the player's wish of 2026-12-14, in place of smooth motion's ON and OFF. ORIGINAL is the game as it comes, each of its 30 steps
+// a second shown twice, which is smooth motion off. A number is smooth motion with that many pictures a second at most: 60 draws the frame the game
+// repeats half a step on, and more draws pictures between frames too, on a faster screen. Only rates the screen shows evenly: 60, the multiples of
+// 60 that go into its rate a whole number of times, and its own rate. 120 on a screen of 180 Hz would show a picture for 1 refresh and the next
+// for 2. The row's value is the rate, 0 for ORIGINAL, kept in `frame_rate` of [window], with no line the screen's rate, and a rate the screen
+// does not have shows as the most it has under it.
+constexpr const char* kFrameRateKey = "window.frame_rate";
+constexpr const char* kSmoothKey = "features.smooth_motion";
+
+std::vector<int> frame_rates() {
+    std::vector<int> rates{0, 60};
+    const int hz = g_host_display_hz;
+    if (hz < 90) return rates;
+    for (int rate = 120; rate < hz; rate += 60)
+        if (hz % rate == 0) rates.push_back(rate);
+    rates.push_back(hz);
+    return rates;
+}
+
+int frame_rate_shown(int wanted) {
+    if (wanted == 0) return 0;
+    int most = 60;
+    for (const int rate : frame_rates())
+        if (rate != 0 && rate <= wanted) most = rate;
+    return most;
+}
+
 struct Row {
     const char* label;
     const char* key;
@@ -896,7 +924,7 @@ Row g_rows[] = {
     {"Arcade explosions", "features.sprite_art", Kind::OnOff, When::Now, 0, 1, 1, "Explosions from the pictures in art/sprites."},
     {"Soldier deaths", "features.soldier_deaths", Kind::OnOff, When::Now, 0, 1, 1, "Enemy soldiers die and bleed as in the arcade, by what killed them, from the pictures in art/sprites."},
     {"Shadows", "features.shadows", Kind::OnOff, When::Now, 0, 1, 1, "A shadow on the ground under soldiers, enemies and vehicles, as the sun at noon, whatever their height."},
-    {"Smooth motion", "features.smooth_motion", Kind::OnOff, When::Now, 0, 1, 0, "The frame the game repeats, moved half a step on by the last step's motion: 60 moves a second instead of 30. Test."},
+    {"Frame rate", kFrameRateKey, Kind::Number, When::Now, 0, 1000, 0, "ORIGINAL as the GBA. Higher: moves drawn between the game's steps, that many a second, up to the screen's."},
     {"HUD down", "hud.down", Kind::Number, When::Now, 0, 40, 7, "How far the HUD is from the top of the screen."},
     {"HUD panel down", "hud.panel_down", Kind::Number, When::Now, 0, 20, 4, "How much lower the panel goes than the soldier's picture."},
     {"HUD left", "hud.left", Kind::Number, When::Now, 0, 40, 7, "How far the HUD is from the left of the screen."},
@@ -970,6 +998,11 @@ void read_rows() {
     for (Row& row : g_rows) {
         if (!row.key || row.kind == Kind::Control || row.kind == Kind::Action) continue;
         const std::string text = msa::setting(row.key);
+        if (row.key == kFrameRateKey) {
+            const std::string smooth = msa::setting(kSmoothKey);
+            row.value = smooth.empty() || std::atoi(smooth.c_str()) == 0 ? 0 : frame_rate_shown(text.empty() ? row.high : std::atoi(text.c_str()));
+            continue;
+        }
         if (row.key == kDifficultyKey && text.empty()) {
             row.value = gbarecomp::active_bus() != nullptr && msa::read8(kDifficultyByte) != 0u ? 1 : 0;
             continue;
@@ -1036,6 +1069,16 @@ void keep_mode() {
 
 void change_row(Row& row, int by) {
     if (set_by_mode(row)) return;
+    if (row.key == kFrameRateKey) {
+        const std::vector<int> rates = frame_rates();
+        const int count = static_cast<int>(rates.size());
+        int at = 0;
+        for (int i = 0; i < count; ++i)
+            if (rates[static_cast<std::size_t>(i)] <= row.value) at = i;
+        row.value = rates[static_cast<std::size_t>(((at + by) % count + count) % count)];
+        store_row(row);
+        return;
+    }
     const int range = row.high - row.low + 1;
     const int before = row.value;
     // A volume goes by fives, and stops at its ends.
@@ -1055,6 +1098,12 @@ void change_row(Row& row, int by) {
 }
 
 void store_row(Row& row) {
+    if (row.key == kFrameRateKey) {
+        msa::save_setting(kSmoothKey, row.value != 0 ? "1" : "0");
+        if (row.value != 0) msa::save_setting(kFrameRateKey, std::to_string(row.value));
+        msa::set_feature("smooth_motion", row.value != 0);
+        return;
+    }
     msa::save_setting(row.key, std::to_string(row.value));
     if (std::string(row.key) == kWindowModeKey) {
         g_host_window_mode_asked = row.value;
@@ -1079,6 +1128,7 @@ void store_row(Row& row) {
 }
 
 std::string value_text(const Row& row) {
+    if (row.key == kFrameRateKey) return row.value == 0 ? "ORIGINAL" : std::to_string(row.value);
     if (row.kind == Kind::OnOff) return row.value != 0 ? "ON" : "OFF";
     if (row.kind == Kind::Choice) return row.names[row.value];
     if (row.value < 0) return "INF";

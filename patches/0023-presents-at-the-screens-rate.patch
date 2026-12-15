@@ -1,0 +1,629 @@
+diff --git a/src/gba/gba_ppu.cpp b/src/gba/gba_ppu.cpp
+index 1791517..a919204 100644
+--- a/src/gba/gba_ppu.cpp
++++ b/src/gba/gba_ppu.cpp
+@@ -36,6 +36,7 @@ extern "C" uint64_t gba_ordered_wide_text_span_test_jobs() { return ordered_wide
+ // Layering-clean: the PPU only calls a nullable pointer; the sidecar owns it.
+ extern "C" int (*g_ws_tilemap_provider)(int bg, int hw_x, int screen_y,
+                                         uint16_t* out_entry) = nullptr;
++extern "C" int g_ws_tilemap_tile_invariant = 0;
+ extern "C" int (*g_ws_bg_x_provider)(int bg, int output_x, int screen_y,
+                                      int* out_hw_x) = nullptr;
+ extern "C" unsigned g_ws_bg_x_provider_layers = 0xFu;
+@@ -2055,14 +2056,16 @@ void render_scanline_wide_impl(uint8_t* rgb, int y, uint16_t dispcnt,
+                 if (g_ws_tilemap_provider) {
+                     uint16_t ext = 0;
+                     int action;
+-                    if constexpr (Ordered) {
++                    // A provider that answers the same for all the pixels of a tile is asked once a tile (g_ws_tilemap_tile_invariant,
++                    // patches/0023-presents-at-the-screens-rate.patch): asked for each pixel, the margins took most of a wide picture's time.
++                    if (g_ws_tilemap_tile_invariant != 0 || (Ordered && read_only_wide_bg.tilemap_tile_invariant)) {
+                         const uint64_t tile_x_tag = static_cast<uint64_t>(
+                             static_cast<int64_t>(sample_hx) + hofs) >> 3;
+                         const uint64_t tile_y_tag = static_cast<uint64_t>(
+                             static_cast<int64_t>(sample_y) + vofs) >> 3;
+                         const unsigned margin = (native_hx < 0 ? 1u : native_hx >= 240 ? 2u : 0u) |
+                             (native_sample_y < 0 ? 4u : native_sample_y >= 160 ? 8u : 0u);
+-                        if (read_only_wide_bg.tilemap_tile_invariant && tile_cached &&
++                        if (tile_cached &&
+                             tile_x_tag == cached_tile_x && tile_y_tag == cached_tile_y && margin == cached_margin) {
+                             action = cached_action; ext = cached_entry;
+                         } else {
+@@ -2724,6 +2727,23 @@ void GbaPpu::render(uint8_t* rgb,
+     }
+ }
+ 
++void GbaPpu::render_rows(uint8_t* rgb, int first, int step,
++                         uint16_t dispcnt,
++                         const uint8_t* io,
++                         const uint8_t* vram,
++                         const uint8_t* oam,
++                         const uint8_t* pal) const {
++    if (!view_expanded()) {
++        if (first == 0) render(rgb, dispcnt, io, vram, oam, pal);
++        return;
++    }
++    if (step < 1) step = 1;
++    const uint32_t ow = render_width();
++    const int top = static_cast<int>(view_native_top());
++    for (int y = -top + first; y < static_cast<int>(render_height()) - top; y += step)
++        render_scanline_wide(rgb, y, dispcnt, io, vram, oam, pal, ow, extra_left_, static_cast<uint32_t>(top));
++}
++
+ #if 0
+     (void)oam;  // referenced below
+     // Start with backdrop (palette entry 0) for every pixel. Backdrop
+diff --git a/src/gba/gba_ppu.h b/src/gba/gba_ppu.h
+index ffaa277..4e31b6c 100644
+--- a/src/gba/gba_ppu.h
++++ b/src/gba/gba_ppu.h
+@@ -187,6 +187,14 @@ public:
+                 const uint8_t* vram,
+                 const uint8_t* oam,
+                 const uint8_t* pal) const;
++    // The rows of render()'s picture from `first` on, every `step`, so that a few threads draw one picture together, each with its own
++    // rows (patches/0023-presents-at-the-screens-rate.patch). Only the wide view goes by rows: the GBA's own picture is all drawn by first 0.
++    void render_rows(uint8_t* rgb, int first, int step,
++                     uint16_t dispcnt,
++                     const uint8_t* io,
++                     const uint8_t* vram,
++                     const uint8_t* oam,
++                     const uint8_t* pal) const;
+     void render_scanline(uint32_t y,
+                          uint16_t dispcnt,
+                          const uint8_t* io,
+@@ -297,6 +305,9 @@ enum WsTilemapProviderResult : int {
+ };
+ extern "C" int (*g_ws_tilemap_provider)(int bg, int hw_x, int screen_y,
+                                         uint16_t* out_entry);
++// Set by a provider that answers the same for all the pixels of a tile of the layer's map, as the scroll places it: the wide renderer then
++// asks it once a tile (patches/0023-presents-at-the-screens-rate.patch).
++extern "C" int g_ws_tilemap_tile_invariant;
+ // Optional per-game presentation remap for regular BG samples in the expanded
+ // renderer. The callback receives the physical output X and may suppress the
+ // sample (-1), leave the hardware X unchanged (0), or provide an authentic
+diff --git a/src/runtime/host_platform.cpp b/src/runtime/host_platform.cpp
+index 07f5de5..d7801bb 100644
+--- a/src/runtime/host_platform.cpp
++++ b/src/runtime/host_platform.cpp
+@@ -1,5 +1,6 @@
+ #include "host_platform.h"
+ 
++#include <algorithm>
+ #include <cstdio>
+ #include <thread>
+ 
+@@ -50,7 +51,7 @@ void FramePacer::reset() {
+     next_ = clock::now() + period_;
+ }
+ 
+-void FramePacer::wait_for_next_frame(uint64_t frames) {
++void FramePacer::wait_for_next_frame(uint64_t frames, std::chrono::nanoseconds late_ok) {
+     if (uncapped_) {
+         next_ = clock::now();  // keep the deadline current for re-cap
+         return;
+@@ -73,14 +74,35 @@ void FramePacer::wait_for_next_frame(uint64_t frames) {
+         next_ = now + period_;
+         return;
+     }
++    wait_until(next_);
++
++    // Never pay back a late wake with a shortened following frame. That
++    // short/long pair is especially visible during steady pixel scrolling.
++    // Normal sub-millisecond timer error retains the absolute cadence; a
++    // scheduler or present stall above 1.5 ms establishes a fresh full-frame
++    // period instead of producing a visibly short recovery frame.
++    const clock::time_point woke = clock::now();
++    const auto late_tolerance = std::max<std::chrono::nanoseconds>(std::chrono::microseconds(1500), late_ok);
++    next_ = woke > next_ + late_tolerance ? woke + period_
++                                          : next_ + period_;
++}
++
++FramePacer::clock::time_point FramePacer::deadline(uint64_t frames) const {
++    uint64_t extra = frames > 1u ? frames - 1u : 0u;
++    if (extra > 15u) extra = 15u;
++    return next_ + period_ * static_cast<std::chrono::nanoseconds::rep>(extra);
++}
++
++void FramePacer::wait_until(clock::time_point until) {
++    const clock::time_point now = clock::now();
+     // A high-resolution waitable timer is already precise enough on modern
+     // Windows. Waiting directly on it avoids a 1.2 ms yield/spin tail whose
+     // wake time becomes erratic when the game process runs at Idle priority.
+ #if defined(_WIN32)
+-    if (next_ > now) {
++    if (until > now) {
+         if (wait_timer_) {
+             const auto due_ns = std::chrono::duration_cast<
+-                std::chrono::nanoseconds>(next_ - now).count();
++                std::chrono::nanoseconds>(until - now).count();
+             LARGE_INTEGER due;
+             due.QuadPart = -static_cast<LONGLONG>(
+                 due_ns >= 100 ? due_ns / 100 : 1);
+@@ -88,33 +110,23 @@ void FramePacer::wait_for_next_frame(uint64_t frames) {
+             if (SetWaitableTimer(t, &due, 0, nullptr, nullptr, FALSE)) {
+                 WaitForSingleObject(t, INFINITE);
+             } else {
+-                std::this_thread::sleep_until(next_);
++                std::this_thread::sleep_until(until);
+             }
+         } else {
+-            std::this_thread::sleep_until(next_);
++            std::this_thread::sleep_until(until);
+         }
+     }
+ #else
+     // Hybrid wait: sleep most of the gap (cheap, but coarse), then yield
+     // through the final ~1 ms for deadline accuracy.
+     constexpr auto kSpinTail = std::chrono::microseconds(1200);
+-    if (next_ - now > kSpinTail) {
+-        std::this_thread::sleep_until(next_ - kSpinTail);
++    if (until - now > kSpinTail) {
++        std::this_thread::sleep_until(until - kSpinTail);
+     }
+ #endif
+-    while (clock::now() < next_) {
++    while (clock::now() < until) {
+         std::this_thread::yield();
+     }
+-
+-    // Never pay back a late wake with a shortened following frame. That
+-    // short/long pair is especially visible during steady pixel scrolling.
+-    // Normal sub-millisecond timer error retains the absolute cadence; a
+-    // scheduler or present stall above 1.5 ms establishes a fresh full-frame
+-    // period instead of producing a visibly short recovery frame.
+-    const clock::time_point woke = clock::now();
+-    constexpr auto kLateTolerance = std::chrono::microseconds(1500);
+-    next_ = woke > next_ + kLateTolerance ? woke + period_
+-                                          : next_ + period_;
+ }
+ 
+ std::vector<unsigned char> read_file(const std::string& path, std::string* error) {
+diff --git a/src/runtime/host_platform.h b/src/runtime/host_platform.h
+index 42208db..61efc58 100644
+--- a/src/runtime/host_platform.h
++++ b/src/runtime/host_platform.h
+@@ -51,7 +51,14 @@ public:
+     // count so one wait throttles all of them; frames==1 is exactly the
+     // old behavior. Fast-forward presents one frame per wait already, so
+     // it is unaffected. The behind-resync below still bounds real stalls.
+-    void wait_for_next_frame(uint64_t frames = 1);
++    // `late_ok` is how late this wake may be and still keep the cadence, at least the usual 1.5 ms: pictures between frames may start the
++    // next frame a little late on purpose, as long as it still shows at its refresh (patches/0023-presents-at-the-screens-rate.patch).
++    void wait_for_next_frame(uint64_t frames = 1, std::chrono::nanoseconds late_ok = std::chrono::nanoseconds(0));
++
++    // When the next frame is due, with `frames` banked as wait_for_next_frame takes them, and a wait until any time as precise as the
++    // frame's own: for pictures shown between two frames, at the screen's rate (patches/0023-presents-at-the-screens-rate.patch).
++    std::chrono::steady_clock::time_point deadline(uint64_t frames = 1) const;
++    void wait_until(std::chrono::steady_clock::time_point when);
+ 
+     // Realign the deadline to "now". Call after any non-real-time jump
+     // (startup, save-state load) so the pacer doesn't try to catch up.
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index ec1dd40..c7b3b7d 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -7,6 +7,7 @@
+ #include <array>
+ #include <atomic>
+ #include <cctype>
++#include <chrono>
+ #include <cmath>
+ #include <cstdint>
+ #include <cstdio>
+@@ -4359,6 +4360,56 @@ HostWindow::Events HostWindow::pump() {
+     return ev;
+ }
+ 
++bool HostWindow::display_timing(int64_t* period_ns, int64_t* vblank_ns) {
++    *period_ns = 0;
++    *vblank_ns = 0;
++    static const double forced_hz = [] {
++        const char* e = std::getenv("GBARECOMP_DISPLAY_HZ");
++        return e && *e ? std::atof(e) : 0.0;
++    }();
++    if (forced_hz > 0.0) {
++        static const int64_t first_blank = std::chrono::duration_cast<std::chrono::nanoseconds>(
++            std::chrono::steady_clock::now().time_since_epoch()).count();
++        *period_ns = static_cast<int64_t>(1e9 / forced_hz + 0.5);
++        *vblank_ns = first_blank;
++        return true;
++    }
++    if (!open_ || !impl_) return false;
++    auto* b = static_cast<Backend*>(impl_);
++#if defined(_WIN32)
++    // The compositor's clock: its refresh period and when a vertical blank was, in the performance counter's ticks.
++    using Gcti = HRESULT (WINAPI*)(HWND, DWM_TIMING_INFO*);
++    static const Gcti gcti = [] {
++        HMODULE m = LoadLibraryA("dwmapi.dll");
++        return m ? reinterpret_cast<Gcti>(reinterpret_cast<void*>(GetProcAddress(m, "DwmGetCompositionTimingInfo"))) : Gcti{};
++    }();
++    if (gcti) {
++        DWM_TIMING_INFO ti{};
++        ti.cbSize = sizeof(ti);
++        LARGE_INTEGER freq{}, now{};
++        if (SUCCEEDED(gcti(nullptr, &ti)) && ti.qpcRefreshPeriod > 0 && QueryPerformanceFrequency(&freq) && QueryPerformanceCounter(&now)) {
++            const int64_t steady_now = std::chrono::duration_cast<std::chrono::nanoseconds>(
++                std::chrono::steady_clock::now().time_since_epoch()).count();
++            const double ns_per_tick = 1e9 / static_cast<double>(freq.QuadPart);
++            *period_ns = static_cast<int64_t>(static_cast<double>(ti.qpcRefreshPeriod) * ns_per_tick + 0.5);
++            const double since = static_cast<double>(static_cast<int64_t>(now.QuadPart) - static_cast<int64_t>(ti.qpcVBlank)) * ns_per_tick;
++            // The compositor writes its last vertical blank only when it composes something new: with nothing moving on the desktop it was
++            // 100 ms and more old (measured). The refreshes go on from it at the same period, so it still gives their phase; past 10 s the
++            // period's rounding to 100 ns could add up to a fifth of a millisecond, so then only the rate.
++            if (std::fabs(since) < 1e10) *vblank_ns = steady_now - static_cast<int64_t>(since);
++            return true;
++        }
++    }
++#endif
++    SDL_DisplayMode mode{};
++    const int display = SDL_GetWindowDisplayIndex(b->window);
++    if (display >= 0 && SDL_GetCurrentDisplayMode(display, &mode) == 0 && mode.refresh_rate > 0) {
++        *period_ns = 1000000000ll / mode.refresh_rate;
++        return true;
++    }
++    return false;
++}
++
+ }  // namespace gbarecomp
+ 
+ #else  // !GBARECOMP_HAVE_SDL2 — stub backend
+@@ -4399,6 +4450,7 @@ bool HostWindow::present_native(const std::shared_ptr<const gba::GbaNativeDrawFr
+ bool HostWindow::readback_native(const std::shared_ptr<const gba::GbaNativeDrawFrame>&,std::vector<uint8_t>&) { return false; }
+ #endif
+ void HostWindow::present(const uint8_t* /*rgb888*/) {}
++bool HostWindow::display_timing(int64_t*, int64_t*) { return false; }
+ void HostWindow::present(const uint8_t*, unsigned, unsigned) {}
+ 
+ void HostWindow::load_input_config(const char* /*dir*/,
+diff --git a/src/runtime/host_window.h b/src/runtime/host_window.h
+index 891c3be..6eb32d7 100644
+--- a/src/runtime/host_window.h
++++ b/src/runtime/host_window.h
+@@ -161,6 +161,10 @@ public:
+     // The enhanced texture is uploaded and presented directly, without a
+     // native-resolution intermediate render target.
+     void present(const uint8_t* rgb888, unsigned width, unsigned height);
++    // The screen's refresh, for pictures between the game's frames (patches/0023-presents-at-the-screens-rate.patch): its period, and the
++    // steady_clock time of one of its vertical blanks, both in ns, the second 0 when only the rate is known; false when neither is.
++    // GBARECOMP_DISPLAY_HZ=n says a screen of n Hz whose vertical blanks go on from when it was first asked, for tests with no window.
++    bool display_timing(int64_t* period_ns, int64_t* vblank_ns);
+     // Optional resident presentation of immutable HD jobs. False leaves the
+     // same job available for portable CPU rendering, including readback.
+     void prefer_gpu_hd(bool enabled) { prefer_gpu_hd_ = enabled; }
+diff --git a/src/runtime/runtime.cpp b/src/runtime/runtime.cpp
+index 3e4f87b..72fc9ce 100644
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -145,6 +145,14 @@ extern "C" { uint32_t g_runtime_late_input = 0; }
+ extern "C" {
+ const uint8_t* (*g_runtime_between_begin)(const uint8_t* io) = nullptr;
+ void (*g_runtime_between_end)(void) = nullptr;
++// And pictures between two frames of the game, on a screen faster than it (patches/0023-presents-at-the-screens-rate.patch): a mod sets
++// g_runtime_extra_presents to the most pictures a second it wants, frames of the game among them, to be asked for those too: 0 or 60 for none,
++// and as much as the screen's rate or more for one each refresh. g_runtime_present_sub says, while it is asked, how far that picture shows
++// from the last frame of the game to the next, in 65536ths, and 0 for a frame of the game. g_host_display_hz is the screen's rate, rounded,
++// 0 when not known, as with no window.
++uint32_t g_runtime_extra_presents = 0;
++uint32_t g_runtime_present_sub = 0;
++int g_host_display_hz = 0;
+ }
+ // For mods: the window's mode, 0 a window, 1 borderless and 2 exclusive full screen, and its size in a window, both -1 with no
+ // window; and the mode and the size a mod asks for, -1 for none, taken at the next pump.
+@@ -1387,6 +1395,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+     gba::g_rom_read16_override = nullptr;
+     gba::g_rom_read32_override = nullptr;
+     gba::g_ws_tilemap_provider = nullptr;
++    gba::g_ws_tilemap_tile_invariant = 0;
+     gba::g_ws_obj_x_provider = nullptr;
+     gba::g_ws_obj_attr_x_provider = nullptr;
+     gba::g_ws_obj_native_clip = 0;
+@@ -4604,6 +4613,235 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                                      "present-in-place; not recording\n");
+         }
+     }
++    // Pictures between two frames of the game on a screen faster than it: from the frame just shown until the next one is due, one in each
++    // refresh of the screen, early in it, as long as the mod has something to draw for it. With the compositor's vertical blanks each goes in
++    // a refresh of its own: the frame is shown at the blank after it was presented, and each picture at the blank after its own.
++    // A picture drawn anew whole takes 3.6 ms on one thread at 320x224 (measured), and two fit between two frames at 180 Hz only if it takes
++    // about one: so its rows go to a few threads, each with rows of its own, the renderer's callbacks being safe for that.
++    struct RowPool {
++        std::vector<std::thread> threads;
++        std::mutex mutex;
++        std::condition_variable wake, done;
++        std::function<void(int)> job;
++        uint64_t generation = 0;
++        int left = 0;
++        bool stop = false;
++        void start(int helpers) {
++            for (int i = 0; i < helpers; ++i)
++                threads.emplace_back([this, band = i + 1] {
++                    uint64_t seen = 0;
++                    for (;;) {
++                        std::function<void(int)> mine;
++                        {
++                            std::unique_lock<std::mutex> lock(mutex);
++                            wake.wait(lock, [&] { return stop || generation != seen; });
++                            if (stop) return;
++                            seen = generation;
++                            mine = job;
++                        }
++                        mine(band);
++                        std::lock_guard<std::mutex> lock(mutex);
++                        if (--left == 0) done.notify_one();
++                    }
++                });
++        }
++        int bands() const { return static_cast<int>(threads.size()) + 1; }
++        // job(band) for each band, the first one on the caller's thread, and back when all are done.
++        void run(const std::function<void(int)>& work) {
++            {
++                std::lock_guard<std::mutex> lock(mutex);
++                job = work;
++                left = static_cast<int>(threads.size());
++                ++generation;
++            }
++            wake.notify_all();
++            work(0);
++            std::unique_lock<std::mutex> lock(mutex);
++            done.wait(lock, [&] { return left == 0; });
++        }
++        ~RowPool() {
++            {
++                std::lock_guard<std::mutex> lock(mutex);
++                stop = true;
++            }
++            wake.notify_all();
++            for (std::thread& thread : threads) thread.join();
++        }
++    };
++    RowPool row_pool;
++    auto render_by_rows = [&](const uint8_t* io) {
++        if (row_pool.threads.empty()) {
++            static const int asked = [] { const char* e = std::getenv("GBARECOMP_RENDER_THREADS"); return e && *e ? std::atoi(e) : 0; }();
++            const int cores = static_cast<int>(std::thread::hardware_concurrency());
++            row_pool.start(std::clamp(asked > 0 ? asked - 1 : cores / 2 - 1, 0, 3));
++        }
++        const uint16_t dispcnt = bus.io().read16(0x000);
++        const uint8_t* vram = bus.vram_read_view().data();
++        const uint8_t* oam = bus.oam_ptr();
++        const uint8_t* pal = bus.pal_ptr();
++        const int bands = row_pool.bands();
++        if (bands == 1) {
++            ppu.render(live_fb.data(), dispcnt, io, vram, oam, pal);
++            return;
++        }
++        row_pool.run([&](int band) { ppu.render_rows(live_fb.data(), band, bands, dispcnt, io, vram, oam, pal); });
++    };
++    std::chrono::steady_clock::time_point last_real_present{}, frame_began{};
++    const auto steady_ns = [](std::chrono::steady_clock::time_point t) {
++        return static_cast<int64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count());
++    };
++    // What `share` 32nds of the last 32 of a sample are as long as or shorter than, to plan by.
++    static const int kRunShare = [] { const char* e = std::getenv("GBARECOMP_RUN_SHARE"); return e && *e ? std::atoi(e) : 31; }();
++    const auto most_of = [](const std::array<int64_t, 32>& recent, size_t count, int share) {
++        const size_t n = std::min(count, recent.size()), at = std::min(n - 1, n * static_cast<size_t>(share) / 32);
++        std::array<int64_t, 32> sorted = recent;
++        std::nth_element(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(at), sorted.begin() + static_cast<std::ptrdiff_t>(n));
++        return sorted[at];
++    };
++    // What a picture between two frames takes to draw and present, to start it in time.
++    int64_t extra_cost_ns = 2500000;
++    std::array<int64_t, 32> recent_costs{};
++    size_t costs_count = 0;
++    // From the pacer's wake to the frame being ready to present (measured walking in Mission 1: half of them 4.6 ms, nine in ten 5.3, the
++    // slowest 9.2). One number for all frames, though those that draw anew the frame the game repeats take longer, so that each frame's
++    // refresh goes by the game's clock alone.
++    int64_t frame_run_ns = 7000000;
++    std::array<int64_t, 32> recent_runs{};
++    size_t runs_count = 0;
++    // The refresh the frame being run is planned to show at, 0 for none, with what the wait before its present needs. A frame that ran faster
++    // than most waits for the refresh before that one: shown as soon as it was ready, frames of 5 and 6.4 ms by turns showed 4 refreshes and
++    // 2 by turns at 180 Hz, as one made a refresh the other missed.
++    int64_t planned_shown = 0, planned_period = 0, planned_margin = 0;
++    int64_t grid_anchor = 0;  // With no vertical blank known, the refreshes go on from the first frame planned.
++    std::chrono::nanoseconds next_late_ok{0};  // How late the next frame may start and still show at its refresh.
++    static const int extra_log = [] { const char* e = std::getenv("GBARECOMP_EXTRA_PRESENT_LOG"); return e && *e ? std::atoi(e) : 0; }();
++    uint64_t extras_done = 0, extra_frames = 0, frames_late = 0;
++    int64_t extra_most_ns = 0, extra_render_ns = 0, extra_present_ns = 0;
++    std::vector<int64_t> runs_seen, gaps_seen;
++    int64_t last_shown_seen = 0;
++    // Before a frame of the game is presented: how long it ran, and the wait for the refresh before its own.
++    auto frame_ready = [&]() {
++        const auto now = std::chrono::steady_clock::now();
++        if (frame_began.time_since_epoch().count() != 0) {
++            const int64_t run = steady_ns(now) - steady_ns(frame_began);
++            if (run > 0 && run < 100000000) {
++                recent_runs[runs_count++ % recent_runs.size()] = run;
++                if (runs_count >= 8) frame_run_ns = most_of(recent_runs, runs_count, kRunShare);
++                if (extra_log) runs_seen.push_back(run);
++            }
++        }
++        if (planned_shown != 0 && pacer) {
++            const int64_t hold = planned_shown - planned_period + planned_margin;
++            if (steady_ns(now) < hold) pacer->wait_until(std::chrono::steady_clock::time_point(std::chrono::nanoseconds(hold)));
++        }
++    };
++    auto frame_presented = [&]() {
++        last_real_present = std::chrono::steady_clock::now();
++        if (planned_shown != 0 && steady_ns(last_real_present) > planned_shown) ++frames_late;
++        planned_shown = 0;
++    };
++    auto present_between_frames = [&](uint64_t banked, uint64_t frame) {
++        int64_t period = 0, vblank = 0;
++        if (!win.display_timing(&period, &vblank) || period <= 0) {
++            g_host_display_hz = 0;
++            return;
++        }
++        g_host_display_hz = static_cast<int>((1000000000ll + period / 2) / period);
++        if (!g_runtime_extra_presents || !g_runtime_between_begin || !pacer || pacer->uncapped() || fast_forward_active) return;
++        // A picture each `every` refreshes, from the frame's own: 3 for 60 a second on 180 Hz, which is the frames of the game alone.
++        const int64_t asked = g_runtime_extra_presents;
++        const int64_t every = asked <= 60 ? 0 : std::max<int64_t>(1, (g_host_display_hz + asked / 2) / asked);
++        const int64_t frame_ns = static_cast<int64_t>(1e9 / FramePacer::kGbaFrameHz + 0.5);
++        if (period * 3 > frame_ns * 2) return;  // Under 90 Hz no refresh fits between two frames.
++        const int64_t presented = steady_ns(last_real_present), due = steady_ns(pacer->deadline(banked));
++        const bool blanks_known = vblank != 0;
++        if (!blanks_known) {
++            if (grid_anchor == 0) grid_anchor = presented;
++            vblank = grid_anchor;
++        }
++        const auto refresh_of = [&](int64_t t) { return t >= vblank ? (t - vblank) / period : -((vblank - t + period - 1) / period); };
++        const int64_t first = refresh_of(presented), frame_shown = vblank + (first + 1) * period;
++        const int64_t margin = std::min<int64_t>(period / 8, 700000);
++        // The next frame is planned for the refresh after it is ready if it starts when due. It may start later, as long as it is still ready
++        // for that refresh, so the last picture before it can take the time a frame of the game leaves.
++        // Never sooner than the refreshes a frame of the game always lasts, 3 at 180 Hz: as what frames take goes down after a slow one, the next
++        // would come a refresh early, and 4 refreshes and 2 showed by turns.
++        constexpr int64_t kGuard = 300000;
++        const int64_t next_shown = std::max(vblank + (refresh_of(due + frame_run_ns + kGuard) + 1) * period,
++                                            frame_shown + (frame_ns / period) * period);
++        const int64_t latest_start = std::max(due, next_shown - frame_run_ns - kGuard);
++        planned_shown = next_shown;
++        planned_period = period;
++        planned_margin = margin;
++        next_late_ok = std::chrono::nanoseconds(latest_start - due + kGuard);
++        ++extra_frames;
++        if (extra_log) {
++            if (last_shown_seen != 0) gaps_seen.push_back(frame_shown - last_shown_seen);
++            last_shown_seen = frame_shown;
++        }
++        if (extra_log >= 2)
++            std::fprintf(stderr, "[present] frame %llu: shown at %.2f, due %.2f, runs %.2f, next shown at %.2f, starts by %.2f, a picture takes %.2f\n",
++                         static_cast<unsigned long long>(frame), (frame_shown - presented) / 1e6, (due - presented) / 1e6, frame_run_ns / 1e6,
++                         (next_shown - presented) / 1e6, (latest_start - presented) / 1e6, extra_cost_ns / 1e6);
++        for (int64_t refresh = first + 1; refresh <= first + 8; ++refresh) {
++            const int64_t start = vblank + refresh * period + margin, shown = start - margin + period;
++            if (extra_log >= 2)
++                std::fprintf(stderr, "[present]   at %.2f for %.2f: %s\n", (start - presented) / 1e6, (shown - presented) / 1e6,
++                             shown >= next_shown ? "the frame's refresh" : start + extra_cost_ns > latest_start ? "no time" : "drawn");
++            if (shown >= next_shown || start + extra_cost_ns > latest_start) break;
++            if (every == 0) break;
++            if ((refresh - first) % every != 0) continue;
++            // How far it is from the frame just shown to the next, as they show: 1/3 and 2/3 at 180 Hz, so that a step's six pictures are
++            // sixths. By the game's clock they were a hair less, 0.498 for a half, and a move rounded by turns down and up: 0 0 1 2 2 2 3.
++            const int64_t interval = next_shown - frame_shown;
++            const int64_t sub = ((shown - frame_shown) * 65536 + interval / 2) / interval;
++            if (sub <= 0 || sub >= 65536) break;
++            if (steady_ns(std::chrono::steady_clock::now()) + extra_cost_ns > shown) continue;  // Too late for this refresh.
++            pacer->wait_until(std::chrono::steady_clock::time_point(std::chrono::nanoseconds(start)));
++            if (sync_resize_driven_view()) break;
++            const auto began = std::chrono::steady_clock::now();
++            g_runtime_present_sub = static_cast<uint32_t>(sub);
++            const uint8_t* io = g_runtime_between_begin(bus.io().raw());
++            g_runtime_present_sub = 0;
++            if (!io) break;
++            render_by_rows(io);
++            if (g_runtime_between_end) g_runtime_between_end();
++            const int64_t rendered = steady_ns(std::chrono::steady_clock::now());
++            present_live_frame();
++            const int64_t took = steady_ns(std::chrono::steady_clock::now()) - steady_ns(began);
++            extra_render_ns += rendered - steady_ns(began);
++            extra_present_ns += steady_ns(std::chrono::steady_clock::now()) - rendered;
++            recent_costs[costs_count++ % recent_costs.size()] = took;
++            if (costs_count >= 8) extra_cost_ns = most_of(recent_costs, costs_count, 29) + 100000;
++            extra_most_ns = std::max(extra_most_ns, took);
++            ++extras_done;
++        }
++        // GBARECOMP_EXTRA_PRESENT_LOG=1 sums up each 600 frames: the pictures between, what they took, the frames' runs, how many refreshes
++        // went from one frame of the game to the next, and how many frames missed their refresh. 2 also writes each frame's plan.
++        if (extra_log && extra_frames % 600 == 0) {
++            const double each = extras_done ? 1e6 * static_cast<double>(extras_done) : 1.0;
++            std::fprintf(stderr, "[present] %llu pictures between the last 600 frames, refresh %.2f Hz%s, each %.2f ms to draw and %.2f to present, "
++                         "the slowest %.2f ms in all; %llu frames shown after their refresh\n",
++                         static_cast<unsigned long long>(extras_done), 1e9 / static_cast<double>(period),
++                         blanks_known ? "" : " (no vertical blank)", static_cast<double>(extra_render_ns) / each,
++                         static_cast<double>(extra_present_ns) / each, static_cast<double>(extra_most_ns) / 1e6,
++                         static_cast<unsigned long long>(frames_late));
++            if (!runs_seen.empty()) {
++                std::sort(runs_seen.begin(), runs_seen.end());
++                const auto at = [&](double p) { return static_cast<double>(runs_seen[static_cast<size_t>(p * static_cast<double>(runs_seen.size() - 1))]) / 1e6; };
++                std::fprintf(stderr, "[present]   frames ran in: half %.2f, 90%% %.2f, 99%% %.2f, most %.2f ms\n", at(0.5), at(0.9), at(0.99), at(1.0));
++            }
++            int refreshes[6] = {};
++            for (const int64_t gap : gaps_seen) ++refreshes[std::clamp<int64_t>((gap + period / 2) / period, 0, 5)];
++            std::fprintf(stderr, "[present]   refreshes from a frame to the next: 1: %d, 2: %d, 3: %d, 4: %d, 5 or more: %d\n", refreshes[1],
++                         refreshes[2], refreshes[3], refreshes[4], refreshes[5]);
++            extras_done = 0;
++            frames_late = 0;
++            runs_seen.clear();
++            gaps_seen.clear();
++            extra_most_ns = extra_render_ns = extra_present_ns = 0;
++        }
++    };
+     if (args.window && present_in_place) {
+         std::fprintf(stderr, "[gbarecomp:runtime] present-in-place ON "
+                      "(frame-boundary resume misses eliminated structurally; "
+@@ -4629,7 +4867,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                     const bool view_changed = sync_resize_driven_view();
+                     const uint8_t* between_io = !view_changed && g_runtime_between_begin ? g_runtime_between_begin(bus.io().raw()) : nullptr;
+                     if (between_io != nullptr) {
+-                        ppu.render(live_fb.data(), bus.io().read16(0x000), between_io, bus.vram_read_view().data(), bus.oam_ptr(), bus.pal_ptr());
++                        render_by_rows(between_io);
+                         if (g_runtime_between_end) g_runtime_between_end();
+                     } else if (ppu.has_latched_framebuffer() && !view_changed) {
+ #if defined(GBARECOMP_NATIVE_DRAW_JOBS)
+@@ -4644,7 +4882,9 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                     }
+                 }
+                 if (phase_active) fp_t1 = FramePhaseRing::now_ns();
++                if (present_frame) frame_ready();
+                 if (present_frame) present_live_frame();
++                if (present_frame) frame_presented();
+                 if (phase_active) fp_t2 = FramePhaseRing::now_ns();
+                 drain_host_audio();
+                 // Windowed present-in-place stays inside one step_once() for
+@@ -4654,7 +4894,10 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                 // Waiting first, the controls are read right before the game runs the
+                 // next frame, and not a whole frame earlier.
+                 const bool late_input = g_runtime_late_input != 0u && present_frame && pacer.has_value();
+-                if (late_input) pacer->wait_for_next_frame(frame - last_presented_frame);
++                next_late_ok = std::chrono::nanoseconds(0);
++                if (late_input) present_between_frames(frame - last_presented_frame, frame);
++                if (late_input) pacer->wait_for_next_frame(frame - last_presented_frame, next_late_ok);
++                if (late_input) frame_began = std::chrono::steady_clock::now();
+                 pump_mid_frame = repeated_boundary;
+                 const uint64_t epoch_before_pump = g_runtime_state_epoch;
+                 pump_host_input();
+@@ -4683,7 +4926,9 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                     ++frames_presented;
+                     if (args.frames >= 0 && frames_presented >= args.frames)
+                         host_quit = true;
+-                    if (pacer && !late_input) pacer->wait_for_next_frame(banked_frames);
++                    if (pacer && !late_input) present_between_frames(banked_frames, frame);
++                    if (pacer && !late_input) pacer->wait_for_next_frame(banked_frames, next_late_ok);
++                    if (pacer && !late_input) frame_began = std::chrono::steady_clock::now();
+                 }
+                 if (phase_active) {
+                     frame_phase.record(frame, fp_t0, fp_t1, fp_t2, fp_t3,
+@@ -5082,7 +5327,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                     const bool view_changed = sync_resize_driven_view();
+                     const uint8_t* between_io = !view_changed && g_runtime_between_begin ? g_runtime_between_begin(bus.io().raw()) : nullptr;
+                     if (between_io != nullptr) {
+-                        ppu.render(live_fb.data(), bus.io().read16(0x000), between_io, bus.vram_read_view().data(), bus.oam_ptr(), bus.pal_ptr());
++                        render_by_rows(between_io);
+                         if (g_runtime_between_end) g_runtime_between_end();
+                     } else if (ppu.has_latched_framebuffer() && !view_changed) {
+ #if defined(GBARECOMP_NATIVE_DRAW_JOBS)
+@@ -5097,7 +5342,9 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                     }
+                 }
+                 if (phase_active) fp_t1 = FramePhaseRing::now_ns();
++                if (present_frame) frame_ready();
+                 if (present_frame) present_live_frame();
++                if (present_frame) frame_presented();
+                 // Framedump (capture runs only) is attributed to present_us.
+                 if (framedump_dir && frame >= framedump_start &&
+                     framedump_written < framedump_max) {
+@@ -5131,7 +5378,10 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                     // Normal play presents/paces every frame. Fast-forward
+                     // runs N guest frames per one paced host presentation,
+                     // making its selected multiplier independent of monitor Hz.
+-                    if (pacer) pacer->wait_for_next_frame(banked_frames);
++                    next_late_ok = std::chrono::nanoseconds(0);
++                    if (pacer) present_between_frames(banked_frames, frame);
++                    if (pacer) pacer->wait_for_next_frame(banked_frames, next_late_ok);
++                    if (pacer) frame_began = std::chrono::steady_clock::now();
+                 }
+                 if (phase_active) {
+                     frame_phase.record(frame, fp_t0, fp_t1, fp_t2, fp_t3,

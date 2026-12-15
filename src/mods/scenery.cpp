@@ -81,7 +81,8 @@ bool g_on = false;
 
 // A row of a layer that does not repeat sideways, made for the columns the view can show: from kRowPad before the original picture's first one.
 constexpr int kRowPad = 96, kRowWidth = kRowPad + 240 + kRowPad;
-std::uint16_t g_rows[4][kRowWidth];
+// A row each, per thread: the host draws a picture between two frames with a few threads, each with rows of its own.
+thread_local std::uint16_t g_rows[4][kRowWidth];
 
 int paint_row(int bg, int y, gba::WsBgPaintRow* row) {
     if (!g_on) return 0;

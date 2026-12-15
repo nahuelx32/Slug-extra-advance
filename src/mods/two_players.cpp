@@ -1226,7 +1226,7 @@ constexpr std::uint32_t kArms = 0x6Cu, kLabelFont = 0x08085C70u + 0x5800u, kLife
 constexpr std::uint32_t kLetters = 0x08086070u;
 
 std::uint16_t g_hud[kHudHeight][kHudWidth];
-std::uint16_t g_hud_row[kHudWidth];
+thread_local std::uint16_t g_hud_row[kHudWidth];  // Per thread, as the host draws a picture with a few, each with rows of its own.
 bool g_hud_on = false, g_hud_second_in = false;
 int g_hud_left = 7, g_hud_down = 7, g_hud_panel_down = 4;
 unsigned g_hud_seen = ~0u;

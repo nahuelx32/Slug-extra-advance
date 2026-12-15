@@ -151,6 +151,27 @@ struct Silhouette {
     }
 };
 
+// A tile that something can lie on. The shape 0x02 is a ceiling, solid only for what goes up or to the right (0x0800A750, the only shape with it):
+// the sky of Mission 5's air battle has nothing else, a row of them over the whole level that keeps the plane from going higher, and the planes
+// above it laid their shadows on the air (the player's bug mark of 2026-12-15). In other levels a row of them lies right over a floor.
+constexpr std::uint32_t kCeiling = 0x02u;
+constexpr int kMostInAFloor = 16;
+
+bool holds(int x, int y) {
+    const std::uint32_t flags = msa::map_flags_at(x, y);
+    return flags != 0u && (flags & 0xFFu) != kCeiling;
+}
+
+// From a place in a floor up to its top, or false for a wall, which goes on up.
+bool top_of_floor(int x, int y, int* top) {
+    for (int rise = 0; rise <= kMostInAFloor; ++rise) {
+        if (holds(x, y + rise)) continue;
+        *top = y + rise;
+        return true;
+    }
+    return false;
+}
+
 // The floor of a column of tiles, as the game's map has it, looking down from a place: the top of its first solid tile, how many rows down from
 // there it stays solid (at most kMostRows), and whether that tile is a slope, whose ground goes up or down inside it. False if it has none, or if
 // what it finds is a wall that goes on up. A ground that moves, higher than that, wins.
@@ -164,8 +185,8 @@ TileFloor tile_floor(int tile, int from) {
     floor.known = true;
     const int x = tile * 8 + 4;
     for (int y = from; y > from - kMostDrop; y -= 8) {
-        if (msa::map_flags_at(x, y) == 0u) continue;
-        if (msa::floor_top(x, y, &floor.top)) {
+        if (!holds(x, y)) continue;
+        if (top_of_floor(x, y, &floor.top)) {
             floor.found = true;
             floor.slope = (msa::map_flags_at(x, floor.top - 1) & 0xFFu) >= kFirstSlope;
         }

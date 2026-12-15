@@ -5,7 +5,8 @@ Usage: python -I tools/music.py [--force]
 
 music.ini says which file is which of the game's songs, 0 to 17. Each file is decoded with ffmpeg, which is not part of this
 project: FFMPEG in the environment, one in the PATH, or Stremio's. With no ffmpeg, no music.ini or no files, nothing is made
-and the game plays its own music. A file is made again only when it is older than its source or than music.ini.
+and the game plays its own music. A file is made again only when it is older than its source or its lines of music.ini changed
+(build/music/made.txt has those it was made from). [volumes], how loud each plays, goes to build/music/volumes.txt.
 
 The game's songs go round for as long as a part lasts, and a file of a soundtrack plays its round twice or more and fades out.
 So the round is looked for in the file itself: the lag at which it is the same again, sample for sample, for the longest
@@ -236,6 +237,25 @@ def main():
         number = os.path.basename(old)[4:6]
         if not number.isdigit() or int(number) not in wanted or not os.path.exists(wanted[int(number)]):
             os.remove(old)
+    # How loud each one plays, in percent, for the game to read at its start: a file is not made again for that.
+    volumes = {}
+    for key, value in (config.items("volumes") if config.has_section("volumes") else []):
+        if key.isdigit() and int(key) in wanted and value.strip().isdigit():
+            volumes[int(key)] = min(100, int(value))
+    with open(os.path.join(TARGET, "volumes.txt"), "w", encoding="ascii", newline="\n") as out:
+        out.writelines(f"{song} {percent}\n" for song, percent in sorted(volumes.items()))
+    # What each file was made from, to make again only those whose lines of music.ini changed.
+    record = os.path.join(TARGET, "made.txt")
+    known = {}
+    if os.path.exists(record):
+        with open(record, encoding="utf-8") as lines:
+            known = dict(line.rstrip("\n").split("\t", 1) for line in lines if "\t" in line)
+    asked = {song: f"{os.path.basename(source)}\t{config.get('loops', str(song), fallback='').strip()}" for song, source in wanted.items()}
+
+    def keep_record():
+        with open(record, "w", encoding="utf-8", newline="\n") as out:
+            out.writelines(f"{song}\t{line}\n" for song, line in sorted(known.items(), key=lambda item: int(item[0])))
+
     ffmpeg = None
     made = []
     for song, source in sorted(wanted.items()):
@@ -243,7 +263,8 @@ def main():
             print(f"music: song {song}: no file {source}")
             continue
         target = os.path.join(TARGET, f"song{song:02d}.msm")
-        if not force and os.path.exists(target) and os.path.getmtime(target) >= max(os.path.getmtime(source), os.path.getmtime(CONFIG), os.path.getmtime(__file__)):
+        if (not force and os.path.exists(target) and known.get(str(song)) == asked[song] and
+                os.path.getmtime(target) >= max(os.path.getmtime(source), os.path.getmtime(__file__))):
             continue
         if ffmpeg is None:
             ffmpeg = find_ffmpeg()
@@ -282,6 +303,8 @@ def main():
         with open(target, "wb") as out:
             out.write(b"MSAM" + struct.pack("<5I", 1, RATE, len(pcm), start, end))
             out.write(pcm.astype("<i2").tobytes())
+        known[str(song)] = asked[song]
+        keep_record()
         made.append(f"{song} {os.path.basename(source)} " + (f"{start / RATE:.2f}{'~' if joined else '-'}{end / RATE:.2f}s" if end else "once"))
     if made:
         print("music: " + ", ".join(made))

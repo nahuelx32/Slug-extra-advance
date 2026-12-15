@@ -12,6 +12,7 @@
 #include "gba_ppu.h"
 #include "runtime_bus_bridge.h"
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -21,6 +22,11 @@
 // From patches/0020-frames-between-steps.patch: asked at each present for the IO page to draw that frame with, null for the game's own picture.
 extern "C" const std::uint8_t* (*g_runtime_between_begin)(const std::uint8_t* io);
 extern "C" void (*g_runtime_between_end)(void);
+// From patches/0023-presents-at-the-screens-rate.patch: the most pictures a second, to be asked for pictures between two frames of the game
+// too, on a screen faster than it, and, while asked, how far the picture shows from the last frame of the game to the next, in 65536ths, 0 for a
+// frame of the game.
+extern "C" std::uint32_t g_runtime_extra_presents;
+extern "C" std::uint32_t g_runtime_present_sub;
 
 #include "view_config.h"
 
@@ -165,7 +171,8 @@ std::uint64_t g_frame_count = 0;
 // How far down each map column of the level has art, once known. See column_art_bottom().
 constexpr int kMapColumns = 512;
 constexpr int kCellSize = 16;
-std::int16_t g_column_art[kMapColumns];
+// Atomic, as the host draws a picture between two frames with a few threads, which may find the same column at once.
+std::atomic<std::int16_t> g_column_art[kMapColumns];
 std::uint32_t g_column_art_regions = 0;
 
 int s16(std::uint32_t addr) {
@@ -235,10 +242,11 @@ int unwrap_scroll(int position, int scroll) {
 int column_art_bottom(const Layer& level, int column) {
     if (level.regions != g_column_art_regions) {
         g_column_art_regions = level.regions;
-        std::fill(g_column_art, g_column_art + kMapColumns, static_cast<std::int16_t>(-1));
+        for (std::atomic<std::int16_t>& art : g_column_art) art.store(-1, std::memory_order_relaxed);
     }
     if (column < 0 || column >= kMapColumns) return 0;
-    if (g_column_art[column] >= 0) return g_column_art[column];
+    const std::int16_t known = g_column_art[column].load(std::memory_order_relaxed);
+    if (known >= 0) return known;
     int bottom = 0;
     for (std::uint32_t region = level.regions;; region += kRegionSize) {
         const std::uint32_t chunk = msa::read32(region + kRegionChunk);
@@ -260,7 +268,7 @@ int column_art_bottom(const Layer& level, int column) {
         }
     }
     bottom = std::max(bottom, msa::painted_bottom(level.regions, column));
-    g_column_art[column] = static_cast<std::int16_t>(bottom);
+    g_column_art[column].store(static_cast<std::int16_t>(bottom), std::memory_order_relaxed);
     return bottom;
 }
 
@@ -1306,7 +1314,9 @@ void configure(gbarecomp::RunOptions& opts) {
 }
 
 // ----- Smooth motion (feature smooth_motion, live, off as it comes). The game's logic makes a step every two frames, and the second frame shows
-// the same picture again. With this on, that second frame is drawn anew with everything half a step further on, by the motion of its last step:
+// the same picture again. With this on, that second frame is drawn anew with everything half a step further on, and on a screen faster than the
+// game each refresh between two frames gets a picture of its own, a part of the step further on by when it shows: 1/6, 2/6 and on at 180 Hz
+// (patches/0023-presents-at-the-screens-rate.patch). Each goes by the motion of the last step:
 // each actor's sprites by how far that actor moved on the canvas, the layers by how far they moved, and what has no actor, as effects drawn in the
 // world, with the level. Nothing of the game changes: only that picture. The same pictures of the game, at whole pixels, as 3 pixels a step make 2
 // and then 1. Something that stops or turns in that step shows half a step past where it stops, for that one frame. A move of more than
@@ -1329,7 +1339,7 @@ bool note_drawer(std::uint32_t, ArmCpuState* cpu) {
 
 // What the picture of a step had, kept at the present that first shows it.
 struct Moment {
-    unsigned generation = ~0u, present = 0u;
+    unsigned generation = ~0u, frame = 0u;  // frame: the frame of the game that first showed it, by g_frames_shown.
     std::uint16_t step = 0u;
     int native_left = 0, native_top = 0, level_bg = 1;
     int canvas_top = 0, left_offset = 0, picture_x = 0;  // The canvas's own glide, which view.cpp knows the next step of.
@@ -1341,7 +1351,7 @@ struct Moment {
     std::vector<Anchor> anchors;
 };
 Moment g_now, g_before;
-unsigned g_presents = 0u;
+unsigned g_presents = 0u, g_frames_shown = 0u;  // Pictures asked for, and of those the frames of the game.
 std::uint8_t g_between_io[0x400];
 gba::WsObj g_between_objs[kMostObjs];
 const gba::WsObj* g_kept_objs = nullptr;
@@ -1353,7 +1363,7 @@ std::uint16_t io16_of(const std::uint8_t* io, std::uint32_t offset) { return sta
 
 void keep_moment(Moment& moment, const std::uint8_t* io) {
     moment.generation = g_shown_generation;
-    moment.present = g_presents;
+    moment.frame = g_frames_shown;
     moment.step = msa::read16(kLogicSteps);
     moment.native_left = g_native_left;
     moment.native_top = g_native_top;
@@ -1435,34 +1445,60 @@ int next_left_offset_move(int picture_dx) {
     return std::clamp(wanted - g_left_offset, -kLeftStep, kLeftStep);
 }
 
-// Half a move, the same for all that moved as much, so that what moves together keeps together. Sideways away from 0, 3 is 2 and -3 is -2: the
-// camera goes 3 and 4 by turns as a soldier walks, and that keeps its frames even. Up and down towards 0, 3 is 1: a move of 1 is often the last of
-// one (the camera stopping, the top of a jump), and shown a frame early it would go back at the next.
-int half_of(int move) {
-    return move >= 0 ? (move + 1) / 2 : -((-move + 1) / 2);
+// A part of a move, in 65536ths, the same for all that moved as much, so that what moves together keeps together. Sideways a half rounds away
+// from 0, 3 is 2 and -3 is -2: the camera goes 3 and 4 by turns as a soldier walks, and that keeps its frames even. Up and down towards 0, 3 is 1:
+// a move of 1 is often the last of one (the camera stopping, the top of a jump), and shown a frame early it would go back at the next.
+int part_of(int move, std::uint32_t part) {
+    const std::int64_t whole = (static_cast<std::int64_t>(std::abs(move)) * part + 32768) >> 16;
+    return move >= 0 ? static_cast<int>(whole) : -static_cast<int>(whole);
 }
 
-int half_up_and_down(int move) {
-    return move / 2;
+int part_up_and_down(int move, std::uint32_t part) {
+    const std::int64_t whole = (static_cast<std::int64_t>(std::abs(move)) * part) >> 16;
+    return move >= 0 ? static_cast<int>(whole) : -static_cast<int>(whole);
 }
 
-// MSA_SMOOTH_LOG=1 writes each present in a level: what it was, the step, the picture's place, each layer's scroll, the camera, and the level's move.
-void log_present(const char* what, const std::uint8_t* io, int dx, int dy) {
+// MSA_SMOOTH_LOG=1 writes each present in a level: what it was, how far into the step in thousandths, the step, the picture's place, each layer's
+// scroll, the camera, and the level's move.
+void log_present(const char* what, const std::uint8_t* io, int dx, int dy, std::uint32_t part = 0u) {
     static const bool on = std::getenv("MSA_SMOOTH_LOG") != nullptr;
     if (!on || !g_scrolling_world) return;
-    std::fprintf(stderr, "[smooth] %u %-8s step %u gen %u native %d,%d scroll1 %d,%d scroll2 %d,%d camera %d,%d level %d,%d\n", g_presents, what,
+    std::fprintf(stderr, "[smooth] %u %-8s %3u step %u gen %u native %d,%d scroll1 %d,%d scroll2 %d,%d camera %d,%d level %d,%d\n", g_presents, what,
+                 static_cast<unsigned>((part * 1000u + 32768u) >> 16),
                  msa::read16(kLogicSteps), g_shown_generation, g_native_left, g_native_top, io16_of(io, 0x14u) & 0x1FF, io16_of(io, 0x16u) & 0x1FF,
                  io16_of(io, 0x18u) & 0x1FF, io16_of(io, 0x1Au) & 0x1FF, static_cast<std::int16_t>(msa::read16(0x0300443Au)), static_cast<std::int16_t>(msa::read16(0x0300443Eu)), dx, dy);
 }
 
+// How many pictures a second, `frame_rate` in [window], the options' Frame rate (interface.cpp), whose ORIGINAL is this feature off. With no
+// line, one each refresh of the screen.
+constexpr std::uint32_t kEveryRefresh = 100000u;
+std::uint32_t g_frame_rate = 0u;
+unsigned g_frame_rate_seen = ~0u;
+
+void ask_pictures() {
+    g_runtime_extra_presents = g_smooth_on ? (g_frame_rate != 0u ? g_frame_rate : kEveryRefresh) : 0u;
+}
+
+void read_frame_rate() {
+    g_frame_rate_seen = msa::settings_version();
+    const std::string text = msa::setting("window.frame_rate");
+    g_frame_rate = text.empty() ? 0u : static_cast<std::uint32_t>(std::max(0, std::atoi(text.c_str())));
+    ask_pictures();
+}
+
 const std::uint8_t* between_begin(const std::uint8_t* io) {
+    if (g_frame_rate_seen != msa::settings_version()) read_frame_rate();
+    const std::uint32_t sub = g_runtime_present_sub;
+    const bool game_frame = sub == 0u;
     ++g_presents;
+    if (game_frame) ++g_frames_shown;
     if (!g_smooth_on || !g_scrolling_world || gba::g_ws_objs != g_shown_objs) {
-        g_now.generation = ~0u;
+        if (game_frame) g_now.generation = ~0u;
         return nullptr;
     }
     // A new step's picture: kept, and shown as the game drew it.
     if (g_shown_generation != g_now.generation) {
+        if (!game_frame) return nullptr;
         g_before = std::move(g_now);
         g_now = Moment{};
         keep_moment(g_now, io);
@@ -1475,10 +1511,15 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
         log_present("new", io, 0, 0);
         return nullptr;
     }
-    // The same step again, right after the frame that showed it, with the last two steps a step apart and two frames apart, as the game goes.
-    if (g_before.generation == ~0u || g_now.present + 1u != g_presents || g_before.present + 2u != g_now.present ||
+    // The same step again, in the frame that showed it or the next one, with the last two steps a step apart and two frames apart, as the
+    // game goes. How far on: half a step for the frame the game repeats, and for a picture between two frames what it adds.
+    const unsigned frames_on = g_frames_shown - g_now.frame;
+    if (g_before.generation == ~0u || frames_on > 1u || g_before.frame + 2u != g_now.frame ||
         static_cast<std::uint16_t>(g_now.step - g_before.step) != 1u || g_before.level_bg != g_now.level_bg)
         return nullptr;
+    // Rounded up, as a sixth is not a whole number of 65536ths: a hair under, 3 pixels by a sixth rounded to 0 and by a half to 2.
+    const std::uint32_t part = (frames_on * 65536u + sub + 1u) / 2u;
+    if (part == 0u || part >= 65536u) return nullptr;
     const int native_dx = g_now.native_left - g_before.native_left, native_dy = g_now.native_top - g_before.native_top;
     // Everything moved on the canvas less the canvas's own move: that part goes by its next move, which is known, and not by its last.
     const int canvas_dy_last = g_now.canvas_top - g_before.canvas_top, camera_top_next = next_camera_top(),
@@ -1514,8 +1555,8 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
             if (bg == g_now.level_bg) return nullptr;  // The level jumped: nothing in between.
             dx = dy = 0;
         }
-        dx = half_of(dx);
-        dy = half_up_and_down(dy);
+        dx = part_of(dx, part);
+        dy = part_up_and_down(dy, part);
         if (bg == g_now.level_bg) level_dx = dx, level_dy = dy;
         shift_x[bg] = dx;
         shift_y[bg] = dy;
@@ -1543,8 +1584,8 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
             dx = now->x - before->x + native_dx + fix_x;
             dy = now->y - before->y + native_dy + fix_y;
             if (std::abs(dx) > kMostMove || std::abs(dy) > kMostMove) dx = dy = 0;
-            dx = half_of(dx);
-            dy = half_up_and_down(dy);
+            dx = part_of(dx, part);
+            dy = part_up_and_down(dy, part);
         } else if ((obj.attr2 >> 10 & 3u) != 0u) {
             dx = level_dx;
             dy = level_dy;
@@ -1564,7 +1605,7 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
         gba::g_ws_native_shift_y[bg] = shift_y[bg];
     }
     g_between_drawn = true;
-    log_present("between", io, level_dx, level_dy);
+    log_present("between", io, level_dx, level_dy, part);
     return g_between_io;
 }
 
@@ -1579,6 +1620,7 @@ void between_end() {
 
 void smooth_changed(bool on) {
     g_smooth_on = on;
+    ask_pictures();
 }
 
 void smooth_install() {
@@ -1589,6 +1631,9 @@ void smooth_install() {
 
 void install() {
     gba::g_ws_tilemap_provider = margin_tile;
+    // margin_tile answers by the tile of the world under a place, and the world's tiles line up with the map's, as the scroll is the layer's
+    // place: so the renderer asks it once a tile. Reflected rooms reflect at a whole tile, and a repeated row goes by whole cells.
+    gba::g_ws_tilemap_tile_invariant = 1;
     gba::g_ws_authored_margin_layers = 1;
     gba::g_ws_bg_xy_provider_layers = 0x1u;
     g_runtime_thumb_alu_imm_override = override_immediate;
