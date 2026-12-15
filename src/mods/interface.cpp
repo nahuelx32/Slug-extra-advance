@@ -67,7 +67,7 @@ constexpr std::uint16_t kDraws = 0x8000u;
 constexpr int kA = 0x01, kB = 0x02, kStart = 0x08, kRight = 0x10, kLeft = 0x20, kUp = 0x40, kDown = 0x80;
 constexpr int kDirections = kRight | kLeft | kUp | kDown;
 constexpr int kR = 0x100, kL = 0x200;
-constexpr int kBitA = 0, kBitB = 1, kBitStart = 3, kBitRight = 4, kBitLeft = 5, kBitR = 8, kBitL = 9;  // Of the same buttons, in KEYINPUT.
+constexpr int kBitA = 0, kBitB = 1, kBitStart = 3, kBitRight = 4, kBitLeft = 5, kBitR = 8, kBitL = 9, kBitSwitch = 10;  // Of the same buttons, in KEYINPUT, and the one more that keybinds.ini has.
 constexpr int kRepeatFirst = 20, kRepeatEvery = 6;  // In frames, for what is held.
 
 constexpr std::uint32_t kReadButtons = 0x08002FD0u, kNewButtons = 0x03004448u, kHeldButtons = 0x0300444Cu, kRepeatedButtons = 0x03004450u;
@@ -703,8 +703,8 @@ void draw_hints(int middle, int y, std::initializer_list<Hint> hints) {
 // ----- Changing the controls: jump, fire and grenade, on whatever is touched next, the pad in use or the keyboard.
 
 // In keybinds.ini: the GBA's buttons, by bit, and then the menus' own, which a row says as these numbers.
-constexpr const char* kControlNames[] = {"a", "b", "select", "start", "right", "left", "up", "down", "r", "l", "menu_ok", "menu_back"};
-constexpr int kMenuOk = 10, kMenuBack = 11, kControls = 12;
+constexpr const char* kControlNames[] = {"a", "b", "select", "start", "right", "left", "up", "down", "r", "l", "switch", "menu_ok", "menu_back"};
+constexpr int kMenuOk = 11, kMenuBack = 12, kControls = 13;
 constexpr int kListenFrames = 300;
 int g_listening = -1;  // The button a row is waiting for.
 int g_listen_left = 0;
@@ -752,7 +752,7 @@ void save_controls() {
 // As keybinds.ini comes, for the player shown.
 void default_controls() {
     static const struct { int bit; const char* key; const char* key2; const char* pad; } kDefaults[] = {
-        {kBitA, "K", ".", "a"}, {kBitB, "J", ",", "x"}, {kBitR, "L", "/", "b"}, {kBitL, "U", ";", "lb"}, {kBitStart, "Return", "Right Ctrl", "start"}};
+        {kBitA, "K", ".", "a"}, {kBitB, "J", ",", "x"}, {kBitR, "L", "/", "b"}, {kBitL, "U", ";", "lb"}, {kBitSwitch, "E", "Keypad 0", "rb"}, {kBitStart, "Return", "Right Ctrl", "start"}};
     for (const auto& control : kDefaults) {
         host_player_set_key(g_controls_player, control.bit, g_controls_player == 0 ? control.key : control.key2);
         host_player_set_pad(g_controls_player, control.bit, control.pad);
@@ -827,20 +827,22 @@ constexpr const char* kDifficulties[] = {"NORMAL", "HARD"};
 // 3 lives, 3 credits, the harder bosses, Soldier Select each time), ORIGINAL the GBA's, and CUSTOM leaves each to its own row. Only the rules: the
 // pictures and the sounds stay in VIDEO and AUDIO, as they will be mods. The rows of the rules show the mode's values and do not change but in
 // CUSTOM, whose own values are kept apart in [custom] when the mode leaves it and come back with it. With no line, CUSTOM, so that a settings file
-// from before keeps what it had.
-constexpr const char* kModes[] = {"ARCADE", "ORIGINAL", "CUSTOM"};
+// from before keeps what it had. MS6-MS7, the player's wish of 2026-12-15, is ARCADE with what Metal Slug 6 and 7 add to it, so far their two weapons
+// carried at once (weapon_slots.cpp). It is the number after CUSTOM, as those were there first, and next to ARCADE, as the row goes round.
+constexpr const char* kModes[] = {"ARCADE", "ORIGINAL", "CUSTOM", "MS6-MS7"};
 constexpr const char* kModeKey = "arcade.mode";
-constexpr int kModeArcade = 0, kModeOriginal = 1, kModeCustom = 2;
+constexpr int kModeArcade = 0, kModeOriginal = 1, kModeCustom = 2, kModeSixSeven = 3;
 struct Preset {
     const char* key;
-    int arcade, original;
+    int arcade, original, six_seven;
 };
 constexpr Preset kPresets[] = {
-    {"features.arcade_life", 1, 0},
-    {"features.arcade_difficulty", 1, 0},
-    {"arcade.lives", 3, 3},
-    {"arcade.continues", 3, 3},
-    {"arcade.soldier_select", 1, 0},
+    {"features.arcade_life", 1, 0, 1},
+    {"features.arcade_difficulty", 1, 0, 1},
+    {"arcade.lives", 3, 3, 3},
+    {"arcade.continues", 3, 3, 3},
+    {"arcade.soldier_select", 1, 0, 1},
+    {"features.weapon_slots", 0, 0, 1},
 };
 // The game's difficulty: a byte of the file in play, 0 for Normal, which File Select's Difficulty writes (0x08007A5C) and the game saves and loads with the file. At each
 // mission's start 0x08007A04 makes the rank from it, 3 or 8, which is all that enemies and bosses read. The player wants it chosen once and kept until it is changed, so it
@@ -894,7 +896,8 @@ Row g_rows[] = {
     {"Jump", "a", Kind::Control, When::Now, kBitA, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
     {"Fire", "b", Kind::Control, When::Now, kBitB, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
     {"Grenade", "r", Kind::Control, When::Now, kBitR, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
-    {"Self-destruct", "l", Kind::Control, When::Now, kBitL, 0, 0, "Out of the vehicle, which goes on and blows up. If the new button is in use, the two swap."},
+    {"Throw/Self-destruct", "l", Kind::Control, When::Now, kBitL, 0, 0, "On foot, with Two weapons on, throws the one in hand. In a vehicle, out, and it blows up."},
+    {"Switch weapon", "switch", Kind::Control, When::Now, kBitSwitch, 0, 0, "With Two weapons on: the first, the second, the pistol. If the button is in use, they swap."},
     {"Start", "start", Kind::Control, When::Now, kBitStart, 0, 0, "To pause, to join and to continue. On a pad it can also be its START or BACK. If the new button is in use, the two swap."},
     {"Menu OK", "menu_ok", Kind::Control, When::Now, kMenuOk, 0, 0, "To choose in all the menus. If the other menu button has the new one, the two swap."},
     {"Menu BACK", "menu_back", Kind::Control, When::Now, kMenuBack, 0, 0, "To go back in all the menus. If the other menu button has the new one, the two swap."},
@@ -902,13 +905,14 @@ Row g_rows[] = {
     {"Button icons", "game.button_icons", Kind::Choice, When::Now, 0, 4, 0, "Which buttons the menus show. AUTO goes by what was touched last.", kIconChoices},
     {"Default controls", "", Kind::Action, When::Now, 0, 0, 0, "Jump, fire, grenade and the menu buttons of the player shown as they came, on the pad and the keyboard."},
     {"GAMEPLAY", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
-    {"Game mode", kModeKey, Kind::Choice, When::Now, 0, 2, kModeCustom, "ARCADE: all its rules at once. ORIGINAL: the GBA's. CUSTOM: each rule below as you like.", kModes},
+    {"Game mode", kModeKey, Kind::Choice, When::Now, 0, 3, kModeCustom, "ARCADE: its rules. MS6-MS7: and two weapons. ORIGINAL: the GBA's. CUSTOM: each row as you like.", kModes},
     {"Arcade rules", "features.arcade_life", Kind::OnOff, When::Now, 0, 1, 1, "One hit kills, lives, continues and the signs on vehicles. Off, the game's life bar."},
     {"Difficulty", kDifficultyKey, Kind::Choice, When::Now, 0, 1, 0, "Normal or Hard: how often enemies attack. Kept for every file until it is changed here.", kDifficulties},
     {"Arcade difficulty", "features.arcade_difficulty", Kind::OnOff, When::Now, 0, 1, 1, "Harder attacks, as the arcade's, with their numbers in arcade_difficulty.ini."},
     {"Lives", "arcade.lives", Kind::Number, When::NextMission, 1, 9, 3, "How many lives a mission starts with."},
     {"Credits", "arcade.continues", Kind::Number, When::NextMission, -1, 99, 3, "How many continues a whole game has, shown at the bottom as it is played. INF is free play."},
     {"Soldier Select", "arcade.soldier_select", Kind::OnOff, When::Now, 0, 1, 1, "With arcade rules, choose Walter or Tyra each time before the map of the missions."},
+    {"Two weapons", "features.weapon_slots", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: carry two, change with Switch weapon, and Throw the one in hand."},
     {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
     {"Game fixes", "features.game_fixes", Kind::OnOff, When::Now, 0, 1, 1, "Mission 5's stairs, the Dungeon's holes, and the final boss's balls reach the floor."},
     {"Two players (test)", "features.two_players", Kind::OnOff, When::Now, 0, 1, 0, "A second soldier joins with Start on another control. With one pad, player one has the keys."},
@@ -1050,7 +1054,7 @@ void put_mode(int mode) {
     for (const Preset& preset : kPresets) {
         Row* row = row_of(preset.key);
         if (!row) continue;
-        int value = mode == kModeArcade ? preset.arcade : preset.original;
+        int value = mode == kModeArcade ? preset.arcade : mode == kModeSixSeven ? preset.six_seven : preset.original;
         if (mode == kModeCustom) {
             const std::string kept = msa::setting(custom_key(preset.key).c_str());
             if (kept.empty()) continue;

@@ -1,0 +1,381 @@
+diff --git a/src/gba/gba_ppu.cpp b/src/gba/gba_ppu.cpp
+index a919204..dd54414 100644
+--- a/src/gba/gba_ppu.cpp
++++ b/src/gba/gba_ppu.cpp
+@@ -2367,6 +2367,9 @@ void render_scanline_wide_impl(uint8_t* rgb, int y, uint16_t dispcnt,
+     }
+ 
+     GBA_RENDER_PHASE_MARK(profile, WideObjects);
++    struct GlassPixel { uint16_t color, amount; int key; };
++    GlassPixel glass[GbaPpu::kMaxRenderWidth];  // Not set until a span of it comes, and then only where amount is not 0.
++    bool glass_used = false;
+     if (g_ws_obj_paint_row && (dispcnt & 0x1000u)) {
+         // Before the sprites in OAM: the first one in with a key stays in front.
+         const bool target2 = (second_targets & (1u << 4)) != 0;
+@@ -2376,6 +2379,19 @@ void render_scanline_wide_impl(uint8_t* rgb, int y, uint16_t dispcnt,
+                 const uint16_t color = span.pixels[i];
+                 const int x = span.x + i + static_cast<int>(ox);
+                 if ((color & 0x8000u) == 0 || x < 0 || x >= static_cast<int>(out_w)) continue;
++                if (span.glass > 0) {
++                    // Over what is seen there in the end, at the output.
++                    if (!glass_used) {
++                        std::memset(glass, 0, sizeof(glass[0]) * out_w);
++                        glass_used = true;
++                    }
++                    uint16_t seen = color & 0x7FFFu;
++                    if (span.levels)
++                        seen = span.levels[0][seen & 31u] | span.levels[1][(seen >> 5) & 31u] | span.levels[2][seen >> 10];
++                    glass[x] = {seen, static_cast<uint16_t>(std::min(span.glass, 256)), span.key};
++                    if (native_equivalent) *native_equivalent = false;
++                    continue;
++                }
+                 if (!useful(static_cast<uint32_t>(x), span.key)) continue;
+                 const bool authored_margin = g_ws_authored_margin_layers &&
+                     (!native_row || x < static_cast<int>(ox) || x >= static_cast<int>(ox) + static_cast<int>(kVanW));
+@@ -2676,6 +2692,13 @@ void render_scanline_wide_impl(uint8_t* rgb, int y, uint16_t dispcnt,
+                 if (native_equivalent) *native_equivalent = false;
+             }
+         }
++        if (glass_used && glass[x].amount != 0 && top[x].key >= glass[x].key) {
++            uint8_t over[3];
++            to_rgb888(glass[x].color, over);
++            const unsigned amount = glass[x].amount, keep = 256u - amount;
++            for (int channel = 0; channel < 3; ++channel)
++                dst[channel] = static_cast<uint8_t>((dst[channel] * keep + over[channel] * amount) >> 8);
++        }
+     }
+     GBA_RENDER_PHASE_STOP(profile);
+     if (hd) hd->resolve();
+diff --git a/src/gba/gba_ppu.h b/src/gba/gba_ppu.h
+index 4e31b6c..99ead58 100644
+--- a/src/gba/gba_ppu.h
++++ b/src/gba/gba_ppu.h
+@@ -366,13 +366,15 @@ extern "C" int (*g_ws_bg_paint_row)(int layer, int y, WsBgPaintRow* row);
+ // Optional sprites drawn by hand, none of them in OAM. For row y in native-origin coordinates and index 0 and up, it fills span while
+ // it returns nonzero, and a span with no width has nothing on this row. Its pixels start at column x of those coordinates, and are drawn
+ // where 0x8000 is set. key is its place among sprites and layers, priority * 256 plus a place in OAM, and it goes in front of the sprite
+-// with the same key. levels is as in WsBgPaintRow. Native 240x160 rendering never calls this.
++// with the same key. levels is as in WsBgPaintRow. glass, from 1 to 255, makes the span see-through, that many 256ths of it over what is
++// seen behind its key once all else is drawn, and 0 is solid. Native 240x160 rendering never calls this.
+ struct WsObjPaintSpan {
+     const std::uint16_t* pixels;
+     int x;
+     int width;
+     int key;
+     const std::uint16_t (*levels)[32];
++    int glass;
+ };
+ extern "C" int (*g_ws_obj_paint_row)(int index, int y, WsObjPaintSpan* span);
+ // Optional shade over what is seen, as a shadow on the ground. For row y in native-origin coordinates it fills row and returns nonzero if it has
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index c7b3b7d..e534c9e 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -70,6 +70,11 @@ extern "C" { int g_host_menu_controls = 0; }
+ extern "C" { int g_host_two_players = 0; unsigned g_host_keyinput2 = 0x3FFu; }
+ // Menus where the second player has its own controls too, as in play, so that both can choose (a mod sets it, as for Soldier Select).
+ extern "C" { int g_host_menu_two = 0; }
++// One button more than the GBA has, keybinds.ini's "switch", which a mod turns on while it is of use. The first player's goes in KEYINPUT, so that a
++// recording has it: a press is both directions of an axis not in use, for 4 frames, which no D-pad can do and the game never sees, as they are released
++// before its register (GbaIo::composed_keyinput). Physical keys of opposite directions are let go here, so that only this makes such a pair. The second
++// player's, whose buttons are apart from KEYINPUT, is if it is held.
++extern "C" { int g_host_switch_on = 0, g_host_switch2 = 0; }
+ 
+ #if defined(__ANDROID__)
+ #include <atomic>
+@@ -145,6 +150,8 @@ constexpr int pad_button(SDL_GameControllerButton button) {
+ 
+ // Controller inputs one GBA button can read at once, as assist_pad_down reads them.
+ constexpr int kPadBindsPerButton = 4;
++// What keybinds.ini binds: the GBA's ten buttons, by their KEYINPUT bit, and then the button of g_host_switch_on.
++constexpr int kSwitchBind = 10, kBinds = 11;
+ 
+ // keybinds.ini [gamepad] values, by position on an Xbox pad as SDL names them.
+ const struct { const char* name; int binding; } kPadInputs[] = {
+@@ -555,15 +562,15 @@ struct Backend {
+     // ---- rebindable input (see HostWindow::load_input_config) --------------
+     // GBA KEYINPUT bit (0..9) per bound SDL scancode; seeded from the
+     // built-in defaults, overridden by keybinds.ini [player1].
+-    SDL_Scancode bind_sc[10] = {};      // indexed by GBA KEYINPUT bit
++    SDL_Scancode bind_sc[kBinds] = {};  // indexed by GBA KEYINPUT bit, and then kSwitchBind
+     // The second player's keys: keybinds.ini [player2].
+-    SDL_Scancode bind_sc2[10] = {
++    SDL_Scancode bind_sc2[kBinds] = {
+         SDL_SCANCODE_PERIOD, SDL_SCANCODE_COMMA, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_RCTRL,
+         SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN,
+-        SDL_SCANCODE_SLASH, SDL_SCANCODE_SEMICOLON,
++        SDL_SCANCODE_SLASH, SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_KP_0,
+     };
+     // The same for a controller; overridden by keybinds.ini [gamepad].
+-    int          pad_bind[10][kPadBindsPerButton] = {
++    int          pad_bind[kBinds][kPadBindsPerButton] = {
+         { pad_button(SDL_CONTROLLER_BUTTON_A) },
+         { pad_button(SDL_CONTROLLER_BUTTON_B) },
+         { pad_button(SDL_CONTROLLER_BUTTON_BACK) },
+@@ -574,9 +581,12 @@ struct Backend {
+         { pad_button(SDL_CONTROLLER_BUTTON_DPAD_DOWN) },
+         { pad_button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) },
+         { pad_button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) },
++        { pad_button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) },
+     };
+     // The second player's pad: keybinds.ini [gamepad2], or the first one's as it comes.
+-    int          pad_bind2[10][kPadBindsPerButton] = {};
++    int          pad_bind2[kBinds][kPadBindsPerButton] = {};
++    bool         switch_was = false;    // The first player's switch button, and the pumps its press still goes on for.
++    int          switch_left = 0;
+     // Which pad each player has, keybinds.ini [devices]: 0 auto, 1 none (the keyboard), 2 the first pad connected, 3 the second.
+     int          device[2] = {0, 0};
+     HotkeyBind   hotkeys[HK_COUNT];     // [KeyMap] bindings
+@@ -1360,7 +1370,7 @@ void save_touch_config(const Backend* b) {
+ // A=X, B=Z, L=C, R=V, Start=Return, Select=RShift, D-pad=arrows.
+ // (This supersedes the pre-launcher hardcoded Z/X/A/S layout — one defaults
+ // source across the recomp ecosystem; rebind in the launcher to taste.)
+-const SDL_Scancode kDefaultBinds[10] = {
++const SDL_Scancode kDefaultBinds[kBinds] = {
+     SDL_SCANCODE_X,       // A
+     SDL_SCANCODE_Z,       // B
+     SDL_SCANCODE_RSHIFT,  // Select
+@@ -1371,6 +1381,7 @@ const SDL_Scancode kDefaultBinds[10] = {
+     SDL_SCANCODE_DOWN,    // Down
+     SDL_SCANCODE_V,       // R
+     SDL_SCANCODE_C,       // L
++    SDL_SCANCODE_E,       // The button more, kSwitchBind
+ };
+ 
+ // keybinds.ini [player1] key name -> GBA KEYINPUT bit. x/y/l2/r2/l3/r3 from
+@@ -1378,7 +1389,7 @@ const SDL_Scancode kDefaultBinds[10] = {
+ const struct { const char* name; int bit; } kBindKeys[] = {
+     { "a", 0 }, { "b", 1 }, { "select", 2 }, { "start", 3 },
+     { "right", 4 }, { "left", 5 }, { "up", 6 }, { "down", 7 },
+-    { "r", 8 }, { "l", 9 },
++    { "r", 8 }, { "l", 9 }, { "switch", kSwitchBind },
+ };
+ 
+ // Reads a keybinds.ini [gamepad] value into `out`, a list of input names.
+@@ -3152,6 +3163,20 @@ static void keep_assist_pads_apart(Backend* b) {
+     }
+ }
+ 
++// With no line of its own in a section, the button more is where it comes, unless a game button of that section has that control.
++static void switch_key_gives_way(SDL_Scancode (&keys)[kBinds]) {
++    if (std::find(std::begin(keys), std::begin(keys) + kSwitchBind, keys[kSwitchBind]) != std::begin(keys) + kSwitchBind)
++        keys[kSwitchBind] = SDL_SCANCODE_UNKNOWN;
++}
++
++static void switch_pad_gives_way(int (&pads)[kBinds][kPadBindsPerButton]) {
++    for (int& input : pads[kSwitchBind]) {
++        for (int bit = 0; bit < kSwitchBind; ++bit) {
++            if (input != 0 && std::find(std::begin(pads[bit]), std::end(pads[bit]), input) != std::end(pads[bit])) input = 0;
++        }
++    }
++}
++
+ void HostWindow::load_input_config(const char* dir,
+                                    bool assist_tools_default,
+                                    int fast_forward_multiplier_default) {
+@@ -3163,10 +3188,12 @@ void HostWindow::load_input_config(const char* dir,
+     const std::string base = std::string(dir) + "/";
+ 
+     // keybinds.ini [player1] (recomp-ui generic format, scancode names).
++    bool switch_said = false;
+     ini_scan_section((base + "keybinds.ini").c_str(), "player1",
+-                     [b](const char* key, const char* val) {
++                     [b, &switch_said](const char* key, const char* val) {
+         for (const auto& bk : kBindKeys) {
+             if (SDL_strcasecmp(key, bk.name) != 0) continue;
++            switch_said = switch_said || bk.bit == kSwitchBind;
+             SDL_Scancode sc = scancode_from_name(val);
+             b->bind_sc[bk.bit] = sc;   // "None"/unknown => unbound (UNKNOWN)
+             return;
+@@ -3176,20 +3203,27 @@ void HostWindow::load_input_config(const char* dir,
+         else if (SDL_strcasecmp(key, "menu_prev") == 0) b->menu_key[2] = scancode_from_name(val);
+         else if (SDL_strcasecmp(key, "menu_next") == 0) b->menu_key[3] = scancode_from_name(val);
+     });
++    if (!switch_said) switch_key_gives_way(b->bind_sc);
+ 
++    switch_said = false;
+     ini_scan_section((base + "keybinds.ini").c_str(), "player2",
+-                     [b](const char* key, const char* val) {
++                     [b, &switch_said](const char* key, const char* val) {
+         for (const auto& bk : kBindKeys) {
+-            if (SDL_strcasecmp(key, bk.name) == 0) b->bind_sc2[bk.bit] = scancode_from_name(val);
++            if (SDL_strcasecmp(key, bk.name) != 0) continue;
++            switch_said = switch_said || bk.bit == kSwitchBind;
++            b->bind_sc2[bk.bit] = scancode_from_name(val);
+         }
+     });
++    if (!switch_said) switch_key_gives_way(b->bind_sc2);
+ 
+     // keybinds.ini [gamepad]: the same names, with controller inputs as values,
+     // plus the assist tools, whose [Launcher] bindings come later and win.
++    switch_said = false;
+     ini_scan_section((base + "keybinds.ini").c_str(), "gamepad",
+-                     [b](const char* key, const char* val) {
++                     [b, &switch_said](const char* key, const char* val) {
+         for (const auto& bk : kBindKeys) {
+             if (SDL_strcasecmp(key, bk.name) != 0) continue;
++            switch_said = switch_said || bk.bit == kSwitchBind;
+             parse_pad_inputs(key, val, b->pad_bind[bk.bit]);
+             return;
+         }
+@@ -3217,14 +3251,20 @@ void HostWindow::load_input_config(const char* dir,
+         }
+     });
+ 
++    if (!switch_said) switch_pad_gives_way(b->pad_bind);
++
+     // keybinds.ini [gamepad2]: the second player's pad, which starts as the first one's.
+-    std::copy(&b->pad_bind[0][0], &b->pad_bind[0][0] + 10 * kPadBindsPerButton, &b->pad_bind2[0][0]);
++    std::copy(&b->pad_bind[0][0], &b->pad_bind[0][0] + kBinds * kPadBindsPerButton, &b->pad_bind2[0][0]);
++    switch_said = false;
+     ini_scan_section((base + "keybinds.ini").c_str(), "gamepad2",
+-                     [b](const char* key, const char* val) {
++                     [b, &switch_said](const char* key, const char* val) {
+         for (const auto& bk : kBindKeys) {
+-            if (SDL_strcasecmp(key, bk.name) == 0) parse_pad_inputs(key, val, b->pad_bind2[bk.bit]);
++            if (SDL_strcasecmp(key, bk.name) != 0) continue;
++            switch_said = switch_said || bk.bit == kSwitchBind;
++            parse_pad_inputs(key, val, b->pad_bind2[bk.bit]);
+         }
+     });
++    if (!switch_said) switch_pad_gives_way(b->pad_bind2);
+     // keybinds.ini [devices]: player1 and player2, each auto, keyboard, pad1 or pad2.
+     ini_scan_section((base + "keybinds.ini").c_str(), "devices",
+                      [b](const char* key, const char* val) {
+@@ -3276,7 +3316,7 @@ void HostWindow::load_input_config(const char* dir,
+ // The controls, for the game's options menu, which changes them as the game runs. Buttons are GBA KEYINPUT bits, keys go
+ // by SDL's names and a pad's controls by the names of keybinds.ini. With no window there are none, and these say so.
+ extern "C" const char* host_key_of(int bit) {
+-    if (!g_controls_backend || bit < 0 || bit >= 10) return "";
++    if (!g_controls_backend || bit < 0 || bit >= kBinds) return "";
+     return SDL_GetScancodeName(g_controls_backend->bind_sc[bit]);
+ }
+ 
+@@ -3284,7 +3324,7 @@ extern "C" const char* host_key_of(int bit) {
+ extern "C" const char* host_pad_of(int bit) {
+     static std::string names;
+     names.clear();
+-    if (!g_controls_backend || bit < 0 || bit >= 10) return "";
++    if (!g_controls_backend || bit < 0 || bit >= kBinds) return "";
+     for (int binding : g_controls_backend->pad_bind[bit]) {
+         for (const auto& input : kPadInputs) {
+             if (binding == 0 || binding != input.binding) continue;
+@@ -3334,7 +3374,7 @@ extern "C" void host_set_menu_pad(int which, const char* name) {
+ // If another button has that key, it takes this one's, so that none goes without.
+ extern "C" void host_set_key(int bit, const char* name) {
+     Backend* b = g_controls_backend;
+-    if (!b || bit < 0 || bit >= 10) return;
++    if (!b || bit < 0 || bit >= kBinds) return;
+     const SDL_Scancode key = scancode_from_name(name);
+     if (key == SDL_SCANCODE_UNKNOWN) return;
+     const SDL_Scancode old = b->bind_sc[bit];
+@@ -3347,7 +3387,7 @@ extern "C" void host_set_key(int bit, const char* name) {
+ // That one control for the button. A button left with none by this takes what this one had.
+ extern "C" void host_set_pad(int bit, const char* name) {
+     Backend* b = g_controls_backend;
+-    if (!b || bit < 0 || bit >= 10) return;
++    if (!b || bit < 0 || bit >= kBinds) return;
+     int binding = 0;
+     for (const auto& input : kPadInputs) {
+         if (SDL_strcasecmp(name, input.name) == 0) binding = input.binding;
+@@ -3357,7 +3397,7 @@ extern "C" void host_set_pad(int bit, const char* name) {
+     std::copy(std::begin(b->pad_bind[bit]), std::end(b->pad_bind[bit]), std::begin(old));
+     std::fill(std::begin(b->pad_bind[bit]), std::end(b->pad_bind[bit]), 0);
+     b->pad_bind[bit][0] = binding;
+-    for (int other = 0; other < 10; ++other) {
++    for (int other = 0; other < kBinds; ++other) {
+         if (other == bit) continue;
+         auto& inputs = b->pad_bind[other];
+         auto* kept = std::remove(std::begin(inputs), std::end(inputs), binding);
+@@ -3437,14 +3477,14 @@ extern "C" int host_pad_input_held(const char* name) {
+ // ----- The same for each player, 0 the first, 1 the second, and which pad each one has.
+ 
+ extern "C" const char* host_player_key_of(int player, int bit) {
+-    if (!g_controls_backend || bit < 0 || bit >= 10) return "";
++    if (!g_controls_backend || bit < 0 || bit >= kBinds) return "";
+     return SDL_GetScancodeName(player == 1 ? g_controls_backend->bind_sc2[bit] : g_controls_backend->bind_sc[bit]);
+ }
+ 
+ extern "C" const char* host_player_pad_of(int player, int bit) {
+     static std::string names;
+     names.clear();
+-    if (!g_controls_backend || bit < 0 || bit >= 10) return "";
++    if (!g_controls_backend || bit < 0 || bit >= kBinds) return "";
+     const auto& binds = player == 1 ? g_controls_backend->pad_bind2[bit] : g_controls_backend->pad_bind[bit];
+     for (int binding : binds) {
+         for (const auto& input : kPadInputs) {
+@@ -3488,7 +3528,7 @@ extern "C" void host_player_set_key(int player, int bit, const char* name) {
+         return;
+     }
+     Backend* b = g_controls_backend;
+-    if (!b || bit < 0 || bit >= 10) return;
++    if (!b || bit < 0 || bit >= kBinds) return;
+     const SDL_Scancode key = scancode_from_name(name);
+     if (key == SDL_SCANCODE_UNKNOWN) return;
+     const SDL_Scancode old = b->bind_sc2[bit];
+@@ -3504,7 +3544,7 @@ extern "C" void host_player_set_pad(int player, int bit, const char* name) {
+         return;
+     }
+     Backend* b = g_controls_backend;
+-    if (!b || bit < 0 || bit >= 10) return;
++    if (!b || bit < 0 || bit >= kBinds) return;
+     int binding = 0;
+     for (const auto& input : kPadInputs) {
+         if (SDL_strcasecmp(name, input.name) == 0) binding = input.binding;
+@@ -3514,7 +3554,7 @@ extern "C" void host_player_set_pad(int player, int bit, const char* name) {
+     std::copy(std::begin(b->pad_bind2[bit]), std::end(b->pad_bind2[bit]), std::begin(old));
+     std::fill(std::begin(b->pad_bind2[bit]), std::end(b->pad_bind2[bit]), 0);
+     b->pad_bind2[bit][0] = binding;
+-    for (int other = 0; other < 10; ++other) {
++    for (int other = 0; other < kBinds; ++other) {
+         if (other == bit) continue;
+         auto& inputs = b->pad_bind2[other];
+         auto* kept = std::remove(std::begin(inputs), std::end(inputs), binding);
+@@ -4264,6 +4304,23 @@ HostWindow::Events HostWindow::pump() {
+         const uint16_t touch_buttons = active_touch_buttons(b);
+         keys &= static_cast<uint16_t>(~touch_buttons);
+     }
++    const auto switch_held = [&](const SDL_Scancode key, const int (&inputs)[kPadBindsPerButton], SDL_GameController* pad) {
++        if (key != SDL_SCANCODE_UNKNOWN && ks[key]) return true;
++        if (!pad || !SDL_GameControllerGetAttached(pad)) return false;
++        return std::any_of(std::begin(inputs), std::end(inputs), [&](int input) { return assist_pad_down(pad, input); });
++    };
++    g_host_switch2 = two && switch_held(b->bind_sc2[kSwitchBind], b->pad_bind2[kSwitchBind], pad_two) ? 1 : 0;
++    const bool switch_now = switch_held(b->bind_sc[kSwitchBind], b->pad_bind[kSwitchBind], pad_one);
++    if (switch_now && !b->switch_was && g_host_switch_on != 0 && !in_menus) b->switch_left = 4;
++    b->switch_was = switch_now;
++    constexpr uint16_t kAcross = 0x0030u, kUpAndDown = 0x00C0u;
++    if ((keys & kAcross) == 0) keys |= kAcross;
++    if ((keys & kUpAndDown) == 0) keys |= kUpAndDown;
++    if (b->switch_left > 0) {
++        --b->switch_left;
++        const bool turn = (keys & kUpAndDown) != kUpAndDown && (keys & kAcross) == kAcross;
++        keys &= static_cast<uint16_t>(~(turn ? kAcross : kUpAndDown));
++    }
+     ev.keyinput = keys;
+ #if defined(GBARECOMP_RUNTIME_UI)
+     if (b->runtime_ui && recomp_runtime_ui_is_open(b->runtime_ui))
+diff --git a/src/runtime/runtime.cpp b/src/runtime/runtime.cpp
+index 72fc9ce..03084ce 100644
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -3991,7 +3991,8 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+         // Record the COMPOSED register (host keys AND any touch-policy
+         // synthesis) so a replay reproduces exactly what the guest read,
+         // without needing the policy or the touches that drove it.
+-        const uint16_t recorded_keys = bus.io().composed_keyinput();
++        // Before it lets go of opposite directions, which a replay's does again: a mod may read them (g_host_switch_on).
++        const uint16_t recorded_keys = static_cast<uint16_t>(bus.io().host_keyinput() & bus.io().synthesized_keyinput() & 0x03FFu);
+         if (input_record_requested &&
+             (!input_record_have_value || recorded_keys != input_record_last_value)) {
+             char row[64];
+@@ -4508,6 +4509,9 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+         // The register the guest reads, not the host latch behind it.
+         in.keyinput = static_cast<uint16_t>(
+             (bus.io().raw()[0x130] | (bus.io().raw()[0x131] << 8)) & 0x03FFu);
++        // With the opposite directions it lets go of, if that is all they differ in, as a mod may read them (g_host_switch_on).
++        if (bus.io().composed_keyinput() == in.keyinput)
++            in.keyinput = static_cast<uint16_t>(bus.io().host_keyinput() & bus.io().synthesized_keyinput() & 0x03FFu);
+         in.gyro = bus.gyro().active() ? bus.gyro().sample_offset() : 0;
+         in.solar = bus.solar().active() ? bus.solar().diagnostic_brightness() : -1;
+         if (bus.rtc().active()) in.rtc = bus.rtc().diagnostic_host_seconds();

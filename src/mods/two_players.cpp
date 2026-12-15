@@ -19,6 +19,7 @@
 extern "C" {
 extern int g_host_two_players;
 extern unsigned g_host_keyinput2;
+extern int g_host_switch2;  // If its switch button is held (patches/0024-a-button-more.patch).
 }
 
 namespace {
@@ -69,7 +70,7 @@ constexpr int kBesideFirst = 20;
 
 // In memory the game does not use, so that a saved state brings it too.
 constexpr std::uint32_t kKept = 0x0203E000u;
-constexpr std::uint32_t kKeptSecond = kKept, kKeptWanted = kKept + 4u, kKeptKeys = kKept + 8u, kKeptButtons = kKept + 0xCu, kKeptTestKeys = kKept + 0x14u;
+constexpr std::uint32_t kKeptSecond = kKept, kKeptWanted = kKept + 4u, kKeptKeys = kKept + 8u, kKeptButtons = kKept + 0xCu, kKeptTestKeys = kKept + 0x14u, kTestSwitch = 0x400u;
 constexpr std::uint32_t kKeptLives = kKept + 0x18u, kKeptHasWeapons = kKept + 0x1Cu, kKeptWeapons = kKept + 0x20u, kKeptOut = kKept + 0x28u, kKeptVehicle = kKept + 0x40u;
 // It ran out of lives, so that its Start is a continue, the steps left of its countdown, the gun it left, and how it comes in next. arcade.cpp keeps the first one's from +0x90.
 constexpr std::uint32_t kKeptWasIn = kKept + 0x80u, kKeptCount = kKept + 0x84u, kKeptGun = kKept + 0x88u, kKeptComes = kKept + 0x8Cu, kKeptLanding = kKept + 0xA0u;
@@ -897,6 +898,11 @@ void buttons_update(std::uint32_t) {
     if ((held & (kUp | kDown)) == (kUp | kDown)) held &= ~(kUp | kDown);
     std::uint32_t fresh = held & ~msa::read32(kKeptKeys);
     msa::write32(kKeptKeys, held);
+    // Its switch button is apart, and for tools a bit more of the word that is its buttons.
+    const bool switch_down = g_host_switch2 != 0 || (msa::read32(kKeptTestKeys) & kTestSwitch) != 0u;
+    held &= 0x3FFu;
+    fresh &= 0x3FFu;
+    msa::second_weapon_buttons(&held, &fresh, switch_down);
     planes_step(second, playing);
     if (air_battle_step(second)) {
         held |= kKeyL;

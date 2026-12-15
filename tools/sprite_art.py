@@ -841,6 +841,26 @@ def sign_sets():
     return sets
 
 
+# The box of the two weapons carried, as Metal Slug 6's (weapon_slots.cpp): the player's sheet. Its second row starts with the frame of two slots, both
+# empty, 56 by 30, and from column 61 each row has 17 cells of 24 by 30, 25 apart, the weapons' letters each with its part of that frame, lit in the
+# first row and dark in the second. The frame of one slot at the start of the first row is not used. It is at the size
+# the box has in the arcade's 320 by 224, as the player's video shows.
+WEAPON_BOXES, WEAPON_FRAME, WEAPON_CELLS = "cajas sistema de armas.png", (3, 33, 56, 30), (61, 25, 17, 24, 30)
+
+
+def weapon_box_sets():
+    path = os.path.join(ART, WEAPON_BOXES)
+    if not os.path.exists(path):
+        return {}
+    codes = codes_of(np.array(Image.open(path).convert("RGBA")))
+    x0, y0, width, height = WEAPON_FRAME
+    sets = {"armfrm": (width, height, [codes[y0:y0 + height, x0:x0 + width]])}
+    first, apart, count, cell, tall = WEAPON_CELLS
+    for name, top in (("armlit", 2), ("armdark", y0)):
+        sets[name] = (cell, tall, [codes[top:top + tall, first + i * apart:first + i * apart + cell] for i in range(count)])
+    return sets
+
+
 def write_interface_art():
     """"MSAI", u32 sets. A set: 8 bytes of name, u16 width, u16 height, u32 pictures, then the pictures' u16. A font has those of codes 0x20 to 0x7F."""
     path = os.path.join(ART, LETTERS_SHEET)
@@ -856,6 +876,9 @@ def write_interface_art():
             row = (code >> 4) - 2 + rows_before
             pictures.append(sheet_cell(pixels, x0 + (code & 15) * (width * 2 + 2), y0 + row * (height * 2 + 2), width, height))
         sets[name] = (width, height, pictures)
+    # The thin digits, 0 to 9, of the first font's tenth row: the arcade's for the points over whoever takes something.
+    x0, y0, width, height, _ = FONTS["white"]
+    sets["thin"] = (width, height, [sheet_cell(pixels, x0 + digit * (width * 2 + 2), y0 + 9 * (height * 2 + 2), width, height) for digit in range(10)])
     x0, y0, count = BORDER
     sets["border"] = (8, 8, [sheet_cell(pixels, x0 + i * 18, y0, 8, 8) for i in range(count)])
     sets["icons"] = (button_icons.CELL, button_icons.CELL, button_icon_pictures())
@@ -873,6 +896,7 @@ def write_interface_art():
     sets.update(record_faces_set())
     sets.update(soldier_select_set())
     sets.update(sign_sets())
+    sets.update(weapon_box_sets())
     for name, sheet in MENU_PIECES.items():
         if os.path.exists(os.path.join(ART, sheet)):
             piece = codes_of(np.array(Image.open(os.path.join(ART, sheet)).convert("RGBA")))

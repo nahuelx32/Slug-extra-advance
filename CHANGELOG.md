@@ -31,6 +31,48 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-15
 
+### Two weapons at once, changed with a button and thrown, as in Metal Slug 6 and 7
+
+- What plays:
+  - The soldier carries up to two weapons besides the pistol. A new button, RB on a pad and E on the keyboard, goes from the first to the second, to the pistol and round again, on foot, each weapon with the ammo it had.
+  - A weapon picked up goes to the first slot and the one that was there to the second. With both full it takes the place of the one in hand, or of the oldest if the pistol is in hand. One of a kind already carried adds its ammo, as in the game.
+  - When a weapon has no more ammo its slot empties and the pistol comes to the hand, as the game does. Dying loses both, and a new mission starts with none. They stay from one part of a mission to the next.
+  - The button that gets out of a vehicle, which did nothing on foot (Y on the player's pad, U on the keyboard), throws the weapon in hand: with the grenade's throw its box leaves the hand, flies in an arc and lies where it falls, with the ammo it had. Anyone can take it back, so a player can pass a weapon to the other one. It uses no grenade, works with none left, and goes no further than the sides of the view.
+  - A box at the bottom, beside the credits, shows both, from the player's sheet, at the size it has in the video: lit the one in hand, dark the other, and both dark with the pistol or in a vehicle. It is solid for a second and a half after each change and then half see-through. A weapon with its card, which has twice the ammo, shows the sheet's large letter. With two players each one has a box.
+  - In the options: `Two weapons` in GAMEPLAY, `Switch weapon` in CONTROLS, and a game mode more, MS6-MS7, which is ARCADE with this. ARCADE and ORIGINAL turn it off.
+- Why: the player's wish, with a video of Metal Slug XX and the rules of Metal Slug 6. There the throw only works with all the ammo: the player asked for it with what is left. What the characters can do is for later, as the player has ideas for it, and so is the rest of those games' system (`ROADMAP.md`, item 18).
+- This port's choices, not in what the player gave: the throw is on one button and not on two at once, as one was free; the pistol, and not the other weapon, comes to the hand after a throw or when one runs out; and changing makes no sound.
+- From the video, measured: the box's place by the corner, which weapon goes where, the second and a half and the half second it fades in.
+- Measured with no window:
+  - In Mission 1 from a recorded state: ammo fired and kept through changes, a rocket launcher and a machine gun fired to the end, a third weapon with one of the two and with the pistol in hand, one of a kind carried, and throws standing, ducking, in a jump, to the left, up and with no grenades.
+  - A thrown one lands about 100 pixels ahead on a floor at the same height and gives back exactly its ammo, alone or added to another of its kind. In the boss room of Mission 2 it falls to the soldiers' floor, and at both sides it stays in the view.
+  - Through a change of part, a death, the pause and a saved state, and with two players: changing, throwing, one taking the other's, dying and a change of part.
+  - The button on the path the game is played on, from the keyboard and from a virtual pad, and a recording of 5,198 frames with it, replayed the same bit by bit.
+- Played by the player on 2026-12-15, who says it works very well.
+
+### All the music 15% quieter, and the Dungeon's more
+
+- What plays: every song's file is at 85% of what it was, under the options' Music volume, and the Dungeon's goes from 60% to 45%, a quarter less. They are the lines of `[volumes]` in `music.ini`.
+- Why: the player's word, after playing: the Dungeon's was still loud against the others.
+- Checked in the game's log, which says each song's volume as it starts. How much each one is heard was measured for the 60%, and not again. Not played.
+
+### Melee hits give 500 points, and food gives 100 to 500
+
+- What plays:
+  - Each hit of the knife, or of whatever the soldier has in hand for it, gives 500 points. It was meant to since the score came, and gave 100.
+  - Food gives points as it is taken: 100 for a banana or bread, 300 for canned food or fish, and 500 for a turkey. With two players, to whoever takes it. It still gives life with the arcade's rules off.
+  - Food gone bad gives 10: bread left on the floor for about 4 seconds grows a mushroom, and canned food spills. The player remembered the mushroom. In the game both take a little life, which with the arcade's rules does nothing.
+  - The number shows as in the arcade: its digits are thrown up one after the other from between the soldier and the food, come down in a line by the head, yellow and red by turns, and after a second the number goes up quicker and quicker, until it goes.
+  - The stones of the arcade, which the game has among its items, would give 100 each. They do nothing in the game, and were not found in what could be read of its levels.
+- Why: the player's wish. Under the arcade's rules food did nothing, as one hit kills whatever the life. The points go by the life each food gives in the game, 10, 15 or 20, within the 100 to 500 they asked for.
+- Why the knife gave 100: a hit was the knife's by its class, 2, but the player's knife has records of three classes, and the one in their games is of class 6, as bullets are. Now it goes by the records themselves, as the soldiers' deaths do.
+- Measured with no window:
+  - In 14 stretches of the player's recorded games, the 12 hits of the knife, all of that record, give 500 each. Bullets, grenades and running over with a vehicle give 100, as before.
+  - The number, against the player's video of Metal Slug X, at each step of the game's 30 a second: the digits' way up and down and their rest are the same to the pixel, and its way out within one. Its digits are those of the player's sheet of letters, which are the video's.
+  - In the test room, bread and canned food left on the floor changed and gave 10 each, and with almost no life and the arcade's rules on, two mushrooms left the soldier alive, standing and jumping.
+  - In the test room, each of the five foods gave its points, and with two players six turkeys taken by the second one gave it 3,000, with the first one's score as it was.
+  - Not played.
+
 ### No shadows on the sky of Mission 5's air battle
 
 - What plays: in the air battle of Mission 5 the planes and who rides them no longer lay a shadow on the air. Elsewhere a shadow could lie 8 rows over the floor, behind the body, or in mid-air under someone jumping, as in Mission 4 part 2: now it is on the floor, at the feet.

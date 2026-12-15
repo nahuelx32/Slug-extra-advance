@@ -29,7 +29,17 @@ constexpr std::uint32_t kMissionCleared = 0x08009404u;  // Once, when the missio
 constexpr std::uint32_t kBossEnds = 0x08009884u, kLevelEnds = 0x08009A50u, kLevelLoads = 0x08009090u;
 constexpr std::uint32_t kMakeHit = 0x0805D948u, kDamage = 0x0805DB08u, kPrisonerSaved = 0x08007BFCu, kNewMission = 0x080125B8u, kMakeActor = 0x080041E0u;
 constexpr std::uint32_t kFreeList = 0x02004890u;
-constexpr std::uint32_t kRecordClass = 8u, kKnife = 2u;
+// A hit's record: its class, 2 for a knife, but the player's own knife has records of classes 2, 3 and 6 by the attack and the card on (0x08017230, as
+// soldier_deaths.cpp goes by), so those are the knife's by where they are: 0x0807F1B0 to 0x0807F2D0, 0x18 bytes each.
+constexpr std::uint32_t kRecordClass = 8u, kKnife = 2u, kKnifeFirst = 0x0807F1B0u, kKnifeLast = 0x0807F2D0u;
+// What an item gives as it is taken, 0x080592CC(player, kind), from 0x080594A0 with the item in r4: of the table at 0x083E0B1C, the kinds 24 to 28 are
+// the food, the only ones with life to give (+0xC), which under the arcade's rules is worth nothing: banana, turkey, canned food, bread and fish, by the cards they
+// give, with points by that life, 10, 20, 15, 10 and 15. And 29 to 32 the stones of the arcade, which do nothing in the game and were not found in its levels.
+constexpr std::uint32_t kItemGiven = 0x080592CCu, kFoodFirst = 24u, kBody = 0xA4u, kBodyX = 0x16u, kBodyY = 0x1Au;
+constexpr std::uint32_t kPointsFood[] = {100u, 500u, 300u, 100u, 300u, 100u, 100u, 100u, 100u};
+// Canned food and bread left on the floor for 120 steps go bad (0x08059A09, then 0x08059A75): the can spills, kind 135, and the bread grows a mushroom, 136.
+// They take 8 and 5 of life in the game, and its table has 10 for both where it has the arcade's points.
+constexpr std::uint32_t kSpoiledFirst = 135u, kSpoiledLast = 136u, kPointsSpoiled = 10u;
 constexpr std::uint32_t kThanks = 0x0804FBF4u, kThankedWho = 0x2Du;
 constexpr std::uint32_t kPrisonerType = 0xBFu, kPrisonerCodeFirst = 0x0804F000u, kPrisonerCodeEnd = 0x08051000u, kPrisonerNumber = 6u, kFirstNumber = 0x22u, kNumbers = 100u;
 constexpr std::uint32_t kFailedMenu = 0x020047C0u, kFailedMenuState = 0x080058E5u;
@@ -66,7 +76,7 @@ constexpr std::uint32_t kPointsForAPart = 10000u;
 constexpr std::uint32_t kHudOwner = 0x020002B0u, kHudBarAt = 0xCu, kCards = 0x0200CD70u;
 constexpr std::uint32_t kPlaneCodeFirst = 0x0801F000u, kWalkerCodeFirst = 0x08020980u, kVehicleCodeEnd = 0x08024000u;
 enum : std::uint32_t { kIconTank = 1u, kIconRedTank = 2u, kIconBlackTank = 3u, kIconWalker = 4u, kIconPlane = 5u };
-constexpr int kMostIcons = 14;
+constexpr int kMostIcons = 14, kIconsBesideBox = 80;
 
 // The tally's phases.
 enum : std::uint32_t { kIdle = 0u, kDimming = 1u, kCounting = 2u, kBonus = 3u, kDone = 5u };
@@ -90,7 +100,8 @@ constexpr int kWidth = 320, kHeight = 224;
 std::uint16_t g_overlay[kHeight][kWidth];
 bool g_row_used[kHeight];
 int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;
-bool g_on = false, g_knife = false;
+bool g_on = false, g_knife = false, g_log = false;  // MSA_SCORE_LOG=1 writes each hit's and each food's points, and what gave them.
+std::uint32_t g_record = 0u;
 int g_hud_left = 7, g_hud_down = 7, g_hud_panel_down = 4;
 unsigned g_settings_seen = ~0u;
 
@@ -152,7 +163,8 @@ void freed(int who, std::uint32_t name) {
 }
 
 void hit_made(std::uint32_t) {
-    g_knife = msa::read16(g_cpu.R[2] + kRecordClass) == kKnife;
+    const std::uint32_t record = g_record = g_cpu.R[2];
+    g_knife = msa::read16(record + kRecordClass) == kKnife || (record >= kKnifeFirst && record <= kKnifeLast);
 }
 
 bool card_on(std::uint32_t card) {
@@ -192,6 +204,7 @@ void damage(std::uint32_t) {
     if (msa::read16(target + kType) == kPrisonerType && state >= kPrisonerCodeFirst && state < kPrisonerCodeEnd) return;
     if ((msa::read8(target + kDead) & (kIsDead | kIsSafe)) != 0u || msa::read16(g_cpu.R[13] + 4u) == 0u) return;
     add_points(who, knife ? kPointsKnife : kPointsHit);
+    if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, record %08X class %u\n", msa::read16(kStepCounter), knife ? kPointsKnife : kPointsHit, who + 1, g_record, msa::read16(g_record + kRecordClass));
 }
 
 // A prisoner, once freed, walks until it touches a soldier: 0x0805054C asks 0x08050C9C, keeps who it was at data+0x2D, and goes to this state, which
@@ -212,6 +225,118 @@ void thanked(std::uint32_t) {
         msa::write32(kGenerics, msa::read32(kGenerics) + 1u);
     }
     freed(who, name);
+}
+
+// ----- Points over whoever takes something, as the arcade's. Everything here is measured in the player's video of Metal Slug X, in steps of two pictures of
+// its 60 a second: each digit is thrown up in its turn, a step after the one before it, comes down and stays at the height of the head, all in a line,
+// and then the number goes up by itself, quicker and quicker, until it goes. It is yellow and red by turns, and as it leaves it is seen less and less.
+// Its middle is between the soldier and what it took, and from there it stays where it is in the world. Only a picture, kept here and not in a state.
+constexpr int kThrow[] = {13, 18, 23, 28, 33, 38, 43, 48, 51, 54, 55, 55, 54, 51, 48, 43, 39, 36, 35};  // A digit's top, in rows over the item's feet.
+constexpr int kThrowSteps = static_cast<int>(sizeof(kThrow) / sizeof(kThrow[0])), kRestUntil = 36;
+constexpr const char kLeaving[] = "R-RYR-RY-YR-RY-YR-R-R--R--R---R";  // Each step of the way up: yellow, red or not there.
+constexpr int kLeavingSteps = static_cast<int>(sizeof(kLeaving)) - 1, kGlyph = 8, kMostNumbers = 8, kMostDigits = 32;
+// In front of the world's sprites and behind the HUD's, as arcade.cpp's signs.
+constexpr int kNumbersKey = 256;
+constexpr std::uint32_t kSortedToOamBuffer = 0x080028E4u, kBufferToOam = 0x08002B00u, kSpritesBeingBuilt = 0x03000C88u, kSendPalettes = 0x08003B64u;
+constexpr std::uint32_t kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu;
+
+struct Number {
+    int x, y, age;  // Its middle and the item's feet, in the world, and its steps, -1 until the sprites of its first one.
+    std::uint32_t points;
+};
+struct Digit {
+    int left, top;
+    const std::uint16_t* pixels;
+};
+Number g_numbers[kMostNumbers];
+int g_number_count = 0;
+Digit g_digits_built[kMostDigits], g_digits[kMostDigits];
+int g_digits_built_count = 0, g_digit_count = 0;
+std::uint32_t g_numbers_step = ~0u;
+std::uint16_t g_thin[2][10][kGlyph * kGlyph];  // Yellow and red.
+bool g_has_thin = false;
+std::uint16_t g_fade_levels[3][32];
+bool g_faded = false;
+
+int s16(std::uint32_t where) { return static_cast<std::int16_t>(msa::read16(where)); }
+
+void read_thin_digits() {
+    constexpr std::uint16_t kWhite = 0xFFFFu, kBlack = 0x8000u, kInks[2] = {0x83FFu, 0x801Fu};
+    msa::ArtPicture digit{};
+    for (int i = 0; i < 10; ++i) {
+        if (!msa::art_picture("thin", i, &digit) || digit.width != kGlyph || digit.height != kGlyph) return;
+        for (int at_pixel = 0; at_pixel < kGlyph * kGlyph; ++at_pixel) {
+            const std::uint16_t pixel = digit.pixels[at_pixel];
+            for (int ink = 0; ink < 2; ++ink) g_thin[ink][i][at_pixel] = (pixel & 0x8000u) == 0u ? 0u : pixel == kWhite ? kInks[ink] : kBlack;
+        }
+    }
+    g_has_thin = true;
+}
+
+void show_points(std::uint32_t points, int x, int y) {
+    if (!g_has_thin) return;
+    if (g_number_count == kMostNumbers) std::copy(g_numbers + 1, g_numbers + g_number_count--, g_numbers);
+    g_numbers[g_number_count++] = {x, y, -1, points};
+}
+
+std::uint32_t points_of(std::uint32_t kind) {
+    if (kind >= kSpoiledFirst && kind <= kSpoiledLast) return kPointsSpoiled;
+    return kind >= kFoodFirst && kind - kFoodFirst < sizeof(kPointsFood) / sizeof(kPointsFood[0]) ? kPointsFood[kind - kFoodFirst] : 0u;
+}
+
+void item_given(std::uint32_t) {
+    const std::uint32_t kind = g_cpu.R[1] & 0xFFFFu, item = g_cpu.R[4], points = points_of(kind);
+    if (!g_on || points == 0u || msa::actor_number(item) < 0) return;
+    const int who = msa::second_is_the_player() ? 1 : 0;
+    const std::uint32_t item_body = msa::read32(item + kBody), body = msa::read32(soldier(who) + kBody);
+    add_points(who, points);
+    if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, item %u\n", msa::read16(kStepCounter), points, who + 1, kind);
+    show_points(points, (s16(item_body + kBodyX) + s16(body + kBodyX)) / 2, s16(item_body + kBodyY));
+}
+
+// With the step's sprites done, the numbers' digits for that step, which are shown as those are.
+void numbers_step(std::uint32_t) {
+    g_digits_built_count = 0;
+    const std::uint32_t now = msa::read16(kStepCounter);
+    // A rewind or a state loaded goes back in steps.
+    if (g_numbers_step != ~0u && static_cast<std::int16_t>(static_cast<std::uint16_t>(now - g_numbers_step)) < 0) g_number_count = 0;
+    if (now != g_numbers_step) {
+        for (int i = 0; i < g_number_count; ++i) ++g_numbers[i].age;
+        g_number_count = static_cast<int>(std::remove_if(g_numbers, g_numbers + g_number_count, [](const Number& number) { return number.age > kRestUntil + kLeavingSteps; }) - g_numbers);
+    }
+    g_numbers_step = now;
+    const int camera_x = s16(kCameraX), camera_y = s16(kCameraY);
+    for (int i = 0; i < g_number_count; ++i) {
+        const Number& number = g_numbers[i];
+        const int leaving = number.age - kRestUntil;
+        const char look = leaving > 0 ? kLeaving[leaving - 1] : (number.age & 1) == 0 ? 'Y' : 'R';
+        if (number.age < 0 || look == '-') continue;
+        // The way up, within a pixel of the video's at each of its 17 steps seen: 1 2 3 4 7 8 12 15 20 23 29 32 39 47 61 76 99.
+        const int lift = leaving > 0 ? (7000 + 2900 * leaving + 930 * leaving * leaving) / 10000 : 0;
+        char words[12];
+        const int length = std::snprintf(words, sizeof(words), "%u", number.points);
+        for (int place = 0; place < length && place <= number.age && g_digits_built_count < kMostDigits; ++place) {
+            const int rows = kThrow[std::min(number.age - place, kThrowSteps - 1)] + lift;
+            g_digits_built[g_digits_built_count++] = {number.x - camera_x - length * kGlyph / 2 + place * kGlyph, 160 - (number.y - camera_y) - rows,
+                                                      g_thin[look == 'R' ? 1 : 0][words[place] - '0']};
+        }
+    }
+}
+
+void numbers_shown(std::uint32_t) {
+    if (msa::read32(kSpritesBeingBuilt) != 0u) return;
+    std::copy(g_digits_built, g_digits_built + g_digits_built_count, g_digits);
+    g_digit_count = g_digits_built_count;
+}
+
+// Fades, as scenery.cpp has them.
+void palettes_sent(std::uint32_t) {
+    g_faded = false;
+    for (std::uint32_t channel = 0; channel < 3u; ++channel) {
+        const int added = s16(kFade + channel * 2u) >> 8;
+        g_faded = g_faded || added != 0;
+        for (int level = 0; level < 32; ++level) g_fade_levels[channel][level] = static_cast<std::uint16_t>(std::clamp(level + added, 0, 31) << (channel * 5u));
+    }
 }
 
 // The game marks one of its 100 as saved, as when the item a prisoner leaves is taken, in the step of whoever took it.
@@ -235,6 +360,7 @@ void boss_ends(std::uint32_t) {
 }
 
 void level_loads(std::uint32_t) {
+    g_number_count = g_digits_built_count = g_digit_count = 0;
     for (int who = 0; who < 2; ++who) msa::write32(at(kBossRide, who), 0u);
 }
 
@@ -702,7 +828,10 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     g_scene_seen = scene;
     const bool in_level = msa::read32(kLevelManager + kState) != kFreeState;
     msa::hide_game_hud(in_level);
-    if (!in_level) return;
+    if (!in_level) {
+        g_number_count = g_digit_count = 0;
+        return;
+    }
     // Dying loses the prisoners of this mission, not the game's own record of them.
     for (int who = 0; who < 2; ++who) {
         const std::uint32_t actor = soldier(who);
@@ -730,8 +859,10 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         const std::uint32_t phase = msa::read32(kTally);
         const std::uint32_t tallied = phase == kIdle ? 0u : msa::read32(kTally + 8u + static_cast<std::uint32_t>(who) * 4u);
         const int icons = std::min(kMostIcons, static_cast<int>(msa::read32(at(kCount, who)) - std::min(tallied, msa::read32(at(kCount, who)))));
+        // With the weapons' box beside them, many go closer together.
+        const int apart = msa::weapon_slots_on() && icons * icon.width > kIconsBesideBox ? (kIconsBesideBox - icon.width) / (icons - 1) : icon.width;
         for (int i = 0; i < icons; ++i) {
-            const int x = who == 0 ? g_hud_left + i * icon.width : kWidth - g_hud_left - (i + 1) * icon.width;
+            const int x = who == 0 ? g_hud_left + i * apart : kWidth - g_hud_left - icon.width - i * apart;
             put(icon, x, kHeight - g_hud_down - icon.height - over_credits);
         }
     }
@@ -748,7 +879,20 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
 }
 
 int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
-    if (index > 0) return g_next_painter ? g_next_painter(index - 1, y, span) : 0;
+    if (index > g_digit_count) return g_next_painter ? g_next_painter(index - 1 - g_digit_count, y, span) : 0;
+    if (index > 0) {
+        const Digit& digit = g_digits[index - 1];
+        int dx = 0, dy = 0;
+        msa::between_shift(&dx, &dy);
+        const int line = y - digit.top - dy;
+        if (line < 0 || line >= kGlyph) return 1;
+        span->pixels = digit.pixels + line * kGlyph;
+        span->x = digit.left + dx;
+        span->width = kGlyph;
+        span->key = kNumbersKey;
+        span->levels = g_faded ? g_fade_levels : nullptr;
+        return 1;
+    }
     const int row = y + gba::g_ws_native_view_top;
     if (row < 0 || row >= kHeight || !g_row_used[row]) return 1;
     span->pixels = g_overlay[row];
@@ -760,11 +904,17 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
 }
 
 void install() {
+    g_log = std::getenv("MSA_SCORE_LOG") != nullptr;
     msa::ArtPicture probe{};
     g_on = msa::feature_on("view") && msa::art_picture("white", 0, &probe) && msa::art_picture("timer", 0, &probe);
     std::fprintf(stderr, "[msa] score: %s\n", g_on ? "on" : "off: it needs the view and the sheet of letters with its white font and the timer's digits");
     if (!g_on) return;
+    read_thin_digits();
     msa::before(kMakeHit, hit_made);
+    msa::before(kItemGiven, item_given);
+    msa::before(kSortedToOamBuffer, numbers_step);
+    msa::before(kBufferToOam, numbers_shown);
+    msa::before(kSendPalettes, palettes_sent);
     msa::before(kDamage, damage);
     msa::before(kThanks, thanked);
     msa::before(kPrisonerSaved, prisoner_saved);

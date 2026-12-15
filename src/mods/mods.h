@@ -204,6 +204,10 @@ bool play_sound(const char* name, bool cut = false, int gain = 100);
 void stop_sound(const char* name);
 // Whether play_sound would play it: game_sounds on and the sound there.
 bool has_sound(const char* name);
+// Two weapons carried at once, a button to change and one thrown as an item: the second one's buttons in its step, which the throw adds to, and whether its switch button is down.
+// From weapon_slots.cpp.
+void second_weapon_buttons(std::uint32_t* held, std::uint32_t* fresh, bool switch_down);
+bool weapon_slots_on();
 // Points and prisoners, as the arcade has them. From score.cpp.
 void score_continue(int who);
 // Its score back to 0, for one out of the game as its countdown ran out. From score.cpp.

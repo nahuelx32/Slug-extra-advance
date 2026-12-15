@@ -258,6 +258,14 @@ What they asked for at first:
 
 What is known so far: what makes a hit is `0x0805D948` and `0x0805DB08`, with the attacker and the record of its class (`CLAUDE.md`, "What hits"), so who made the hit can be followed to a soldier by what made it. A prisoner is type 0xBF (`CLAUDE.md`, "Prisoners"). The mission's end is the level manager's states from `0x08009404` (`CLAUDE.md`, "The mission's end").
 
+### 18. Metal Slug 6 and 7's system
+
+Asked for by the player on 2026-12-15, as a game mode beside ARCADE, with a video of Metal Slug XX and a description of Metal Slug 6's rules.
+
+- Two weapons carried, a button to change and the throw: done that day (`CHANGELOG.md`, "Two weapons at once"), not played yet.
+- What each character can do: the player has ideas for it and will say them.
+- The rest of what the player gave, not asked for yet: the gauge that fills with kills and multiplies points by 2 up to 16 (Rush Blaster), coins, the big weapons' 1.5 times the damage, and a hit with the weapon by fire and grenade together.
+
 ## Suggested order
 
 The player's order, on 2026-11-04: lives and continues (6, 7), then the menu (10, with 8), sound effects little by little, and the music last. Scenery and Neo Geo sprites go on along the way, as the player has time. What follows was the first estimate.

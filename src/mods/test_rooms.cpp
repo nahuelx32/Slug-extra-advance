@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace {
 
@@ -181,7 +182,11 @@ void keep_things(std::uint32_t step) {
             continue;
         }
         if (word != 0u && static_cast<std::int16_t>(static_cast<std::uint16_t>(step - (word & 0xFFFFu))) < 0) continue;
-        const std::uint32_t actor = thing.vehicle ? spawn(thing.kind, thing.x, kFloorY) : drop_item(thing.kind, thing.x);
+        // MSA_ROOM_ITEM=n drops items of kind n of 0x083E0B1C in place of all the weapons, 24 to 28 being the food, or with n+ the kinds from n on.
+        static const char* const asked = std::getenv("MSA_ROOM_ITEM");
+        std::uint32_t kind = thing.kind;
+        if (asked != nullptr && !thing.vehicle) kind = static_cast<std::uint32_t>(std::atoi(asked)) + (asked[std::strlen(asked) - 1u] == '+' ? thing.kind - 1u : 0u);
+        const std::uint32_t actor = thing.vehicle ? spawn(thing.kind, thing.x, kFloorY) : drop_item(kind, thing.x);
         if (actor != 0u) msa::write32(where, actor);
         if (actor != 0u && thing.vehicle) msa::write32(kVariants + index * 4u, actor);
     }
