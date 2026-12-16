@@ -1,0 +1,149 @@
+# Replacing sprites, batch by batch
+
+How an enemy of the GBA gets the art the player brings, what was decided along the way, what is done and what is left. The details of each one, with
+addresses, are in `CLAUDE.md`; who made each sheet, in `CREDITS.md`; what changed for whoever plays, in `CHANGELOG.md`.
+
+The rule of all of it: **only the picture changes**. How an enemy moves, when it fires, what it hits, its life and how long each thing takes stay the
+game's. A feature that changes more than that, as the Japanese soldiers that come by each, is one apart, with its own switch.
+
+## What the player brings
+
+- A sheet in `art/sprites`, PNG with a transparent back, or a flat one, at its own size and not scaled. Titles over the rows help a lot, and so does the
+  word UNUSED where it applies: they are read first.
+- If there is one, the GBA's rip of the same enemy or a video or GIF of the arcade, to compare. The GBA's own frames also come out of the ROM.
+- Whose it is, for `CREDITS.md`, above all if the sheet asks for it.
+- In the chat: whose colors it keeps (the sheet's, or those in `palettes.txt`), which death goes for which weapon if it is not the usual, and anything
+  in the sheet that should not be used.
+
+## What is decided already, for any new enemy
+
+These are the player's words, or were proposed and played. They hold unless the player says other for one enemy.
+
+- **Time.** Each frame of a death or of blood lasts 2 of the game's steps, a frame and a frozen one. A living enemy's animation lasts what the game's
+  does, with the new frames spread over it.
+- **Deaths by weapon**, as the game tells them apart (`msa::death_kind`):
+
+| `DeathKind` | What killed it | Uniformed soldiers | Japanese soldiers and natives | Bats |
+|---|---|---|---|---|
+| 0 `Shot` | Pistol, machine gun, laser, the plane's gun | One of 4 falls at random, blood ahead of the chest | Fall, with blood | Falls, the game's |
+| 1 `Knife` | Knife, and melee with a card | In the air one, on the ground one of 2; blood from the chest with one, the jet out of the neck with the other | Fall with the jet, or (natives) comes apart | Comes apart |
+| 2 `Pierced` | A tank's shell going through | The knife's, with no blood | Comes apart | Comes apart |
+| 3 `Thrown` | Run over by a vehicle | Thrown back | Falls back, thrown | Comes apart |
+| 4 `Blown` | Grenades, rockets, iron lizard, missiles | Burned through the air, and on landing | Comes apart | Comes apart |
+| 5 `Burn` | Flame shot, fire bomb | Runs in flames, then falls | Runs in flames and falls, or (Japanese) burns to ashes | Burns, the game's |
+| 6 `Vanish` | A tank's shell blowing up | Only the big blood | Comes apart | Comes apart |
+| 7 `Blasted` | Shotgun | Comes apart, with the big blood | Comes apart | Comes apart |
+
+- **In the air** it plays the frames of falling, waits at the last of them, and has those on the ground only once it touches it.
+- **Blood.** `sangre.png` is everyone's. A death whose frames have blood drawn keeps its own, and one with none gets the common one: the bullets' splash,
+  or the jet, up and ahead out of the neck. It never shows twice.
+- **Bodies** lie for 20 steps and blink for 12. What comes apart leaves none.
+- **Screams**, in place of the game's cry and one at a time: `grito fuego` for fire, `scream artilleria pesada` for a vehicle, a tank's shell and the
+  shotgun, and the game's own for bullets and the knife. Grenades and rockets have the fire's with uniformed soldiers, who burn, and the other one with
+  those that come apart. `scream 01`, at random by bullets and the knife, is only the soldiers'. All at 20 percent, to sit at the game's level. The
+  bats have none.
+- **Facing.** It keeps the way it looked, and what throws it does so towards its back.
+- **Colors.** With the player's palette, the pixels are kept as entries of it, so a later change of `palettes.txt` reaches them (soldiers, natives). If
+  not, the sheet's own (Japanese soldiers, bats), and what the sheet lacks is the ROM's frame in the sheet's colors.
+- **Off** it is the game's again at once: each enemy has its row in the options' VIDEO and its line in `settings.ini`.
+
+## Done
+
+| Enemy | Types | Sheet | Code and tool | Feature |
+|---|---|---|---|---|
+| Uniformed soldiers, only their deaths and blood | 0x0B to 0x31, all 0x0C as they die | `muertes soldado/`, `sangre.png` | `soldier_deaths` | `soldier_deaths` |
+| Japanese soldiers | 0x36 to 0x3A | `soldado japones nuevo.png` | `japanese` | `japanese_art`, and `more_japanese` for the extra ones |
+| Natives with feathers | 0x71 to 0x73 | `nativos expandido.png` | `natives` | `native_art` |
+| Bats | 0x32 to 0x35, 0xD2 | `murcielago nuevas.png` | `bats` | `bat_art` |
+| Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
+
+Other art in place of the game's that is no enemy: explosions (`explosiones.png`, `paleta alternativa explosion.png`, `firebomb.png`), the flame shot's
+clouds, the player's deaths and coming back, the items, the first boat and the ends of Mission 3's train. See `CLAUDE.md`, "Sprites drawn from pictures".
+
+## Left, as the ROM has them
+
+From `tools/enemy_frames.py --all`, which draws each one to `art/enemies/type_XX.png` and lists where it comes in `type_XX.txt`. Names are by their
+looks, and some of those that fall in "Where" are asked for by a script and not seen in play.
+
+| Set | What it is | Frames | Palette | Where |
+|---|---|---|---|---|
+| 0B | Plain soldier, alive (types 0B to 15) | 151 | 006 to 009 | Everywhere |
+| 16 | Mortar soldier | 21 | 014 | Missions 1, 3, 4, 5 |
+| 17 | Rifle soldier | 62 | 015 | Missions 1, 4, 5 |
+| 1A | Bazooka soldier, and the one on a parachute (1A to 2C) | 122 | 00A | Missions 3, 4, 5 |
+| 2D | Soldier with a shield | 48 | 00D | Missions 3, 4, 5 |
+| 3D | Soldier on a motorbike | 20 | 020 | Mission 5, Dungeon |
+| 08 | Diver with a torpedo | 20 | 021 | Missions 2 to 5 |
+| 09 | Soldier in the water, with a tube | 34 | 016 | Missions 3, 4 |
+| 42 | Green tank | 24 | 017 | Missions 1, 2, 4, 5 |
+| 4F | Gray tank with a cannon, and its crew | 60 | 01A | Missions 2, 4, 5, Dungeon |
+| 4E | Tall tank with a cannon | 55 | 018 | Missions 1 to 5 |
+| 4D | Helicopter with bombs | 29 | 01D | Missions 1, 2 |
+| 55 | Small helicopter | 40 | 01C | Missions 1, 2, 4, 5 |
+| 3B | Plane | 21 | 01E | Mission 5 |
+| 74 | Missile launcher | 4 | 022 | Missions 4, 5, Dungeon |
+| C6 | Maggots and their gas | 66 | 1AA | Mission 3, Dungeon |
+| CE | Gas out of the ground | 22 | 1B8 | Mission 3 |
+| C9 | What hangs in Mission 2's swamp | 52 | 1AC | Mission 2 part 1 |
+| CB | Cannon's shots | 7 | 1B3 | Mission 2 part 0 |
+| 75 | Allen | 107 | 025 | Mission 5 part 15 |
+| 76 to 7A | The bosses of Missions 1 to 5. The last three are also layers of the map | 69, 50, 83, 68, 127 | 13D, 141, 143, 148, 14B | Each one's |
+| 5C, 66 | Prisoners, the old ones and the recruits | 95, 80 | 139, 1A9 | Everywhere |
+
+Not to be done: what is only in the level under water, Mission 3 part 6 and Mission 4 part 5, as the game does not use it (the player's word,
+2026-12-16). That is the floating mine with an eye (CD) and the squid (CC), and the yellow submarine (07), which no level asks for. The diver and the
+soldier in the water are not among them: they come in Mission 3 part 9, Mission 4 part 0 and others.
+
+Not found in any level's script, so they may be unused, or made by something else: a hut with soldiers (CA), a hanging lamp or camera (C8), and frames
+among Allen's of a man with a red shirt.
+
+## How it is done
+
+1. **Know the game's one.** `python -I tools/enemy_frames.py 0x71` for its frames, numbered, its animations, its palette and its parts. Two frames with
+   one wait are drawn together, the first in front: that is how a native holds an axe.
+2. **Match the sheet.** The same with `--sheet "art/sprites/X.png"`: which picture is which frame, by shape. Those at 0.97 or more are the GBA's own, as
+   rips and edits start from the same art, and say where they go from the enemy's place. The rest go by those around them, or by likeness.
+3. **The tool**, `tools/X.py`, after `tools/bats.py`, the shortest, or `tools/natives.py`, with a palette and things in the hand. It writes `build/X.bin`
+   (`japanese.write`): the pictures, which ones go for each wait of each animation, and the sets that play by themselves. `--preview` draws each row on
+   the enemy's place: look at it before building.
+4. **Where it dies.** In its code, the start of the state that the dead bit (`+0xBC`, 0x80) leads to, best at a function's start, with the actor in r0.
+   `tools/ana.py dis` from its first states, and what calls `0x0805E654`, its test for a hit, lead there.
+5. **The feature**, `src/mods/X.cpp`, after `src/mods/bats.cpp`: `load_sheet`, `install_sheets`, an `actor_art` that answers for its types while their state
+   is in their code, and a `before` on its death that picks one by `msa::death_kind` and calls `sheet_death` (`enemy_sheets.h`).
+6. **The rest of it**: the tool in `tools/build.py` and `play_320x224.cmd`, a row in `g_rows` of `interface.cpp`, a line in `settings.ini`, `CREDITS.md`,
+   `CHANGELOG.md`, a section in `CLAUDE.md`, and the tables here.
+
+### What went wrong before
+
+- The places: by each frame's own middle a burning one shook, as the fire hides now one side and now the other. By the frame before it, it does not.
+- Frames a column apart were cut as one: set `soldier_deaths.JOIN_GAP` to 0 for sheets packed that tight, and check the count of each row.
+- A frame showing as the GBA's for an instant: its animation has a command of sound or the like before the wait, so a wait has more than one place.
+  `natives.waits` gives them all. `MSA_NATIVES_LOG=1` and the like print what has no picture.
+- The game's actor is still there after a death that comes apart, and showed again. `sheet_death_of` says so until it goes.
+- A body 8 rows over the floor: the map has ceilings right over floors. `msa::map_solid` and not `map_flags_at`.
+- Types share code and change as they run: a soldier of any type is 0x0C once dead. Go by the state too.
+- What an enemy throws is often an actor of its same type, as the natives' torch. Leave its states out.
+- Looking through the scripts by their sections misses some levels: go over all the bytes, as `enemy_frames.py` does.
+
+## Trying it, with no window
+
+The test room with one kind of enemy, at a height over its floor, against weapon n of `0x0807ED5C` (0 pistol, 2 shotgun, 3 rockets, 4 flame shot, 5 machine
+gun, 13 iron lizard). From a blank save, with a copy of the settings, and with MSYS2's libraries in the PATH:
+
+```bash
+export PATH="/c/msys64/mingw64/bin:$PATH"
+MSA_WARP=room:3 MSA_ROOM_ENEMY=0xD2:14 MSA_ROOM_CROWD=3 MSA_ROOM_WEAPON=2 MSA_SETTINGS=<copy> MSA_RECORDS=<temp> GBARECOMP_DIAGNOSTICS=0 GBARECOMP_SELFHEAL_RECOMPILE=0 build/MetalSlugAdvanceRecomp.exe --config game.toml --save-path <temp .sav> --tcp 19870
+python -I tools/dbg.py 19870 logs/shots run:820 tap:START run:90 tap:START run:120 tap:A run:60 tap:A run:60 tap:A run:60 tap:A run:400 tap:A run:60 shot:before hold:B:4 run:8 shot:a run:8 shot:b run:16 shot:c quit
+```
+
+Seen to work as it is, with a bat and the knife: whatever is within reach gets that. To fire at it instead, `hold:LEFT:16 hold:RIGHT:2` before
+`hold:B:4`.
+
+Then, for each new enemy:
+
+- [ ] Standing, moving and attacking, both ways, beside the game's with the feature off.
+- [ ] A death by each kind of the table, on the ground and in the air, in pictures one after the other.
+- [ ] Its shadow, the blood, and the scream in `MSA_SOUND_LOG=1`.
+- [ ] Every part it is in, 6,000 frames of walking and firing at random on the windowed path (`SDL_VIDEODRIVER=dummy`), with no failure.
+- [ ] Off from the options in the middle of a level, and on again.
+- [ ] The player plays it. Until then the changelog says so.
