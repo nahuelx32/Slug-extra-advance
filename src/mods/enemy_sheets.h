@@ -52,6 +52,8 @@ struct SheetDeath {
 };
 // The actor's frames are left out from here on, also once the death is over and until the game's actor goes, and the death goes on where it was. Once for each actor.
 void sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& death);
+// A set played once where it is, in the world, over nothing of the game's: smoke. Each of its frames lasts so many steps.
+void sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority, std::uint32_t depth, int steps_a_frame);
 // All of them go, as with a feature turned off.
 void clear_sheet_deaths();
 // Where one that runs in it is asked to, once. The hooks and the painter of the deaths go in with the first.

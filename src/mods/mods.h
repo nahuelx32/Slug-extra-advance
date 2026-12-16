@@ -150,6 +150,8 @@ bool sheet_death_of(std::uint32_t actor);
 void splash_blood(std::uint32_t actor, DeathKind kind, int nearer = 0, int lower = 0);
 // Whether the deaths that the GBA does not have are on, for whoever has some: the modes' rule, "Arcade deaths". Also from soldier_deaths.cpp.
 bool new_deaths();
+// Whether enemies do what they do in the arcade and not on the GBA, the modes' rule "Arcade enemies". From shields.cpp.
+bool arcade_enemies();
 // In the air battle, what the first one brings is a plane if it was nothing.
 void first_needs_a_plane();
 void second_by_parachute();

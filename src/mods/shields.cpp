@@ -2,7 +2,7 @@
 // build/shields.bin, and what they can do with its frames. See CLAUDE.md, "The soldiers with a shield".
 //
 // shield_art: only pictures, the arcade's animations in the game's time, the fire of the gun and the shield that flies off.
-// shield_moves: the game has the code for one that holds his shield up, with the player over him, or low, with the player under him, and lets the player
+// arcade_enemies: the game has the code for one that holds his shield up, with the player over him, or low, with the player under him, and lets the player
 // stand on it, by a bit of his data that nothing sets. What it lacks is its animations, which all say the standing one, and the shot: the two functions
 // that make it are there, and nobody calls them. This sets the bit, gives each state its animation and makes the shot. And he jumps up a step that stops
 // him, or to a floor over him where the player is, which is this port's. It needs the sheet, as the game has no frames for it.
@@ -72,7 +72,7 @@ Script g_scripts[kScripts] = {{"tilt", false, false, false, 2}, {"raise", false,
 std::uint32_t g_boxes[kOverhead] = {}, g_box_up = 0u, g_box_low = 0u, g_reach_up = 0u, g_reach_down = 0u;
 
 msa::Sheet g_sheet;
-bool g_art = true, g_moves = true, g_loaded = false, g_written = false, g_log = false;
+bool g_art = true, g_moves = false, g_loaded = false, g_written = false, g_log = false;
 
 int s16(std::uint32_t address) { return static_cast<std::int16_t>(msa::read16(address)); }
 
@@ -548,4 +548,6 @@ void moves_changed(bool on) { g_moves = on; }
 }  // namespace
 
 MSA_LIVE_FEATURE(shield_art, "shield_art", nullptr, art_install, frame, art_changed);
-MSA_LIVE_FEATURE(shield_moves, "shield_moves", nullptr, moves_install, nullptr, moves_changed);
+bool msa::arcade_enemies() { return g_moves; }
+
+MSA_LIVE_FEATURE(arcade_enemies, "arcade_enemies", nullptr, moves_install, nullptr, moves_changed);

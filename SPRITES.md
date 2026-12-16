@@ -49,7 +49,8 @@ These are the player's words, or were proposed and played. They hold unless the 
 - **Where its options go** (the player's rule of 2026-12-16). What only gives more frames to what the game already does: a row in VIDEO. What is new, as a
   death or a move the GBA does not have, or changes how it plays: with the modes, on in ARCADE and MS6-MS7 and off in ORIGINAL (`kPresets` and
   `kRulesShown` in `interface.cpp`, and a row in GAMEPLAY). New deaths ask `msa::new_deaths()`, which is `Arcade deaths`, and have no option of their own.
-  The modes' screen is full at 13 rules: one more needs it to scroll.
+  What an enemy does, or smoke and the like that the GBA lacks, asks `msa::arcade_enemies()`, which is `Arcade enemies`. One rule for each of those two,
+  as the modes' screen is full at 13: one more needs it to scroll.
 
 ## Done
 
@@ -59,7 +60,8 @@ These are the player's words, or were proposed and played. They hold unless the 
 | Japanese soldiers | 0x36 to 0x3A | `soldado japones nuevo.png` | `japanese` | `japanese_art`, and `more_japanese` for the extra ones |
 | Natives with feathers | 0x71 to 0x73 | `nativos expandido.png` | `natives` | `native_art` |
 | Bats | 0x32 to 0x35, 0xD2 | `murcielago nuevas.png` | `bats` | `bat_art` |
-| Soldiers with a shield | 0x2D to 0x2F | `soldados/soldado escudo.png` | `shields` | `shield_art`, and `shield_moves` for what they do |
+| Soldiers with a shield | 0x2D to 0x2F | `soldados/soldado escudo.png` | `shields` | `shield_art`, and `arcade_enemies` for what they do |
+| Mortar soldier, his shell and smoke | 0x16 | `soldados/soldado mortar.png` | `mortar` | `mortar_art`, and `arcade_enemies` for the shell's trail |
 | Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
 
 Other art in place of the game's that is no enemy: explosions (`explosiones.png`, `paleta alternativa explosion.png`, `firebomb.png`), the flame shot's
@@ -73,7 +75,6 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 | Set | What it is | Frames | Palette | Where |
 |---|---|---|---|---|
 | 0B | Plain soldier, alive (types 0B to 15) | 151 | 006 to 009 | Everywhere |
-| 16 | Mortar soldier | 21 | 014 | Missions 1, 3, 4, 5 |
 | 17 | Rifle soldier | 62 | 015 | Missions 1, 4, 5 |
 | 1A | Bazooka soldier, and the one on a parachute (1A to 2C) | 122 | 00A | Missions 3, 4, 5 |
 | 3D | Soldier on a motorbike | 20 | 020 | Mission 5, Dungeon |
@@ -121,7 +122,7 @@ among Allen's of a man with a red shirt.
 
 As the soldier with a shield, whose sheet has him firing up and down. Before making them, look at his code for them: the game had all the states, with no
 animations and a flag that nothing sets. What to look for is states that ask for animation 0 and functions that nobody calls (`tools/ana.py callers`).
-What changes how an enemy acts goes in a feature of its own, among the modes' rules.
+What changes how an enemy acts goes with `msa::arcade_enemies()`.
 A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has how.
 
 ### What went wrong before
@@ -138,6 +139,8 @@ A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has 
 - Some soldiers die by states of their own, and the common blood missed them. Try every kind with `MSA_ROOM_ENEMY` and `MSA_DEATH_LOG=1`, and compare the
   deadly hits with the deaths that start.
 - Colors: `0x4000` alone does not tell an entry of a palette, as a color with much blue has that bit too.
+- What the GBA turns by itself, as a shell, has its angle in its animation's record, `+0x1F`. A sheet has it drawn at each: find which is which by turning the
+  ROM's frame (`mortar.cpp`).
 - Types share code and change as they run: a soldier of any type is 0x0C once dead, and then the type's own place counts down from 60 (states
   0x0805BB61 and 0x0805BB89), through every number under that. Go by the state too.
 - What an enemy throws is often an actor of its same type, as the natives' torch. Leave its states out.

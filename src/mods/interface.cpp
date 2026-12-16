@@ -848,7 +848,7 @@ constexpr Preset kPresets[] = {
     {"features.arcade_tanks", 1, 0, 1},
     {"features.soldier_abilities", 0, 0, 1},
     {"features.more_japanese", 1, 0, 1},
-    {"features.shield_moves", 1, 0, 1},
+    {"features.arcade_enemies", 1, 0, 1},
     {"features.soldier_deaths", 1, 0, 1},
 };
 // The game's difficulty: a byte of the file in play, 0 for Normal, which File Select's Difficulty writes (0x08007A5C) and the game saves and loads with the file. At each
@@ -923,7 +923,7 @@ Row g_rows[] = {
     {"Without cards", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "The cards give no ammo, power, armor or other tanks, as the arcade has none. They are still kept."},
     {"Tanks by mission", "features.arcade_tanks", Kind::OnOff, When::Now, 0, 1, 1, "Red in Mission 2, walker in 3, black in 4, either in 5. With two players, two of them."},
     {"More Japanese", "features.more_japanese", Kind::OnOff, When::Now, 0, 1, 1, "One more by each in Mission 2 and the Dungeon, that does not blow up. Strong weapons and fire stop the fuse."},
-    {"Shield tactics", "features.shield_moves", Kind::OnOff, When::Now, 0, 1, 1, "Shield soldiers follow your jumps, fire up and down, hold you on their shield, and jump. Needs Shield soldiers."},
+    {"Arcade enemies", "features.arcade_enemies", Kind::OnOff, When::Now, 0, 1, 1, "Shield soldiers follow your jumps and fire up and down. Mortar shells leave smoke."},
     {"Arcade deaths", "features.soldier_deaths", Kind::OnOff, When::Now, 0, 1, 1, "Soldiers, natives and bats die by what killed them, with the arcade's blood and deaths."},
     {"Soldier abilities", "features.soldier_abilities", Kind::OnOff, When::Now, 0, 1, 1, "Walter takes a hit and has strong grenades. Tyra has fire bombs, and hits harder up close."},
     {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
@@ -943,6 +943,7 @@ Row g_rows[] = {
     {"Japanese soldiers", "features.japanese_art", Kind::OnOff, When::Now, 0, 1, 1, "The swordsmen of Mission 2 and the Dungeon with all of the arcade's animations, from the picture in art/sprites."},
     {"Natives", "features.native_art", Kind::OnOff, When::Now, 0, 1, 1, "The natives of Mission 3 and the Dungeon with more frames, from Yossho's sprites."},
     {"Bats", "features.bat_art", Kind::OnOff, When::Now, 0, 1, 1, "The bats of Mission 3 with smoother wings."},
+    {"Mortar soldiers", "features.mortar_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a mortar, their shells and their smoke with the arcade's animations."},
     {"Shield soldiers", "features.shield_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a shield with the arcade's animations."},
     {"Shadows", "features.shadows", Kind::OnOff, When::Now, 0, 1, 1, "A shadow on the ground under soldiers, enemies and vehicles, as the sun at noon, whatever their height."},
     {"Frame rate", kFrameRateKey, Kind::Number, When::Now, 0, 1000, 0, "ORIGINAL as the GBA. Higher: moves drawn between the game's steps, that many a second, up to the screen's."},
@@ -1716,7 +1717,7 @@ constexpr RuleShown kRulesShown[] = {
     {"Harder bosses", "features.arcade_difficulty"}, {"Soldier Select", "arcade.soldier_select"}, {"Without cards", "features.no_cards"},
     {"Tanks by mission", "features.arcade_tanks"},   {"Two weapons", "features.weapon_slots"},    {"Rush Blaster", "features.rush_blaster"},
     {"Abilities", "features.soldier_abilities"},     {"More Japanese", "features.more_japanese"},
-    {"Shield tactics", "features.shield_moves"},     {"Arcade deaths", "features.soldier_deaths"},
+    {"Arcade enemies", "features.arcade_enemies"},     {"Arcade deaths", "features.soldier_deaths"},
 };
 constexpr int kModesTitleY = 10, kModesTop = 34, kModesHeight = 132, kModesLeft = 10, kModesWidth = 106, kRulesLeft = 122, kRulesWidth = 188;
 constexpr int kModesFirst = 50, kModesApart = 26, kRulesFirst = 44, kRulesApart = 9, kModesHelpY = 172;

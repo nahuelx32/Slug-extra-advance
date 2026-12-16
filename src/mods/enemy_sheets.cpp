@@ -18,7 +18,8 @@ constexpr std::uint32_t kRecordLeft = 0x18u, kIsDead = 0x80u, kOnGround = 0x80u,
 
 // A death, in 16ths of a pixel a step with Y up, as soldier_deaths.cpp has them.
 constexpr int kUnit = 16, kGravity = 9, kFallMost = -6 * kUnit, kThrownSide = 34, kThrownUp = 72, kBurnSpeed = 20, kBurnSteps = 40;
-constexpr int kFeetCanClimb = 6, kFeetCanDrop = 10, kHoldSteps = 20, kBlinkSteps = 12, kStepsAFrame = 2, kMostDeaths = 48;
+constexpr int kFeetCanClimb = 6, kFeetCanDrop = 10, kHoldSteps = 20, kBlinkSteps = 12, kStepsAFrame = 2;
+constexpr int kMostDeaths = 128, kMostEffects = 80;  // Of all of them, how many there may be for smoke to add one more.
 constexpr int kScreamGain = 20;  // As soldier_deaths.cpp has it.
 
 struct Death {
@@ -26,8 +27,8 @@ struct Death {
     const msa::Sheet* sheet = nullptr;
     const std::vector<std::uint32_t>* set = nullptr;
     const std::vector<std::uint32_t>* then = nullptr;
-    int frame = 0, steps = 0, held = 0, lies = 0, x = 0, y = 0, vx = 0, vy = 0;
-    bool mirrored = false, airborne = false, runs = false, stays = true, silent = false, shades = true, floats = false, done = false;
+    int frame = 0, steps = 0, held = 0, lies = 0, pace = kStepsAFrame, x = 0, y = 0, vx = 0, vy = 0;
+    bool mirrored = false, airborne = false, runs = false, stays = true, smoke = false, silent = false, shades = true, floats = false, done = false;
     int priority = 1;
     std::uint32_t depth = 0u;
 };
@@ -92,7 +93,7 @@ void fly(Death& death) {
 }
 
 void step(Death& death) {
-    const bool turn = ++death.steps % kStepsAFrame == 0;
+    const bool turn = ++death.steps % death.pace == 0;
     const int last = static_cast<int>(death.set->size()) - 1;
     if (death.airborne && !death.floats) fly(death);
     if (death.then != nullptr) {
@@ -136,7 +137,7 @@ void sorted_to_oam_buffer(std::uint32_t) {
         if (!seen(death)) continue;
         const msa::SheetCel& cel = cel_of(death);
         g_built[g_built_count++] = {&cel, death.x / kUnit - camera_x + left_of(cel, death.mirrored), 160 - (death.y / kUnit - camera_y) + cel.top,
-                                    death.priority * 256 + std::min(msa::sprites_in_front(static_cast<int>(death.depth)), 127), death.mirrored};
+                                    death.priority * 256 + std::min(msa::sprites_in_front(static_cast<int>(death.depth)), 127) + (death.smoke ? 1 : 0), death.mirrored};
     }
 }
 
@@ -312,6 +313,22 @@ void msa::sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& how) 
         death.silent = true;
     }
     g_deaths.push_back(death);
+}
+
+void msa::sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority, std::uint32_t depth, int steps_a_frame) {
+    if (static_cast<int>(g_deaths.size()) >= kMostEffects) return;
+    color(sheet);
+    Death effect;
+    effect.sheet = &sheet;
+    effect.set = &sheet.sets.at(set);
+    effect.x = x * kUnit;
+    effect.y = y * kUnit;
+    effect.priority = priority;
+    effect.depth = depth;
+    effect.pace = steps_a_frame;
+    effect.smoke = true;  // Behind what else is drawn from pictures with as many sprites in front.
+    effect.stays = effect.shades = false;
+    g_deaths.push_back(effect);
 }
 
 bool msa::sheet_death_of(std::uint32_t actor) {

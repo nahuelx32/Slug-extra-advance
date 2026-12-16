@@ -34,6 +34,16 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-16
 
+### The soldier with a mortar with the arcade's animations
+
+- With the frames of `soldado mortar.png`: four to breathe in place of three, fourteen to fire in place of ten, with the shell raised over the tube before it goes in, and four to turn, the last one from ahead, in place of two. The ring of smoke at the mouth has eight frames in place of five and its own colors.
+- The shell, and the tube that flies off as he dies, are drawn at each angle. The GBA turned one picture of each, and its points broke.
+- The shell leaves a trail of smoke, as in the arcade, behind soldiers and explosions. How close its puffs are is by eye.
+- `Mortar soldiers`, in VIDEO, turns the pictures on and off. The trail is new, so by the player's rule it goes with the modes: `Shield tactics` is now `Arcade enemies`, for this and for what the soldier with a shield does, on in ARCADE and MS6-MS7 and off in ORIGINAL. One for all of them, as the modes' screen has no room for a rule by each enemy. In `settings.ini` its line is `arcade_enemies`, where it was `shield_moves`.
+- He moves, fires and dies as before, step by step the same with it on and off. His deaths and blood are those of all the soldiers.
+- Why: the player's sheets, one at a time.
+- Measured: in the test room, both ways, beside the game's own, and 18 parts of 6,000 frames with no failure. Not played yet.
+
 ### Blood that came again where a soldier had died
 
 - A soldier's blood showed up to three more times, in the two seconds after his body was gone, in the same place.

@@ -138,7 +138,7 @@ constexpr int kMostShown = kMostDeaths * 2;
 Shown g_built[kMostShown], g_shown[kMostShown];
 int g_built_count = 0, g_shown_count = 0;
 
-bool g_on = true, g_loaded = false, g_log = false, g_faded = false;
+bool g_on = false, g_loaded = false, g_log = false, g_faded = false;
 std::uint16_t g_levels[3][32];
 std::uint32_t g_last_step = 0xFFFFFFFFu, g_frame = 0u;
 int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;
