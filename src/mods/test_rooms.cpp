@@ -142,6 +142,14 @@ std::uint32_t spawn(std::uint32_t type, int x, int y) {
         const std::uint32_t length = msa::read8(record + 1u);
         for (std::uint32_t at = 10u; at + 1u < length; at += 2u) write16(data + at - 10u, msa::read16(record + at));
     }
+    // MSA_ROOM_WORDS=a,b,... in place of the first words of its record, for a kind that does other things by them.
+    static const char* const words = std::getenv("MSA_ROOM_WORDS");
+    const char* next = words;
+    for (std::uint32_t at = 0u; next != nullptr && *next != '\0' && at < 16u; at += 2u) {
+        write16(data + at, static_cast<std::uint32_t>(std::strtoul(next, nullptr, 0)));
+        next = std::strchr(next, ',');
+        if (next != nullptr) ++next;
+    }
     return actor;
 }
 

@@ -34,6 +34,16 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-16
 
+### The soldiers with a rifle with the arcade's animations
+
+- With Gussprint's sheet, `soldado con rifle.png`: 12 frames to run in place of 6, 7 to turn in place of 2, two to stop, the whole way down to a knee, and the bolt worked after each shot, with the shell flying off. When he loads he puts the rounds in, hits the butt and works the bolt: 21 frames, where the GBA went back and forth between a few.
+- The fire of his shot is the arcade's, twice as large, with a ring of smoke of five frames. The rifle that flies off as he dies is drawn at each angle.
+- He cheers with the rifle overhead when nobody is left, until somebody comes back. That is new, so it goes with `Arcade enemies`.
+- `Rifle soldiers`, in VIDEO, turns the pictures on and off. He moves, fires and dies as before, step by step the same with it on and off.
+- The game also has one that runs to a low step, sits with his back to it while he is fired at, loads there and comes out to shoot. No level uses him. His frames are in, and were only seen by forcing him in a test.
+- Why: the player's sheets, one at a time.
+- Measured: in the test room, standing, on a knee and both ways, beside the game's own, and 12 parts of 6,000 frames with no failure. Not played yet.
+
 ### Coins and dead enemies that stayed in the air
 
 - In Mission 3 the coins of Rush Blaster lay in the air, 88 over the ground, on a ceiling that is not seen: it only stops who goes up from under it. They now fall to the real floor, also on slopes. 18 levels have such ceilings.

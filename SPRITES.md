@@ -62,6 +62,7 @@ These are the player's words, or were proposed and played. They hold unless the 
 | Bats | 0x32 to 0x35, 0xD2 | `murcielago nuevas.png` | `bats` | `bat_art` |
 | Soldiers with a shield | 0x2D to 0x2F | `soldados/soldado escudo.png` | `shields` | `shield_art`, and `arcade_enemies` for what they do |
 | Mortar soldier, his shell and smoke | 0x16 | `soldados/soldado mortar.png` | `mortar` | `mortar_art`, and `arcade_enemies` for the shell's trail |
+| Rifle soldier | 0x17 to 0x19 | `soldados/soldado con rifle.png` | `rifles` | `rifle_art`, and `arcade_enemies` for his cheer |
 | Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
 
 Other art in place of the game's that is no enemy: explosions (`explosiones.png`, `paleta alternativa explosion.png`, `firebomb.png`), the flame shot's
@@ -75,7 +76,6 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 | Set | What it is | Frames | Palette | Where |
 |---|---|---|---|---|
 | 0B | Plain soldier, alive (types 0B to 15) | 151 | 006 to 009 | Everywhere |
-| 17 | Rifle soldier | 62 | 015 | Missions 1, 4, 5 |
 | 1A | Bazooka soldier, and the one on a parachute (1A to 2C) | 122 | 00A | Missions 3, 4, 5 |
 | 3D | Soldier on a motorbike | 20 | 020 | Mission 5, Dungeon |
 | 08 | Diver with a torpedo | 20 | 021 | Missions 2 to 5 |
@@ -160,6 +160,8 @@ python -I tools/dbg.py 19870 logs/shots run:820 tap:START run:90 tap:START run:1
 
 Seen to work as it is, with a bat and the knife: whatever is within reach gets that. To fire at it instead, `hold:LEFT:16 hold:RIGHT:2` before
 `hold:B:4`.
+
+An enemy that does other things by its record's words, as the rifle soldier, who fires standing or on a knee: `MSA_ROOM_WORDS=0,1`.
 
 Then, for each new enemy:
 
