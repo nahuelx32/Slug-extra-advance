@@ -1751,8 +1751,11 @@ std::uint16_t map_flags_at(int x, int y) {
 // nothing else, a row of them over the whole level that keeps the plane from going higher, and the planes above it laid their shadows on the air (the
 // player's bug mark of 2026-12-15). In other levels a row of them lies right over a floor. Of the slopes, 0xDC on, those with that same bit are
 // ceilings too: they go on from 0x02 tiles, and over a slope they hid it from the shadows in the caves of Mission 3 (the mark of 2026-12-16).
+// And the walls that only hold enemies, 0xC8 to 0xCB with 0x81 in the high byte, which nearly all levels have, up to the ceiling: one killed in the air
+// against one stayed up there (the player's mark of 2026-12-16, in Mission 3).
 bool map_holds(int x, int y) {
     const std::uint32_t flags = map_flags_at(x, y), shape = flags & 0xFFu;
+    if ((flags >> 8) == 0x81u && shape >= 0xC8u && shape <= 0xCBu) return false;
     return flags != 0u && shape != 0x02u && !(shape >= 0xDCu && (shape & 0x02u) != 0u);
 }
 

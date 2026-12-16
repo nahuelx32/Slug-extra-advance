@@ -152,6 +152,10 @@ void splash_blood(std::uint32_t actor, DeathKind kind, int nearer = 0, int lower
 bool new_deaths();
 // Whether enemies do what they do in the arcade and not on the GBA, the modes' rule "Arcade enemies". From shields.cpp.
 bool arcade_enemies();
+// If a hit that is coming, at 0x0805DB08, does nothing to its target: the shield of a soldier who holds it up or low, and a native who guards from what
+// comes from ahead, as the game has it. From shields.cpp and natives.cpp.
+bool shield_stops(std::uint32_t attacker, std::uint32_t soldier);
+bool native_guards(std::uint32_t native);
 // In the air battle, what the first one brings is a plane if it was nothing.
 void first_needs_a_plane();
 void second_by_parachute();
@@ -266,7 +270,7 @@ int other_immediate(std::uint32_t pc, std::uint32_t original, std::uint32_t* val
 std::uint32_t spawn_enemy(std::uint32_t type, int x, int y);
 // What the game's map says about a point, with Y growing up: 0 if nothing is there. From view.cpp.
 std::uint16_t map_flags_at(int x, int y);
-// Whether its tile is something to lie or stand on, and not one of the ceilings, which often lie right over a floor. How many rows of the tile the
+// Whether its tile is something to lie or stand on, and not one of the ceilings, which often lie right over a floor, or of the walls only for enemies. How many rows of the tile the
 // ground fills at that column, from its bottom: 8, or less on a slope, and for the upper tile of a steep one less than 0. And both: whether the
 // point is in the ground.
 bool map_holds(int x, int y);

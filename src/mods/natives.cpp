@@ -12,6 +12,7 @@
 namespace {
 
 constexpr std::uint32_t kSteps = 0x03002B00u, kType = 4u, kState = 8u, kAnimation = 0x78u, kDead = 0xBCu, kIsDead = 0x80u;
+constexpr std::uint32_t kFlip = 0x27u, kHitKind = 0xB4u, kHitSide = 0xB5u, kData = 0xCCu, kGuards = 0x28u;
 constexpr std::uint32_t kFirstType = 0x71u, kLastType = 0x73u, kPalette = 0x011u;
 // Its code, up to that of its torches, which are of its type and go as the game has them, and in it its death: the two states a killed one goes to, on
 // the ground and in the air, and from there to the end.
@@ -114,5 +115,16 @@ void install() {
 }
 
 }  // namespace
+
+// 0x08062CFC, each step of theirs: with data+0x28 set, as from when they get ready to jump until they land, a bullet or a blade from ahead does not kill, and the dead bit that
+// 0x0805DB08 has just written is taken off (0x08062DDC). By the kind and the side of the hit, which 0x0805D948 writes first.
+bool msa::native_guards(std::uint32_t native) {
+    if (msa::actor_number(native) < 0 || msa::read16(native + kType) < kFirstType || msa::read16(native + kType) > kLastType) return false;
+    const std::uint32_t state = msa::read32(native + kState), kind = msa::read8(native + kHitKind);
+    if (state < kCodeFirst || state >= kCodeEnd || msa::read8(msa::read32(native + kData) + kGuards) == 0u) return false;
+    if (kind != 2u && kind != 3u && kind != 6u && kind != 15u) return false;
+    const bool to_the_left = (msa::read8(native + kHitSide) & 0x80u) != 0u;
+    return to_the_left == ((msa::read8(native + kFlip) & 1u) != 0u);
+}
 
 MSA_LIVE_FEATURE(native_art, "native_art", nullptr, install, nullptr, changed);

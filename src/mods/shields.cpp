@@ -407,15 +407,18 @@ void shield_step(std::uint32_t) {
 
 // What comes at the shield from its side stops there: a shot's box is tall, and by the side of his the shield is ahead of him, but up or low it is right
 // next to him, and the same shot found both at once. 0x0805DB08(attacker, target), with the damage on the stack at +4.
-void is_hit(std::uint32_t) {
-    const std::uint32_t attacker = g_cpu.R[0], soldier = g_cpu.R[1];
-    if (msa::actor_number(soldier) < 0 || !moves(soldier) || !a_soldier(soldier)) return;
+bool stopped(std::uint32_t attacker, std::uint32_t soldier) {
+    if (msa::actor_number(soldier) < 0 || !moves(soldier) || !a_soldier(soldier)) return false;
     const std::uint32_t function = function_of(soldier);
-    if (function != kRaises && function != kHolds && function != kPutsBack && function != kIsHit) return;
+    if (function != kRaises && function != kHolds && function != kPutsBack && function != kIsHit) return false;
     const int from = s16(msa::read32(attacker + kBody) + kBodyY) - s16(msa::read32(soldier + kBody) + kBodyY);
     const int side = s16(msa::read32(attacker + kBody) + kBodyX) - s16(msa::read32(soldier + kBody) + kBodyX);
     const bool in_front = pose_of(soldier) < kOverhead && (side > 0) == ((msa::read8(soldier + kFlip) & kLooksRight) != 0u);
-    if (aims_up(soldier) ? from > kOverHim || in_front : from < kUnderHim) msa::write32(g_cpu.R[13] + 4u, 0u);
+    return aims_up(soldier) ? from > kOverHim || in_front : from < kUnderHim;
+}
+
+void is_hit(std::uint32_t) {
+    if (stopped(g_cpu.R[0], g_cpu.R[1])) msa::write32(g_cpu.R[13] + 4u, 0u);
 }
 
 // The height of a floor near a place, over a soldier's feet, with room for him and not over what a jump gets to, or 0.
@@ -549,5 +552,6 @@ void moves_changed(bool on) { g_moves = on; }
 
 MSA_LIVE_FEATURE(shield_art, "shield_art", nullptr, art_install, frame, art_changed);
 bool msa::arcade_enemies() { return g_moves; }
+bool msa::shield_stops(std::uint32_t attacker, std::uint32_t soldier) { return stopped(attacker, soldier); }
 
 MSA_LIVE_FEATURE(arcade_enemies, "arcade_enemies", nullptr, moves_install, nullptr, moves_changed);

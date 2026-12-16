@@ -135,7 +135,8 @@ A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has 
 - A frame showing as the GBA's for an instant: its animation has a command of sound or the like before the wait, so a wait has more than one place.
   `natives.waits` gives them all. `MSA_NATIVES_LOG=1` and the like print what has no picture.
 - The game's actor is still there after a death that comes apart, and showed again. `sheet_death_of` says so until it goes.
-- A body 8 rows over the floor: the map has ceilings right over floors. `msa::map_solid` and not `map_flags_at`.
+- A body 8 rows over the floor: the map has ceilings right over floors. `msa::map_solid` and not `map_flags_at`. And
+  one that stayed in the air, by a wall that only holds enemies: it leaves those out too.
 - Some soldiers die by states of their own, and the common blood missed them. Try every kind with `MSA_ROOM_ENEMY` and `MSA_DEATH_LOG=1`, and compare the
   deadly hits with the deaths that start.
 - Colors: `0x4000` alone does not tell an entry of a palette, as a color with much blue has that bit too.

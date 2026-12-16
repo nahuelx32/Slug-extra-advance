@@ -116,10 +116,10 @@ void coins_from(std::uint32_t target, int count) {
 }
 
 // What a place has for a coin to lie on, the map's floor or a ground that moves, its top, if it is not over the coin's way there.
-// Tiles with 0x81 in the high byte are only for others, as the tanks' floor over the soldiers' in the room of Mission 2's boss.
+// Tiles with 0x81 in the high byte are only for others, as the tanks' floor over the soldiers' in the room of Mission 2's boss. And ceilings
+// are no floor: in Mission 3 the coins lay in the air on one that is not seen, 88 over the ground (the player's mark of 2026-12-16).
 bool solid_at(int x, int y) {
-    const std::uint16_t flags = msa::map_flags_at(x, y);
-    return flags != 0u && (flags >> 8) != 0x81u;
+    return msa::map_solid(x, y) && (msa::map_flags_at(x, y) >> 8) != 0x81u;
 }
 
 bool floor_at(int x, int from, int to, int* top) {

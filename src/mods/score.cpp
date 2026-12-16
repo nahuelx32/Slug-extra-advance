@@ -208,6 +208,8 @@ void damage(std::uint32_t) {
     // A prisoner counts when it thanks someone (thanked), not when it is shot.
     if (msa::read16(target + kType) == kPrisonerType && state >= kPrisonerCodeFirst && state < kPrisonerCodeEnd) return;
     if ((msa::read8(target + kDead) & (kIsDead | kIsSafe)) != 0u || msa::read16(g_cpu.R[13] + 4u) == 0u) return;
+    // What stops on a shield or a native's guard is no hit: each one counted as a kill, with its coins (seen in the player's mark of 2026-12-16).
+    if (msa::shield_stops(attacker, target) || msa::native_guards(target)) return;
     // As 0x0805DB08 takes it from the life, less the part the target says at +0xB7, in percent.
     const int hurts = msa::read16(g_cpu.R[13] + 4u), life = static_cast<std::int16_t>(msa::read16(target + kLife));
     const bool kills = life - (hurts - hurts * msa::read8(target + kTougher) / 100) <= 0;

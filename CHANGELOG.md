@@ -34,6 +34,14 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-16
 
+### Coins and dead enemies that stayed in the air
+
+- In Mission 3 the coins of Rush Blaster lay in the air, 88 over the ground, on a ceiling that is not seen: it only stops who goes up from under it. They now fall to the real floor, also on slopes. 18 levels have such ceilings.
+- An enemy killed in the air next to one of the walls that only hold enemies stayed up there. Nearly all levels have those walls, up to the ceiling, and the fall took them for a floor. It held for all the deaths from sheets, soldiers' too, and for shadows.
+- A native guards himself from bullets and blades from ahead while he jumps, as the game has it, so they do not kill him. But each of those shots counted as a kill, with its points and, at MAX, its coins: that was the rain of them. What a guard stops now gives nothing, and the same for what stops on a shield held up or low. He still dies by what comes from behind, by explosions and fire, or once he has landed.
+- Why: the player's mark.
+- Measured: the mark played again with the player's buttons, where the coins fall and the native counts once; and one killed at 50 over the ground against that wall falls and lies on it. Not played yet.
+
 ### The soldier with a mortar with the arcade's animations
 
 - With the frames of `soldado mortar.png`: four to breathe in place of three, fourteen to fire in place of ten, with the shell raised over the tube before it goes in, and four to turn, the last one from ahead, in place of two. The ring of smoke at the mouth has eight frames in place of five and its own colors.
