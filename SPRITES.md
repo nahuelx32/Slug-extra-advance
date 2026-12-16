@@ -62,7 +62,7 @@ These are the player's words, or were proposed and played. They hold unless the 
 | Bats | 0x32 to 0x35, 0xD2 | `murcielago nuevas.png` | `bats` | `bat_art` |
 | Soldiers with a shield | 0x2D to 0x2F | `soldados/soldado escudo.png` | `shields` | `shield_art`, and `arcade_enemies` for what they do |
 | Mortar soldier, his shell and smoke | 0x16 | `soldados/soldado mortar.png` | `mortar` | `mortar_art`, and `arcade_enemies` for the shell's trail |
-| Rifle soldier | 0x17 to 0x19 | `soldados/soldado con rifle.png` | `rifles` | `rifle_art`, and `arcade_enemies` for his cheer |
+| Rifle soldier | 0x17 to 0x19 | `soldados/soldado con rifle.png` | `rifles` | `rifle_art`, and `arcade_enemies` for his cheer and for those who take cover (`cover.cpp`) |
 | Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
 
 Other art in place of the game's that is no enemy: explosions (`explosiones.png`, `paleta alternativa explosion.png`, `firebomb.png`), the flame shot's

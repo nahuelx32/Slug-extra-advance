@@ -34,6 +34,14 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-16
 
+### Rifle soldiers who take cover
+
+- With `Arcade enemies`, one more soldier with a rifle in four places with a step to hide behind: the beams on the floor before the way out of Mission 5 part 1, and rocks of the Dungeon's parts 8, 10 and 20, as the test menu's Go to counts them. He sits with his back to it, gets up, fires over it, and loads sitting down again.
+- While you fire at him he stays down, 3 seconds at most, and bullets go over him, also crouched. He can be hit as he fires, from above, from behind, or with a grenade. If you get past him he gets up and is as any other.
+- The game has that soldier half done, and no level uses him: he never fires, and turns the wrong way. This uses how he sits, loads and gets up.
+- Why: the player's word, "si ves algún lugar así podemos agregarlo". None in Mission 3 part 0, which has only natives, nor over the high beams, where one does not normally get, both by the player's word.
+- Measured: each place in pictures, and those parts played at random for 6,000 frames with no failure. Played on 2026-12-16.
+
 ### The soldiers with a rifle with the arcade's animations
 
 - With Gussprint's sheet, `soldado con rifle.png`: 12 frames to run in place of 6, 7 to turn in place of 2, two to stop, the whole way down to a knee, and the bolt worked after each shot, with the shell flying off. When he loads he puts the rounds in, hits the butt and works the bolt: 21 frames, where the GBA went back and forth between a few.
