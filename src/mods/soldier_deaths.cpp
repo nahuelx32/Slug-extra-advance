@@ -46,7 +46,7 @@ constexpr std::uint32_t kType = 4u, kState = 8u, kSlotNow = 0x26u, kFlip = 0x27u
                         kHitKind = 0xB4u, kHitSide = 0xB5u, kDead = 0xBCu;
 constexpr std::uint32_t kBodySpeedX = 8u, kBodySpeedY = 0xCu, kBodyParent = 0x10u, kBodyX = 0x14u, kBodyY = 0x18u;
 constexpr std::uint32_t kRecordClass = 8u, kRecordKind = 0xAu, kRecordFlags = 0xBu, kRecordDamage = 0xCu;
-constexpr std::uint32_t kAtAWindow = 0x2Cu, kSwims = 0x0Au, kDives = 0x08u;
+constexpr std::uint32_t kLeaves = 0x0805BB61u, kWaitsToGo = 0x0805BB89u, kAtAWindow = 0x2Cu, kSwims = 0x0Au, kDives = 0x08u;
 constexpr std::uint32_t kIsDead = 0x80u, kOnGround = 0x80u, kLooksRight = 1u;
 constexpr std::uint32_t kGameColors = 0x03001CA8u, kSoldierInDeath = 0x0Cu;
 
@@ -408,14 +408,17 @@ void add(const Cels& cels, int frame, const Death& death, int x, int y, int key)
 }
 
 // Soldiers with a death of their own, which the sheets do not draw, and the game gives no blood: those at a window (0x2C, which die in 0x08043C99), and
-// those in the water, a swimmer and a diver (0x0A and 0x08). They get the common one, once (the player's bug marks of 2026-12-16).
+// those in the water, a swimmer and a diver (0x0A and 0x08). They get the common one, once (the player's bug marks of 2026-12-16). Not by the type
+// alone: every one that dies ends in 0x0805BB61 and 0x0805BB89, which count 60 steps down in the type's own place, and passing by those three numbers
+// each dead soldier bled again three times where he had been.
 void bleeds_apart(int number, std::uint32_t actor) {
     static bool bled[256] = {};
     if (actor == 0u) return;
-    const std::uint32_t type = msa::read16(actor + kType);
-    const bool one = (type == kAtAWindow || type == kSwims || type == kDives) && (msa::read8(actor + kDead) & kIsDead) != 0u && msa::read32(actor + kState) != kFreeActor;
+    const std::uint32_t type = msa::read16(actor + kType), state = msa::read32(actor + kState);
+    const bool one = (type == kAtAWindow || type == kSwims || type == kDives) && (msa::read8(actor + kDead) & kIsDead) != 0u && state != kFreeActor && state != kLeaves && state != kWaitsToGo;
     if (one && !bled[number]) {
         const Kind kind = msa::death_kind(actor);
+        if (g_log) std::fprintf(stderr, "[death] %u step %u blood apart, actor %08X type %02X state %08X\n", g_frame, msa::read16(kSteps), actor, type, state);
         if (kind == Kind::Shot || kind == Kind::Knife || kind == Kind::Blasted) msa::splash_blood(actor, kind, type == kAtAWindow ? 12 : 4, 7);  // Less of them shows, from the waist up.
     }
     bled[number] = one;

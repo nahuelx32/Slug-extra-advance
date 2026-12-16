@@ -138,7 +138,8 @@ A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has 
 - Some soldiers die by states of their own, and the common blood missed them. Try every kind with `MSA_ROOM_ENEMY` and `MSA_DEATH_LOG=1`, and compare the
   deadly hits with the deaths that start.
 - Colors: `0x4000` alone does not tell an entry of a palette, as a color with much blue has that bit too.
-- Types share code and change as they run: a soldier of any type is 0x0C once dead. Go by the state too.
+- Types share code and change as they run: a soldier of any type is 0x0C once dead, and then the type's own place counts down from 60 (states
+  0x0805BB61 and 0x0805BB89), through every number under that. Go by the state too.
 - What an enemy throws is often an actor of its same type, as the natives' torch. Leave its states out.
 - Looking through the scripts by their sections misses some levels: go over all the bytes, as `enemy_frames.py` does.
 

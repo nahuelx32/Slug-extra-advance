@@ -34,6 +34,12 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-16
 
+### Blood that came again where a soldier had died
+
+- A soldier's blood showed up to three more times, in the two seconds after his body was gone, in the same place.
+- Why: the player's two marks. The blood for soldiers at a window and in the water, added today, knew them by their type, and the game counts the last 60 steps of any dead soldier in the place where his type was: on its way down it went by those three numbers.
+- Measured: the marks played again with the player's buttons had 5 of those in one stretch, and now none. A window's soldier and the swimmers still bleed, once each. Not played yet.
+
 ### The soldier with a shield follows your jumps, and dies with his gun out
 
 - With `Shield tactics`: from the moment you jump near him he tilts the shield towards you, goes on turning it with you, overhead as you pass, and around to the other side as you come down, and he turns at once to whoever is behind him. He does so also if he was running, stopping or going back.
