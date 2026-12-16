@@ -1346,8 +1346,8 @@ struct Moment {
     // The game's camera in 16.16, Y up, in this step and the ones before it, of which camera_known are known, and its row as the view has it.
     std::int32_t camera_x[4] = {}, camera_y[4] = {};
     int camera_known = 0, camera_top = 0;
-    unsigned mapped = 0u;
     int scroll_x[4] = {}, scroll_y[4] = {}, shift_x[4] = {}, shift_y[4] = {};
+    int far_x[4] = {}, far_y[4] = {};  // Where a far layer starts for this step's canvas.
     std::vector<Anchor> anchors;
 };
 Moment g_now, g_before;
@@ -1363,6 +1363,16 @@ std::vector<Anchor> g_between_moves;  // Of each actor, for pictures drawn by ro
 
 std::uint16_t io16_of(const std::uint8_t* io, std::uint32_t offset) { return static_cast<std::uint16_t>(io[offset] | (io[offset + 1u] << 8)); }
 
+// Where a far layer starts for a canvas at some place, as place_far_layers has it.
+bool is_far(int bg) { return g_layers[bg].active && (g_layers[bg].parallax || g_layers[bg].far_up_and_down); }
+
+void far_place(int bg, int canvas_left, int canvas_top, int* x, int* y) {
+    const Layer& layer = g_layers[bg];
+    const std::uint32_t base = kLayers + static_cast<std::uint32_t>(layer.index) * kLayerSize;
+    *x = far_layer_start(canvas_left, kWidth, g_world_width, msa::read16(base + kLayerWorldWidth), msa::read16(base + kLayerRatioX), kCenteredLeft);
+    *y = far_layer_start_y(layer, base, canvas_top);
+}
+
 void keep_moment(Moment& moment, const std::uint8_t* io) {
     moment.generation = g_shown_generation;
     moment.frame = g_frames_shown;
@@ -1376,12 +1386,12 @@ void keep_moment(Moment& moment, const std::uint8_t* io) {
     moment.camera_x[0] = static_cast<std::int32_t>(msa::read32(kCameraFixedX));
     moment.camera_y[0] = static_cast<std::int32_t>(msa::read32(kCameraFixedY));
     moment.camera_top = g_level_y;
-    moment.mapped = gba::g_ws_bg_xy_provider_layers;
     for (int bg = 1; bg < 4; ++bg) {
         moment.scroll_x[bg] = io16_of(io, 0x10u + static_cast<std::uint32_t>(bg) * 4u) & 0x1FF;
         moment.scroll_y[bg] = io16_of(io, 0x12u + static_cast<std::uint32_t>(bg) * 4u) & 0x1FF;
         moment.shift_x[bg] = g_layers[bg].shift_x;
         moment.shift_y[bg] = g_layers[bg].shift_y;
+        if (is_far(bg)) far_place(bg, g_canvas_left, g_canvas_top, &moment.far_x[bg], &moment.far_y[bg]);
     }
     moment.anchors = g_shown_anchors;
 }
@@ -1461,7 +1471,7 @@ int part_up_and_down(int move, std::uint32_t part) {
 }
 
 // MSA_SMOOTH_LOG=1 writes each present in a level: what it was, how far into the step in thousandths, the step, the picture's place, each layer's
-// scroll, the camera, and the level's move.
+// scroll, the camera, and the level's move, and then where each far layer starts, less than 256.
 void log_present(const char* what, const std::uint8_t* io, int dx, int dy, std::uint32_t part = 0u) {
     static const bool on = std::getenv("MSA_SMOOTH_LOG") != nullptr;
     if (!on || !g_scrolling_world) return;
@@ -1469,6 +1479,12 @@ void log_present(const char* what, const std::uint8_t* io, int dx, int dy, std::
                  static_cast<unsigned>((part * 1000u + 32768u) >> 16),
                  msa::read16(kLogicSteps), g_shown_generation, g_native_left, g_native_top, io16_of(io, 0x14u) & 0x1FF, io16_of(io, 0x16u) & 0x1FF,
                  io16_of(io, 0x18u) & 0x1FF, io16_of(io, 0x1Au) & 0x1FF, static_cast<std::int16_t>(msa::read16(0x0300443Au)), static_cast<std::int16_t>(msa::read16(0x0300443Eu)), dx, dy);
+    for (int bg = 1; bg < 4; ++bg) {  // Where each far layer starts on the canvas.
+        const std::uint32_t at = 0x10u + static_cast<std::uint32_t>(bg) * 4u;
+        if (is_far(bg))
+            std::fprintf(stderr, "[smooth]   far %d at %d,%d\n", bg, ((io16_of(io, at) & 0xFF) - g_native_left + g_layers[bg].shift_x) & 0xFF,
+                         ((io16_of(io, at + 2u) & 0xFF) - g_native_top + g_layers[bg].shift_y) & 0xFF);
+    }
 }
 
 // How many pictures a second, `frame_rate` in [window], the options' Frame rate (interface.cpp), whose ORIGINAL is this feature off. With no
@@ -1539,27 +1555,34 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
     // How far each layer's scroll moves: the game's map has what it wrote that much further on, and the renderer asks margin_tile past that, as the
     // game had not written there (a row of the ground showed on the picture's top row, the player's bug mark of 2026-12-09).
     int shift_x[4] = {}, shift_y[4] = {};
-    for (int bg = 1; bg < 4; ++bg) {
-        const bool mapped = (g_now.mapped >> bg & 1u) != 0u;
-        // How far the layer's art moved on the canvas in the last step: its scroll, and for a far layer what map_layer adds to it.
-        int dx = native_dx - wrapped(g_now.scroll_x[bg] - g_before.scroll_x[bg]) - (mapped ? g_now.shift_x[bg] - g_before.shift_x[bg] : 0);
-        int dy = native_dy - wrapped(g_now.scroll_y[bg] - g_before.scroll_y[bg]) - (mapped ? g_now.shift_y[bg] - g_before.shift_y[bg] : 0);
-        // A far layer goes by the canvas at its own rate: its move scales with the canvas's. The level goes with the canvas whole.
-        if (!mapped) {
+    for (int turn = 0; turn < 4; ++turn) {
+        const int bg = turn == 0 ? g_now.level_bg : turn;  // The level first, as the far layers go by it.
+        if (turn != 0 && bg == g_now.level_bg) continue;
+        // How far the layer's art moved on the canvas in the last step, by its scroll.
+        int dx = native_dx - wrapped(g_now.scroll_x[bg] - g_before.scroll_x[bg]);
+        int dy = native_dy - wrapped(g_now.scroll_y[bg] - g_before.scroll_y[bg]);
+        if (bg == g_now.level_bg || !is_far(bg)) {
             dx += fix_x;
             dy += fix_y;
-        } else if (canvas_dy_last != 0) {
-            dy = dy * canvas_dy_next / canvas_dy_last;
-        } else if (canvas_dy_next != 0) {
-            dy = 0;
+            if (std::abs(dx) > kMostMove || std::abs(dy) > kMostMove) {
+                if (bg == g_now.level_bg) return nullptr;  // The level jumped: nothing in between.
+                dx = dy = 0;
+            }
+            dx = part_of(dx, part);
+            dy = part_up_and_down(dy, part);
+            if (bg == g_now.level_bg) level_dx = dx, level_dy = dy;
+        } else {
+            // A far layer goes where the canvas of this picture says, by the same sums as in a step (place_far_layers), so it never goes past where
+            // the next step has it. By a part of its last move it did: it moves a pixel only every few steps, and went ahead of it and back
+            // again as the camera moved (the player's bug mark of 2026-12-15). What the game adds to it, as the sky that loops, goes on by its part.
+            int far_x = 0, far_y = 0;
+            far_place(bg, g_canvas_left - level_dx, g_canvas_top - level_dy, &far_x, &far_y);
+            dx += g_now.far_x[bg] - g_before.far_x[bg] - (g_now.shift_x[bg] - g_before.shift_x[bg]);
+            dy += g_now.far_y[bg] - g_before.far_y[bg] - (g_now.shift_y[bg] - g_before.shift_y[bg]);
+            if (std::abs(dx) > kMostMove || std::abs(dy) > kMostMove) dx = dy = 0;
+            dx = part_of(dx, part) + g_now.far_x[bg] - far_x;
+            dy = part_up_and_down(dy, part) + g_now.far_y[bg] - far_y;
         }
-        if (std::abs(dx) > kMostMove || std::abs(dy) > kMostMove) {
-            if (bg == g_now.level_bg) return nullptr;  // The level jumped: nothing in between.
-            dx = dy = 0;
-        }
-        dx = part_of(dx, part);
-        dy = part_up_and_down(dy, part);
-        if (bg == g_now.level_bg) level_dx = dx, level_dy = dy;
         shift_x[bg] = dx;
         shift_y[bg] = dy;
         // The renderer adds the scroll to a far layer's place too, so the scroll moves every layer.

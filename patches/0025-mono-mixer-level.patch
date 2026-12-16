@@ -1,0 +1,146 @@
+diff --git a/src/gba/audio_shadow.cpp b/src/gba/audio_shadow.cpp
+index 536406a..abfc045 100644
+--- a/src/gba/audio_shadow.cpp
++++ b/src/gba/audio_shadow.cpp
+@@ -126,10 +126,12 @@ Judgement ShadowVerifier::judge(float canon_l, float canon_r,
+     last_r_ = r;
+     last_ratio_ = ratio;
+ 
++    // Only until proven: after that a few off-band windows, as of quiet
++    // effects alone, are no reason to change the level of all the rest.
+     // Probation auto-calibration: strong structure with a stable off-band
+     // level means this driver revision scales its mixer by a constant —
+     // adopt it instead of striking.
+-    if (!calibrated_ && r >= 0.7f && !(ratio >= 0.85f && ratio <= 1.15f) &&
++    if (!proven_ && !calibrated_ && r >= 0.7f && !(ratio >= 0.85f && ratio <= 1.15f) &&
+         (ratio >= 0.2f && ratio <= 5.0f) && ratio_n_ < 6) {
+         ratio_hist_[ratio_n_ % 3] = ratio;
+         ++ratio_n_;
+diff --git a/src/gba/gba_audio.cpp b/src/gba/gba_audio.cpp
+index 433c2c5..aba3bb0 100644
+--- a/src/gba/gba_audio.cpp
++++ b/src/gba/gba_audio.cpp
+@@ -1054,7 +1054,9 @@ void GbaAudio::mix_slot(uint32_t slot) {
+     if (shadow_enabled_ && sample_rate() == 65536u) {
+         std::string degraded;
+         shadow_.render(shadow_mem_, fifo_a_.samples[slot],
+-                       fifo_b_.samples[slot], sl, sr, degraded);
++                       fifo_b_.samples[slot],
++                       (direct_a_left_ || direct_a_right_) && !direct_b_left_ && !direct_b_right_,
++                       sl, sr, degraded);
+         if (!degraded.empty()) {
+             std::fprintf(stderr, "[audio] MP2K shadow DEGRADED: %s\n",
+                          degraded.c_str());
+diff --git a/src/gba/mod_audio.cpp b/src/gba/mod_audio.cpp
+index 2e2836c..a6948e5 100644
+--- a/src/gba/mod_audio.cpp
++++ b/src/gba/mod_audio.cpp
+@@ -70,6 +70,12 @@ void invalidate_stream() {
+     s.native_gain_percent = 100;
+ }
+ 
++int g_guest_level = 100;
++
++int32_t native_percent(const State& s) {
++    return s.native_gain_percent * g_guest_level / 100;
++}
++
+ uint32_t next_nonzero(uint32_t& value) {
+     ++value;
+     if (value == 0) ++value;
+@@ -265,6 +271,10 @@ extern "C" int gba_mod_audio_stream_stop(GBAModAudioStream stream) {
+     return 1;
+ }
+ 
++extern "C" void gba_mod_audio_set_guest_level(int percent) {
++    g_guest_level = std::clamp(percent, 0, 100);
++}
++
+ extern "C" int gba_mod_audio_stream_set_native_gain_percent(
+     GBAModAudioStream stream, int gain_percent) {
+     if (!valid_stream(stream) || gain_percent < 0 || gain_percent > 100)
+@@ -356,7 +366,7 @@ void mix_legacy(int16_t* dst, size_t frame_count) {
+         render_overlay(overlay.data(), count);
+         for (size_t i = 0; i < count; ++i) {
+             const int32_t native = (static_cast<int32_t>(dst[offset + i]) *
+-                                    s.native_gain_percent) / 100;
++                                    native_percent(s)) / 100;
+             dst[offset + i] = clamp_s16(native + overlay[i]);
+         }
+         offset += count;
+@@ -401,7 +411,7 @@ extern "C" void gba_mod_audio_mix_at_rate(int16_t* dst, size_t frame_count,
+             overlay = sum / static_cast<int32_t>(down);
+         }
+         const int32_t native = (static_cast<int32_t>(dst[i]) *
+-                                s.native_gain_percent) / 100;
++                                native_percent(s)) / 100;
+         dst[i] = clamp_s16(native + overlay);
+     }
+ }
+@@ -442,7 +452,7 @@ extern "C" void gba_mod_audio_mix_stereo_at_rate(int16_t* mono,
+                                                  uint32_t producer_rate) {
+     if (!mono || !stereo || frame_count == 0) return;
+     gba_mod_audio_mix_at_rate(mono, frame_count, producer_rate);
+-    const int32_t native_gain = state().native_gain_percent;
++    const int32_t native_gain = native_percent(state());
+     for (size_t i = 0; i < frame_count; ++i) {
+         const int32_t s = side ? (side[i] * native_gain) / 100 : 0;
+         stereo[2 * i] = clamp_s16(mono[i] + s);
+diff --git a/src/gba/mod_audio.h b/src/gba/mod_audio.h
+index 64356d1..130b272 100644
+--- a/src/gba/mod_audio.h
++++ b/src/gba/mod_audio.h
+@@ -88,6 +88,11 @@ int gba_mod_audio_stream_stop(GBAModAudioStream stream);
+ int gba_mod_audio_stream_set_native_gain_percent(GBAModAudioStream stream,
+                                                  int gain_percent);
+ 
++// How loud the guest's own sound is against clips and sources, 0..100, on top
++// of the above. A mod's choice for the whole run: neither a reset nor a
++// savestate load changes it.
++void gba_mod_audio_set_guest_level(int percent);
++
+ // Runtime producer step. It invokes the optional bounded stream source only on
+ // the emulation producer thread, then clamps the combined native/fixed/stream
+ // accumulator once. It never allocates, locks, executes guest code, or touches
+diff --git a/src/gba/mp2k_shadow.cpp b/src/gba/mp2k_shadow.cpp
+index 55e93f4..b550b28 100644
+--- a/src/gba/mp2k_shadow.cpp
++++ b/src/gba/mp2k_shadow.cpp
+@@ -209,7 +209,7 @@ void Mp2kShadow::frame_hook(const MemView& mem, uint64_t audio_cursor, uint32_t
+     }
+ }
+ 
+-void Mp2kShadow::render(const MemView& mem, int8_t canon_a, int8_t canon_b,
++void Mp2kShadow::render(const MemView& mem, int8_t canon_a, int8_t canon_b, bool canon_mono,
+                         float& out_left, float& out_right, std::string& degraded) {
+     degraded.clear();
+     float t = std::min(static_cast<float>(env_pos_) / static_cast<float>(env_span_), 1.0f);
+@@ -259,8 +259,11 @@ void Mp2kShadow::render(const MemView& mem, int8_t canon_a, int8_t canon_b,
+     ring_[ring_pos_] = {sat_r, sat_l};
+     ring_pos_ = (ring_pos_ + 1) % ring_.size();
+ 
+-    Judgement j = vf_.judge(static_cast<float>(canon_a) / 128.0f,
+-                            static_cast<float>(canon_b) / 128.0f, sat_r, sat_l);
++    // With FIFO B silent the canon's level, the mean of both, read as half of
++    // what it is, and the verifier took the shadow down to that.
++    const float canon_r = static_cast<float>(canon_a) / 128.0f;
++    const float canon_l = canon_mono ? canon_r : static_cast<float>(canon_b) / 128.0f;
++    Judgement j = vf_.judge(canon_r, canon_l, sat_r, canon_mono ? sat_r : sat_l);
+     if (j == Judgement::Fail && vf_.last_fail_structural() && !vf_.proven()) {
+         // Structure failure at a sane level while probing: search the
+         // note-on `count` semantics axis (driver revisions differ); the
+diff --git a/src/gba/mp2k_shadow.h b/src/gba/mp2k_shadow.h
+index 72ca9ec..b616756 100644
+--- a/src/gba/mp2k_shadow.h
++++ b/src/gba/mp2k_shadow.h
+@@ -60,7 +60,9 @@ public:
+     // the differential self-check. Returns (left, right) in bus float scale
+     // (full-scale FIFO DAC = 0.25). Drives the verifier; sets `degraded` to
+     // a reason string when it just reverted (caller logs it), else empty.
+-    void render(const MemView& mem, int8_t canon_a, int8_t canon_b,
++    // canon_mono: the game sends only FIFO A, the engine's right mix, to both
++    // sides, so the check goes by that one alone.
++    void render(const MemView& mem, int8_t canon_a, int8_t canon_b, bool canon_mono,
+                 float& out_left, float& out_right, std::string& degraded);
+ 
+     uint32_t hook_key0() const { return hook_n_ ? hook_keys_[0] : 0; }

@@ -19,6 +19,8 @@ namespace {
 
 std::map<std::string, GBAModAudioClip> g_clips;
 int g_volume = 100;
+// All of these against the game's own: they sounded about 30% louder to the player (2026-12-15).
+constexpr int kAgainstTheGame = 77;
 unsigned g_volume_version = ~0u;
 unsigned g_frames = 0u;  // For the log.
 
@@ -64,7 +66,7 @@ bool play_sound(const char* name, bool cut, int gain) {
     const auto found = g_clips.find(name);
     if (found == g_clips.end()) return false;
     if (cut) gba_mod_audio_stop(found->second);
-    const bool played = gba_mod_audio_play(found->second, volume() * effects_volume() / 100 * std::max(0, gain) / 100, 0) != 0;
+    const bool played = gba_mod_audio_play(found->second, (volume() * effects_volume() / 100 * std::max(0, gain) * kAgainstTheGame + 5000) / 10000, 0) != 0;
     static const bool log = std::getenv("MSA_SOUND_LOG") != nullptr;
     if (log) std::fprintf(stderr, "[msa] game_sounds: %s at frame %u, step %u%s\n", name, g_frames, read32(0x03002B00u), played ? "" : ", not played");
     return played;

@@ -156,6 +156,7 @@ using Cels = std::vector<Cel>;
 struct Shown {
     const Cel* cel;
     int left, top, key;
+    std::uint32_t actor = 0u;  // Whose it is, for the frames between two steps (msa::between_actor).
 };
 
 constexpr int kMostShown = 16;
@@ -1042,10 +1043,10 @@ bool in_list(const List& list, std::uint32_t value) {
     return std::find(std::begin(list), std::end(list), value) != std::end(list);
 }
 
-void add_sign(const Cels& set, int step, int x, int bottom) {
+void add_sign(const Cels& set, int step, int x, int bottom, std::uint32_t actor) {
     if (set.empty() || g_built_count >= kMostShown) return;
     const Cel& cel = set[static_cast<std::size_t>(step / kStepsForASignFrame) % set.size()];
-    g_built[g_built_count++] = {&cel, x + cel.left, bottom + cel.top, kKeyWorld};
+    g_built[g_built_count++] = {&cel, x + cel.left, bottom + cel.top, kKeyWorld, actor};
 }
 
 // Only for what is shot at a soldier on the ground. One who dies in the air lands in the same state, with the game's own frames.
@@ -1093,7 +1094,7 @@ void add_soldier_cel(std::uint32_t soldier, const Cel& cel, int x, int y) {
     for (int entry = 0; entry < count; ++entry) {
         if (msa::read16(kSpriteList + static_cast<std::uint32_t>(entry) * kSpriteListSize + kSpriteListDepth) > depth) ++in_front;
     }
-    g_built[g_built_count++] = {&cel, x + cel.left, y + cel.top, (msa::read8(soldier + kActorPriority) & 3) * 256 + std::min(in_front, 127)};
+    g_built[g_built_count++] = {&cel, x + cel.left, y + cel.top, (msa::read8(soldier + kActorPriority) & 3) * 256 + std::min(in_front, 127), soldier};
 }
 
 void add_fall(Fall& fall, std::uint32_t soldier, int camera_x, int camera_y) {
@@ -1142,14 +1143,14 @@ void sorted_to_oam_buffer(std::uint32_t) {
             if ((!free_one && !no_life) || !on_screen(actor, &x, &y)) continue;
             if (free_one) {
                 const int ahead = (msa::read8(actor + kActorFlip) & 1u) != 0u ? -free_one->ahead : free_one->ahead;
-                add_sign(g_in, step, x + ahead, y - free_one->height);
+                add_sign(g_in, step, x + ahead, y - free_one->height, actor);
             } else {
-                add_sign(g_out, step, x, y - kVehicleHeight - kOutHigher);
+                add_sign(g_out, step, x, y - kVehicleHeight - kOutHigher, actor);
             }
         }
-        if (step < g_sign_until[0] && msa::read16(kVehicle) == 0u && on_screen(kPlayer, &x, &y)) add_sign(g_p1, step, x, y - kPlayerHeight);
+        if (step < g_sign_until[0] && msa::read16(kVehicle) == 0u && on_screen(kPlayer, &x, &y)) add_sign(g_p1, step, x, y - kPlayerHeight, kPlayer);
         const std::uint32_t second = msa::second_soldier();
-        if (second != 0u && step < g_sign_until[1] && msa::second_vehicle() == 0u && on_screen(second, &x, &y)) add_sign(g_p2, step, x, y - kPlayerHeight);
+        if (second != 0u && step < g_sign_until[1] && msa::second_vehicle() == 0u && on_screen(second, &x, &y)) add_sign(g_p2, step, x, y - kPlayerHeight, second);
     }
     for (int who = 0; who < 2; ++who) {
         const std::uint32_t soldier = who == 0 ? kPlayer : msa::second_soldier();
@@ -1187,10 +1188,12 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
     if (index >= mine) return g_next_painter ? g_next_painter(index - mine, y, span) : 0;
     const bool on_top = index < g_screen_count;
     const Shown& shown = on_top ? g_screen[index] : g_shown[index - g_screen_count];
-    const int line = y - shown.top;
+    int dx = 0, dy = 0;  // In a frame between two steps, with who it is of: still, a sign shook against its vehicle as the camera moved.
+    if (!on_top) msa::between_actor(shown.actor, &dx, &dy);
+    const int line = y - shown.top - dy;
     if (line >= 0 && line < shown.cel->height && shown.cel->width > 0) {
         span->pixels = shown.cel->pixels.data() + static_cast<std::size_t>(line) * shown.cel->width;
-        span->x = shown.left;
+        span->x = shown.left + dx;
         span->width = shown.cel->width;
         span->key = shown.key;
         span->levels = !on_top && g_faded ? g_levels : nullptr;
@@ -1237,7 +1240,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     // In the middle of the view, whatever part of it the original picture is in.
     const int middle_x = 160 - gba::g_ws_native_view_left, middle_y = 112 - gba::g_ws_native_view_top;
     const auto add = [&](const Cels& set, std::size_t index, int y) {
-        if (index < set.size()) g_screen[g_screen_count++] = {&set[index], middle_x + set[index].left, y + set[index].top, 0};
+        if (index < set.size()) g_screen[g_screen_count++] = {&set[index], middle_x + set[index].left, y + set[index].top, 0, 0u};
     };
     add(g_title, 0u, middle_y);  // Its place from the middle comes with it.
     add(g_press, 0u, middle_y + kPressBelowMiddle);
@@ -1245,7 +1248,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if (frames >= 10 * kFramesForANumber || g_digits.size() < 10u) return;
     const Cel& number = g_digits[static_cast<std::size_t>(9 - frames / kFramesForANumber)];
     const int into = frames % kFramesForANumber;
-    if (into == 0) msa::play_sound(kContinueSound, true);
+    if (into == 0) msa::play_sound(kContinueSound, true, 91);  // As loud as the game's explosions, the loudest of what it plays most.
     const int turned = std::min({into + 1, kFramesForANumber - 1 - into, kFramesOfTheTurn});
     const int width = number.width * turned / kFramesOfTheTurn;
     if (width <= 0) return;

@@ -16,6 +16,8 @@
 #include <cstdlib>
 #include <string>
 
+#include "mod_audio.h"
+
 extern "C" int g_host_master_volume;
 
 namespace {
@@ -31,6 +33,10 @@ constexpr std::uint32_t kMusicTracks = 0x0200CEC8u, kTrackSize = 0x50u, kTrackCo
 // For each of the 16 voices: its track, the two volumes the engine wrote, and the share they were last written with. All zero in 201 recorded states.
 constexpr std::uint32_t kKept = 0x0200FC00u, kKeptSize = 8u, kKeptTrack = 0u, kKeptVolumes = 4u, kKeptShare = 6u;
 
+// How loud the game's own sound is against what is added to it, the music's files and the arcade's sounds, in percent. It is what the player heard
+// and set the rest by: the better mixer used to come out at 0.465 of the GBA's level, in some runs and not in others (patches/0025).
+constexpr int kGameLevel = 47;
+
 bool g_on = true;
 int g_music = 100, g_effects = 100;
 unsigned g_settings_seen = ~0u;
@@ -45,6 +51,7 @@ void read_settings() {
     g_host_master_volume = g_on ? percent("sound.master_volume", 100) : 100;
     g_music = std::min(percent("sound.music_volume", 200), 100);
     g_effects = percent("sound.effects_volume", 100);
+    gba_mod_audio_set_guest_level(g_on ? kGameLevel : 100);
 }
 
 void write16(std::uint32_t address, std::uint32_t value) {

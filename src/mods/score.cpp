@@ -476,7 +476,7 @@ void end_letters(std::uint32_t) {
         if (vehicle && steps >= vehicle_at && (given & kGivenVehicle) == 0u) {
             given |= kGivenVehicle;
             for (int who = 0; who < 2; ++who) add_points(who, msa::read32(kTally + 0x18u + static_cast<std::uint32_t>(who) * 4u));
-            msa::play_sound(kVehicleBonusSound);
+            msa::play_sound(kVehicleBonusSound, false, 75);  // As loud as the game's explosions.
         }
         if (prisoners && steps >= prisoners_at && (given & kGivenPrisoners) == 0u) {
             given |= kGivenPrisoners;

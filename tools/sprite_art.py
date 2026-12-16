@@ -59,6 +59,8 @@ SETS = {
     "normal_small": {"rows": [(5, 46), (49, 84)], "widest": [34, 30], "flash": 2},
     "normal_medium": {"rows": [(89, 143), (149, 204), (211, 232)], "widest": [50, 45, 34], "flash": 2},
     "normal_big": {"rows": [(236, 316), (319, 403), (408, 493), (497, 571)], "widest": 81, "flash": 2},
+    # The same frames in the colors of the fire bomb on a vehicle, the player's: the sheet above from row 210 on, pixel by pixel, each color changed for another.
+    "normal_big_fire": {"sheet": "paleta alternativa explosion.png", "rows": [(26, 106), (109, 193), (198, 283), (287, 361)], "widest": 81, "flash": 2},
     "grenade_hand": {"rows": [(579, 680), (686, 791), (796, 857)], "widest": 64, "flash": 0, "mirror": True},
     "grenade_big": {"rows": [(864, 1016), (1022, 1182), (1189, 1317), (1321, 1397)], "widest": 70, "flash": 0, "mirror": True},
     "firebomb": {"sheet": "firebomb.png", "rows": [(2, 57), (62, 117)], "widest": 34, "flash": 0},
@@ -103,10 +105,12 @@ FLAME_BACK_RULES = [
 # The frames, the palettes they have to be drawn with (as others are a flash of another color), and the set, or None not to draw them. If they say: the least scale of the game's for this, as the game
 # draws a hand grenade's at 0x1C0 and the cannon of the player's tank at 0x200; hflip, 0 or 1 if it has to be that; states, of the actor; and once, if frames that go back are not a new start.
 # loop: it plays its sequence again and again for as long as its frames are drawn, and shows only on the steps they are, as the items do (item_sets). No palettes: any.
+# The normal one comes with 03C too, the fire bomb's colors: as a fire bomb hits a vehicle, at 0x200 (state 0x0802C951). That one has colors of its own, by the player's word, and without their sheet the normal ones.
 RULES = [
-    {"frames": NORMAL, "palettes": (0x03B,), "set": "normal_small"},
-    {"frames": NORMAL, "palettes": (0x03B,), "scale": 0x140, "set": "normal_medium"},
-    {"frames": NORMAL, "palettes": (0x03B,), "scale": 0x200, "set": "normal_big"},
+    {"frames": NORMAL, "palettes": (0x03C,), "scale": 0x200, "set": "normal_big_fire"},
+    {"frames": NORMAL, "palettes": (0x03B, 0x03C), "set": "normal_small"},
+    {"frames": NORMAL, "palettes": (0x03B, 0x03C), "scale": 0x140, "set": "normal_medium"},
+    {"frames": NORMAL, "palettes": (0x03B, 0x03C), "scale": 0x200, "set": "normal_big"},
     {"frames": GRENADE, "palettes": (0x03B,), "set": "grenade_hand"},
     {"frames": GRENADE, "palettes": (0x03B,), "scale": 0x200, "set": "grenade_big"},
     {"frames": GRENADE, "palettes": (0x03C,), "set": "firebomb"},
