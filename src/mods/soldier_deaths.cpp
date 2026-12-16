@@ -46,6 +46,7 @@ constexpr std::uint32_t kType = 4u, kState = 8u, kSlotNow = 0x26u, kFlip = 0x27u
                         kHitKind = 0xB4u, kHitSide = 0xB5u, kDead = 0xBCu;
 constexpr std::uint32_t kBodySpeedX = 8u, kBodySpeedY = 0xCu, kBodyParent = 0x10u, kBodyX = 0x14u, kBodyY = 0x18u;
 constexpr std::uint32_t kRecordClass = 8u, kRecordKind = 0xAu, kRecordFlags = 0xBu, kRecordDamage = 0xCu;
+constexpr std::uint32_t kAtAWindow = 0x2Cu, kSwims = 0x0Au, kDives = 0x08u;
 constexpr std::uint32_t kIsDead = 0x80u, kOnGround = 0x80u, kLooksRight = 1u;
 constexpr std::uint32_t kGameColors = 0x03001CA8u, kSoldierInDeath = 0x0Cu;
 
@@ -70,9 +71,9 @@ constexpr std::uint32_t kTankRams[] = {0x08080088u, 0x08080058u, 0x08080EFCu};  
 // with the same box, of classes 2, 3 and 6 and damages 30, 36 and 60 (read from the ROM). The class alone does not say it: 0x0807F2D0 is 6.
 constexpr std::uint32_t kKnifeFirst = 0x0807F1B0u, kKnifeLast = 0x0807F2D0u, kRecordSize = 0x18u;
 
-enum Set { kShot0, kShot1, kShot2, kShot3, kKnifeAny, kKnifeGround, kBlownAir, kBlownGround, kThrown, kBurnRun, kBurnEnd, kBloodShot, kBloodKnife1,
+enum Set { kShot0, kShot1, kShot2, kShot3, kShot4, kKnifeAny, kKnifeGround, kBlownAir, kBlownGround, kThrown, kBurnRun, kBurnEnd, kBloodShot, kBloodKnife1,
            kBloodKnife2, kBloodBig, kSetCount };
-constexpr const char* kSetNames[kSetCount] = {"shot0", "shot1", "shot2", "shot3", "knifeany", "knifegnd", "blownair", "blowngnd", "thrown", "burnrun",
+constexpr const char* kSetNames[kSetCount] = {"shot0", "shot1", "shot2", "shot3", "shot4", "knifeany", "knifegnd", "blownair", "blowngnd", "thrown", "burnrun",
                                               "burnend", "bloodsht", "bloodkn1", "bloodkn2", "bloodbig"};
 
 using Kind = msa::DeathKind;
@@ -261,7 +262,7 @@ void start(std::uint32_t actor) {
     const int back = death.mirrored ? -1 : 1;  // Facing left, its back is to the right.
     switch (death.kind) {
         case Kind::Shot:
-            death.set = kShot0 + static_cast<int>(chance % 4u);
+            death.set = kShot0 + static_cast<int>(chance % static_cast<std::uint32_t>(kKnifeAny));
             start_blood(death, kBloodShot, kShotBloodUp, kShotBloodAhead, true);
             break;
         case Kind::Knife: case Kind::Pierced:
@@ -406,6 +407,20 @@ void add(const Cels& cels, int frame, const Death& death, int x, int y, int key)
     g_built[g_built_count++] = {&cel, death.colors, x + cel.left, y + cel.top, key, death.mirrored};
 }
 
+// Soldiers with a death of their own, which the sheets do not draw, and the game gives no blood: those at a window (0x2C, which die in 0x08043C99), and
+// those in the water, a swimmer and a diver (0x0A and 0x08). They get the common one, once (the player's bug marks of 2026-12-16).
+void bleeds_apart(int number, std::uint32_t actor) {
+    static bool bled[256] = {};
+    if (actor == 0u) return;
+    const std::uint32_t type = msa::read16(actor + kType);
+    const bool one = (type == kAtAWindow || type == kSwims || type == kDives) && (msa::read8(actor + kDead) & kIsDead) != 0u && msa::read32(actor + kState) != kFreeActor;
+    if (one && !bled[number]) {
+        const Kind kind = msa::death_kind(actor);
+        if (kind == Kind::Shot || kind == Kind::Knife || kind == Kind::Blasted) msa::splash_blood(actor, kind, type == kAtAWindow ? 12 : 4, 7);  // Less of them shows, from the waist up.
+    }
+    bled[number] = one;
+}
+
 void sorted_to_oam_buffer(std::uint32_t) {
     g_built_count = 0;
     if (!g_on || !g_loaded) {
@@ -427,6 +442,7 @@ void sorted_to_oam_buffer(std::uint32_t) {
         if (std::any_of(g_deaths.begin(), g_deaths.end(), [actor](const Death& death) { return death.actor == actor; })) continue;
         start(actor);
     }
+    for (int number = 0; number < msa::actors_made() && number < 256; ++number) bleeds_apart(number, msa::actor_at(number));
     if (new_step) {
         for (Death& death : g_deaths) step(death);
         g_deaths.erase(std::remove_if(g_deaths.begin(), g_deaths.end(), [](const Death& death) { return death.done; }), g_deaths.end());
@@ -473,7 +489,7 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
     const std::uint16_t* from = shown.cel->pixels.data() + static_cast<std::size_t>(line) * shown.cel->width;
     for (int x = 0; x < shown.cel->width; ++x) {
         const std::uint16_t code = from[x];
-        row[static_cast<std::size_t>(x)] = (code & 0x4000u) != 0u ? static_cast<std::uint16_t>(0x8000u | shown.colors[code & 15u]) : code;
+        row[static_cast<std::size_t>(x)] = (code & 0xC000u) == 0x4000u ? static_cast<std::uint16_t>(0x8000u | shown.colors[code & 15u]) : code;
     }
     span->pixels = row.data();
     span->x = shown.left + dx;
@@ -669,7 +685,9 @@ bool msa::death_drawn_by_sheet(std::uint32_t actor) {
     return (g_on && g_loaded && msa::actor_number(actor) >= 0 && dying(actor) && in_uniform(actor)) || msa::sheet_death_of(actor);
 }
 
-void msa::splash_blood(std::uint32_t actor, DeathKind kind) {
+bool msa::new_deaths() { return g_on; }
+
+void msa::splash_blood(std::uint32_t actor, DeathKind kind, int nearer, int lower) {
     if (!g_on || !g_loaded || static_cast<int>(g_deaths.size()) >= kMostDeaths) return;
     const std::uint32_t body = msa::read32(actor + kBody);
     Death death;
@@ -680,8 +698,8 @@ void msa::splash_blood(std::uint32_t actor, DeathKind kind) {
     death.mirrored = (msa::read8(actor + kFlip) & kLooksRight) != 0u;
     death.priority = msa::read8(actor + kPriority) & 3;
     death.depth = msa::read16(actor + kDepth);
-    if (kind == DeathKind::Knife) start_blood(death, kBloodKnife2, kJetUp, kJetAhead, true);
-    else start_blood(death, kBloodShot, kShotBloodUp, kShotBloodAhead, true);
+    if (kind == DeathKind::Knife) start_blood(death, kBloodKnife2, kJetUp - lower, kJetAhead - nearer, true);
+    else start_blood(death, kBloodShot, kShotBloodUp - lower, kShotBloodAhead - nearer, true);
     g_deaths.push_back(death);
 }
 

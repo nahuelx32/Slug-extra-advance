@@ -25,7 +25,7 @@ These are the player's words, or were proposed and played. They hold unless the 
 
 | `DeathKind` | What killed it | Uniformed soldiers | Japanese soldiers and natives | Bats |
 |---|---|---|---|---|
-| 0 `Shot` | Pistol, machine gun, laser, the plane's gun | One of 4 falls at random, blood ahead of the chest | Fall, with blood | Falls, the game's |
+| 0 `Shot` | Pistol, machine gun, laser, the plane's gun | One of 5 falls at random, blood ahead of the chest | Fall, with blood | Falls, the game's |
 | 1 `Knife` | Knife, and melee with a card | In the air one, on the ground one of 2; blood from the chest with one, the jet out of the neck with the other | Fall with the jet, or (natives) comes apart | Comes apart |
 | 2 `Pierced` | A tank's shell going through | The knife's, with no blood | Comes apart | Comes apart |
 | 3 `Thrown` | Run over by a vehicle | Thrown back | Falls back, thrown | Comes apart |
@@ -45,7 +45,11 @@ These are the player's words, or were proposed and played. They hold unless the 
 - **Facing.** It keeps the way it looked, and what throws it does so towards its back.
 - **Colors.** With the player's palette, the pixels are kept as entries of it, so a later change of `palettes.txt` reaches them (soldiers, natives). If
   not, the sheet's own (Japanese soldiers, bats), and what the sheet lacks is the ROM's frame in the sheet's colors.
-- **Off** it is the game's again at once: each enemy has its row in the options' VIDEO and its line in `settings.ini`.
+- **Off** it is the game's again at once, with a line in `settings.ini`.
+- **Where its options go** (the player's rule of 2026-12-16). What only gives more frames to what the game already does: a row in VIDEO. What is new, as a
+  death or a move the GBA does not have, or changes how it plays: with the modes, on in ARCADE and MS6-MS7 and off in ORIGINAL (`kPresets` and
+  `kRulesShown` in `interface.cpp`, and a row in GAMEPLAY). New deaths ask `msa::new_deaths()`, which is `Arcade deaths`, and have no option of their own.
+  The modes' screen is full at 13 rules: one more needs it to scroll.
 
 ## Done
 
@@ -55,6 +59,7 @@ These are the player's words, or were proposed and played. They hold unless the 
 | Japanese soldiers | 0x36 to 0x3A | `soldado japones nuevo.png` | `japanese` | `japanese_art`, and `more_japanese` for the extra ones |
 | Natives with feathers | 0x71 to 0x73 | `nativos expandido.png` | `natives` | `native_art` |
 | Bats | 0x32 to 0x35, 0xD2 | `murcielago nuevas.png` | `bats` | `bat_art` |
+| Soldiers with a shield | 0x2D to 0x2F | `soldados/soldado escudo.png` | `shields` | `shield_art`, and `shield_moves` for what they do |
 | Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
 
 Other art in place of the game's that is no enemy: explosions (`explosiones.png`, `paleta alternativa explosion.png`, `firebomb.png`), the flame shot's
@@ -71,7 +76,6 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 | 16 | Mortar soldier | 21 | 014 | Missions 1, 3, 4, 5 |
 | 17 | Rifle soldier | 62 | 015 | Missions 1, 4, 5 |
 | 1A | Bazooka soldier, and the one on a parachute (1A to 2C) | 122 | 00A | Missions 3, 4, 5 |
-| 2D | Soldier with a shield | 48 | 00D | Missions 3, 4, 5 |
 | 3D | Soldier on a motorbike | 20 | 020 | Mission 5, Dungeon |
 | 08 | Diver with a torpedo | 20 | 021 | Missions 2 to 5 |
 | 09 | Soldier in the water, with a tube | 34 | 016 | Missions 3, 4 |
@@ -113,7 +117,17 @@ among Allen's of a man with a red shirt.
 6. **The rest of it**: the tool in `tools/build.py` and `play_320x224.cmd`, a row in `g_rows` of `interface.cpp`, a line in `settings.ini`, `CREDITS.md`,
    `CHANGELOG.md`, a section in `CLAUDE.md`, and the tables here.
 
+### When the sheet has moves that the game does not
+
+As the soldier with a shield, whose sheet has him firing up and down. Before making them, look at his code for them: the game had all the states, with no
+animations and a flag that nothing sets. What to look for is states that ask for animation 0 and functions that nobody calls (`tools/ana.py callers`).
+What changes how an enemy acts goes in a feature of its own, among the modes' rules.
+A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has how.
+
 ### What went wrong before
+
+- Rows with no frame of the GBA's, as a shield overhead: by likeness they slide, as the biggest thing in them moves. By the middle between the feet.
+- A test that fails can leave its game open, and the next build cannot write the exe. Look at its command line before closing it: the player's has no `--tcp`.
 
 - The places: by each frame's own middle a burning one shook, as the fire hides now one side and now the other. By the frame before it, it does not.
 - Frames a column apart were cut as one: set `soldier_deaths.JOIN_GAP` to 0 for sheets packed that tight, and check the count of each row.
@@ -121,6 +135,9 @@ among Allen's of a man with a red shirt.
   `natives.waits` gives them all. `MSA_NATIVES_LOG=1` and the like print what has no picture.
 - The game's actor is still there after a death that comes apart, and showed again. `sheet_death_of` says so until it goes.
 - A body 8 rows over the floor: the map has ceilings right over floors. `msa::map_solid` and not `map_flags_at`.
+- Some soldiers die by states of their own, and the common blood missed them. Try every kind with `MSA_ROOM_ENEMY` and `MSA_DEATH_LOG=1`, and compare the
+  deadly hits with the deaths that start.
+- Colors: `0x4000` alone does not tell an entry of a palette, as a color with much blue has that bit too.
 - Types share code and change as they run: a soldier of any type is 0x0C once dead. Go by the state too.
 - What an enemy throws is often an actor of its same type, as the natives' torch. Leave its states out.
 - Looking through the scripts by their sections misses some levels: go over all the bytes, as `enemy_frames.py` does.

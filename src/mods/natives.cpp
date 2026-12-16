@@ -56,7 +56,7 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on || !g_loaded || !is_one(actor)) return false;
     const std::uint32_t state = msa::read32(actor + kState);
     if (msa::sheet_death_of(actor)) return true;
-    if ((msa::read8(actor + kDead) & kIsDead) != 0u && ((state >= kDiesOnGround && state < kDeathEnds) || state == kLeaving)) return true;
+    if (msa::new_deaths() && (msa::read8(actor + kDead) & kIsDead) != 0u && ((state >= kDiesOnGround && state < kDeathEnds) || state == kLeaving)) return true;
     const std::uint32_t at = msa::read32(msa::read32(actor + kAnimation));
     const msa::SheetCel* cel = msa::sheet_cel(g_sheet, actor);
     if (cel == nullptr) {
@@ -76,7 +76,7 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
 
 void dies(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0];
-    if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return;
+    if (!g_on || !g_loaded || !msa::new_deaths() || msa::actor_number(actor) < 0) return;
     const msa::DeathKind kind = msa::death_kind(actor);
     const bool one = (msa::sheet_chance(actor) & 1u) != 0u;
     msa::SheetDeath death{"burst", nullptr, false, false, false, msa::kHeavyScream};

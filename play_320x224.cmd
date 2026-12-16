@@ -20,6 +20,7 @@ if exist art\scenery (%PY% -I tools\scenery.py) else if exist build\scenery rmdi
 %PY% -I tools\japanese.py
 %PY% -I tools\natives.py
 %PY% -I tools\bats.py
+%PY% -I tools\shields.py
 %PY% -I tools\sounds.py
 %PY% -I tools\music.py
 %PY% -I tools\backdrop.py

@@ -25,6 +25,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Shadows: they fall on the floor of the game's map, which is nearly always the floor drawn, but not where grass or a rail drawn in front hides the feet, or where the map's floor is not where the picture's is. Where a floor of the map is thin, as a plank, the shadow goes only as deep as it. A shadow ends at a step of more than 4 rows. The steepest slopes, two rows up for each column, are a few tiles in a few levels, and were not seen. A shadow also darkens a sprite behind its caster that is in its place, as a soldier standing behind another's shadow. A vehicle's shell or anything else that can be hit casts one too.
 - Music volume over 100 in the options can crackle with the files that already reach the top, as the Dungeon's, the bosses' and the final battle's: nothing keeps the louder sound within its limits (only from reading the code).
 - Japanese soldiers: the sword one lets go of as he dies is still the GBA's picture. The other one that comes by each stands up to 52 pixels from it, where there is floor, or 8 if there is none, and one left behind and come back to does not bring another.
+- Soldiers with a shield: their shadow is that of the standing one, also with the shield up or low. The one of Mission 3 part 9 that comes walking by itself (type 0x2F) has only the pictures, not the new moves.
 - Natives: the torch in the air is the GBA's, as the sheet's has no more than that one. Their deaths have the same limits as the soldiers', below, and the blood of some, as of the Japanese soldiers', goes with `Soldier deaths` on.
 - Soldiers' deaths: a dead soldier's picture is not in a saved state, so loading one, or a rewind, leaves out the bodies that were lying there. A body runs, flies and lands by the map's floors only, so one that dies on a moving platform falls through it. Only uniformed soldiers, the Japanese ones and the natives: other enemies die as in the game.
 - Smooth motion, a test: an actor that stops or turns in a step shows half a step past where it ends, for one frame, and so does the camera when the soldier lands or jumps at that very step (1 pixel, once in 199 frames between in a climb). On a screen faster than 60 Hz that goes up to five sixths of a step at 180 Hz, for the last pictures before the next frame of the game: the player saw a sudden move now and then on jumping with the camera moving, in some scenes, and does not count it much (2026-12-14). The bubble stays still in the frames between.
@@ -32,6 +33,38 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
 ## 2026-12-16
+
+### The soldier with a shield follows your jumps, and dies with his gun out
+
+- With `Shield tactics`: from the moment you jump near him he tilts the shield towards you, goes on turning it with you, overhead as you pass, and around to the other side as you come down, and he turns at once to whoever is behind him. He does so also if he was running, stopping or going back.
+- With the gun out, ahead, up or down, nothing covers him, and a shot kills him. Firing ahead, the game's own shield still stopped the shots from where it was no longer drawn.
+- Why: two of the player's marks, and the player's word on how he is in the arcade, a defensive and very cautious soldier.
+- Measured: the player's mark of the gun, played again with its buttons, now ends with him dead, and a jump over him each way in pictures. Not played yet.
+
+### Blood, one more death and the right colors of the light burn
+
+- Soldiers at a window and those in the water now bleed, as they have deaths of their own, which the sheets do not draw. All 18 kinds of soldiers were tried one by one to find which ones did not.
+- A fifth death by the pistol, the machine gun and the laser: he falls forward on his face (`extra para pistola, heavy machingan y vulkan.png`).
+- The soldiers burned by grenades, rockets and the iron lizard had the light of the fire in the wrong colors, 13 to 16 of each 100 of their points, and those of the flame shot some. A color with much blue was taken for one of the uniform's. The player's new sheet of it, `granadas, rocket launcher, iron lizard 2.png`, has the same frames as the two there were, which were right.
+- Why: two of the player's marks and the player's word.
+- Measured in pictures. Not played yet.
+
+### Where each option goes
+
+- The player's rule: what only has more frames for what the game does is in VIDEO, and what is new or changes how it plays goes with the modes, on in ARCADE and MS6-MS7 and off in ORIGINAL.
+- So `Soldier deaths` is now `Arcade deaths`, in GAMEPLAY, and the modes set it. The natives' and the bats' new deaths go with it: without it they die as in the game, with the new frames. The laugh of the soldier with a shield goes with `Shield tactics`. `Natives`, `Bats`, `Shield soldiers`, `Japanese soldiers` and `Arcade flame shot` stay in VIDEO.
+
+### The soldiers with a shield, with the arcade's animations and what they do with it
+
+- What plays, with `Shield soldiers` in VIDEO, on as it comes: the soldiers with a shield of Missions 3 to 5 and the Dungeon have the arcade's frames, about twice as many, to stand, walk, turn, take a hit, fire and cut with the machete, with the gun's fire and the shield that spins off in 8 frames.
+- With `Shield tactics` in GAMEPLAY, on in ARCADE and MS6-MS7, and off in ORIGINAL:
+  - With you over them they raise the shield, cover themselves for a moment and fire up. You can stand on the shield, and they hold it with both hands and do not fire. With you under them, on a thin floor, they lower it and fire down through the floor.
+  - Covered, the shield stops what comes from its side. While they fire they have it aside, and nothing covers them.
+  - They laugh when you die.
+  - They all walk towards you. In the GBA only four in the whole game do, and the rest stay where they come. They do not leave their floor, and they jump up steps of up to 48 rows.
+- Why: the player's sheet, Gussprint's, which has those frames, and the player's word on when each one goes. The game had nearly all of it: the states to raise and lower the shield, the shield to stand on, and the shots up and down, left without animations and never turned on. The jump, the walking of all of them and the moment they cover themselves are this port's.
+- Colors: those of line `00D` of `palettes.txt`, as the sheet has those very fifteen.
+- Measured: each row's frames against the GBA's, 1.00 alike in nearly all that it has. In pictures, in the test room: the shield up and low, the shots both ways, standing on it, shots against it, and the machete. In Mission 5 one jumps a step of 48. 14 parts of 6,000 frames with no failure. Played on 2026-12-16, and what the player found is above.
 
 ### The bats, smoother and with one more death
 

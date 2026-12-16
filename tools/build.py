@@ -112,6 +112,7 @@ def install_settings():
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "japanese.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "natives.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "bats.py"))
+    run(sys.executable, "-I", os.path.join(ROOT, "tools", "shields.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "sounds.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "music.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "backdrop.py"))

@@ -120,6 +120,23 @@ def anchors_of(pictures, rom):
     return {near[1]: near[2]}, {near[1]: (round(near[0], 2), "near")}
 
 
+def place_row(cels, name, boxes, pictures, rom):
+    """Where each frame of a row goes: those that are the GBA's by that, and each other by its likeness sideways to the one next to it, and by the ground
+    of those around it."""
+    places, which = anchors_of(pictures, rom)
+    if "--anchors" in sys.argv:
+        print(name, which)
+    grounds = {i: boxes[i][1] - place[1] for i, place in places.items()}
+    lefts = {i: place[0] for i, place in places.items()}
+    while len(lefts) < len(boxes):
+        i = min((i for i in range(len(boxes)) if i not in lefts and (i - 1 in lefts or i + 1 in lefts)), key=lambda i: min(abs(i - k) for k in places))
+        near = i - 1 if i - 1 in lefts else i + 1
+        lefts[i] = lefts[near] + sprite_art.best_row_dx(pictures[near], pictures[i], boxes[i][1] - boxes[near][1])
+    for i, box in enumerate(boxes):
+        around = [k for k in (max((k for k in grounds if k <= i), default=None), min((k for k in grounds if k >= i), default=None)) if k is not None]
+        cels[name, i] = (lefts[i], box[1] - int(round(sum(grounds[k] for k in around) / len(around))), pictures[i])
+
+
 def waits(number, table=ANIMATIONS):
     """What an animation of the GBA shows, as japanese.commands, with all the frames of each wait in order, the first in front: (palette's byte, frame,
     x, y)."""
@@ -146,7 +163,8 @@ def waits(number, table=ANIMATIONS):
         elif op == 4:
             return found
         else:
-            at += 2
+            # A sound or a box has a byte after it, and what sets a word of the game's the word's number and 1, 2 or 4 more.
+            at += {0x0B: 3, 0x0C: 4, 0x0D: 6}.get(op, 2)
             starts.append(at)
     return found
 
@@ -176,23 +194,12 @@ def main():
             # row's bottom on the ground. By each one's own middle they shook, as the fire hides now one side and now the other.
             for i, (a, b, c, d) in enumerate(boxes):
                 if i == 0:
-                    left = -int(round(float(np.median(np.nonzero((pictures[0] & 0x4000) | japanese.dull(image[b:d, a:c], art[b:d, a:c]))[1]))))
+                    left = -int(round(float(np.median(np.nonzero(((pictures[0] & 0xC000) == 0x4000) | japanese.dull(image[b:d, a:c], art[b:d, a:c]))[1]))))
                 else:
                     left += sprite_art.best_row_dx(pictures[i - 1], pictures[i], b - boxes[i - 1][1])
                 cels[name, i] = (left, b - bottom, pictures[i])
             continue
-        places, which = anchors_of(pictures, rom)
-        if "--anchors" in sys.argv:
-            print(name, which)
-        grounds = {i: boxes[i][1] - place[1] for i, place in places.items()}
-        lefts = {i: place[0] for i, place in places.items()}
-        while len(lefts) < len(boxes):
-            i = min((i for i in range(len(boxes)) if i not in lefts and (i - 1 in lefts or i + 1 in lefts)), key=lambda i: min(abs(i - k) for k in places))
-            near = i - 1 if i - 1 in lefts else i + 1
-            lefts[i] = lefts[near] + sprite_art.best_row_dx(pictures[near], pictures[i], boxes[i][1] - boxes[near][1])
-        for i, box in enumerate(boxes):
-            around = [k for k in (max((k for k in grounds if k <= i), default=None), min((k for k in grounds if k >= i), default=None)) if k is not None]
-            cels[name, i] = (lefts[i], box[1] - int(round(sum(grounds[k] for k in around) / len(around))), pictures[i])
+        place_row(cels, name, boxes, pictures, rom)
     top, bottom, first, apart, width, count = BURST
     fall = cels["fall", 0]
     for i in range(count):
@@ -201,7 +208,7 @@ def main():
         picture = codes[top + ys.min():top + ys.max() + 1, a + xs.min():a + xs.max() + 1]
         # The cells share one place: the middle of the first one's body on that of the one that falls.
         if i == 0:
-            middle = float(np.median(np.nonzero(codes[top:bottom, a:a + width] & 0x4000)[1])) - (fall[0] + float(np.median(np.nonzero(fall[2])[1])))
+            middle = float(np.median(np.nonzero((codes[top:bottom, a:a + width] & 0xC000) == 0x4000)[1])) - (fall[0] + float(np.median(np.nonzero(fall[2])[1])))
         cels["burst", i] = (int(xs.min()) - int(round(middle)), int(ys.min()) - (bottom - top), picture)
 
     used, index, slots = [], {}, {}

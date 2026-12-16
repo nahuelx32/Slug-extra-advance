@@ -38,6 +38,7 @@ SETS = [
     ("shot1", "variantes pistolas", [1], "feet"),
     ("shot2", "variantes pistolas", [2], "feet"),
     ("shot3", "variantes pistolas", [3], "feet"),
+    ("shot4", "extra para pistola", [0], "feet"),
     ("knifeany", "variante cuerpo a cuerpo en aire", [0], "feet"),
     ("knifegnd", "variante cuerpo a cuerpo solo en tierra", [0], "feet"),
     ("blownair", "granadas, rocket launcher, iron lizard.png", [0], "body"),
@@ -140,7 +141,7 @@ def body_middle(codes, green):
     columns = []
     for y, x in zip(*np.nonzero(codes)):
         code = int(codes[y, x])
-        r, g, _ = green[code & 15] if code & 0x4000 else ((code & 31) << 3, (code >> 5 & 31) << 3, (code >> 10 & 31) << 3)
+        r, g, _ = green[code & 15] if code & 0xC000 == 0x4000 else ((code & 31) << 3, (code >> 5 & 31) << 3, (code >> 10 & 31) << 3)
         if not (r >= 200 or r > 2 * g + 16):
             columns.append(x)
     return int(round(float(np.median(columns)))) if columns else codes.shape[1] // 2
@@ -209,7 +210,7 @@ def preview(sets, green, out):
                     code = int(codes[y, x])
                     if code == 0:
                         continue
-                    if code & 0x4000:
+                    if code & 0xC000 == 0x4000:
                         color = green[code & 15]
                     else:
                         color = ((code & 31) << 3, (code >> 5 & 31) << 3, (code >> 10 & 31) << 3)

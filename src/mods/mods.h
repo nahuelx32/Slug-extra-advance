@@ -147,7 +147,9 @@ DeathKind death_kind(std::uint32_t actor);
 int sheet_death_pictures(DeathPicture* pictures, int most);
 bool sheet_death_of(std::uint32_t actor);
 // The blood of a soldier's death for another's, from its place as it dies. From soldier_deaths.cpp, and only with it on.
-void splash_blood(std::uint32_t actor, DeathKind kind);
+void splash_blood(std::uint32_t actor, DeathKind kind, int nearer = 0, int lower = 0);
+// Whether the deaths that the GBA does not have are on, for whoever has some: the modes' rule, "Arcade deaths". Also from soldier_deaths.cpp.
+bool new_deaths();
 // In the air battle, what the first one brings is a plane if it was nothing.
 void first_needs_a_plane();
 void second_by_parachute();
