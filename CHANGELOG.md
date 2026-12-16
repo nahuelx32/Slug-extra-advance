@@ -22,15 +22,56 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - An enemy that takes a hit flashes in one flat reddish brown, all of it, as the tank of Mission 2 part 0 and the enemy planes do. It comes with the game, with one player and all the features that touch pictures off (palette `039`, all its colors the same). It may be colored through `palettes.txt`, not tried. The dark circle and the white one at a missile's impact are something else: the first two frames of the normal explosion in the player's sheet of the Neo Geo, and they are not there with `sprite_art` off.
 - Limits of the GBA that are left, read from the ROM and not reached in play so far: 64 targets at once in the hit grid, so past that one cannot be hit until another goes (`0x0805E6B2`), and 32 rotating sprites at once. Those added past the GBA's have their own ends: 256 actors, 160 blocks of tiles, 22 actors with vehicles' tiles, 1024 sprites in a step and 64 palettes.
 - The final result: with two players the second one writes after the first one, not at the same time as the arcade.
-- Shadows: they fall on the floor of the game's map, which is nearly always the floor drawn, but not where grass or a rail drawn in front hides the feet, or where the map's floor is not where the picture's is. Where a floor of the map is thin, as a plank, the shadow goes only as deep as it. A slope whose tiles are not between two flat floors goes by a line through its tiles, a few rows off at worst. A shadow ends at a step of more than 4 rows, so on a slope steeper than one in one it is cut. A shadow also darkens a sprite behind its caster that is in its place, as a soldier standing behind another's shadow. A vehicle's shell or anything else that can be hit casts one too.
+- Shadows: they fall on the floor of the game's map, which is nearly always the floor drawn, but not where grass or a rail drawn in front hides the feet, or where the map's floor is not where the picture's is. Where a floor of the map is thin, as a plank, the shadow goes only as deep as it. A shadow ends at a step of more than 4 rows. The steepest slopes, two rows up for each column, are a few tiles in a few levels, and were not seen. A shadow also darkens a sprite behind its caster that is in its place, as a soldier standing behind another's shadow. A vehicle's shell or anything else that can be hit casts one too.
 - Music volume over 100 in the options can crackle with the files that already reach the top, as the Dungeon's, the bosses' and the final battle's: nothing keeps the louder sound within its limits (only from reading the code).
 - Japanese soldiers: the sword one lets go of as he dies is still the GBA's picture. The other one that comes by each stands up to 52 pixels from it, where there is floor, or 8 if there is none, and one left behind and come back to does not bring another.
-- Soldiers' deaths: a dead soldier's picture is not in a saved state, so loading one, or a rewind, leaves out the bodies that were lying there. A body runs, flies and lands by the map's floors only, so one that dies on a moving platform falls through it. Only uniformed soldiers: other enemies die as in the game.
+- Natives: the torch in the air is the GBA's, as the sheet's has no more than that one. Their deaths have the same limits as the soldiers', below, and the blood of some, as of the Japanese soldiers', goes with `Soldier deaths` on.
+- Soldiers' deaths: a dead soldier's picture is not in a saved state, so loading one, or a rewind, leaves out the bodies that were lying there. A body runs, flies and lands by the map's floors only, so one that dies on a moving platform falls through it. Only uniformed soldiers, the Japanese ones and the natives: other enemies die as in the game.
 - Smooth motion, a test: an actor that stops or turns in a step shows half a step past where it ends, for one frame, and so does the camera when the soldier lands or jumps at that very step (1 pixel, once in 199 frames between in a climb). On a screen faster than 60 Hz that goes up to five sixths of a step at 180 Hz, for the last pictures before the next frame of the game: the player saw a sudden move now and then on jumping with the camera moving, in some scenes, and does not count it much (2026-12-14). The bubble stays still in the frames between.
 - Smooth motion above 60 Hz: the pictures between the game's frames move by whole pixels of the 320x224 picture, so a soldier walking at 3 pixels a step goes half a pixel a refresh at 180 Hz, which shows as a pixel every second refresh. Moving by less than a game pixel would need the picture put together on the GPU at the window's size (`ROADMAP.md`, item 12). About one frame in a hundred is not ready for its refresh, as the game took longer than usual, and shows a refresh late (measured with no window); and with the screen's own clock read from Windows' compositor, a full screen that is exclusive (mode 2) goes by the rate alone, which was not tried.
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
 ## 2026-12-16
+
+### The bats, smoother and with one more death
+
+- What plays, with `Bats` in VIDEO, on as it comes: the bats of Mission 3 beat their wings with 12 frames in place of 6, in the sheet's colors. By the knife, the shotgun, grenades, rockets and whatever else hits hard they come apart in the air, which is new. Shot, they fall and flutter on the ground as before.
+- Burned, they have the game's own death in flames. It was there already: the game uses it for the flame shot and the fire bomb, and nothing else. How they fly and what they hit are the game's.
+- Why: the player's new sheet, `murcielago nuevas.png`.
+- Measured: 15 of the sheet's frames are the GBA's own with other colors, at 0.99 alike or more, which gives their places and what color goes for each of theirs. In the test room, in pictures: the pistol, the machine gun, the shotgun, the flame shot, the rocket launcher and the iron lizard, and the knife in Mission 3. Played on 2026-12-16, and the player said all is in order.
+
+### The dead fall to the real ground
+
+- A native killed in the air stays in the frames of his fall until he touches the ground, and only then has those on the ground. Before, he played all of it in the air. The same for a Japanese soldier, who in the air now always falls onto his back.
+- The bodies of soldiers, natives and Japanese soldiers could end 8 rows over the floor, as they took for a floor the ceilings that the map has right over many of them, and over a slope by up to 8 rows. They now lie on the ground itself.
+- Why: the player saw the first one. The second one showed in trying it.
+- Measured: the native's and the Japanese soldier's falls from 90 rows up, in pictures, with a build made for that alone. Played on 2026-12-16, and the player said all is in order.
+
+### Shadows on the slopes of the caves
+
+- On the steep slopes of Mission 3's caves a shadow was cut in half, with a straight edge, and in teeth. It now goes whole along the slope.
+- Why: the player's mark. Three causes: the caves' slopes are one tile thick and the shadow only went as deep as that; a sloped ceiling over them was taken for the floor; and a wall that ends over the ground took the shadow off under it.
+- The ground of a slope now comes from its tile's shape, read from the ROM, in place of a line drawn through several. Measured: it is where a soldier's feet were in 28 of 29 places of the player's recordings. The mark was played again with its own buttons, in pictures each 8 frames, and three older marks of shadows look right. 12 parts of 6,000 frames with no failure. Played on 2026-12-16, and the player said all is in order.
+
+### The natives, with more animations and deaths
+
+- What plays, with `Natives` in VIDEO, on as it comes: the natives with feathers of Mission 3 and the Dungeon have about twice the frames, 12 to run in place of 6, also with the axe, 14 for the axe's blow in place of 8, and more to jump, land, throw the torch and laugh. They now turn around, where the GBA flips them at once. How they act, what they hit and how long each thing takes are the game's.
+- Their deaths: shot, they fall back and lie there, with the soldiers' blood; by the knife, half of them that way with the jet from the neck, and half come apart; by the shotgun, grenades, rockets and shells they come apart; a vehicle throws them back; and fire sends them running in flames until they fall and leave a burned body. By fire and by heavy weapons they have the player's screams, as the soldiers.
+- They keep the player's colors, line `011` of `palettes.txt`: the sheet is stored by its entries, so changing that line changes them.
+- Why: the player's wish, with Yossho's expanded sheet, who asks for credit: `CREDITS.md`, new, has who made each sheet.
+- Measured: 50 of the sheet's frames are the GBA's own, found by their shapes, 0.97 to 1 alike, and that gives the places of the rest. With no window, in pictures: standing, running, jumping, landing, the torch, the turn, and the deaths by bullets, knife, shotgun and fire; rockets only in the log, and a vehicle's hit not tried. Off, they are the game's again. 6,000 frames of walking and firing at random in 15 parts, Mission 3's four and eleven of the Dungeon, on the path the game is played on, with no failure. Played on 2026-12-16, and the player said all is in order.
+
+### The soldiers' blood for the Japanese soldiers too
+
+- Of the two ways they fall by bullets or the knife, the one onto their back had no blood. It now has the soldiers': the splash of a bullet, or the jet from the neck. The others keep the blood drawn in their own sheet. It goes with `Soldier deaths` on.
+- Why: the player's choice, on being told that the blood was not the same for all.
+- Measured in pictures, a kill by each, and 6,000 frames in four parts of the Dungeon with no failure. Played on 2026-12-16, and the player said all is in order.
+
+### The knife's jet of blood comes out of the neck
+
+- The strong jet of one of the knife's two deaths came out from under the soldier's chest. It now comes out of the neck, up and ahead, as from a cut.
+- Why: the player's picture of how it should be. In it the third frame of the jet is there in all its pixels, which gives its place.
+- Measured in the test room, in pictures. Played on 2026-12-16, and the player said all is in order.
 
 ### The flame shot as the arcade's
 

@@ -1747,6 +1747,37 @@ std::uint16_t map_flags_at(int x, int y) {
     return ::map_flags_at(x, y);
 }
 
+// The shape 0x02 is a ceiling, solid only for what goes up or to the right (0x0800A750, the only shape with it): the sky of Mission 5's air battle has
+// nothing else, a row of them over the whole level that keeps the plane from going higher, and the planes above it laid their shadows on the air (the
+// player's bug mark of 2026-12-15). In other levels a row of them lies right over a floor. Of the slopes, 0xDC on, those with that same bit are
+// ceilings too: they go on from 0x02 tiles, and over a slope they hid it from the shadows in the caves of Mission 3 (the mark of 2026-12-16).
+bool map_holds(int x, int y) {
+    const std::uint32_t flags = map_flags_at(x, y), shape = flags & 0xFFu;
+    return flags != 0u && shape != 0x02u && !(shape >= 0xDCu && (shape & 0x02u) != 0u);
+}
+
+// A slope's ground at its tile's left and right, from the tile's bottom. From the shapes' code (0x0800B664 on), and the same as the feet of a soldier
+// standing on them in 28 of 29 places of the player's recordings (tried for E4 to FD; the steep ones, two tiles tall, only read).
+int map_ground_in_tile(int x, int y) {
+    struct Slope {
+        std::uint8_t shape;
+        std::int8_t from, to;
+    };
+    static constexpr Slope kSlopes[] = {{0xE4u, 0, 8}, {0xE5u, 8, 0}, {0xE8u, 0, 4}, {0xECu, 4, 8}, {0xEDu, 8, 4}, {0xE9u, 4, 0}, {0xF0u, 0, 2}, {0xF4u, 2, 4}, {0xF8u, 4, 6},
+                                        {0xFCu, 6, 8}, {0xFDu, 8, 6}, {0xF9u, 6, 4}, {0xF5u, 4, 2}, {0xF1u, 2, 0}, {0xE0u, -8, 8}, {0xE1u, 8, -8}, {0xDCu, 0, 16}, {0xDDu, 16, 0}};
+    const std::uint32_t shape = map_flags_at(x, y) & 0xFFu;
+    for (const Slope& slope : kSlopes) {
+        if (slope.shape != shape) continue;
+        const int column = (x & 7) + (slope.to < slope.from ? 1 : 0);
+        return (slope.from * 8 + (slope.to - slope.from) * column + 64) / 8 - 8;
+    }
+    return 8;
+}
+
+bool map_solid(int x, int y) {
+    return map_holds(x, y) && (y & 7) < map_ground_in_tile(x, y);
+}
+
 // Reads the level's data, as margin_tile does, and places far layers as for a canvas around this place, so it does not depend on the real one. Sprites are not in it.
 void level_window(int left, int y_of_first_row, int width, int height, std::uint16_t* pixels) {
     constexpr std::uint32_t kBackgroundColors = 0x03001EA8u;

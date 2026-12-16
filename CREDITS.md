@@ -1,0 +1,18 @@
+# Credits
+
+Whose work goes in this port besides its own. Metal Slug, its characters, sprites, music and sounds are SNK's, and Metal Slug Advance is SNK
+Playmore's. None of their files are here: whoever builds it brings their own ROM and BIOS, and the sheets below stay out of this repository too.
+
+## Sprites
+
+- **Yossho** edited, from SNK's sprites, the expanded natives of Mission 3 and the Dungeon (`nativos expandido.png`), and, by the player's word, Allen's
+  knife attack (`allen ataque cuerpo a cuerpo.png`). The sheet asks for credit: it goes wherever those are used or shown.
+- **Division 6** (6th-divisions-den.com) ripped the arcade's Japanese soldiers (`soldado japones nuevo.png`).
+- **Ragey** ripped the natives as the GBA has them (`nativos original.gif`), and **Mastermindjarlino**, for The Spriters Resource, its Japanese soldiers
+  (`soldado japones original.png`). Those two are only to compare with: the game reads its own from the ROM.
+
+- The bats' sheet (`murcielago nuevas.png`) has no name on it: whose it is is still to be found out.
+
+## Programs
+
+- **GBARecomp**, PolyForm Noncommercial, the framework all of this runs on. `patches/` are changes to it.

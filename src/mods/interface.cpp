@@ -937,6 +937,8 @@ Row g_rows[] = {
     {"Arcade explosions", "features.sprite_art", Kind::OnOff, When::Now, 0, 1, 1, "Explosions from the pictures in art/sprites."},
     {"Arcade flame shot", "features.flame_shot", Kind::OnOff, When::Now, 0, 1, 1, "The flame shot's fire as the arcade has it. It needs Arcade explosions."},
     {"Japanese soldiers", "features.japanese_art", Kind::OnOff, When::Now, 0, 1, 1, "The swordsmen of Mission 2 and the Dungeon with all of the arcade's animations, from the picture in art/sprites."},
+    {"Natives", "features.native_art", Kind::OnOff, When::Now, 0, 1, 1, "The natives of Mission 3 and the Dungeon with more animations and deaths, from Yossho's sprites."},
+    {"Bats", "features.bat_art", Kind::OnOff, When::Now, 0, 1, 1, "The bats of Mission 3 with smoother wings, and one more death: by the knife and heavy weapons."},
     {"Soldier deaths", "features.soldier_deaths", Kind::OnOff, When::Now, 0, 1, 1, "Enemy soldiers die and bleed as in the arcade, by what killed them, from the pictures in art/sprites."},
     {"Shadows", "features.shadows", Kind::OnOff, When::Now, 0, 1, 1, "A shadow on the ground under soldiers, enemies and vehicles, as the sun at noon, whatever their height."},
     {"Frame rate", kFrameRateKey, Kind::Number, When::Now, 0, 1000, 0, "ORIGINAL as the GBA. Higher: moves drawn between the game's steps, that many a second, up to the screen's."},

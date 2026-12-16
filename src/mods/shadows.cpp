@@ -8,7 +8,6 @@
 #include "mods.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -38,8 +37,7 @@ constexpr int kMovingGroundRows = 8;       // How deep a shadow goes into a grou
 constexpr int kOverTheFloor = 2;
 // Only what the view shows, at least in part, casts one: a prisoner hanging 183 rows over the view in Mission 2 laid a shadow with nothing over it.
 constexpr int kCanvasWidth = 320, kCanvasHeight = 224;
-constexpr int kFirstSlope = 0xDC;          // Shapes of the map's tiles whose ground goes up or down inside them, 0xDC to 0xFF (counted in all the levels).
-constexpr int kRunReach = 16, kMostTiles = 80;  // Tiles looked at past a silhouette's sides for a slope's ends, and in all.
+constexpr int kMostTiles = 40;             // Columns of tiles under a silhouette, at most.
 constexpr int kLookFromOver = 8;           // Over the lowest pixel, where the floor is looked for from.
 constexpr int kStepAllowed = 4;            // Rows the ground may go up or down from a column to the next: more is a step, an edge or a wall.
 constexpr std::uint32_t kLayers = 0x03002BB0u, kLayerId = 0x0Cu, kBgControl = 0x08u;  // BG0CNT, in the IO page the frame gives (msa::read16 has no IO).
@@ -151,21 +149,12 @@ struct Silhouette {
     }
 };
 
-// A tile that something can lie on. The shape 0x02 is a ceiling, solid only for what goes up or to the right (0x0800A750, the only shape with it):
-// the sky of Mission 5's air battle has nothing else, a row of them over the whole level that keeps the plane from going higher, and the planes
-// above it laid their shadows on the air (the player's bug mark of 2026-12-15). In other levels a row of them lies right over a floor.
-constexpr std::uint32_t kCeiling = 0x02u;
 constexpr int kMostInAFloor = 16;
-
-bool holds(int x, int y) {
-    const std::uint32_t flags = msa::map_flags_at(x, y);
-    return flags != 0u && (flags & 0xFFu) != kCeiling;
-}
 
 // From a place in a floor up to its top, or false for a wall, which goes on up.
 bool top_of_floor(int x, int y, int* top) {
     for (int rise = 0; rise <= kMostInAFloor; ++rise) {
-        if (holds(x, y + rise)) continue;
+        if (msa::map_holds(x, y + rise)) continue;
         *top = y + rise;
         return true;
     }
@@ -173,29 +162,36 @@ bool top_of_floor(int x, int y, int* top) {
 }
 
 // The floor of a column of tiles, as the game's map has it, looking down from a place: the top of its first solid tile, how many rows down from
-// there it stays solid (at most kMostRows), and whether that tile is a slope, whose ground goes up or down inside it. False if it has none, or if
-// what it finds is a wall that goes on up. A ground that moves, higher than that, wins.
+// there it stays solid (at most kMostRows). What goes on up is a wall, and it goes on looking under it, as one can end
+// over the ground with room to walk. A ground that moves, higher than that, wins.
 struct TileFloor {
-    bool known = false, found = false, slope = false;
+    bool known = false, found = false;
     int top = 0, depth = 0;
+    bool moves = false;
 };
 
 TileFloor tile_floor(int tile, int from) {
     TileFloor floor;
     floor.known = true;
     const int x = tile * 8 + 4;
+    bool wall = false;
     for (int y = from; y > from - kMostDrop; y -= 8) {
-        if (!holds(x, y)) continue;
-        if (top_of_floor(x, y, &floor.top)) {
-            floor.found = true;
-            floor.slope = (msa::map_flags_at(x, floor.top - 1) & 0xFFu) >= kFirstSlope;
+        if (!msa::map_holds(x, y)) {
+            wall = false;
+            continue;
         }
+        if (wall) continue;
+        if (!top_of_floor(x, y, &floor.top)) {
+            wall = true;
+            continue;
+        }
+        floor.found = true;
         break;
     }
     int moving = 0;
     if (msa::moving_floor_under(x, from, &moving) && (!floor.found || moving > floor.top)) {
         floor.found = true;
-        floor.slope = false;
+        floor.moves = true;
         floor.top = moving;
         floor.depth = kMovingGroundRows;
         return floor;
@@ -218,41 +214,11 @@ struct Tiles {
     }
 };
 
-// Where the ground is in a column, the world's row the feet stand on. The map only says where a slope is, by tiles of 8 rows: the ground goes
-// in a straight line over a run of them, from the flat floor before it to the one after it (exact for Mission 1's first slope, 0xE8 and 0xEC by
-// twos, 8 rows in 16 columns), or through the middles of its tiles, 4 rows under their tops, where one of those is missing.
+// Where the ground is in a column, the world's row the feet stand on.
 bool ground_at(Tiles& tiles, int x, int* ground, TileFloor* floor) {
-    const int tile = x >> 3;
-    *floor = tiles.at(tile);
+    *floor = tiles.at(x >> 3);
     if (!floor->found) return false;
-    if (!floor->slope) {
-        *ground = floor->top;
-        return true;
-    }
-    const auto in_run = [&tiles](int from_tile, int to_tile) {
-        const TileFloor& to = tiles.at(to_tile);
-        return to.found && to.slope && std::abs(to.top - tiles.at(from_tile).top) <= 8;
-    };
-    int a = tile, b = tile;
-    while (b - a < kMostTiles && in_run(a, a - 1)) --a;
-    while (b - a < kMostTiles && in_run(b, b + 1)) ++b;
-    const TileFloor& before = tiles.at(a - 1);
-    const TileFloor& after = tiles.at(b + 1);
-    const bool from_before = before.found && !before.slope && std::abs(before.top - tiles.at(a).top) <= 8;
-    const bool to_after = after.found && !after.slope && std::abs(after.top - tiles.at(b).top) <= 8;
-    if (from_before && to_after) {
-        *ground = before.top + (after.top - before.top) * (x - a * 8) / ((b + 1 - a) * 8);
-        return true;
-    }
-    // Least squares through the middles, with the flat floor at the run's end that there is.
-    double n = 0.0, sx = 0.0, sy = 0.0, sxx = 0.0, sxy = 0.0;
-    const auto add = [&](double px, double py) { n += 1.0, sx += px, sy += py, sxx += px * px, sxy += px * py; };
-    for (int i = a; i <= b; ++i) add(i * 8 + 4.0, tiles.at(i).top - 4.0);
-    if (from_before) add(a * 8.0, before.top);
-    if (to_after) add((b + 1) * 8.0, after.top);
-    const double spread = n * sxx - sx * sx;
-    const double slope = spread > 0.0 ? (n * sxy - sx * sy) / spread : 0.0;
-    *ground = static_cast<int>(std::lround(sy / n + slope * (x - sx / n)));
+    *ground = floor->top - (floor->moves ? 0 : 8 - msa::map_ground_in_tile(x, floor->top - 1));
     return true;
 }
 
@@ -278,7 +244,7 @@ void lay(const Silhouette& silhouette, int camera_x, int camera_y, int key) {
     const int lowest = camera_y + 160 - (silhouette.top + silhouette.height - 1);
     const int left = silhouette.left + camera_x, middle = left + silhouette.width / 2;
     static Tiles tiles;
-    tiles.first = (left >> 3) - kRunReach;
+    tiles.first = (left >> 3) - 1;
     tiles.from = lowest + kLookFromOver;
     for (TileFloor& floor : tiles.floors) floor.known = false;
     // The ground of each column, from the one under its middle, or the nearest to it that has one, out to each side for as long as it goes on with no
@@ -291,7 +257,7 @@ void lay(const Silhouette& silhouette, int camera_x, int camera_y, int key) {
     for (int reach = 0; reach <= silhouette.width / 2 && start < 0; ++reach) {
         for (const int column : {silhouette.width / 2 - reach, silhouette.width / 2 + reach}) {
             if (start >= 0 || column < 0 || column >= silhouette.width) continue;
-            if (ground_at(tiles, left + column, &grounds[column], &floor)) start = column, depths[column] = std::max(0, floor.depth - (floor.top - grounds[column]));
+            if (ground_at(tiles, left + column, &grounds[column], &floor)) start = column, depths[column] = floor.depth;
         }
     }
     if (start < 0) return;
@@ -301,7 +267,7 @@ void lay(const Silhouette& silhouette, int camera_x, int camera_y, int key) {
         for (int column = start + way; column >= 0 && column < silhouette.width; column += way) {
             const int previous = grounds[column - way];
             if (!ground_at(tiles, left + column, &grounds[column], &floor) || std::abs(grounds[column] - previous) > kStepAllowed) break;
-            depths[column] = std::max(0, floor.depth - (floor.top - grounds[column]));
+            depths[column] = floor.depth;
             has[column] = true;
         }
     }

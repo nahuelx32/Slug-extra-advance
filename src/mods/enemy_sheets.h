@@ -1,0 +1,63 @@
+// Enemies drawn from the player's sheets in place of the GBA's frames, for japanese.cpp and natives.cpp: the files that tools/japanese.py and
+// tools/natives.py write, which of their pictures goes in place of what an actor draws, and the deaths, which go on by themselves.
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "mods.h"
+
+namespace msa {
+
+struct SheetCel {
+    int left = 0, top = 0, width = 0, height = 0;
+    // As the sheet is, to the left, and mirrored: 0 nothing, 0x8000 | RGB555.
+    std::vector<std::uint16_t> pixels[2];
+};
+
+struct SheetSlot {
+    std::uint32_t length = 0u;  // Of the game's wait, in halves of a step.
+    std::vector<std::uint32_t> cels;
+};
+
+struct Sheet {
+    std::vector<SheetCel> cels;
+    std::unordered_map<std::uint32_t, SheetSlot> slots;  // By the place in the ROM that an animation's record keeps while it waits.
+    std::unordered_map<std::string, std::vector<std::uint32_t>> sets;
+    std::uint32_t palette = 0u;  // For the pixels that are an entry of one, 0x4000 | entry in the file.
+    bool colored = false;
+};
+
+// From next to the exe. False, with the sheet empty, if it is not there or lacks one of those sets.
+bool load_sheet(const char* file, std::uint32_t palette, const std::vector<std::string>& sets, Sheet* sheet);
+
+// What goes in place of what an actor is drawing, by its animation's record, or null if the sheet has nothing for it.
+const SheetCel* sheet_cel(Sheet& sheet, std::uint32_t actor);
+const SheetCel* sheet_cel(Sheet& sheet, const char* set, std::size_t index);
+Picture sheet_picture(const SheetCel& cel, bool flipped);
+// A number that changes by actor and step, for what is at random.
+std::uint32_t sheet_chance(std::uint32_t actor);
+
+// How one dies: a set played once, or one played around for a while, running or not, and then the other. With stays the last picture lies there and
+// blinks, and without it goes.
+struct SheetDeath {
+    const char* set;
+    const char* then = nullptr;
+    bool runs = false, stays = true, thrown = false;
+    const char* scream = nullptr;  // In place of the game's voice.
+    int lies = 0;       // Its first frame on the ground, if it falls: in the air it waits at the one before.
+    bool floats = false;  // Stays where it was, as one that flies and comes apart.
+};
+// The actor's frames are left out from here on, also once the death is over and until the game's actor goes, and the death goes on where it was. Once for each actor.
+void sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& death);
+// All of them go, as with a feature turned off.
+void clear_sheet_deaths();
+// Where one that runs in it is asked to, once. The hooks and the painter of the deaths go in with the first.
+void install_sheets();
+
+constexpr const char* kFireScream = "grito fuego";
+constexpr const char* kHeavyScream = "scream artilleria pesada";
+
+}  // namespace msa

@@ -89,6 +89,10 @@ constexpr int kChest = 20, kMiddle = 18;  // Rows up from the feet.
 // to the left. Measured in the player's picture of how it should be (12 pixels a pixel, 2026-12-10): with the soldier's first frame of a bullet's
 // death at its place, the blood's first frame, mirrored, fits it in all its 168 pixels with its middle 26 ahead of the body and 19 over the feet.
 constexpr int kShotBloodAhead = 26, kShotBloodUp = 19;
+// The knife's jet, sangre.png's third row, comes out of the neck, up and ahead, also the other way than the sheet has it: in the player's picture of it
+// (2026-12-16) its third frame, mirrored, is there in all its pixels. So its foot, 11 to a side of its middle and 13 under it, goes on the neck of the
+// body that the knife's sheet cuts, 2 ahead of its place and 25 over its feet.
+constexpr int kJetAhead = 13, kJetUp = 38;
 constexpr int kHoldSteps = 20, kBlinkSteps = 12;
 // Each frame of a sheet, of a death or of blood, shows for two steps, a frame and a frozen one, as the game's own animations (the player's word):
 // one a step, they went by at twice the speed.
@@ -168,7 +172,7 @@ std::uint32_t mix(std::uint32_t value) {
 
 // Floors, as arcade.cpp has them: the map has something under the feet.
 bool floor_under(int x, int y) {
-    return msa::map_flags_at(x, y - 1) != 0u;
+    return msa::map_solid(x, y - 1);
 }
 
 // A fall from y down by drop pixels: the first floor met, or none.
@@ -185,7 +189,7 @@ bool landing(int x, int y, int drop, int* at) {
 // A step along the floor, as far as the map lets: false at a wall or a ledge.
 bool walk(Death& death, int way) {
     const int x = death.x / kUnit, y = death.y / kUnit, next = x + way;
-    if (msa::map_flags_at(next, y + kFeetCanClimb) != 0u) return false;
+    if (msa::map_solid(next, y + kFeetCanClimb)) return false;
     int floor = y + kFeetCanClimb;
     while (floor > y - kFeetCanDrop && !floor_under(next, floor)) --floor;
     if (floor <= y - kFeetCanDrop) return false;
@@ -199,7 +203,7 @@ bool fly(Death& death) {
     const int y = death.y / kUnit;
     death.vy = std::max(death.vy - kGravity, kFallMost);
     const int next_x = (death.x + death.vx) / kUnit;
-    if (death.vx != 0 && msa::map_flags_at(next_x, y + kFeetCanClimb) == 0u) death.x += death.vx;
+    if (death.vx != 0 && !msa::map_solid(next_x, y + kFeetCanClimb)) death.x += death.vx;
     const int next_y = (death.y + death.vy) / kUnit;
     int at = 0;
     if (death.vy < 0 && landing(death.x / kUnit, y, y - next_y, &at)) {
@@ -262,7 +266,8 @@ void start(std::uint32_t actor) {
             break;
         case Kind::Knife: case Kind::Pierced:
             death.set = death.airborne || (chance & 1u) == 0u ? kKnifeAny : kKnifeGround;
-            if (death.kind == Kind::Knife) start_blood(death, death.set == kKnifeAny ? kBloodKnife1 : kBloodKnife2, kChest);
+            if (death.kind == Kind::Knife && death.set == kKnifeAny) start_blood(death, kBloodKnife1, kChest);
+            else if (death.kind == Kind::Knife) start_blood(death, kBloodKnife2, kJetUp, kJetAhead, true);
             break;
         case Kind::Thrown:
             death.set = kThrown;
@@ -644,7 +649,7 @@ void install() {
 }  // namespace
 
 int msa::death_pictures(DeathPicture* pictures, int most) {
-    int count = msa::japanese_death_pictures(pictures, most);
+    int count = msa::sheet_death_pictures(pictures, most);
     if (!g_on || !g_loaded) return count;
     const int camera_x = s16(kCameraX), camera_y = s16(kCameraY);
     for (const Death& death : g_deaths) {
@@ -661,7 +666,23 @@ int msa::death_pictures(DeathPicture* pictures, int most) {
 }
 
 bool msa::death_drawn_by_sheet(std::uint32_t actor) {
-    return (g_on && g_loaded && msa::actor_number(actor) >= 0 && dying(actor) && in_uniform(actor)) || msa::japanese_death_drawn(actor);
+    return (g_on && g_loaded && msa::actor_number(actor) >= 0 && dying(actor) && in_uniform(actor)) || msa::sheet_death_of(actor);
+}
+
+void msa::splash_blood(std::uint32_t actor, DeathKind kind) {
+    if (!g_on || !g_loaded || static_cast<int>(g_deaths.size()) >= kMostDeaths) return;
+    const std::uint32_t body = msa::read32(actor + kBody);
+    Death death;
+    death.kind = Kind::Vanish;  // Which is only its blood.
+    death.set = -1;
+    death.x = s16(body + kBodyX + 2u) * kUnit;
+    death.y = s16(body + kBodyY + 2u) * kUnit;
+    death.mirrored = (msa::read8(actor + kFlip) & kLooksRight) != 0u;
+    death.priority = msa::read8(actor + kPriority) & 3;
+    death.depth = msa::read16(actor + kDepth);
+    if (kind == DeathKind::Knife) start_blood(death, kBloodKnife2, kJetUp, kJetAhead, true);
+    else start_blood(death, kBloodShot, kShotBloodUp, kShotBloodAhead, true);
+    g_deaths.push_back(death);
 }
 
 msa::DeathKind msa::death_kind(std::uint32_t actor) {

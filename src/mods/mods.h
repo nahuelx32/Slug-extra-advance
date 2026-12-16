@@ -143,9 +143,11 @@ bool death_drawn_by_sheet(std::uint32_t actor);
 // What killed an actor, by the last hit it took, if it was just now, or else Shot. From soldier_deaths.cpp.
 enum class DeathKind { Shot, Knife, Pierced, Thrown, Blown, Burn, Vanish, Blasted };
 DeathKind death_kind(std::uint32_t actor);
-// The same two for the Japanese soldiers, which soldier_deaths.cpp's give too. From japanese.cpp.
-int japanese_death_pictures(DeathPicture* pictures, int most);
-bool japanese_death_drawn(std::uint32_t actor);
+// The same two for those drawn from other sheets (enemy_sheets.h), which soldier_deaths.cpp's give too.
+int sheet_death_pictures(DeathPicture* pictures, int most);
+bool sheet_death_of(std::uint32_t actor);
+// The blood of a soldier's death for another's, from its place as it dies. From soldier_deaths.cpp, and only with it on.
+void splash_blood(std::uint32_t actor, DeathKind kind);
 // In the air battle, what the first one brings is a plane if it was nothing.
 void first_needs_a_plane();
 void second_by_parachute();
@@ -260,6 +262,12 @@ int other_immediate(std::uint32_t pc, std::uint32_t original, std::uint32_t* val
 std::uint32_t spawn_enemy(std::uint32_t type, int x, int y);
 // What the game's map says about a point, with Y growing up: 0 if nothing is there. From view.cpp.
 std::uint16_t map_flags_at(int x, int y);
+// Whether its tile is something to lie or stand on, and not one of the ceilings, which often lie right over a floor. How many rows of the tile the
+// ground fills at that column, from its bottom: 8, or less on a slope, and for the upper tile of a steep one less than 0. And both: whether the
+// point is in the ground.
+bool map_holds(int x, int y);
+int map_ground_in_tile(int x, int y);
+bool map_solid(int x, int y);
 
 // Where a row of the view falls in a background layer: its pixel of column x is at x + x_at_zero of row world_y, in the world's
 // coordinates. If wrap_width is not 0, the layer repeats that many columns from wrap_left on. False if the view is not showing

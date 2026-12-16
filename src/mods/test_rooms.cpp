@@ -229,14 +229,17 @@ void keep_crowd(std::uint32_t step, bool all_kinds) {
     if (alive >= wanted || room == kActorSlots || step % (all_kinds ? kSpawnEvery : kCrowdEvery) != 0u) return;
     const std::uint32_t next = msa::read32(kNextKind);
     msa::write32(kNextKind, next + 1u);
-    const std::uint32_t type = all_kinds ? kEnemyKinds[next % kEnemyKindCount] : kWeakest;
+    // MSA_ROOM_ENEMY=type[:height] for room 3, to try one enemy against each weapon: it comes at that height over the floor.
+    static const char* const asked = std::getenv("MSA_ROOM_ENEMY");
+    const char* const height = asked != nullptr ? std::strchr(asked, ':') : nullptr;
+    const std::uint32_t type = all_kinds ? kEnemyKinds[next % kEnemyKindCount] : asked != nullptr ? static_cast<std::uint32_t>(std::strtoul(asked, nullptr, 0)) : kWeakest;
     const std::uint32_t body = msa::read32(kPlayer + kBody);
     const int player_x = static_cast<int>(msa::read32(body + kBodyX)) >> 16;
     const int side = (next & 1u) != 0u ? 1 : -1, off = 50 + static_cast<int>(next * 37u % 110u);
     int x = player_x + side * off;
     if (x < 24) x = player_x + off;
     if (x > kRoomWidth - 24) x = player_x - off;
-    const std::uint32_t actor = spawn(type, x, kFloorY);
+    const std::uint32_t actor = spawn(type, x, kFloorY + (height != nullptr && !all_kinds ? std::atoi(height + 1) : 0));
     if (actor != 0u) {
         msa::write32(kActors + room * 4u, actor);
         g_born[room] = step;

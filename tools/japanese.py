@@ -243,6 +243,19 @@ def commands(number):
     return found
 
 
+def write(target, used, slots, sets):
+    """For msa::load_sheet, in src/mods/enemy_sheets.cpp."""
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "wb") as f:
+        f.write(b"MSAJ" + struct.pack("<III", len(used), len(slots), len(sets)))
+        for left, top, picture in used:
+            f.write(struct.pack("<hhHH", left, top, picture.shape[1], picture.shape[0]) + picture.astype("<u2").tobytes())
+        for at, (length, frames) in sorted(slots.items()):
+            f.write(struct.pack(f"<III{len(frames)}I", at, length, len(frames), *frames))
+        for name, frames in sets.items():
+            f.write(name.encode().ljust(8, b"\0") + struct.pack(f"<I{len(frames)}I", len(frames), *frames))
+
+
 def main():
     if not os.path.exists(SHEET):
         if os.path.exists(TARGET):
@@ -318,15 +331,7 @@ def main():
     sets = {"bomb": r("bomb", 0, 11), **DEATHS}
     sets = {name: [cel(key) for key in keys] for name, keys in sets.items()}
 
-    os.makedirs(os.path.dirname(TARGET), exist_ok=True)
-    with open(TARGET, "wb") as f:
-        f.write(b"MSAJ" + struct.pack("<III", len(used), len(slots), len(sets)))
-        for left, top, picture in used:
-            f.write(struct.pack("<hhHH", left, top, picture.shape[1], picture.shape[0]) + picture.astype("<u2").tobytes())
-        for at, (length, frames) in sorted(slots.items()):
-            f.write(struct.pack(f"<III{len(frames)}I", at, length, len(frames), *frames))
-        for name, frames in sets.items():
-            f.write(name.encode().ljust(8, b"\0") + struct.pack(f"<I{len(frames)}I", len(frames), *frames))
+    write(TARGET, used, slots, sets)
     print(f"japanese: {len(used)} frames, {len(slots)} places in the game's animations, " + ", ".join(f"{n} {len(k)}" for n, k in sets.items()))
     if "--preview" in sys.argv:
         preview(sys.argv[sys.argv.index("--preview") + 1], cels)
