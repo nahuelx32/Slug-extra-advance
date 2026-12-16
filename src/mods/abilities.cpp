@@ -1,7 +1,7 @@
 // Two features. no_cards: the game's cards give nothing, as the arcade has none: not the ammo, the power, the armor nor the other vehicles. And soldier_abilities, for the game
 // mode MS6-MS7: what Walter and Tyra each do better, as each soldier of Metal Slug 6 has something of its own. What each has is the player's, of 2026-12-15, and not final.
-//   Walter: takes one hit each life, which puts the pistol in his hand; 5 grenades, of twice the damage.
-//   Tyra: 10 fire bombs; her knife hurts vehicles; her pistol, close, and her knife do half as much again; a tank she leaves to blow up, twice; she runs faster; and a kill with
+//   Walter: takes one hit each life, which puts the pistol in his hand; 5 grenades, of twice the damage, or fire bombs once he takes FIRE.
+//   Tyra: 10 fire bombs, until she takes grenades; her knife hurts vehicles; her pistol, close, and her knife do half as much again; a tank she leaves to blow up, twice; she runs faster; and a kill with
 //   the knife fills the gauge of points as a grenade does (rush_blaster.cpp).
 // See CLAUDE.md, "Cards and abilities".
 #include "mods.h"
@@ -26,6 +26,10 @@ constexpr std::uint32_t kCardOwned = 0x08007BB4u, kCardOn = 0x08007BD8u, kCards 
 // The bombs of each, at a life's start and for each box of them, and which: 1 the grenade, 2 the fire bomb.
 constexpr int kWalterBombs = 5, kTyraBombs = 10, kMostBombs = 99;
 constexpr std::uint32_t kGrenade = 1u, kFireBomb = 2u;
+
+// What gives an item, with its kind in r1. BOMB, kind 16, and FIRE, 17, make what one carries of their own type, as many as there were and theirs. The crate, 21, adds to whatever type
+// that is, and for Tyra it is hers, fire bombs: so only BOMB leaves her with grenades, until FIRE, a crate or her next life. Walter has fire bombs from FIRE, until BOMB or his next life.
+constexpr std::uint32_t kItemGiven = 0x080592CCu, kCrateOfBombs = 21u;
 
 // Records of a hit, by whose it is: the grenade's, the pistol's with and without its card, the knife's, and those of a tank left alone (0x0801E694, 0x0801E7A8).
 constexpr std::uint32_t kRecordDamage = 0xCu;
@@ -118,10 +122,22 @@ void step(std::uint32_t) {
         if (msa::read8(at(who, kAnew)) != 0u) bombs = each;
         else if (msa::read8(at(who, kKnown)) != 0u && bombs > last) bombs = std::min(last + each, kMostBombs);
         if (bombs != static_cast<std::int8_t>(msa::read8(data + kBombs))) write8(data + kBombs, static_cast<std::uint32_t>(bombs));
-        const std::uint32_t type = tyra ? kFireBomb : kGrenade;
-        if (msa::read8(data + kBombType) != type) write8(data + kBombType, type);
+        // A life starts with one's own type, and from there on it is what the items make it.
+        const std::uint32_t type = msa::read8(data + kBombType), own = tyra ? kFireBomb : kGrenade;
+        const bool by_items = msa::read8(at(who, kAnew)) == 0u && msa::read8(at(who, kKnown)) != 0u && (type == kGrenade || type == kFireBomb);
+        if (!by_items && type != own) write8(data + kBombType, own);
         msa::write32(at(who, 0u), msa::read8(at(who, kUsed)) | static_cast<std::uint32_t>(bombs & 0xFF) << 8u | 1u << 16u);
     }
+}
+
+// With as many as fit nothing is given, and riding it is for the vehicle.
+void item_given(std::uint32_t) {
+    if (!g_abilities || (g_cpu.R[1] & 0xFFFFu) != kCrateOfBombs) return;
+    const int who = msa::second_is_the_player() ? 1 : 0;
+    const std::uint32_t soldier = soldier_of(who);
+    if (soldier == 0u || !is_tyra(soldier) || msa::soldier_vehicle(who) != 0u) return;
+    const std::uint32_t data = msa::read32(soldier + kData);
+    if (static_cast<std::int8_t>(msa::read8(data + kBombs)) < kMostBombs) write8(data + kBombType, kFireBomb);
 }
 
 void hit_made(std::uint32_t) { g_adjusted = false; }
@@ -152,6 +168,7 @@ void install() {
     msa::before(kDamage, damage);
     msa::before(kUpdateButtons, step);
     msa::before(kNewMission, mission_starts);
+    msa::before(kItemGiven, item_given);
     msa::before(kGoesOnFloor, goes_on_floor);
     msa::before(kGoesInAir, goes_in_air);
 }

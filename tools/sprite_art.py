@@ -111,6 +111,8 @@ RULES = [
     {"frames": NORMAL, "palettes": (0x03B, 0x03C), "set": "normal_small"},
     {"frames": NORMAL, "palettes": (0x03B, 0x03C), "scale": 0x140, "set": "normal_medium"},
     {"frames": NORMAL, "palettes": (0x03B, 0x03C), "scale": 0x200, "set": "normal_big"},
+    # The blast of a Japanese soldier's fuse, the only one that 0x0802C5ED makes, which then is in the state of the plain explosions.
+    {"frames": GRENADE, "palettes": (0x03B,), "states": (0x0802C951,), "set": "grenade_blue"},
     {"frames": GRENADE, "palettes": (0x03B,), "set": "grenade_hand"},
     {"frames": GRENADE, "palettes": (0x03B,), "scale": 0x200, "set": "grenade_big"},
     {"frames": GRENADE, "palettes": (0x03C,), "set": "firebomb"},
@@ -252,6 +254,32 @@ def best_row_dx(previous, current, dy):
     return best[1] if best else middle
 
 
+# The blast of the Japanese soldiers in the arcade is blue: in KAMIKAZE, in their sheet, 12 frames of the big grenade's 30, pixel by pixel, each of its 15
+# colors changed for another. So those 12 give the colors, and the other 18 come out too. Where they are, 72 apart, 68 wide, and which frames.
+BLUE_SHEET, BLUE_ROWS, BLUE_FRAMES = "soldado japones nuevo.png", (1768, 1942), (9, 11, 12, 14, 15, 16, 17, 19, 21, 23, 25, 27)
+
+
+def blue_set(frames):
+    """The big grenade's frames, mirrored as they are by now, in the blue of the other sheet, or None."""
+    path = os.path.join(ART, BLUE_SHEET)
+    if not os.path.exists(path):
+        return None
+    pixels = np.array(Image.open(path).convert("RGBA"))[BLUE_ROWS[0]:BLUE_ROWS[1]]
+    art = (pixels[:, :, 3] >= 128) & (pixels[:, :, :3] != (60, 199, 182)).any(axis=2)
+    colors = {}
+    for i, number in enumerate(BLUE_FRAMES):
+        cell, there = pixels[:, 72 * i:72 * i + 68], art[:, 72 * i:72 * i + 68]
+        ys, xs = np.nonzero(there)
+        cell, there = cell[ys.min():ys.max() + 1, xs.min():xs.max() + 1], there[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        image = frames[number][4][:, ::-1]
+        if image.shape != there.shape or ((image != 0) != there).any():
+            print(f"sprite_art: the blue blast's frame {i} is not the grenade's {number}")
+            return None
+        for code, color in zip(image[there].tolist(), cell[there].tolist()):
+            colors[code] = color_code(tuple(color[:3]))
+    return [frame[:4] + (np.vectorize(lambda code: colors.get(code, code), otypes=[np.uint16])(frame[4]),) for frame in frames]
+
+
 def mirrored(frames):
     return [(-x - w, y, w, h, image[:, ::-1]) for x, y, w, h, image in frames]
 
@@ -278,6 +306,38 @@ def flame_back_sets():
     sets = {"flameback": sideways, "flameback_left": mirrored(sideways), "flameback_up": cels(FLAME_BACK_UP_OR_DOWN)}
     # Its first frame is the one the game has just shown for it.
     return sets, {name: range(1, len(frames)) for name, frames in sets.items()}
+
+
+# The flame shot as the arcade draws it, for src/mods/flame_shot.cpp, build/flame_shot.bin: its frames are the ROM's, of which the arcade shows 14 of the 25
+# of the tongue and 15 of the 26 of a cloud, one each step, as found in the player's video. The ones for up and down are those of the same number in
+# their own rows. And the flash, the two round frames, in the player's sheet's colors, which the video has too and the GBA does not.
+FLAME_TARGET = os.path.join(ROOT, "build", "flame_shot.bin")
+TONGUE_STEPS = [n - 55 for n in (55, 58, 60, 63, 66, 68, 70, 71, 73, 75, 76, 77, 78, 79)]
+CLOUD_STEPS = [FLAME_SIDEWAYS.index(big_effects([n])[0]) for n in (22, 25, 27, 30, 39, 41, 43, 44, 46, 47, 48, 49, 50, 52, 53)]
+FLASH_COLORS = ((152, 0, 0), (128, 8, 0))
+
+
+def write_flame_shot():
+    import items_export
+    colors = [(0, 0, 0, 0)] + [tuple(color) + (255,) for color in palette_with_changes(0x031)[1:]]
+
+    def cel(frame, frame_colors):
+        left, top = items_export.frame_box(frame)
+        return left, top, codes_of(np.array(sprites.draw_frame(frame, frame_colors)))
+
+    sets = {
+        "flash": [cel(frame, [(0, 0, 0, 0)] + [color + (255,)] * 15) for frame, color in zip(effects((3, 4)), FLASH_COLORS)],
+        "tongue": [cel(FLAME_BACK_SIDEWAYS[i], colors) for i in TONGUE_STEPS],
+        "cloud": [cel(FLAME_SIDEWAYS[i], colors) for i in CLOUD_STEPS],
+        "tongueup": [cel(FLAME_BACK_UP_OR_DOWN[i], colors) for i in TONGUE_STEPS],
+        "cloudup": [cel(FLAME_UP_OR_DOWN[i], colors) for i in CLOUD_STEPS],
+    }
+    with open(FLAME_TARGET, "wb") as f:
+        f.write(b"MSFS")
+        for name, cels in sets.items():
+            f.write(name.encode().ljust(8, b"\0") + struct.pack("<I", len(cels)))
+            for left, top, image in cels:
+                f.write(struct.pack("<hhHH", left, top, image.shape[1], image.shape[0]) + image.astype("<u2").tobytes())
 
 
 def add_flame_sets(sets, sequences):
@@ -1134,6 +1194,7 @@ def attached_sets():
 def main():
     write_arcade_art()
     write_interface_art()
+    write_flame_shot()
     sets = {}
     for name, spec in SETS.items():
         path = os.path.join(ART, spec["sheet"]) if "sheet" in spec else SHEET
@@ -1144,6 +1205,9 @@ def main():
         frames = cut_set(name, pixels, art, spec)
         if frames:
             sets[name] = frames
+    blue = blue_set(sets["grenade_big"]) if "grenade_big" in sets else None
+    if blue:
+        sets["grenade_blue"] = blue
     item_set, item_rules, item_sequences = item_sets()
     attached_set, attached_rules, attached_sequences = attached_sets()
     item_set.update(attached_set)

@@ -75,7 +75,7 @@ enum Set { kShot0, kShot1, kShot2, kShot3, kKnifeAny, kKnifeGround, kBlownAir, k
 constexpr const char* kSetNames[kSetCount] = {"shot0", "shot1", "shot2", "shot3", "knifeany", "knifegnd", "blownair", "blowngnd", "thrown", "burnrun",
                                               "burnend", "bloodsht", "bloodkn1", "bloodkn2", "bloodbig"};
 
-enum class Kind { Shot, Knife, Pierced, Thrown, Blown, Burn, Vanish, Blasted };
+using Kind = msa::DeathKind;
 
 // Motion in 16ths of a pixel a step, Y up as the game's world has it.
 constexpr int kUnit = 16;
@@ -644,9 +644,9 @@ void install() {
 }  // namespace
 
 int msa::death_pictures(DeathPicture* pictures, int most) {
-    if (!g_on || !g_loaded) return 0;
+    int count = msa::japanese_death_pictures(pictures, most);
+    if (!g_on || !g_loaded) return count;
     const int camera_x = s16(kCameraX), camera_y = s16(kCameraY);
-    int count = 0;
     for (const Death& death : g_deaths) {
         if (count == most) break;
         const bool blink_off = death.phase == 1 && death.phase_steps > kHoldSteps && (death.phase_steps & 1) != 0;
@@ -655,13 +655,19 @@ int msa::death_pictures(DeathPicture* pictures, int most) {
         if (death.frame < 0 || death.frame >= static_cast<int>(cels.size())) continue;
         const Cel& cel = cels[static_cast<std::size_t>(death.frame)];
         pictures[count++] = {cel.pixels.data(), death.x / kUnit - camera_x + cel.left, 160 - (death.y / kUnit - camera_y) + cel.top, cel.width, cel.height,
-                             death.mirrored, death.priority, death.depth};
+                             false, death.priority, death.depth};  // Its pixels are mirrored already.
     }
     return count;
 }
 
 bool msa::death_drawn_by_sheet(std::uint32_t actor) {
-    return g_on && g_loaded && msa::actor_number(actor) >= 0 && dying(actor) && in_uniform(actor);
+    return (g_on && g_loaded && msa::actor_number(actor) >= 0 && dying(actor) && in_uniform(actor)) || msa::japanese_death_drawn(actor);
+}
+
+msa::DeathKind msa::death_kind(std::uint32_t actor) {
+    const int number = msa::actor_number(actor);
+    if (number < 0 || number >= 256 || g_hits[number].record == 0u || static_cast<std::uint16_t>(msa::read16(kSteps) - g_hits[number].step) >= 8u) return DeathKind::Shot;
+    return kind_of(g_hits[number], 0u);
 }
 
 MSA_LIVE_FEATURE(soldier_deaths, "soldier_deaths", nullptr, install, frame, changed);

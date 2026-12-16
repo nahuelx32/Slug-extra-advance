@@ -847,6 +847,7 @@ constexpr Preset kPresets[] = {
     {"features.no_cards", 1, 0, 1},
     {"features.arcade_tanks", 1, 0, 1},
     {"features.soldier_abilities", 0, 0, 1},
+    {"features.more_japanese", 1, 0, 1},
 };
 // The game's difficulty: a byte of the file in play, 0 for Normal, which File Select's Difficulty writes (0x08007A5C) and the game saves and loads with the file. At each
 // mission's start 0x08007A04 makes the rank from it, 3 or 8, which is all that enemies and bosses read. The player wants it chosen once and kept until it is changed, so it
@@ -919,6 +920,7 @@ Row g_rows[] = {
     {"Rush Blaster", "features.rush_blaster", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: quick hits fill a gauge, kills give up to 16 times, and coins at MAX."},
     {"Without cards", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "The cards give no ammo, power, armor or other tanks, as the arcade has none. They are still kept."},
     {"Tanks by mission", "features.arcade_tanks", Kind::OnOff, When::Now, 0, 1, 1, "Red in Mission 2, walker in 3, black in 4, either in 5. With two players, two of them."},
+    {"More Japanese", "features.more_japanese", Kind::OnOff, When::Now, 0, 1, 1, "One more by each in Mission 2 and the Dungeon, that does not blow up. Strong weapons and fire stop the fuse."},
     {"Soldier abilities", "features.soldier_abilities", Kind::OnOff, When::Now, 0, 1, 1, "Walter takes a hit and has strong grenades. Tyra has fire bombs, and hits harder up close."},
     {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
     {"Game fixes", "features.game_fixes", Kind::OnOff, When::Now, 0, 1, 1, "Mission 5's stairs, the Dungeon's holes, and the final boss's balls reach the floor."},
@@ -933,6 +935,8 @@ Row g_rows[] = {
     {"New colors", "features.palettes", Kind::OnOff, When::Restart, 0, 1, 1, "The colors of palettes.txt."},
     {"Tank and mine colors", "features.own_palettes", Kind::OnOff, When::Restart, 0, 1, 1, "Palettes of their own, so palettes.txt can change them alone."},
     {"Arcade explosions", "features.sprite_art", Kind::OnOff, When::Now, 0, 1, 1, "Explosions from the pictures in art/sprites."},
+    {"Arcade flame shot", "features.flame_shot", Kind::OnOff, When::Now, 0, 1, 1, "The flame shot's fire as the arcade has it. It needs Arcade explosions."},
+    {"Japanese soldiers", "features.japanese_art", Kind::OnOff, When::Now, 0, 1, 1, "The swordsmen of Mission 2 and the Dungeon with all of the arcade's animations, from the picture in art/sprites."},
     {"Soldier deaths", "features.soldier_deaths", Kind::OnOff, When::Now, 0, 1, 1, "Enemy soldiers die and bleed as in the arcade, by what killed them, from the pictures in art/sprites."},
     {"Shadows", "features.shadows", Kind::OnOff, When::Now, 0, 1, 1, "A shadow on the ground under soldiers, enemies and vehicles, as the sun at noon, whatever their height."},
     {"Frame rate", kFrameRateKey, Kind::Number, When::Now, 0, 1000, 0, "ORIGINAL as the GBA. Higher: moves drawn between the game's steps, that many a second, up to the screen's."},
@@ -1705,10 +1709,10 @@ constexpr RuleShown kRulesShown[] = {
     {"One hit kills", "features.arcade_life"},       {"Lives", "arcade.lives"},                   {"Credits", "arcade.continues"},
     {"Harder bosses", "features.arcade_difficulty"}, {"Soldier Select", "arcade.soldier_select"}, {"Without cards", "features.no_cards"},
     {"Tanks by mission", "features.arcade_tanks"},   {"Two weapons", "features.weapon_slots"},    {"Rush Blaster", "features.rush_blaster"},
-    {"Abilities", "features.soldier_abilities"},
+    {"Abilities", "features.soldier_abilities"},     {"More Japanese", "features.more_japanese"},
 };
 constexpr int kModesTitleY = 10, kModesTop = 34, kModesHeight = 132, kModesLeft = 10, kModesWidth = 106, kRulesLeft = 122, kRulesWidth = 188;
-constexpr int kModesFirst = 50, kModesApart = 26, kRulesFirst = 44, kRulesApart = 12, kModesHelpY = 172;
+constexpr int kModesFirst = 50, kModesApart = 26, kRulesFirst = 44, kRulesApart = 11, kModesHelpY = 172;
 bool g_modes_open = false;
 int g_mode_cursor = 0;
 

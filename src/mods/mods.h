@@ -140,6 +140,12 @@ struct DeathPicture {
 };
 int death_pictures(DeathPicture* pictures, int most);
 bool death_drawn_by_sheet(std::uint32_t actor);
+// What killed an actor, by the last hit it took, if it was just now, or else Shot. From soldier_deaths.cpp.
+enum class DeathKind { Shot, Knife, Pierced, Thrown, Blown, Burn, Vanish, Blasted };
+DeathKind death_kind(std::uint32_t actor);
+// The same two for the Japanese soldiers, which soldier_deaths.cpp's give too. From japanese.cpp.
+int japanese_death_pictures(DeathPicture* pictures, int most);
+bool japanese_death_drawn(std::uint32_t actor);
 // In the air battle, what the first one brings is a plane if it was nothing.
 void first_needs_a_plane();
 void second_by_parachute();
