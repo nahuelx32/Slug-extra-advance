@@ -34,6 +34,16 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-16
 
+### The common soldier throws as in the arcade
+
+- With `soldados arrojables y otros.png`: 16 frames to throw a grenade on his feet, 15 from the ground, 10 for the bomb that rolls, 16 for the pencil rocket and 12 to lay a mine, where the GBA has 5 to 10 in each, and more to throw himself down and to get up. He keeps the color he has in the game: green, yellow, blue or red.
+- What he throws too. The grenade tumbles, with its fuse, in its three colors. The rocket sways, its fire flickers, and it points up or down as it goes. The bomb rolls drawn at each angle. The mine spins as it falls, like a coin, until it lies, and opens before it goes off: its 42 frames are just the steps that the game gives it.
+- His grenade blows up in the arcade's small ball of fire, and the mine in its pillar, in place of the normal explosion of both. What they hit, how much and when is as before. The rocket and the bomb, whose explosion is not in the sheet, keep the one they had.
+- What the sheet does not have of him, as walking and running, stays the game's.
+- `Soldiers`, in VIDEO, turns it on and off. They move and throw as before, step by step the same with it on and off.
+- Why: the player's sheets, one at a time.
+- Measured: each throw in the test room beside the game's own, and 16 parts of 6,000 frames with no failure. Crawling and throwing from the ground were only seen by forcing them in a test. Not played yet.
+
 ### The bazooka soldiers with the arcade's animations
 
 - With Gussprint's sheet, `soldado bazooka.png`, for those on the ground and those who come down on a parachute: 12 frames to run in place of 6, 6 to walk in place of 3, and more to stop, to jump, to kneel and breathe on a knee, and to come out from behind something. Where he aims there were already as many as in the arcade.

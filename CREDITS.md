@@ -16,7 +16,8 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
 - **Ragey** ripped the natives as the GBA has them (`nativos original.gif`), and **Mastermindjarlino**, for The Spriters Resource, its Japanese soldiers
   (`soldado japones original.png`). Those two are only to compare with: the game reads its own from the ROM.
 
-- The bats' sheet (`murcielago nuevas.png`) and the mortar soldier's (`soldados/soldado mortar.png`) have no name on them: whose they are is still to be
+- The bats' sheet (`murcielago nuevas.png`), the mortar soldier's (`soldados/soldado mortar.png`) and the common soldier's
+  (`soldados/soldados arrojables y otros.png`) have no name on them: whose they are is still to be
   found out.
 
 ## Programs

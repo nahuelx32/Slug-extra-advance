@@ -24,6 +24,7 @@ if exist art\scenery (%PY% -I tools\scenery.py) else if exist build\scenery rmdi
 %PY% -I tools\mortar.py
 %PY% -I tools\rifles.py
 %PY% -I tools\bazookas.py
+%PY% -I tools\soldiers.py
 %PY% -I tools\sounds.py
 %PY% -I tools\music.py
 %PY% -I tools\backdrop.py
