@@ -49,15 +49,21 @@ struct SheetDeath {
     const char* scream = nullptr;  // In place of the game's voice.
     int lies = 0;       // Its first frame on the ground, if it falls: in the air it waits at the one before.
     bool floats = false;  // Stays where it was, as one that flies and comes apart.
+    bool shadow = true;
 };
 // The actor's frames are left out from here on, also once the death is over and until the game's actor goes, and the death goes on where it was. Once for each actor.
 void sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& death);
 // A set played once where it is, in the world, over nothing of the game's: smoke. Each of its frames lasts so many steps.
 void sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority, std::uint32_t depth, int steps_a_frame);
+// The same in place of one of the game's explosions, which has just been made and is not drawn: on the place of what blew up, by one of its actors.
+void sheet_explosion(Sheet& sheet, const char* set, std::uint32_t explosion, std::uint32_t from, int steps_a_frame);
 // All of them go, as with a feature turned off.
 void clear_sheet_deaths();
 // Where one that runs in it is asked to, once. The hooks and the painter of the deaths go in with the first.
 void install_sheets();
+
+// If every soldier playing lies dead, for those who laugh at it.
+bool nobody_stands();
 
 constexpr const char* kFireScream = "grito fuego";
 constexpr const char* kHeavyScream = "scream artilleria pesada";

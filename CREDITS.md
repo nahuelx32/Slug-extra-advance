@@ -7,8 +7,11 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
 
 - **Yossho** edited, from SNK's sprites, the expanded natives of Mission 3 and the Dungeon (`nativos expandido.png`), and, by the player's word, Allen's
   knife attack (`allen ataque cuerpo a cuerpo.png`). The sheet asks for credit: it goes wherever those are used or shown.
-- **Gussprint** ripped the arcade's soldiers with a shield (`soldados/soldado escudo.png`), whose sheet says that credit is not required, and with a rifle
+- **Gussprint** ripped the arcade's soldiers with a shield (`soldados/soldado escudo.png`), whose sheet says that credit is not required, as that of those with a bazooka
+  (`soldados/soldado bazooka.png`), and with a rifle
   (`soldados/soldado con rifle.png`), whose sheet asks for it: it goes wherever those are used or shown.
+- **The Mad Soldier** ripped the arcade's soldier with an RPG-2 (`soldados/soldado rpg salir del tanque.png`), whose death those at a window have. The sheet
+  asks for credit: it goes wherever it is used or shown.
 - **Division 6** (6th-divisions-den.com) ripped the arcade's Japanese soldiers (`soldado japones nuevo.png`).
 - **Ragey** ripped the natives as the GBA has them (`nativos original.gif`), and **Mastermindjarlino**, for The Spriters Resource, its Japanese soldiers
   (`soldado japones original.png`). Those two are only to compare with: the game reads its own from the ROM.

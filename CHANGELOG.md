@@ -34,6 +34,18 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-16
 
+### The bazooka soldiers with the arcade's animations
+
+- With Gussprint's sheet, `soldado bazooka.png`, for those on the ground and those who come down on a parachute: 12 frames to run in place of 6, 6 to walk in place of 3, and more to stop, to jump, to kneel and breathe on a knee, and to come out from behind something. Where he aims there were already as many as in the arcade.
+- His shot ends in the arcade's smoke, a flash and a dark cloud that breaks up, in place of the big explosion. What it hits and how much is as before.
+- The parachute goes all the way around, nine frames where the GBA went back and forth between five, in the arcade's colors, and folds in 17 as he lands. The bazooka that flies off as he dies is drawn at each angle.
+- He laughs when nobody is left, with `Arcade enemies`.
+- `Bazooka soldiers`, in VIDEO, turns the pictures on and off. He moves, fires and dies as before, step by step the same with it on and off.
+- Those who fire from a window keep the game's frames, as those are of this game alone, with the new smoke. But they die with seven frames where the game has three of those same seven, from another sheet, `soldado rpg salir del tanque.png`: they throw their head back, fall over the sill and hang from it, and blink before they go, as the other dead do. Seen by the player, who brought it.
+- The sheet's "extra" is not used, by the player's word.
+- Why: the player's sheets, one at a time.
+- Measured: in the test room, beside the game's own, and 16 parts of 6,000 frames with no failure. Not played yet.
+
 ### Rifle soldiers who take cover
 
 - With `Arcade enemies`, one more soldier with a rifle in four places with a step to hide behind: the beams on the floor before the way out of Mission 5 part 1, and rocks of the Dungeon's parts 8, 10 and 20, as the test menu's Go to counts them. He sits with his back to it, gets up, fires over it, and loads sitting down again.

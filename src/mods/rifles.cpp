@@ -13,7 +13,7 @@
 
 namespace {
 
-constexpr std::uint32_t kSteps = 0x03002B00u, kPlayer = 0x020048A0u, kState = 8u, kAnimation = 0x78u, kDead = 0xBCu, kIsDead = 0x80u, kRecordAngle = 0x1Fu;
+constexpr std::uint32_t kSteps = 0x03002B00u, kState = 8u, kAnimation = 0x78u, kRecordAngle = 0x1Fu;
 constexpr std::uint32_t kPalette = 0x015u;
 // The code of his states, with those of what he makes: the rifle he lets go of, his bullet, and the fire of the shot.
 constexpr std::uint32_t kCodeFirst = 0x08049500u, kCodeEnd = 0x0804B044u, kRifleStarts = 0x0804AB85u, kRifleTurns = 0x0804AC01u;
@@ -31,11 +31,6 @@ struct Seen {
 };
 std::unordered_map<std::uint32_t, Seen> g_seen;
 
-bool nobody_left() {
-    const std::uint32_t second = msa::second_soldier();
-    return (msa::read8(kPlayer + kDead) & kIsDead) != 0u && (second == 0u || (msa::read8(second + kDead) & kIsDead) != 0u);
-}
-
 // Standing, he puts his foot down first if he came running. When nobody is left he cheers, also in place of his work with the rifle.
 const msa::SheetCel* standing(std::uint32_t actor, std::uint32_t at) {
     const std::uint16_t now = msa::read16(kSteps);
@@ -44,7 +39,7 @@ const msa::SheetCel* standing(std::uint32_t actor, std::uint32_t at) {
     seen.step = now;
     const bool runs = at >= kRuns && at < kStands, stands = at >= kStands && at < kStandsEnd;
     const bool works = (at >= kBolt && at < kBoltEnd) || (at >= kLoads && at < kLoadsEnd);
-    const bool cheers = (stands || works) && msa::arcade_enemies() && nobody_left();
+    const bool cheers = (stands || works) && msa::arcade_enemies() && msa::nobody_stands();
     if (!stands && !cheers) {
         seen.ran = runs;
         seen.stopped = seen.cheers = false;

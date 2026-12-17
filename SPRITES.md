@@ -63,6 +63,7 @@ These are the player's words, or were proposed and played. They hold unless the 
 | Soldiers with a shield | 0x2D to 0x2F | `soldados/soldado escudo.png` | `shields` | `shield_art`, and `arcade_enemies` for what they do |
 | Mortar soldier, his shell and smoke | 0x16 | `soldados/soldado mortar.png` | `mortar` | `mortar_art`, and `arcade_enemies` for the shell's trail |
 | Rifle soldier | 0x17 to 0x19 | `soldados/soldado con rifle.png` | `rifles` | `rifle_art`, and `arcade_enemies` for his cheer and for those who take cover (`cover.cpp`) |
+| Bazooka soldier, and the one on a parachute | 0x1A to 0x29 | `soldados/soldado bazooka.png`, and `soldado rpg salir del tanque.png` for the death at a window | `bazookas` | `bazooka_art`, and `arcade_enemies` for his laugh |
 | Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
 
 Other art in place of the game's that is no enemy: explosions (`explosiones.png`, `paleta alternativa explosion.png`, `firebomb.png`), the flame shot's
@@ -76,7 +77,7 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 | Set | What it is | Frames | Palette | Where |
 |---|---|---|---|---|
 | 0B | Plain soldier, alive (types 0B to 15) | 151 | 006 to 009 | Everywhere |
-| 1A | Bazooka soldier, and the one on a parachute (1A to 2C) | 122 | 00A | Missions 3, 4, 5 |
+| 2C | Bazooka soldier at a window: frames 00 to 1B of 1A. Only his death is done, as no sheet has him | 28 | 00A | Missions 4, 5 |
 | 3D | Soldier on a motorbike | 20 | 020 | Mission 5, Dungeon |
 | 08 | Diver with a torpedo | 20 | 021 | Missions 2 to 5 |
 | 09 | Soldier in the water, with a tube | 34 | 016 | Missions 3, 4 |
@@ -142,6 +143,7 @@ A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has 
 - Colors: `0x4000` alone does not tell an entry of a palette, as a color with much blue has that bit too.
 - What the GBA turns by itself, as a shell, has its angle in its animation's record, `+0x1F`. A sheet has it drawn at each: find which is which by turning the
   ROM's frame (`mortar.cpp`).
+- A frame chosen by an angle and not by time, as where the bazooka soldier aims: its command is 09 and `natives.waits` gives nothing for it. `bazookas.py` has how.
 - Types share code and change as they run: a soldier of any type is 0x0C once dead, and then the type's own place counts down from 60 (states
   0x0805BB61 and 0x0805BB89), through every number under that. Go by the state too.
 - What an enemy throws is often an actor of its same type, as the natives' torch. Leave its states out.

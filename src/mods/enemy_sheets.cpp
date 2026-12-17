@@ -14,6 +14,8 @@ constexpr std::uint32_t kSteps = 0x03002B00u, kCameraX = 0x0300443Au, kCameraY =
 constexpr std::uint32_t kSortedToOamBuffer = 0x080028E4u, kBufferToOam = 0x08002B00u, kSpritesBeingBuilt = 0x03000C88u, kFade = 0x030020B0u, kSendPalettes = 0x08003B64u;
 constexpr std::uint32_t kStartSong = 0x08071FA8u, kAfterAnimationSound = 0x08011A6Bu, kPalettes = 0x083CD108u, kFreeActor = 0x080040A9u;
 constexpr std::uint32_t kState = 8u, kFlip = 0x27u, kPriority = 0x2Fu, kDepth = 0x34u, kAnimation = 0x78u, kBody = 0xA4u, kBodyX = 0x16u, kBodyY = 0x1Au, kDead = 0xBCu;
+// The code of the game's explosions, and in an explosion's data, from +0x70 on free, that another takes its place.
+constexpr std::uint32_t kExplosionFirst = 0x0802C600u, kExplosionEnd = 0x0802CC00u, kData = 0xCCu, kDataMark = 0x70u, kNotDrawn = 0xA5C9u, kExplosionDepth = 0x1001u;
 constexpr std::uint32_t kRecordLeft = 0x18u, kIsDead = 0x80u, kOnGround = 0x80u, kLooksRight = 1u;
 
 // A death, in 16ths of a pixel a step with Y up, as soldier_deaths.cpp has them.
@@ -182,6 +184,13 @@ bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     return false;
 }
 
+// An explosion that a sheet's takes the place of draws nothing.
+bool explosion_art(std::uint32_t actor, bool, msa::Picture*) {
+    if (msa::actor_number(actor) < 0) return false;
+    const std::uint32_t state = msa::read32(actor + kState);
+    return state >= kExplosionFirst && state < kExplosionEnd && (msa::read32(msa::read32(actor + kData) + kDataMark) & 0xFFFFu) == kNotDrawn;
+}
+
 void level_loads(std::uint32_t) {
     msa::clear_sheet_deaths();
     g_built_count = g_shown_count = 0;
@@ -299,7 +308,7 @@ void msa::sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& how) 
     death.lies = how.lies;
     death.floats = how.floats;
     death.stays = how.stays;
-    death.shades = how.then == nullptr && how.stays;  // Fire and what comes apart in the air give no shadow.
+    death.shades = how.shadow && how.then == nullptr && how.stays;  // Fire and what comes apart in the air give no shadow.
     if (how.thrown) {
         death.vx = death.mirrored ? -kThrownSide : kThrownSide;
         death.vy = kThrownUp;
@@ -331,9 +340,22 @@ void msa::sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority
     g_deaths.push_back(effect);
 }
 
+void msa::sheet_explosion(Sheet& sheet, const char* set, std::uint32_t explosion, std::uint32_t from, int steps_a_frame) {
+    if (actor_number(explosion) < 0 || !feature_on("sprite_art")) return;
+    const std::uint32_t mark = read32(explosion + kData) + kDataMark, body = read32(from + kBody);
+    write32(mark, (read32(mark) & 0xFFFF0000u) | kNotDrawn);
+    sheet_effect(sheet, set, s16(body + kBodyX), s16(body + kBodyY), 1, kExplosionDepth, steps_a_frame);
+}
+
 bool msa::sheet_death_of(std::uint32_t actor) {
     return std::any_of(g_deaths.begin(), g_deaths.end(), [actor](const Death& death) { return death.actor == actor; }) ||
            std::find(g_over.begin(), g_over.end(), actor) != g_over.end();
+}
+
+bool msa::nobody_stands() {
+    constexpr std::uint32_t kPlayer = 0x020048A0u;
+    const std::uint32_t second = second_soldier();
+    return (read8(kPlayer + kDead) & kIsDead) != 0u && (second == 0u || (read8(second + kDead) & kIsDead) != 0u);
 }
 
 void msa::clear_sheet_deaths() {
@@ -349,6 +371,7 @@ void msa::install_sheets() {
     before(kBufferToOam, buffer_to_oam);
     before(kSendPalettes, palettes_sent);
     before(kLevelLoads, level_loads);
+    msa::actor_art(explosion_art);
     g_next_painter = gba::g_ws_obj_paint_row;
     gba::g_ws_obj_paint_row = paint_row;
 }
