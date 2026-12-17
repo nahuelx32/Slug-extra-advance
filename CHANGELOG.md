@@ -26,6 +26,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Music volume over 100 in the options can crackle with the files that already reach the top, as the Dungeon's, the bosses' and the final battle's: nothing keeps the louder sound within its limits (only from reading the code).
 - Japanese soldiers: the sword one lets go of as he dies is still the GBA's picture. The other one that comes by each stands up to 52 pixels from it, where there is floor, or 8 if there is none, and one left behind and come back to does not bring another.
 - Soldiers with a shield: their shadow is that of the standing one, also with the shield up or low. The one of Mission 3 part 9 that comes walking by itself (type 0x2F) has only the pictures, not the new moves.
+- The Di-Cokka: on a ground that moves, as a platform, and with two players, it was not tried. It does not go up or down a step of more than 14 rows: it stops and fires from there.
 - Natives: the torch in the air is the GBA's, as the sheet's has no more than that one. Their deaths have the same limits as the soldiers', below, and the blood of some, as of the Japanese soldiers', goes with `Soldier deaths` on.
 - Soldiers' deaths: a dead soldier's picture is not in a saved state, so loading one, or a rewind, leaves out the bodies that were lying there. A body runs, flies and lands by the map's floors only, so one that dies on a moving platform falls through it. Only uniformed soldiers, the Japanese ones and the natives: other enemies die as in the game.
 - Smooth motion, a test: an actor that stops or turns in a step shows half a step past where it ends, for one frame, and so does the camera when the soldier lands or jumps at that very step (1 pixel, once in 199 frames between in a climb). On a screen faster than 60 Hz that goes up to five sixths of a step at 180 Hz, for the last pictures before the next frame of the game: the player saw a sudden move now and then on jumping with the camera moving, in some scenes, and does not count it much (2026-12-14). The bubble stays still in the frames between.
@@ -34,9 +35,34 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-17
 
+### Soldiers in the air no longer shake
+
+- A rifle soldier jumping down at you went back and forth between two frames for all of his jump. He holds the last one now until he lands. The same goes for every enemy drawn from a sheet, whose last frames could do that whenever the game left him waiting at the end of an animation.
+- The jump itself, and the way he rolls back, are the game's own: with the new frames off he does the same, step by step.
+- Why: the player's bug mark of 2026-12-17, in Mission 1 part 0.
+- Measured: the player's mark, before and after, in pictures. Four runs of 9,000 frames with random buttons ended well. Not played yet.
+
+### The Di-Cokka, a new enemy
+
+- The arcade's tank, which this game does not have. It drives at you a little at a time, stops, raises its gun, which glows, and fires two shells one behind the other. They go straight ahead at the height of a head: standing up you take them, and crouching they pass over you. With you behind it, it turns around. A strong hit shakes it. Hit, it blinks in red and sounds of metal, as the game's own tanks.
+- Broken, its hatch opens and a soldier comes out: one with nothing, who leaps high at you, or one with an RPG-2, who fires a slow rocket that bends after you, throws the tube away and leaps off behind the tank. Either one goes on as a soldier with grenades. He can be killed in the hatch, where he stays hanging. Then the hatch shuts and the wreck blows up.
+- It comes out only where you put it: it is the 28th enemy of the editor, with who comes out of it (at random, a soldier, one with the rocket, nobody) and the color of his uniform.
+- It takes half as much again as the green tank, 525 of life in Normal. That is a choice of this port, to be changed if it feels long or short. The shells and the rocket are one hit each, as everything with the arcade's lives.
+- Why: the player's wish of 2026-12-17, with the sheet `Type 02 ''Di-Cokka''.png`, by Gussprint, and three clips of the arcade, and to use at last `soldado rpg salir del tanque.png`, by The Mad Soldier. Both ask for credit (`CREDITS.md`).
+- There was no code of it in the ROM to bring back, as the player hoped: its unused kinds of tank are all the green one or the gray one. What it does was written new, over an unused green tank that stands still, which gives it the hits, the blinks and the death of a tank.
+- Measured: how long each thing lasts, how far it goes and how high the soldier leaps, from the clips, picture by picture. Next to them in pictures, in the test room and in Mission 1 part 1: driving, firing, turning, breaking, each of the soldiers in three colors, one killed in the hatch, the shells on one who stands and over one who crouches. Eight runs of 9,000 frames with random buttons ended well, 41 tanks broken in all. Played by the player, who missed the blink and the sound of a hit: those were measured next to the green tank's, the same three flashes on the same steps, and song 48 on each shot that hits.
+
+### An editor for enemies
+
+- `editor.cmd`, with a double click, opens a map of each level in the browser, with the game's own enemies where they come out, drawn as they are in the game. Those cannot be touched. A list at the left has 27 enemies to drag onto the level with the mouse: they settle on the floor, and can be moved, copied and erased, with undo. Each one has a color, the way it looks, what it is doing (alert, chatting, on the look-out, behind cover, lying down), how it comes in (there already, by a side, or from above if it has no wheels), how many come one after the other or with no end, the wait between them, and whether it waits for another of them to die.
+- `Jugar desde acá` starts the game in a window, right where the flag is, and what is changed in the map changes there as it is played. The map shows where the player and each enemy are. It has a save of its own, so the player's is not touched. Told in Spanish or English, by the browser.
+- They come in ARCADE and MS6-MS7, with `Arcade enemies`, and always in a game that the editor started. The nine soldiers on the look-out and behind cover from before are now in that same list, `spawns.txt`, to be moved or erased too.
+- Why: the player's wish of 2026-12-17, something as Mario Maker, to see where they come out and add more without touching the game's own.
+- Measured: the 27 kinds placed alone, in pictures; coming again, waiting for another, by both sides and from above; in the browser, placing, moving, linking and playing from the flag, with the game running with no window; the 102 levels open. Four runs of 9,000 frames with random buttons and some 30 enemies in a part ended well. Not tried: the game's window coming over the browser, as no window was opened. Not played yet.
+
 ### Soldiers on the look-out
 
-- With `Arcade enemies`, so in ARCADE and MS6-MS7, five ledges have one more soldier, who looks around with a hand over his eyes, ahead and behind him. When he sees you, or a shot goes by, he takes fright and then fights as any other. He has to have been in the view for a second, so you see him first. Two in the climb of Mission 1 (part 5), and one each on the big log of Mission 2 (part 0), on a rock in the water of Mission 3 (part 9) and at the top of the stairs of Mission 4 (part 1). Parts count from 0.
+- With `Arcade enemies`, so in ARCADE and MS6-MS7, five ledges have one more soldier (in `spawns.txt` since the editor), who looks around with a hand over his eyes, ahead and behind him. When he sees you, or a shot goes by, he takes fright and then fights as any other. He has to have been in the view for a second, so you see him first. Two in the climb of Mission 1 (part 5), and one each on the big log of Mission 2 (part 0), on a rock in the water of Mission 3 (part 9) and at the top of the stairs of Mission 4 (part 1). Parts count from 0.
 - Why: the player's wish of 2026-12-17, with `soldado watching.png`, which the game has in its ROM and does not seem to use. The steps on a slope of that sheet stay unseen, also by the player's word.
 - Measured: each place by pictures, from the look to the fright and the fight, but that the last one on the climb and the one in the water were seen to wake only before a last change of how near you have to be. With `Arcade enemies` off there are none. Four runs of 9,000 frames on the windowed path with random buttons ended well. Not played yet.
 

@@ -11,14 +11,13 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include <iterator>
 
 namespace {
 
-constexpr std::uint32_t kSteps = 0x03002B00u, kUpdateButtons = 0x0800315Cu, kLevelLoads = 0x08009090u, kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu;
+constexpr std::uint32_t kSteps = 0x03002B00u, kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu;
 constexpr std::uint32_t kLevelManager = 0x02000100u, kManagerPlays = 0x08009319u, kPlayer = 0x020048A0u, kReturnsHere = 0xF0000001u;
 constexpr std::uint32_t kState = 8u, kParent = 0x14u, kFlip = 0x27u, kBody = 0xA4u, kDead = 0xBCu, kData = 0xCCu, kBodyX = 0x16u, kBodyY = 0x1Au, kIsDead = 0x80u, kLooksRight = 1u;
-constexpr std::uint32_t kRifle = 0x17u, kRemoveActor = 0x08004334u;
+constexpr std::uint32_t kRemoveActor = 0x08004334u;
 // His states: running, as he starts, and thinking what to do, sitting down and sitting, getting up, the same for one left alone, firing, and the bolt after.
 constexpr std::uint32_t kRuns = 0x0804A0F0u, kThinks = 0x08049C90u, kSitsDown = 0x0804A6C4u, kSits = 0x0804A654u, kGetsUp = 0x0804A33Cu, kLeaves = 0x0804A5A4u, kFires = 0x08049E5Cu,
                         kBolt = 0x08049DA4u;
@@ -27,22 +26,10 @@ constexpr std::uint32_t kWatcher = 0x0804AEC4u;  // An actor he makes as he sits
 constexpr std::uint32_t kDataWait = 0x1Eu, kDataLoads = 0x2Du, kDataMark = 0x70u, kDataDoes = 0x72u, kDataHeld = 0x74u;
 constexpr std::uint32_t kMark = 0xA5C8u;
 enum Does : std::uint32_t { kComes = 0u, kIsDown, kRises, kShoots, kGoes };
-constexpr std::uint32_t kMade = 0x0200FD40u;  // A bit for each place of this part that has had its own.
 
 // While shots go by he stays down, so many steps at most.
 constexpr int kShotsNear = 88, kShotsUnder = -8, kShotsOver = 64, kMostHeld = 90, kStaysDown = 8;
 constexpr std::uint32_t kShotsFirst = 0x08018600u, kShotsEnd = 0x0801B6A0u;  // The states of what the players fire on foot.
-constexpr int kComesFrom = 216, kRowsAway = 150;  // From the middle of the GBA's picture.
-
-// Where: the part, the floor under him, and which way he looks, with the step 18 ahead of him, 16 to 24 tall. These are the ones on the way through
-// Mission 5 and the Dungeon. Left out, by the player's word: those of Mission 3 part 0, which has only natives, and those over high beams, as in Mission 5
-// part 18, where one does not get to.
-struct Place {
-    std::uint8_t mission, part;
-    std::int16_t x, y;
-    bool right;
-};
-constexpr Place kPlaces[] = {{4u, 1u, 1026, 128, false}, {5u, 8u, 338, 64, false}, {5u, 10u, 394, 64, false}, {5u, 20u, 466, 96, false}};
 
 bool g_log = false, g_calling = false;
 
@@ -139,34 +126,8 @@ void sits(std::uint32_t) {
     if (s16(data + kDataWait) < kStaysDown) write16(data + kDataWait, kStaysDown);
 }
 
-// Each step of play: the one of a place comes just before the view gets there, or at once if the part starts with it in the view.
-void step(std::uint32_t) {
-    if (!msa::arcade_enemies() || msa::room_now() != 0 || msa::read32(kLevelManager + kState) != kManagerPlays) return;
-    const std::uint32_t manager = msa::read32(kLevelManager + kData);
-    const std::uint32_t mission = msa::read8(manager + 6u), part = msa::read8(manager + 7u);
-    for (std::size_t i = 0; i < std::size(kPlaces); ++i) {
-        const Place& place = kPlaces[i];
-        if (place.mission != mission || place.part != part || (msa::read32(kMade) >> i & 1u) != 0u) continue;
-        if (std::abs(place.x - s16(kCameraX) - 120) > kComesFrom || std::abs(place.y - s16(kCameraY) - 80) > kRowsAway) continue;
-        msa::write32(kMade, msa::read32(kMade) | 1u << i);
-        const std::uint32_t actor = msa::spawn_enemy(kRifle, place.x, place.y);
-        if (actor == 0u) continue;
-        const std::uint32_t data = data_of(actor);
-        write16(data, place.right ? 1u : 0u);
-        write16(data + 2u, 0u);  // On his feet.
-        write16(data + kDataMark, kMark);
-        does(actor, kComes);
-        write8(actor + kFlip, (msa::read8(actor + kFlip) & ~kLooksRight) | (place.right ? kLooksRight : 0u));
-        if (g_log) std::fprintf(stderr, "[cover] step %u: one at %d,%d, %08X\n", msa::read16(kSteps), place.x, place.y, actor);
-    }
-}
-
-void level_loads(std::uint32_t) { msa::write32(kMade, 0u); }
-
 void install() {
     g_log = std::getenv("MSA_COVER_LOG") != nullptr;
-    msa::before(kUpdateButtons, step);
-    msa::before(kLevelLoads, level_loads);
     msa::before(kGetsUp, gets_up);
     msa::before(kSits, sits);
     for (const std::uint32_t state : {kRuns, kSitsDown, kBolt, kLeaves}) msa::replace("cover_state", state, state_starts);
@@ -174,5 +135,15 @@ void install() {
 }
 
 }  // namespace
+
+// The step is 18 ahead of him, 16 to 24 tall.
+void msa::take_cover(std::uint32_t actor, bool right) {
+    const std::uint32_t data = data_of(actor);
+    write16(data, right ? 1u : 0u);
+    write16(data + 2u, 0u);  // On his feet.
+    write16(data + kDataMark, kMark);
+    does(actor, kComes);
+    write8(actor + kFlip, (msa::read8(actor + kFlip) & ~kLooksRight) | (right ? kLooksRight : 0u));
+}
 
 MSA_FEATURE(rifle_cover, "rifle_cover", nullptr, install, nullptr);

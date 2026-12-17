@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metal Slug Advance · Editor</title>
+<link rel="icon" href="/icon/12_0.png">
+<style>
+:root {
+  --sky: #20303f; --deep: #16222d; --line: #3a4f61; --tile: #31475a; --tile-on: #3c566c; --ink: #f4efe2; --soft: #a9b8c2;
+  --sun: #ffc83d; --sun-ink: #3a2700; --mine: #57d9ff; --theirs: #ff8f6b; --go: #58c26a; --go-ink: #06270e; --bad: #ff6b5e;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--deep); color: var(--ink); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
+#app { display: grid; height: 100%; grid-template: "top top top" auto "list map side" minmax(0, 1fr) "list mini side" 84px / 244px minmax(0, 1fr) auto; }
+
+#top { grid-area: top; display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: var(--sky); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+#missions { display: flex; gap: 4px; }
+#missions button { padding: 6px 12px; border-radius: 8px; background: var(--tile); font-weight: 600; white-space: nowrap; }
+#missions button[aria-pressed=true] { background: var(--sun); color: var(--sun-ink); }
+#parts { display: flex; gap: 3px; flex-wrap: wrap; flex: 1 1 260px; }
+#parts.many { order: 9; flex-basis: 100%; }
+#parts.many + .act { margin-left: auto; }
+#parts button { position: relative; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 6px; background: var(--tile); font-variant-numeric: tabular-nums; }
+#parts button[aria-pressed=true] { background: var(--ink); color: var(--deep); font-weight: 700; }
+#parts button.has::after { content: ""; position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--mine); }
+.act { display: flex; gap: 6px; align-items: center; }
+.small { width: 34px; height: 34px; border-radius: 8px; background: var(--tile); display: grid; place-items: center; font-size: 18px; }
+.small:disabled { opacity: .35; cursor: default; }
+.small svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.check { display: flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer; }
+.check input { accent-color: var(--sun); width: 16px; height: 16px; margin: 0; }
+#play { display: flex; align-items: center; gap: 8px; padding: 9px 20px; border-radius: 10px; background: var(--go); color: var(--go-ink); font-weight: 800; font-size: 16px; }
+#play:hover { filter: brightness(1.08); }
+#play:disabled { opacity: .7; cursor: progress; }
+#play svg { width: 14px; height: 14px; fill: currentColor; }
+#stop { padding: 9px 14px; border-radius: 10px; background: #4a2a2a; color: #ffd9d4; font-weight: 600; }
+[hidden] { display: none !important; }
+
+#list { grid-area: list; overflow-y: auto; background: var(--sky); border-right: 1px solid var(--line); padding: 10px; scrollbar-color: #4b6275 transparent; }
+#list h2 { margin: 12px 2px 6px; font-size: 14px; color: var(--soft); font-weight: 600; }
+#list h2:first-child { margin-top: 0; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.kind { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 106px; padding: 4px; border-radius: 10px; background: var(--tile); touch-action: none; user-select: none; }
+.kind:hover { background: var(--tile-on); }
+.kind[aria-pressed=true] { background: var(--sun); color: var(--sun-ink); }
+.kind canvas { width: 96px; height: 66px; pointer-events: none; image-rendering: pixelated; }
+.kind span { font-size: 12px; line-height: 1.2; text-align: center; min-height: 30px; display: grid; place-items: center; }
+
+#map { grid-area: map; position: relative; overflow: hidden; background: #0d151c; }
+#map > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#hint { position: absolute; left: 12px; top: 12px; max-width: min(560px, calc(100% - 24px)); padding: 6px 12px; border-radius: 8px; background: rgba(13, 21, 28, .85); pointer-events: none; }
+#shows { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 6px 14px; padding: 7px 12px; border-radius: 8px; background: rgba(13, 21, 28, .85); flex-wrap: wrap; max-width: calc(100% - 150px); }
+#zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; }
+#mini { grid-area: mini; background: var(--deep); border-top: 1px solid var(--line); min-height: 0; }
+#mini canvas { width: 100%; height: 100%; display: block; cursor: pointer; touch-action: none; }
+
+#side { grid-area: side; width: 284px; overflow-y: auto; background: var(--sky); border-left: 1px solid var(--line); padding: 14px; }
+#side h2 { margin: 0 0 2px; font-size: 17px; text-wrap: balance; }
+#side p { margin: 0 0 12px; color: var(--soft); }
+.row { margin: 0 0 14px; }
+.row > b { display: block; margin-bottom: 5px; font-weight: 600; font-size: 13px; color: var(--soft); }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.seg button { flex: 1 1 auto; padding: 6px 9px; border-radius: 7px; background: var(--tile); }
+.seg button:hover { background: var(--tile-on); }
+.seg button[aria-pressed=true] { background: var(--sun); color: var(--sun-ink); font-weight: 600; }
+.seg .dot { flex: 0 0 40px; height: 32px; border: 3px solid transparent; }
+.seg .dot[aria-pressed=true] { border-color: var(--ink); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.wide { width: 100%; padding: 9px; border-radius: 8px; background: var(--tile); font-weight: 600; }
+.wide:hover { background: var(--tile-on); }
+.wide.bad { background: #4a2a2a; color: #ffd9d4; }
+.wide.bad:hover { background: #613434; }
+input[type=range] { width: 100%; accent-color: var(--sun); }
+#say { position: fixed; left: 50%; bottom: 108px; transform: translateX(-50%); max-width: min(560px, 90vw); padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--deep); font-weight: 600; box-shadow: 0 6px 24px rgba(0, 0, 0, .4); }
+#say.bad { background: var(--bad); color: #2b0500; }
+@media (max-width: 900px) { #app { grid-template-columns: 124px minmax(0, 1fr) auto; } .grid { grid-template-columns: minmax(0, 1fr); } #side { width: 230px; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div id="missions" role="group"></div>
+    <div id="parts" role="group"></div>
+    <div class="act">
+      <button class="small" id="undo"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button class="small" id="redo"><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4m4-4H10a5 5 0 0 0 0 10h3"/></svg></button>
+    </div>
+    <label class="check"><input type="checkbox" id="safe" checked><span data-t="safe"></span></label>
+    <div class="act">
+      <button id="play"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 0v12l11-6z"/></svg><span></span></button>
+      <button id="stop" hidden></button>
+    </div>
+  </header>
+  <nav id="list"></nav>
+  <main id="map"><canvas id="canvas"></canvas><div id="hint" role="status"></div>
+    <div id="shows">
+      <label class="check"><input type="checkbox" id="showtheirs" checked><span data-t="theirs"></span></label>
+      <label class="check"><input type="checkbox" id="showthings"><span data-t="things"></span></label>
+      <label class="check"><input type="checkbox" id="showfights" checked><span data-t="fights"></span></label>
+      <label class="check"><input type="checkbox" id="showfloors"><span data-t="floors"></span></label>
+    </div>
+    <div id="zoom"><button class="small" id="out">−</button><button class="small" id="fit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button class="small" id="in">+</button></div>
+  </main>
+  <div id="mini"><canvas id="small"></canvas></div>
+  <aside id="side" hidden></aside>
+</div>
+<div id="say" role="alert" hidden></div>
+<script src="/text.js"></script>
+<script src="/page.js"></script>
+</body>
+</html>

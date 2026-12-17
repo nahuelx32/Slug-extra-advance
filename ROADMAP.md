@@ -278,12 +278,11 @@ The player's idea of 2026-12-17, for later: now that the soldiers are more compl
 
 ### 20. An editor for who comes out, and where
 
-The player's idea of 2026-12-17: a way to place soldiers, and how they come again, and other things later, now that their pictures are done. Asked, not started. What was proposed:
+The player's idea of 2026-12-17, as Mario Maker. Done the same day: `editor.cmd`, see "The editor" in `CLAUDE.md`. It has 28 enemies, to add to the game's own, which it shows and does not touch, as the player asked. Left, when wanted:
 
-- One file of places, read by the game and again when it changes, as `arcade_difficulty.ini` is: the part, x and y, the kind, its color and which way it looks, how it starts (standing, chatting, on the look-out, running in, on a parachute, behind a step), when it comes (as the view gets there, or once others are dead), and how many times again and how long between. `cover.cpp` and `lookouts.cpp` would become lines of it.
-- A page in the browser, served by a script on this PC, with the level's picture (`tools/levels.py`), its floors and the game's own ones on it (`logs/pal/where.py`, `edgemap.py`), to place and drag them with the mouse. In the game, the part reloads to try them.
-- Later: moving or taking out the game's own ones, by the copy of the ROM in memory. Those that a fight waits for count in a group (see "How fights end" in `CLAUDE.md`), so the editor has to say which.
-- New moves, variants and enemy vehicles are code each, and then one more kind in its list.
+- Items, prisoners, crates and vehicles to ride. Items need `test_rooms.cpp`'s `drop_item`, and the tied prisoners came out right in the test room (types 0x5C to 0x5E).
+- Moving or taking out the game's own ones, by the copy of the ROM in memory. Those that a fight waits for count in a group (see "How fights end" in `CLAUDE.md`), so the editor has to say which.
+- New moves, variants and enemy vehicles are code each, and then one more line in `KINDS` of `tools/spawns.py`. The first new one is the Di-Cokka, of the same day (`CLAUDE.md`, "The Di-Cokka").
 
 ## Suggested order
 

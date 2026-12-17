@@ -69,6 +69,7 @@ These are the player's words, or were proposed and played. They hold unless the 
 | Common soldier: nearly all he does, what he throws and two explosions | 0x0B to 0x15 | `soldados/standar 01.png`, `soldados/soldado watching.png`, `soldados/soldados arrojables y otros.png` | `soldiers` | `soldier_art` |
 | Diver with a rocket, the rocket and his splash | 0x08 | `soldados/soldado buzo.png` | `divers` | `diver_art`, and `arcade_enemies` for the column of water |
 | Soldier on a tube, in the water, and the smoke of his shot | 0x09, 0x0A | `soldados/soldado flotando.png` | `floaters` | `floater_art`, `soldier_deaths` for his death with blood, and `arcade_enemies` for the smoke |
+| The Di-Cokka, its shells, and who comes out of it, an enemy that this game did not have | 0x46 | `vehiculos/Type 02 ''Di-Cokka''.png`, `soldados/soldado rpg salir del tanque.png` | `dicokka` | Only where `spawns.txt` puts it |
 | Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
 
 Other art in place of the game's that is no enemy: explosions (`explosiones.png`, `paleta alternativa explosion.png`, `firebomb.png`), the flame shot's

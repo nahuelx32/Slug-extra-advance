@@ -59,7 +59,7 @@ struct SheetDeath {
 void sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& death);
 // A set played once where it is, in the world, over nothing of the game's: smoke. Each of its frames lasts so many steps. It goes
 // behind what else is drawn from pictures at that depth, or over it.
-void sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority, std::uint32_t depth, int steps_a_frame, bool over = false);
+void sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority, std::uint32_t depth, int steps_a_frame, bool over = false, bool flipped = false);
 // The same in place of one of the game's explosions, which has just been made and is not drawn: on the place of what blew up, by one of its actors.
 void sheet_explosion(Sheet& sheet, const char* set, std::uint32_t explosion, std::uint32_t from, int steps_a_frame);
 // All of them go, as with a feature turned off.

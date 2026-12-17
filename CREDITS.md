@@ -10,7 +10,8 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
 - **Gussprint** ripped the arcade's soldiers with a shield (`soldados/soldado escudo.png`), whose sheet says that credit is not required, as that of those with a bazooka
   (`soldados/soldado bazooka.png`), and with a rifle
   (`soldados/soldado con rifle.png`), whose sheet asks for it: it goes wherever those are used or shown.
-- **The Mad Soldier** ripped the arcade's soldier with an RPG-2 (`soldados/soldado rpg salir del tanque.png`), whose death those at a window have. The sheet
+- **Gussprint** also ripped the arcade's Di-Cokka (`vehiculos/Type 02 ''Di-Cokka''.png`). The sheet asks for credit: it goes wherever it is used or shown.
+- **The Mad Soldier** ripped the arcade's soldier with an RPG-2 (`soldados/soldado rpg salir del tanque.png`), who comes out of the Di-Cokka, and whose death those at a window have. The sheet
   asks for credit: it goes wherever it is used or shown.
 - **Random Rebel Soldier** ripped the arcade's diver with a rocket (`soldados/soldado buzo.png`). The sheet requires credit: it goes wherever it is used or
   shown.

@@ -1,0 +1,257 @@
+"""What the editor shows of each thing of the game, from the ROM and the sheets that the game draws in its place: short animations, each frame with its
+place from the thing's own, its feet. And the levels, as the game shows them, with the player's palettes and scenery."""
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, r"C:\proyectos\umvc3-docs\.pylib")
+sys.path.insert(0, os.path.dirname(HERE))
+import numpy as np
+from PIL import Image
+
+import items_export
+import levels
+import natives
+import sprite_art
+import sprites
+
+ROOT = os.path.dirname(os.path.dirname(HERE))
+BUILD = os.path.join(ROOT, "build")
+TYPES, TYPE_SIZE = 0x083E1880, 0x18
+u16 = lambda a: int.from_bytes(sprites.ROM[a - sprites.BASE:a - sprites.BASE + 2], "little")
+u32 = sprites.u32
+PLAIN = {1: 0x007, 2: 0x008, 3: 0x009}  # The uniforms in yellow, blue and red, whose colors 1 to 10 go to all soldiers, as in soldier_colors.cpp.
+
+# How each type is shown: an animation of its own, by number, drawn from its sheet if there is one, a set of that sheet by name, or frames, each one a list
+# of them with the first in front and, if it goes off its place, where. And how many animations' frames at most.
+SOLDIERS = {0x0C: 0x09, 0x0D: 0x08, 0x0E: 0x09, 0x0F: 0x28, 0x10: 0x0D, 0x11: 0x0C, 0x12: 0x0D, 0x13: 0x03}
+SHOWN = {
+    **{kind: ("soldiers.bin", SOLDIERS.get(kind, 0x03)) for kind in range(0x0B, 0x16)},
+    0x16: ("mortar.bin", 2), 0x17: ("rifles.bin", 0x0F), 0x18: ("rifles.bin", 4), 0x19: ("rifles.bin", 0),
+    **{kind: ("bazookas.bin", 0) for kind in range(0x1A, 0x2C)}, 0x2C: (None, [[0], [1], [2], [1]]),
+    **{kind: ("shields.bin", 0) for kind in range(0x2D, 0x32)},
+    **{kind: ("bats.bin", 0) for kind in (0x32, 0x33, 0x34, 0x35, 0xD2)},
+    0x36: ("japanese.bin", 0), 0x37: ("japanese.bin", 0x15), 0x38: ("japanese.bin", 0), 0x39: ("japanese.bin", 0x15), 0x3A: ("japanese.bin", 0),
+    **{kind: ("bikers.bin", "wheelie") for kind in range(0x3D, 0x42)},
+    0x08: ("divers.bin", "wait"), 0x09: ("floaters.bin", 0), 0x0A: ("floaters.bin", 0),
+    0x71: ("natives.bin", 0), 0x72: ("natives.bin", 6), 0x73: ("natives.bin", 0x10),
+    0x46: ("dicokka.bin", "drive"), 0x4E: (None, 0), 0x4F: (None, 0), 0x51: (None, 0), 0x74: (None, [[0]]),
+    0x5C: (None, 0), 0x5D: (None, 2), 0x5E: (None, 4), 0x64: (None, 0), 0xBF: (None, 0), 0xC0: (None, 2), 0xC1: (None, 3), 0x66: (None, 4),
+}
+
+
+PARACHUTIST = 0x29
+# Which frame stands for it where it does not move, if it is not the first.
+STILL = {0x0C: 6, 0x0D: 3, 0x0E: 6, 0x0F: 11, 0x10: 5, 0x11: 5, 0x12: 5, 0x16: 5, 0x37: 4}
+
+
+def own_colors(palette, color=0):
+    """The 16 colors of a palette's id as the game has them now, in a soldier's uniform of that color."""
+    colors = [tuple(int(v) for v in c[:3]) for c in sprite_art.palette_with_changes(palette)]
+    if color:
+        dressed = sprite_art.palette_with_changes(PLAIN[color])
+        for entry in range(1, 11):
+            colors[entry] = tuple(int(v) for v in dressed[entry][:3])
+    return colors
+
+
+class Sheet:
+    """A file of msa::load_sheet, as japanese.write makes it."""
+
+    def __init__(self, path):
+        data = open(path, "rb").read()
+        cels, slots, sets = struct.unpack_from("<III", data, 4)
+        at, self.cels, self.slots, self.sets = 16, [], {}, {}
+        for _ in range(cels):
+            left, top, width, height = struct.unpack_from("<hhHH", data, at)
+            self.cels.append((left, top, np.frombuffer(data, "<u2", width * height, at + 8).reshape(height, width)))
+            at += 8 + width * height * 2
+        for _ in range(slots):
+            place, length, count = struct.unpack_from("<III", data, at)
+            self.slots[place] = (length, struct.unpack_from(f"<{count}I", data, at + 12))
+            at += 12 + count * 4
+        for _ in range(sets):
+            name, count = data[at:at + 8].rstrip(b"\0").decode(), struct.unpack_from("<I", data, at + 8)[0]
+            self.sets[name] = struct.unpack_from(f"<{count}I", data, at + 12)
+            at += 12 + count * 4
+
+    def picture(self, number, colors):
+        left, top, codes = self.cels[number]
+        table = np.zeros((0x10000, 4), np.uint8)
+        rgb5 = codes & 0x7FFF
+        out = np.zeros((*codes.shape, 4), np.uint8)
+        for channel in range(3):
+            value = (rgb5 >> (channel * 5)) & 31
+            out[..., channel] = value << 3 | value >> 2
+        entries = (codes & 0xC000) == 0x4000
+        for entry in range(1, 16):
+            out[entries & ((codes & 15) == entry), :3] = colors[entry]
+        out[..., 3] = np.where(codes != 0, 255, 0)
+        return left, top, Image.fromarray(out, "RGBA")
+
+
+_sheets = {}
+
+
+def sheet(name):
+    path = os.path.join(BUILD, name)
+    if name not in _sheets and os.path.exists(path):
+        _sheets[name] = Sheet(path)
+    return _sheets.get(name)
+
+
+def rom_picture(table, parts, colors):
+    """Frames of the ROM one over the other, the first in front."""
+    placed = []
+    for part in parts:
+        number, x, y = part if isinstance(part, tuple) else (part, 0, 0)
+        frame = u32(table + number * 4)
+        left, top = items_export.frame_box(frame)[:2]
+        placed.append((left + x, top + y, sprites.draw_frame(frame, [(0, 0, 0, 0)] + [c + (255,) for c in colors[1:16]])))
+    return joined(placed)
+
+
+def joined(placed):
+    left, top = min(p[0] for p in placed), min(p[1] for p in placed)
+    whole = Image.new("RGBA", (max(p[0] + p[2].width for p in placed) - left, max(p[1] + p[2].height for p in placed) - top))
+    for x, y, picture in reversed(placed):
+        whole.alpha_composite(picture.convert("RGBA"), (x - left, y - top))
+    return left, top, whole
+
+
+def frames_of(kind, color=0):
+    """(steps of the game, left, top, picture) of each frame of what stands for a type."""
+    if kind in VEHICLES:
+        return VEHICLES[kind](kind)
+    if kind == PARACHUTIST:  # Under his parachute, which has a palette of its own.
+        table = u32(TYPES + kind * TYPE_SIZE)
+        man, over = rom_picture(table, [0x59], own_colors(0x00A, color)), rom_picture(table, [0x63], own_colors(0x00B))
+        return [(8, *joined([man, over]))]
+    if kind not in SHOWN:
+        return []
+    name, what = SHOWN[kind]
+    record = TYPES + kind * TYPE_SIZE
+    table, animations, palette = u32(record), u32(record + 4), u16(u32(record + 8) + 4)
+    colors, art = own_colors(palette, color), sheet(name) if name else None
+    if isinstance(what, str):
+        if art is not None and what in art.sets:
+            return [(2, *art.picture(cel, colors)) for cel in art.sets[what]]
+        what = 0
+    if isinstance(what, list):
+        return [(4, *rom_picture(table, parts, colors)) for parts in what]
+    found = []
+    for places, shown, length in natives.waits(what, animations):
+        if not shown:
+            continue
+        cels = next((art.slots[place][1] for place in places if place in art.slots), ()) if art is not None else ()
+        steps = max(1, length // 2)
+        if cels:
+            for i, cel in enumerate(cels):
+                found.append((max(1, steps * (i + 1) // len(cels) - steps * i // len(cels)), *art.picture(cel, colors)))
+        else:
+            found.append((steps, *rom_picture(table, [(number, x, y) for _, number, x, y in shown], colors)))
+    return found[:24]
+
+
+def vehicle(frames, steps=2):
+    def made(kind):
+        record = TYPES + kind * TYPE_SIZE
+        colors = own_colors(u16(u32(record + 8) + 4))
+        return [(steps, *rom_picture(u32(record), parts, colors)) for parts in frames]
+    return made
+
+
+VEHICLES = {
+    **{kind: vehicle([[0x0B, 0]]) for kind in (0x43, 0x44)}, 0x45: vehicle([[0x0D, 0]]),
+    0x4D: vehicle([[0x10, 0x13], [0x11, 0x13], [0x12, 0x13]], 1), 0x55: vehicle([[0], [1], [2]], 1),
+    0x3B: vehicle([[0, 5], [8, 5], [9, 5]], 1), 0x3C: vehicle([[0, 5], [8, 5], [9, 5]], 1),
+    0xC7: vehicle([[0x34], [0x35], [0x36], [0x37]], 6), 0xC6: vehicle([[5], [6], [7], [8]], 4),
+}
+
+# Things that lie there: the kinds of the game's table of items, by the frames of types 0x62 (letters) and 0x69 (food).
+LETTERS = {1: 0, 2: 2, 3: 1, 4: 3, 5: 7, 6: 0x15, 7: 0x16, 8: 0x17, 9: 0x18, 16: 8, 17: 9, 18: 0x0A, 19: 0x0A, 20: 4, 21: 5, 22: 6}
+FOOD = {24: 7, 25: 9, 26: 0x0D, 27: 0x21, 28: 0x1B}
+
+
+def item(number):
+    for base, table in ((0x62, LETTERS), (0x69, FOOD)):
+        if number in table:
+            record = TYPES + base * TYPE_SIZE
+            return [(8, *rom_picture(u32(record), [table[number]], own_colors(0x054 if base == 0x62 else 0x050)))]
+    return []
+
+
+def strip(frames, still=0):
+    """All the frames side by side, in boxes of one size with the thing's place at the same point, and what says how to use it."""
+    if not frames:
+        return None, None
+    left, top = min(f[1] for f in frames), min(f[2] for f in frames)
+    width, height = max(f[1] + f[3].width for f in frames) - left, max(f[2] + f[3].height for f in frames) - top
+    whole = Image.new("RGBA", (width * len(frames), height))
+    for i, (_, x, y, picture) in enumerate(frames):
+        whole.paste(picture, (i * width + x - left, y - top))
+    # What the still one takes of its box, for a list of them to show each as large as it can.
+    still = min(still, len(frames) - 1)
+    _, x, y, picture = frames[still]
+    box = picture.getbbox() or (0, 0, 1, 1)
+    return whole, {"w": width, "h": height, "x": -left, "y": -top, "steps": [f[0] for f in frames], "still": still, "face": [box[0] + x - left, box[1] + y - top, box[2] + x - left, box[3] + y - top]}
+
+
+def level_palette(level, palette):
+    """What palettes.txt changes in a level's palettes, over the ROM's. It goes by the place in the ROM, as the game's does."""
+    changes, path = {}, os.path.join(ROOT, "palettes.txt")
+    if os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
+            fields = line.split("#")[0].split()
+            if len(fields) == 17 and fields[0].startswith("L"):
+                number, slot = map(int, fields[0][1:].split(":"))
+                place = palettes_of(number).get(slot)
+                if place is not None:
+                    changes.setdefault(place, {}).update({i: field for i, field in enumerate(fields[1:]) if field != "-"})
+    changed = list(palette)
+    for slot, place in palettes_of(level).items():
+        for entry, text in changes.get(place, {}).items():
+            red, green, blue = bytes.fromhex(text)
+            changed[slot * 16 + entry] = red >> 3 | green >> 3 << 5 | blue >> 3 << 10
+    return changed
+
+
+_palettes = {}
+
+
+def palettes_of(level):
+    if level not in _palettes:
+        _palettes[level] = levels.level_palettes(level)
+    return _palettes[level]
+
+
+def draw_level(level):
+    """The layers of a level from the back to the front: (record, picture, left, top), in the level's coordinates with Y down from its top."""
+    vram, palette, _, _ = levels.video_memory(level)
+    palette = level_palette(level, palette)
+    found = []
+    for record in sorted(levels.layer_records(level), key=lambda r: -r["priority"]):
+        picture, _ = levels.draw_layer(level, record, vram, palette)
+        if picture is None:
+            continue
+        side = levels.side_margin(record)
+        painted = os.path.join(BUILD, "scenery", f"{record['regions']:08X}.bin")
+        if os.path.exists(painted):
+            data = open(painted, "rb").read()
+            _, width, height, left, top = struct.unpack_from("<IHHhh", data, 4)
+            codes = np.frombuffer(data, "<u2", width * height, 16).reshape(height, width)
+            whole = np.array(picture)
+            x0, y0 = left + side, top + levels.MARGIN
+            ax, ay = max(0, -x0), max(0, -y0)
+            x0, y0 = max(0, x0), max(0, y0)
+            part = codes[ay:ay + whole.shape[0] - y0, ax:ax + whole.shape[1] - x0]
+            here = whole[y0:y0 + part.shape[0], x0:x0 + part.shape[1]]
+            drawn = (part & 0x8000) != 0
+            for channel in range(3):
+                value = (part >> (channel * 5)) & 31
+                here[..., channel] = np.where(drawn, value << 3 | value >> 2, here[..., channel])
+            here[..., 3] = np.where(drawn, 255, np.where(part == 1, 0, here[..., 3]))
+            picture = Image.fromarray(whole)
+        found.append((record, picture, -side, -levels.MARGIN))
+    return found

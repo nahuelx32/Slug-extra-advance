@@ -272,6 +272,11 @@ std::string records_file();
 int other_immediate(std::uint32_t pc, std::uint32_t original, std::uint32_t* value);
 // An enemy made as a level's script makes one, by its type, at a place of the world, in no group. Only from a hook in the game's logic. Its actor, or 0. From test_rooms.cpp.
 std::uint32_t spawn_enemy(std::uint32_t type, int x, int y);
+// Makes a soldier just spawned one on the look-out (type 0x0C), from lookouts.cpp, or one who takes cover behind the step ahead of him (type 0x17), from cover.cpp.
+void look_out(std::uint32_t actor, bool right);
+void take_cover(std::uint32_t actor, bool right);
+// Goes to a part of a mission as the test menu's Go to does, from the level being played. From cheats.cpp.
+void go_to_part(int mission, int part);
 // Which picture of his look a soldier on the look-out shows, from ahead to behind him, 0 to 4, or -1 if it is none. From lookouts.cpp.
 int lookout_picture(std::uint32_t actor);
 // What the game's map says about a point, with Y growing up: 0 if nothing is there. From view.cpp.

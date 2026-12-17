@@ -1,0 +1,627 @@
+"use strict";
+// The editor's page: the map of a part with the game's enemies and the player's, and what places, moves and tries them. tools/editor.py serves it, and
+// keeps all there is to keep: this only has the list of places, and sends it whole at each change.
+const $ = id => document.getElementById(id), COLORS = ["green", "yellow", "blue", "red"], SWATCH = ["#8b9a3e", "#d9a53a", "#4a66a8", "#b83a5c"];
+const VIEW_W = 320, VIEW_H = 224, MARGIN = 64, MINE = "#57d9ff", THEIRS = "#ff8f6b", GO = "#58c26a";
+
+let data, level = null, part = null, places = [], here = [];  // All the places, and those of this part.
+let view = { x: 0, y: 0, zoom: 2 }, armed = null, linking = null, chosen = null, theirs = null, drag = null, carried = null, pointer = null;
+let undo = [], redo = [], saving = null, live = { running: false }, starting = false;
+const icons = {}, pictures = {}, kinds = {}, views = {}, flags = {}, faces = [];
+
+// ----- Pictures.
+function icon(name) {
+  const how = data.icons[name];
+  if (!how) return null;
+  if (!icons[name]) {
+    const image = new Image();
+    image.src = `/icon/${name}.png`;
+    icons[name] = { image, how, all: how.steps.reduce((a, b) => a + b, 0) };
+  }
+  return icons[name];
+}
+const iconOf = place => icon(`${kinds[place.kind].type}_${COLORS.indexOf(place.color)}`);
+const theirIcon = one => one.item !== undefined ? icon(`i${one.item}`) : icon(`${one.type}_${one.color || 0}`) || icon(`${one.type}_0`);
+function frameOf(one, moves) {
+  if (!moves) return one.how.still;
+  let step = Math.floor(performance.now() / 33.3) % one.all, i = 0;
+  while (step >= one.how.steps[i]) step -= one.how.steps[i++];
+  return i;
+}
+function drawThing(c, one, x, y, scale, flip, moves) {
+  if (!one.image.complete || !one.image.naturalWidth) return;
+  const { w, h, x: ox, y: oy } = one.how;
+  c.save();
+  c.translate(x, y);
+  c.scale(flip ? -scale : scale, scale);
+  c.drawImage(one.image, frameOf(one, moves) * w, 0, w, h, -ox, -oy, w, h);
+  c.restore();
+}
+// The box of a thing around its feet, with Y down.
+function boxOf(one, flip) {
+  if (!one) return { l: -8, r: 8, t: -16, b: 0 };
+  const { w, h, x, y } = one.how;
+  return flip ? { l: x - w, r: x, t: -y, b: h - y } : { l: -x, r: w - x, t: -y, b: h - y };
+}
+
+// ----- Places. In the level, x goes right and y up from its bottom; on the canvas, pixels.
+const canvas = $("canvas"), ctx = canvas.getContext("2d"), small = $("small"), sctx = small.getContext("2d");
+const toX = x => (x - view.x) * view.zoom, toY = y => (level.height - y - view.y) * view.zoom;
+const fromX = x => x / view.zoom + view.x, fromY = y => level.height - (y / view.zoom + view.y);
+// The highest floor of a column that is not over the place, or just a little, and with none under it the first one over it.
+function floorAt(x, y) {
+  const list = level.floors[Math.max(0, Math.min(level.floors.length - 1, Math.floor(x / 8)))] || [], along = (((x % 8) + 8) % 8) / 8;
+  const tops = list.map(([a, b]) => Math.round(a + (b - a) * along)), under = tops.filter(top => top <= y + 18);
+  return under.length ? Math.max(...under) : tops.length ? Math.min(...tops) : null;
+}
+function settle(kind, x, y, free) {
+  x = Math.round(Math.max(0, Math.min(level.width - 1, x)));
+  y = Math.round(Math.max(0, Math.min(level.height + 60, y)));
+  if (free || kinds[kind].flies || kind === "diver") return { x, y };
+  const floor = floorAt(x, y);
+  return { x, y: floor === null ? y : floor };
+}
+const partKey = () => `${part.mission}:${part.part}`;
+// Where a test starts: a flag for each part, at first where one comes in.
+function flagNow() {
+  if (!flags[partKey()]) {
+    flags[partKey()] = settle("soldier", ...level.start);
+  }
+  return flags[partKey()];
+}
+
+// ----- Changes: each one can be undone, and is saved at once.
+function change(what) {
+  remember(JSON.stringify(places));
+  what();
+  changed();
+}
+function remember(before) {
+  undo.push(before);
+  if (undo.length > 200) undo.shift();
+  redo = [];
+}
+function changed() {
+  here = places.filter(p => p.mission === part.mission && p.part === part.part);
+  if (chosen && !here.includes(chosen)) chosen = null;
+  showParts(); showSide(); showButtons(); showHint();
+  clearTimeout(saving);
+  saving = setTimeout(save, 150);
+}
+async function save() {
+  try { await ask("/save", { places }); } catch (error) { say(T.failed + error.message, true); }
+}
+function turnBack(from, to) {
+  if (!from.length) return;
+  to.push(JSON.stringify(places));
+  const at = chosen ? places.indexOf(chosen) : -1;
+  places = JSON.parse(from.pop());
+  chosen = places[at] || null;
+  changed();
+}
+async function ask(path, body) {
+  let reply;
+  try {
+    reply = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Editor": "1" }, body: JSON.stringify(body) });
+  } catch { throw new Error(T.lost); }
+  const found = await reply.json();
+  if (found.error) throw new Error(found.error);
+  return found;
+}
+let sayTimer;
+function say(text, bad) {
+  const box = $("say");
+  box.textContent = text;
+  box.hidden = false;
+  box.className = bad ? "bad" : "";
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => { box.hidden = true; }, bad ? 9000 : 3500);
+}
+function add(kind, at, more) {
+  if (here.length >= data.most) return say(T.full(data.most), true);
+  const place = { mission: part.mission, part: part.part, kind, color: "green", look: "left", start: "stand", from: "place", times: 1, wait: 2, after: 0, crew: "any", ...more, ...at, id: 0 };
+  change(() => { places.push(place); chosen = place; theirs = null; });
+}
+function erase(place) {
+  change(() => {
+    places.splice(places.indexOf(place), 1);
+    if (place.id) here.forEach(p => { if (p.after === place.id) p.after = 0; });
+  });
+}
+function twin() {
+  const { x, y, ...same } = chosen;
+  add(same.kind, settle(same.kind, x + 24, y), same);
+}
+const nameOf = kind => kinds[kind][LANG];
+
+// ----- Drawing.
+function size() {
+  for (const one of [canvas, small]) {
+    const box = one.getBoundingClientRect(), ratio = devicePixelRatio || 1, w = Math.round(box.width * ratio), h = Math.round(box.height * ratio);
+    if (one.width !== w || one.height !== h) { one.width = w; one.height = h; }
+  }
+}
+function picture(layer) {
+  if (!pictures[layer.url]) { pictures[layer.url] = new Image(); pictures[layer.url].src = layer.url; }
+  const image = pictures[layer.url];
+  return image.complete && image.naturalWidth ? image : null;
+}
+// A far layer is where the game has it for a camera in the middle of what is seen.
+function layerStart(layer, middleX, middleY) {
+  if (!layer.far) return [layer.left, layer.top];
+  const along = (world, own, screen, middle) => {
+    const camera = Math.max(0, Math.min(world - screen, middle - screen / 2));
+    return world > screen ? camera - camera * (own - screen) / (world - screen) : 0;
+  };
+  return [layer.left + along(level.width, layer.lw, 240, middleX), layer.top + along(level.height, layer.lh, 160, middleY)];
+}
+function drawLevel(c, x0, y0, zoom, w, h) {
+  const end = Math.min(level.width, x0 + w / zoom), bottom = Math.min(level.height + MARGIN, y0 + h / zoom);
+  for (const layer of level.layers) {
+    const image = picture(layer);
+    if (!image) continue;
+    const [left, top] = layerStart(layer, x0 + w / zoom / 2, y0 + h / zoom / 2), repeat = layer.far ? layer.lw : 0;
+    let x = repeat ? left - Math.ceil((left - Math.max(0, x0)) / repeat) * repeat : left;
+    do {
+      c.drawImage(image, (x - x0) * zoom, (top - y0) * zoom, image.width * zoom, image.height * zoom);
+      // What is seen here can be taller than the game's view, and go past a far layer: its last rows go on, up and down.
+      const first = top + MARGIN, last = first + layer.lh;
+      if (repeat && last < bottom) c.drawImage(image, 0, MARGIN + layer.lh - 1, image.width, 1, (x - x0) * zoom, (last - y0) * zoom - 1, image.width * zoom, (bottom - last) * zoom + 1);
+      if (repeat && first > y0) c.drawImage(image, 0, MARGIN, image.width, 1, (x - x0) * zoom, 0, image.width * zoom, (first - y0) * zoom + 1);
+      x += repeat;
+    } while (repeat && x < end);
+  }
+}
+function tag(text, x, y, back, ink, ratio) {
+  ctx.font = `700 ${12 * ratio}px "Segoe UI", sans-serif`;
+  const w = ctx.measureText(text).width + 10 * ratio;
+  ctx.fillStyle = back; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 17 * ratio, w, 17 * ratio, 4 * ratio); ctx.fill();
+  ctx.fillStyle = ink; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(text, x, y - 8 * ratio);
+}
+function circle(c, x, y, r, color) { c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+function outline(one, place, flip, color, ratio) {
+  const b = boxOf(one, flip), z = view.zoom;
+  ctx.strokeStyle = color; ctx.lineWidth = 2 * ratio; ctx.beginPath();
+  ctx.roundRect(toX(place.x) + b.l * z - 4, toY(place.y) + b.t * z - 4, (b.r - b.l) * z + 8, (b.b - b.t) * z + 10 * ratio, 8); ctx.stroke();
+}
+function drawTheirs(ratio) {
+  const z = view.zoom;
+  for (const one of level.originals) {
+    if (one.what === "lock") {
+      if (!$("showfights").checked || !one.box) continue;
+      const [x, y, w, h] = one.box;
+      ctx.setLineDash([8 * ratio, 6 * ratio]); ctx.strokeStyle = THEIRS; ctx.lineWidth = 1.5 * ratio;
+      ctx.strokeRect(toX(x), toY(y + h), w * z, h * z); ctx.setLineDash([]);
+      tag(T.fightname, toX(x + w / 2), toY(y + h) + 18 * ratio, THEIRS, "#3b1204", ratio);
+      continue;
+    }
+    if (one.what === "enemy" ? !$("showtheirs").checked : !$("showthings").checked) continue;
+    const found = theirIcon(one);
+    ctx.globalAlpha = one.wave ? .6 : .9;
+    if (found) drawThing(ctx, found, toX(one.x), toY(one.y), z, false, one === theirs);
+    else circle(ctx, toX(one.x), toY(one.y) - 6 * ratio, 5 * ratio, one.what === "way" ? GO : "#cbd5dc");
+    ctx.globalAlpha = 1;
+    if (one.what === "enemy") { ctx.fillStyle = THEIRS; ctx.fillRect(toX(one.x) - 5 * ratio, toY(one.y) + 2, 10 * ratio, 3 * ratio); }
+    if (one === theirs) outline(found, one, false, THEIRS, ratio);
+  }
+}
+function drawMine(ratio) {
+  const z = view.zoom;
+  for (const place of here) {
+    const one = iconOf(place), flip = place.look === "right", x = toX(place.x), y = toY(place.y);
+    if (one) drawThing(ctx, one, x, y, z, flip, place === chosen || (pointer && pointer.over === place));
+    ctx.fillStyle = MINE; ctx.fillRect(x - 7 * ratio, y + 2, 14 * ratio, 4 * ratio);
+    const way = place.from === "left" ? "→" : place.from === "right" ? "←" : place.from === "sky" || kinds[place.kind].falls ? "↓" : "";
+    const note = [way, place.times === 0 ? "∞" : place.times > 1 ? `×${place.times}` : ""].filter(Boolean).join(" ");
+    if (note) tag(note, x, y + boxOf(one, flip).t * z - 6 * ratio, MINE, "#04222c", ratio);
+    if (place === chosen) outline(one, place, flip, "#fff", ratio);
+  }
+  for (const place of here) {  // Who waits for whom.
+    const first = place.after && here.find(p => p.id === place.after);
+    if (!first) continue;
+    const ax = toX(first.x), ay = toY(first.y + 20), bx = toX(place.x), by = toY(place.y + 20);
+    ctx.setLineDash([5 * ratio, 5 * ratio]); ctx.strokeStyle = MINE; ctx.lineWidth = 3 * ratio; ctx.beginPath();
+    ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2, Math.min(ay, by) - 50 * ratio, bx, by); ctx.stroke(); ctx.setLineDash([]);
+    circle(ctx, bx, by, 5 * ratio, MINE);
+  }
+}
+function drawFlag(ratio) {
+  const at = flagNow(), x = toX(at.x), y = toY(at.y), r = ratio;
+  ctx.fillStyle = "#f4efe2"; ctx.fillRect(x - 1.5 * r, y - 44 * r, 3 * r, 44 * r);
+  ctx.fillStyle = GO; ctx.beginPath(); ctx.moveTo(x + 1.5 * r, y - 44 * r); ctx.lineTo(x + 27 * r, y - 34 * r); ctx.lineTo(x + 1.5 * r, y - 24 * r); ctx.fill();
+  circle(ctx, x, y, 4 * r, GO);
+  if (pointer && pointer.overFlag) tag(T.flag, x, y - 48 * r, GO, "#06270e", r);
+}
+function drawLive(ratio) {
+  const [cx, cy] = live.camera, [x, y] = live.player, z = view.zoom;
+  ctx.strokeStyle = GO; ctx.lineWidth = 2 * ratio;
+  // The view keeps to the level, as the game's does, so near its ends it is not around the camera.
+  const left = level.width > VIEW_W ? Math.max(0, Math.min(level.width - VIEW_W, cx - 40)) : (level.width - VIEW_W) / 2, top = Math.max(VIEW_H, Math.min(level.height + MARGIN, cy + 192));
+  ctx.strokeRect(toX(left), toY(top), VIEW_W * z, VIEW_H * z);
+  for (const [, ex, ey] of live.enemies || []) circle(ctx, toX(ex), toY(ey + 18), 5 * ratio, "#ff6b5e");
+  circle(ctx, toX(x), toY(y + 18), 9 * ratio, "#fff");
+  circle(ctx, toX(x), toY(y + 18), 7 * ratio, GO);
+}
+function paint() {
+  requestAnimationFrame(paint);
+  if (!level) return;
+  size();
+  const ratio = devicePixelRatio || 1, w = canvas.width, h = canvas.height, z = view.zoom, side = Math.min(0, level.side);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = "#0d151c"; ctx.fillRect(0, 0, w, h);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(toX(side), toY(level.height + MARGIN), (level.width - 2 * side) * z, (level.height + 2 * MARGIN) * z); ctx.clip();
+  ctx.fillStyle = "#1b2833"; ctx.fillRect(0, 0, w, h);
+  drawLevel(ctx, view.x, view.y, z, w, h);
+  ctx.restore();
+  if ($("showfloors").checked) {
+    ctx.strokeStyle = "#ffc83d"; ctx.lineWidth = Math.max(1.5 * ratio, z * .6); ctx.beginPath();
+    level.floors.forEach((list, i) => list.forEach(([a, b]) => { ctx.moveTo(toX(i * 8), toY(a)); ctx.lineTo(toX(i * 8 + 8), toY(b)); }));
+    ctx.stroke();
+  }
+  drawTheirs(ratio);
+  drawMine(ratio);
+  drawFlag(ratio);
+  if (armed && pointer && pointer.inside) {
+    const at = settle(armed, fromX(pointer.x), fromY(pointer.y), pointer.free), one = icon(`${kinds[armed].type}_0`);
+    ctx.globalAlpha = .75;
+    if (one) drawThing(ctx, one, toX(at.x), toY(at.y), z, false, true);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#ffc83d"; ctx.fillRect(toX(at.x) - 9 * ratio, toY(at.y) + 2, 18 * ratio, 4 * ratio);
+  }
+  if (live.running && live.playing && live.mission === part.mission && live.part === part.part) drawLive(ratio);
+  paintSmall(ratio);
+}
+let smallScale = 1, smallX = 0, smallY = 0;
+function paintSmall(ratio) {
+  const w = small.width, h = small.height, pad = 8 * ratio;
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  sctx.fillStyle = "#16222d"; sctx.fillRect(0, 0, w, h);
+  smallScale = Math.min((w - 2 * pad) / level.width, (h - 2 * pad) / level.height);
+  smallX = (w - level.width * smallScale) / 2;
+  smallY = (h - level.height * smallScale) / 2;
+  sctx.save();
+  sctx.translate(smallX, smallY);
+  sctx.beginPath(); sctx.rect(0, 0, level.width * smallScale, level.height * smallScale); sctx.clip();
+  sctx.imageSmoothingEnabled = true; sctx.globalAlpha = .65;
+  drawLevel(sctx, 0, 0, smallScale, level.width * smallScale, level.height * smallScale);
+  sctx.globalAlpha = 1;
+  const dot = (p, r, color) => circle(sctx, p.x * smallScale, (level.height - p.y - 12) * smallScale, r * ratio, color);
+  if ($("showtheirs").checked) level.originals.forEach(o => o.what === "enemy" && dot(o, 2.5, THEIRS));
+  here.forEach(p => dot(p, 4, MINE));
+  dot(flagNow(), 4, GO);
+  sctx.restore();
+  const x0 = Math.max(0, view.x), y0 = Math.max(0, view.y), x1 = Math.min(level.width, view.x + canvas.width / view.zoom), y1 = Math.min(level.height, view.y + canvas.height / view.zoom);
+  sctx.strokeStyle = "#fff"; sctx.lineWidth = 1.5 * ratio;
+  if (x1 > x0 && y1 > y0) sctx.strokeRect(smallX + x0 * smallScale, smallY + y0 * smallScale, (x1 - x0) * smallScale, (y1 - y0) * smallScale);
+}
+
+// ----- The view.
+function hold() {
+  const w = canvas.width / view.zoom, h = canvas.height / view.zoom, pad = 60;
+  view.x = w > level.width + 2 * pad ? (level.width - w) / 2 : Math.max(-pad, Math.min(level.width + pad - w, view.x));
+  view.y = h > level.height + 2 * pad ? (level.height - h) / 2 : Math.max(-pad, Math.min(level.height + pad - h, view.y));
+}
+function zoomTo(zoom, x = canvas.width / 2, y = canvas.height / 2) {
+  const wx = x / view.zoom + view.x, wy = y / view.zoom + view.y;
+  view.zoom = Math.max(.25, Math.min(8, zoom));
+  view.x = wx - x / view.zoom;
+  view.y = wy - y / view.zoom;
+  hold();
+}
+function fit() {
+  view.zoom = Math.max(.25, Math.min(canvas.width / (level.width + 40), canvas.height / (level.height + 40)));
+  hold();
+}
+async function openPart(next) {
+  if (part && level) views[partKey()] = { ...view };
+  part = next;
+  level = chosen = theirs = linking = null;
+  here = places.filter(p => p.mission === part.mission && p.part === part.part);
+  showParts(); showSide();
+  try { localStorage.part = partKey(); } catch { }
+  const found = await ask(`/level/${next.level}.json`);
+  if (part !== next) return;
+  found.side = Math.min(0, ...found.layers.map(l => l.left));
+  level = found;
+  size();
+  if (views[partKey()]) view = { ...views[partKey()] };
+  else {
+    const ratio = devicePixelRatio || 1;
+    view.zoom = Math.max(ratio, Math.min(3 * ratio, canvas.height / Math.min(level.height + 40, 300)));
+    const at = flagNow();
+    view.x = at.x - 80;
+    view.y = level.height - at.y - canvas.height / view.zoom * .62;
+  }
+  hold();
+  showHint();
+}
+
+// ----- The mouse.
+function over(x, y) {
+  const wx = fromX(x), wy = fromY(y), ratio = devicePixelRatio || 1;
+  const hit = (place, one, flip) => {
+    const b = boxOf(one, flip), dx = wx - place.x, dy = place.y - wy;
+    return dx >= b.l - 3 && dx <= b.r + 3 && dy >= b.t - 3 && dy <= b.b + 5;
+  };
+  for (let i = here.length - 1; i >= 0; --i) if (hit(here[i], iconOf(here[i]), here[i].look === "right")) return { mine: here[i] };
+  const at = flagNow(), dx = x - toX(at.x), dy = y - toY(at.y);
+  if (dx > -12 * ratio && dx < 30 * ratio && dy < 8 * ratio && dy > -48 * ratio) return { flag: true };
+  for (let i = level.originals.length - 1; i >= 0; --i) {
+    const one = level.originals[i];
+    if (one.what !== "lock" && (one.what === "enemy" ? $("showtheirs") : $("showthings")).checked && hit(one, theirIcon(one), false)) return { theirs: one };
+  }
+  return {};
+}
+function where(event) {
+  const box = canvas.getBoundingClientRect(), ratio = devicePixelRatio || 1;
+  const inside = event.clientX >= box.left && event.clientX < box.right && event.clientY >= box.top && event.clientY < box.bottom;
+  return { x: (event.clientX - box.left) * ratio, y: (event.clientY - box.top) * ratio, inside, free: event.altKey };
+}
+canvas.addEventListener("pointerdown", event => {
+  if (!level) return;
+  const at = where(event), found = over(at.x, at.y), moveView = () => ({ what: "view", x: at.x, y: at.y, vx: view.x, vy: view.y });
+  canvas.setPointerCapture(event.pointerId);
+  if (event.button === 2) return armed ? arm(null) : found.mine && erase(found.mine);
+  if (event.button === 1) { event.preventDefault(); drag = moveView(); return; }
+  if (linking) {
+    const place = linking, first = found.mine;
+    linking = null;
+    if (first && first !== place) {
+      change(() => {
+        if (!first.id) first.id = Math.max(0, ...places.map(p => p.id)) + 1;
+        place.after = first.id;
+        if (first.after === place.id) first.after = 0;
+      });
+    }
+    showHint(); showSide();
+    return;
+  }
+  if (armed) return add(armed, settle(armed, fromX(at.x), fromY(at.y), at.free));
+  if (found.mine) {
+    chosen = found.mine;
+    theirs = null;
+    drag = { what: "mine", place: chosen, dx: fromX(at.x) - chosen.x, dy: fromY(at.y) - chosen.y, before: JSON.stringify(places), moved: false };
+  } else if (found.flag) drag = { what: "flag" };
+  else { theirs = found.theirs || null; chosen = null; drag = moveView(); }
+  showSide();
+});
+window.addEventListener("pointermove", event => {
+  if (!level) return;
+  const at = where(event);
+  pointer = { ...at };
+  if (carried) {
+    carried.moved ||= Math.hypot(event.clientX - carried.x, event.clientY - carried.y) > 6;
+    if (carried.moved && armed !== carried.kind) arm(carried.kind);
+  }
+  if (drag) {
+    if (drag.what === "view") { view.x = drag.vx - (at.x - drag.x) / view.zoom; view.y = drag.vy - (at.y - drag.y) / view.zoom; hold(); }
+    else if (drag.what === "flag") flags[partKey()] = settle("soldier", fromX(at.x), fromY(at.y), at.free);
+    else {
+      const to = settle(drag.place.kind, fromX(at.x) - drag.dx, fromY(at.y) - drag.dy, at.free);
+      if (to.x !== drag.place.x || to.y !== drag.place.y) { Object.assign(drag.place, to); drag.moved = true; }
+    }
+  } else if (at.inside && event.target === canvas) {
+    const found = over(at.x, at.y);
+    pointer.over = found.mine;
+    pointer.overFlag = found.flag;
+    canvas.style.cursor = armed ? "copy" : linking ? "crosshair" : found.mine || found.flag ? "grab" : found.theirs ? "pointer" : "default";
+  }
+});
+window.addEventListener("pointerup", event => {
+  if (drag && drag.what === "mine" && drag.moved) { remember(drag.before); changed(); }
+  drag = null;
+  if (!carried) return;
+  const at = where(event), was = carried;
+  carried = null;
+  if (!was.moved) return arm(was.was ? null : was.kind);
+  arm(null);
+  if (at.inside && level) add(was.kind, settle(was.kind, fromX(at.x), fromY(at.y), at.free));
+});
+window.addEventListener("pointercancel", () => { drag = carried = null; });
+canvas.addEventListener("contextmenu", event => event.preventDefault());
+canvas.addEventListener("wheel", event => {
+  event.preventDefault();
+  if (!level) return;
+  const at = where(event);
+  if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) { view.x += (event.deltaX || event.deltaY) / view.zoom; hold(); }
+  else zoomTo(view.zoom * Math.exp(-event.deltaY * .0015), at.x, at.y);
+}, { passive: false });
+let smallDown = false;
+function goSmall(event) {
+  const box = small.getBoundingClientRect(), ratio = devicePixelRatio || 1;
+  view.x = ((event.clientX - box.left) * ratio - smallX) / smallScale - canvas.width / view.zoom / 2;
+  view.y = ((event.clientY - box.top) * ratio - smallY) / smallScale - canvas.height / view.zoom / 2;
+  hold();
+}
+small.addEventListener("pointerdown", event => { if (!level) return; smallDown = true; small.setPointerCapture(event.pointerId); goSmall(event); });
+small.addEventListener("pointermove", event => smallDown && level && goSmall(event));
+small.addEventListener("pointerup", () => { smallDown = false; });
+window.addEventListener("keydown", event => {
+  if (!level) return;
+  const key = event.key.toLowerCase(), control = event.ctrlKey || event.metaKey;
+  if (key === "escape") { arm(null); linking = chosen = theirs = null; showSide(); showHint(); return; }
+  if (control && "zyd".includes(key)) {
+    event.preventDefault();
+    if (key === "z" && !event.shiftKey) turnBack(undo, redo);
+    else if (key === "d") chosen && twin();
+    else turnBack(redo, undo);
+    return;
+  }
+  if (event.target.matches("input[type=range]")) return;
+  if ((key === "delete" || key === "backspace") && chosen) { event.preventDefault(); erase(chosen); }
+  else if (key.startsWith("arrow")) {
+    const dx = key === "arrowleft" ? -1 : key === "arrowright" ? 1 : 0, dy = key === "arrowup" ? 1 : key === "arrowdown" ? -1 : 0, by = event.shiftKey ? 8 : 1;
+    event.preventDefault();
+    if (chosen) change(() => { chosen.x += dx * by; chosen.y += dy * by; });
+    else { view.x += dx * 60; view.y -= dy * 60; hold(); }
+  }
+});
+
+// ----- What is around the map.
+function make(name, more = {}, ...inside) {
+  const one = document.createElement(name);
+  for (const [key, value] of Object.entries(more)) {
+    if (key === "on") one.addEventListener("click", value);
+    else if (key === "className") one.className = value;
+    else one.setAttribute(key, value);
+  }
+  one.append(...inside.filter(i => i !== null && i !== undefined));
+  return one;
+}
+function arm(kind) {
+  armed = kind;
+  document.querySelectorAll(".kind").forEach(b => b.setAttribute("aria-pressed", b.dataset.kind === kind));
+  if (kind) { chosen = theirs = linking = null; showSide(); }
+  showHint();
+}
+function showHint() {
+  const text = linking ? T.link : armed ? T.stamp(nameOf(armed)) : here.length ? "" : T.idle;
+  $("hint").textContent = text;
+  $("hint").hidden = !text;
+}
+function showList() {
+  for (const group of ["soldiers", "vehicles", "others"]) {
+    const grid = make("div", { className: "grid" });
+    for (const kind of data.kinds.filter(k => k.group === group)) {
+      const face = make("canvas", { width: 96, height: 66 }), button = make("button", { className: "kind", "aria-pressed": "false" }, face, make("span", {}, kind[LANG]));
+      button.dataset.kind = kind.name;
+      button.addEventListener("pointerdown", event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        carried = { kind: kind.name, was: armed === kind.name, x: event.clientX, y: event.clientY, moved: false };
+      });
+      button.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); arm(armed === kind.name ? null : kind.name); } });
+      grid.append(button);
+      faces.push({ face, button, name: `${kind.type}_0`, drawn: false, moving: false });
+    }
+    $("list").append(make("h2", {}, T[group]), grid);
+  }
+}
+function paintFaces() {
+  requestAnimationFrame(paintFaces);
+  for (const one of faces) {
+    const found = icon(one.name), moves = one.button.matches(":hover") || one.button.getAttribute("aria-pressed") === "true";
+    if (!found || (one.drawn && !moves && !one.moving) || !found.image.complete || !found.image.naturalWidth) continue;
+    const c = one.face.getContext("2d"), { x, y, face: [l, t, r, b] } = found.how, room = Math.min(94 / (r - l), 64 / (b - t)), scale = room >= 2 ? 2 : room >= 1.5 ? 1.5 : room >= 1 ? 1 : room;
+    c.imageSmoothingEnabled = scale < 1;
+    c.clearRect(0, 0, 96, 66);
+    drawThing(c, found, Math.round(48 + (x - (l + r) / 2) * scale), Math.round(65 - (b - y) * scale), scale, false, moves);
+    one.drawn = true;
+    one.moving = moves;
+  }
+}
+function showParts() {
+  const own = {};
+  for (const p of places) own[`${p.mission}:${p.part}`] = (own[`${p.mission}:${p.part}`] || 0) + 1;
+  $("missions").replaceChildren(...[0, 1, 2, 3, 4, 5].map(m =>
+    make("button", { "aria-pressed": m === part.mission, on: () => go(data.parts.find(p => p.mission === m)) }, m < 5 ? `${T.mission} ${m + 1}` : T.dungeon)));
+  $("parts").className = data.parts.filter(p => p.mission === part.mission).length > 30 ? "many" : "";
+  $("parts").replaceChildren(...data.parts.filter(p => p.mission === part.mission).map(p => {
+    const count = own[`${p.mission}:${p.part}`] || 0, label = `${T.part} ${p.part}${count ? ` · ${T.count(count)}` : ""}`;
+    return make("button", { className: count ? "has" : "", "aria-pressed": p === part, title: label, "aria-label": label, on: () => go(p) }, String(p.part));
+  }));
+}
+const go = next => openPart(next).catch(error => say(T.failed + error.message, true));
+function showButtons() { $("undo").disabled = !undo.length; $("redo").disabled = !redo.length; }
+function segment(options, now, set) {
+  return make("div", { className: "seg" }, ...options.map(([value, label, more]) => make("button", { "aria-pressed": value === now, ...more, on: () => set(value) }, label)));
+}
+const row = (label, ...inside) => make("div", { className: "row" }, make("b", {}, label), ...inside);
+function showMine(side) {
+  const place = chosen, kind = kinds[place.kind], set = name => value => change(() => { place[name] = value; });
+  side.append(make("h2", {}, kind[LANG]), make("p", {}, `${place.x}, ${place.y}`));
+  if (kind.crews.length) side.append(row(T.crew, segment(kind.crews.map(c => [c, T.crews[c]]), place.crew, set("crew"))));
+  if (kind.colors && place.crew !== "nobody") side.append(row(kind.crews.length ? T.crewcolor : T.color, segment(COLORS.map((c, i) => [c, "", { className: "dot", title: T.colors[i], "aria-label": T.colors[i], style: `background:${SWATCH[i]}` }]), place.color, set("color"))));
+  side.append(row(T.look, segment([["left", T.left], ["right", T.right]], place.look, set("look"))));
+  // What it is doing only counts for one that is there from the start, so one puts the other out.
+  if (kind.starts.length > 1) side.append(row(T.start, segment(kind.starts.map(s => [s, T.starts[s]]), place.start, v => change(() => { place.start = v; if (v !== "stand") place.from = "place"; }))));
+  if (place.start === "cover") side.append(make("p", {}, T.covered));
+  if (kind.falls) side.append(make("p", {}, T.sky));
+  else if (place.kind === "diver") side.append(make("p", {}, T.water));
+  else if (kind.moves) {
+    const ways = ["place", "left", "right", ...(kind.flies || kind.rolls ? [] : ["sky"])];
+    side.append(row(T.from, segment(ways.map(f => [f, T.froms[f]]), place.from, v => change(() => { place.from = v; if (v !== "place") place.start = "stand"; }))));
+  }
+  side.append(row(T.times, segment([[1, "1"], [2, "2"], [3, "3"], [5, "5"], [10, "10"], [0, T.endless]], place.times, set("times"))));
+  if (place.times !== 1) {
+    const label = make("b", {}, `${T.wait}: ${T.seconds(place.wait)}`), range = make("input", { type: "range", min: 0, max: 30, value: place.wait, "aria-label": T.wait });
+    range.addEventListener("input", () => { label.textContent = `${T.wait}: ${T.seconds(+range.value)}`; });
+    range.addEventListener("change", () => set("wait")(+range.value));
+    side.append(make("div", { className: "row" }, label, range));
+  }
+  const first = place.after && here.find(p => p.id === place.after);
+  side.append(row(T.when, segment([[false, T.near], [true, T.after]], Boolean(first) || linking === place, v => {
+    linking = v ? place : null;
+    showHint();
+    if (!v && place.after) set("after")(0);
+    else showSide();
+  }), first ? make("p", { style: "margin:6px 0 0" }, T.afterwho(nameOf(first.kind))) : null));
+  side.append(make("div", { className: "two" }, make("button", { className: "wide", on: twin }, T.copy), make("button", { className: "wide bad", on: () => erase(place) }, T.remove)));
+}
+function showTheirs(side) {
+  const one = theirs, same = data.kinds.find(k => k.type === one.type) || data.kinds.find(k => k.en === one.en);
+  side.append(make("h2", {}, one[LANG]), make("p", {}, `${one.x}, ${one.y}`), make("p", {}, one.wave ? T.wave(one.wave) : T.alone), make("p", {}, T.original));
+  if (same && one.what === "enemy") {
+    side.append(make("button", { className: "wide", on: () => add(same.name, settle(same.name, one.x + 24, one.y), { color: same.colors ? COLORS[one.color || 0] : "green" }) }, T.mineof));
+  }
+}
+function showSide() {
+  const side = $("side"), was = side.hidden;
+  side.replaceChildren();
+  side.hidden = !chosen && !theirs;
+  if (chosen) showMine(side);
+  else if (theirs) showTheirs(side);
+  if (was !== side.hidden && level) { size(); hold(); }
+}
+
+// ----- The game.
+async function play() {
+  if (starting || !level) return;
+  starting = true;
+  showPlay();
+  const at = flagNow();
+  try {
+    clearTimeout(saving);
+    await ask("/save", { places });
+    await ask("/play", { mission: part.mission, part: part.part, x: Math.round(at.x), y: Math.round(at.y), invincible: $("safe").checked });
+  } catch (error) { say(T.failed + error.message, true); }
+  starting = false;
+  showPlay();
+}
+function showPlay() {
+  $("play").disabled = starting;
+  $("play").lastElementChild.textContent = starting ? (live.doing === "first" ? T.first : T.starting) : live.running ? T.again : T.play;
+  $("stop").hidden = !live.running || starting;
+}
+async function watch() {
+  try { live = await ask("/live"); } catch { live = { running: false }; }
+  showPlay();
+  setTimeout(watch, starting ? 400 : live.running ? 120 : 1500);
+}
+
+async function start() {
+  data = await ask("/data.json");
+  for (const kind of data.kinds) kinds[kind.name] = kind;
+  places = data.places;
+  document.querySelectorAll("[data-t]").forEach(one => { one.textContent = T[one.dataset.t]; });
+  $("stop").textContent = T.stop;
+  for (const [id, text, run] of [["undo", T.undo, () => turnBack(undo, redo)], ["redo", T.redo, () => turnBack(redo, undo)], ["in", T.zoomin, () => level && zoomTo(view.zoom * 1.4)],
+    ["out", T.zoomout, () => level && zoomTo(view.zoom / 1.4)], ["fit", T.fit, () => level && fit()]]) {
+    $(id).title = text;
+    $(id).setAttribute("aria-label", text);
+    $(id).onclick = run;
+  }
+  $("play").onclick = play;
+  $("stop").onclick = () => ask("/stop", {}).catch(error => say(T.failed + error.message, true));
+  let last;
+  try { last = localStorage.part; } catch { }
+  part = data.parts.find(p => `${p.mission}:${p.part}` === last) || data.parts[0];
+  showList(); showButtons(); showPlay();
+  await openPart(part);
+  if (data.wrong.length) say(T.wrong + data.wrong.join("; "), true);
+  new ResizeObserver(() => { if (level) { size(); hold(); } }).observe($("map"));
+  paint(); paintFaces(); watch();
+}
+start().catch(error => say(T.failed + error.message, true));

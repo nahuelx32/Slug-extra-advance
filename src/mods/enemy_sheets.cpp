@@ -8,6 +8,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <unordered_map>
 #include <utility>
 
 namespace {
@@ -53,6 +54,39 @@ std::uint32_t g_last_step = 0xFFFFFFFFu;
 int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;
 
 int s16(std::uint32_t address) { return static_cast<std::int16_t>(msa::read16(address)); }
+
+// An animation that has ended, command 04, plays its last wait again and again until what its actor does changes, as one in the air until he lands. The
+// game has one picture for it, and with several of the arcade's in that wait they went round for as long as that took: it stays on the last of them.
+// By the animation's record, the place it was at, on which step, and whether it has been through it. An animation starts at 0x080115DC.
+constexpr std::uint32_t kAnimationStarts = 0x080115DCu;
+struct Played {
+    std::uint32_t place = 0u, step = 0u;
+    bool through = false;
+};
+std::unordered_map<std::uint32_t, Played> g_played;
+
+void animation_starts(std::uint32_t) { g_played.erase(g_cpu.R[0]); }
+
+// Whether the wait at a place is an animation's last one, and it does not go round by itself.
+bool is_the_last(std::uint32_t at) {
+    for (int i = 0; i < 64; ++i) {
+        const std::uint32_t command = msa::read8(at);
+        if (command == 0u) return msa::read8(at + 2u) == 4u;
+        if (command == 2u || command == 3u || command == 4u) return false;
+        at += command == 1u ? 8u : command == 0x0Bu ? 3u : command == 0x0Cu ? 4u : command == 0x0Du ? 6u : 2u;
+    }
+    return false;
+}
+
+bool been_through(std::uint32_t record, std::uint32_t place, int left) {
+    Played& played = g_played[record];
+    const std::uint32_t step = msa::read16(kSteps);
+    if (played.step == step && played.place == place) return played.through;
+    // It starts its wait again, with nothing left of the one before, at the same place and a step or two on.
+    const bool again = played.place == place && ((step - played.step) & 0xFFFFu) <= 2u && (played.through || left <= 0);
+    played = {place, step, again && is_the_last(place)};
+    return played.through;
+}
 
 // The entries get their colors from the ROM's palette as it is in memory on first use, so with what palettes.txt changes.
 void color(msa::Sheet& sheet) {
@@ -196,6 +230,7 @@ bool explosion_art(std::uint32_t actor, bool, msa::Picture*) {
 void level_loads(std::uint32_t) {
     msa::clear_sheet_deaths();
     g_built_count = g_shown_count = 0;
+    g_played.clear();
 }
 
 std::uint32_t read_u32(std::ifstream& file) {
@@ -278,6 +313,7 @@ const msa::SheetCel* msa::sheet_cel(Sheet& sheet, std::uint32_t actor) {
     const SheetSlot& slot = found->second;
     const int left = s16(record + kRecordLeft), all = static_cast<int>(slot.length) << 8;
     const int gone = left <= 0 ? 0 : std::clamp(all - left, 0, all - 1);
+    if (slot.cels.size() > 1u && been_through(record, read32(record), left)) return &sheet.cels[slot.cels.back()];
     return &sheet.cels[slot.cels[static_cast<std::size_t>(gone) * slot.cels.size() / static_cast<std::size_t>(all)]];
 }
 
@@ -337,7 +373,7 @@ void msa::sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& how) 
     g_deaths.push_back(death);
 }
 
-void msa::sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority, std::uint32_t depth, int steps_a_frame, bool over) {
+void msa::sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority, std::uint32_t depth, int steps_a_frame, bool over, bool flipped) {
     if (static_cast<int>(g_deaths.size()) >= kMostEffects) return;
     color(sheet);
     Death effect;
@@ -348,6 +384,7 @@ void msa::sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority
     effect.priority = priority;
     effect.depth = depth;
     effect.pace = steps_a_frame;
+    effect.mirrored = flipped;
     effect.smoke = !over;  // Behind what else is drawn from pictures with as many sprites in front.
     effect.stays = effect.shades = false;
     g_deaths.push_back(effect);
@@ -384,6 +421,7 @@ void msa::install_sheets() {
     before(kBufferToOam, buffer_to_oam);
     before(kSendPalettes, palettes_sent);
     before(kLevelLoads, level_loads);
+    before(kAnimationStarts, animation_starts);
     msa::actor_art(explosion_art);
     g_next_painter = gba::g_ws_obj_paint_row;
     gba::g_ws_obj_paint_row = paint_row;

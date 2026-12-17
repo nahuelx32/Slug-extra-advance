@@ -402,18 +402,22 @@ void change_part(int change) {
 // What the game's ways out of a room do, through 0x08009734. From the first way in of that part.
 bool g_level_asked = false;
 
-void ask_for_level() {
-    const bool room = g_mission >= kMissionCount;
-    msa::room_wanted(room ? g_mission - kMissionCount + 1 : 0);
-    const std::uint32_t mission = room ? kBossRoomMission : static_cast<std::uint32_t>(g_mission), part = room ? kBossRoomPart : static_cast<std::uint32_t>(g_part);
+// Where the manager goes next, once both can leave.
+void ask_for_part(std::uint32_t mission, std::uint32_t part) {
     msa::write32(kNextLevelWord, (msa::read32(kNextLevelWord) & 0xFFFFu) | mission << 16 | part << 24);
     msa::write32(kNextEntryWord, msa::read32(kNextEntryWord) & 0x00FFFFFFu);
     g_level_asked = true;
 }
 
+void ask_for_level() {
+    const bool room = g_mission >= kMissionCount;
+    msa::room_wanted(room ? g_mission - kMissionCount + 1 : 0);
+    const std::uint32_t mission = room ? kBossRoomMission : static_cast<std::uint32_t>(g_mission), part = room ? kBossRoomPart : static_cast<std::uint32_t>(g_part);
+    ask_for_part(mission, part);
+}
+
 // 0x08009944: whether both players can leave, which is what the manager waits for. Not in some vehicles, or dead.
 bool players_can_leave(std::uint32_t, ArmCpuState* cpu) {
-    if (!g_on) return false;
     if (!g_level_asked) return false;
     cpu->R[0] = 1u;
     msa::guest_return(cpu);
@@ -553,6 +557,11 @@ void install() {
 }
 
 }  // namespace
+
+void msa::go_to_part(int mission, int part) {
+    room_wanted(0);
+    ask_for_part(static_cast<std::uint32_t>(mission), static_cast<std::uint32_t>(part));
+}
 
 // On foot in the air battle a soldier never ends its walk in or lands, and it stands still for good, in the game too. Only Go to takes anyone there without a plane, so it comes with one, as 0x0800969C gives what a soldier carries to the next part.
 void msa::first_needs_a_plane() {
