@@ -272,6 +272,10 @@ Asked for by the player on 2026-12-15, as a game mode beside ARCADE, with a vide
 - The gauge that multiplies points, Rush Blaster, and its coins: done the same day, not played yet.
 - The rest of what the player gave, not asked for yet: the big weapons' 1.5 times the damage, and a hit with the weapon by fire and grenade together.
 
+### 19. More kinds of soldiers in more places
+
+The player's idea of 2026-12-17, for later: now that the soldiers are more complete, put other kinds of them in places where the game has only common ones, so that it feels more varied. It goes with the modes, as `Arcade enemies`. What there is for it: `msa::spawn_enemy`, as `cover.cpp` places its rifle soldiers with a list of places, and a color for each (`CLAUDE.md`, "Soldiers of other colors"). To settle with the player: which, and where.
+
 ## Suggested order
 
 The player's order, on 2026-11-04: lives and continues (6, 7), then the menu (10, with 8), sound effects little by little, and the music last. Scenery and Neo Geo sprites go on along the way, as the player has time. What follows was the first estimate.

@@ -160,7 +160,7 @@ bool dying(std::uint32_t actor) {
 bool in_uniform(std::uint32_t actor) {
     if (msa::read16(actor + kType) != kSoldierInDeath) return false;
     const std::uint32_t id = msa::palette_id(msa::read8(actor + kSlotNow));
-    return std::find(std::begin(kUniforms), std::end(kUniforms), id) != std::end(kUniforms);
+    return msa::soldier_color(id) != 0u || std::find(std::begin(kUniforms), std::end(kUniforms), id) != std::end(kUniforms);
 }
 
 std::uint32_t mix(std::uint32_t value) {

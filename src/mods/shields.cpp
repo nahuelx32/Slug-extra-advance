@@ -143,12 +143,15 @@ Seen sees_a_jump(std::uint32_t actor, bool already) {
 
 // ----- The pictures.
 
-const msa::SheetCel* cel_of_script(std::uint32_t at) {
+// In the colors of his uniform.
+msa::Sheet& worn(std::uint32_t actor) { return msa::sheet_worn(g_sheet, msa::uniform_of(actor, kPalette)); }
+
+const msa::SheetCel* cel_of_script(msa::Sheet& sheet, std::uint32_t at) {
     for (const Script& script : g_scripts) {
         if (at < script.at || at >= script.end) continue;
         const auto& set = g_sheet.sets.at(script.set);
         const int count = static_cast<int>(set.size()), index = std::clamp((static_cast<int>(at - script.first) - static_cast<int>(kFrameSize)) / static_cast<int>(kFrameSize), 0, count - 1);
-        return msa::sheet_cel(g_sheet, script.set, static_cast<std::size_t>(script.backwards ? count - 1 - index : index));
+        return msa::sheet_cel(sheet, script.set, static_cast<std::size_t>(script.backwards ? count - 1 - index : index));
     }
     return nullptr;
 }
@@ -161,24 +164,25 @@ bool nobody_left() {
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_art || !g_loaded || !of_type(actor)) return false;
     const std::uint32_t function = function_of(actor), step = msa::read16(kSteps), at = msa::read32(msa::read32(actor + kAnimation));
+    msa::Sheet& sheet = worn(actor);
     const msa::SheetCel* cel = nullptr;
     if (function >= kCodeFirst && function < kCodeEnd) {
         const std::uint32_t data = msa::read32(actor + kData), mark = msa::read16(data + kDataMark), since = (step - msa::read16(data + kDataSince)) & 0xFFFFu;
-        if ((function == kHolds || function == kIsHit) && aims_up(actor) && pose_of(actor) < kOverhead) cel = msa::sheet_cel(g_sheet, "raise", static_cast<std::size_t>(pose_of(actor)));
-        else if (at >= kOurs && at < kOurs + 0x10000u) cel = cel_of_script(at);
-        else if (function == kStands && mark == kLands && since < static_cast<std::uint32_t>(kLandSteps)) cel = msa::sheet_cel(g_sheet, "jump", 7u + since / 2u);
-        else if (g_moves && function == kStands && nobody_left()) cel = msa::sheet_cel(g_sheet, "laugh", (step / 4u) % 4u == 3u ? 1u : (step / 4u) % 4u);
-        if (cel == nullptr) cel = msa::sheet_cel(g_sheet, actor);
+        if ((function == kHolds || function == kIsHit) && aims_up(actor) && pose_of(actor) < kOverhead) cel = msa::sheet_cel(sheet, "raise", static_cast<std::size_t>(pose_of(actor)));
+        else if (at >= kOurs && at < kOurs + 0x10000u) cel = cel_of_script(sheet, at);
+        else if (function == kStands && mark == kLands && since < static_cast<std::uint32_t>(kLandSteps)) cel = msa::sheet_cel(sheet, "jump", 7u + since / 2u);
+        else if (g_moves && function == kStands && nobody_left()) cel = msa::sheet_cel(sheet, "laugh", (step / 4u) % 4u == 3u ? 1u : (step / 4u) % 4u);
+        if (cel == nullptr) cel = msa::sheet_cel(sheet, actor);
         if (cel == nullptr) return false;
     } else if (function >= kShieldFlies && function < kShieldEnds) {
-        cel = msa::sheet_cel(g_sheet, "shield", (step / 2u) % 8u);
+        cel = msa::sheet_cel(sheet, "shield", (step / 2u) % 8u);
     } else if (function >= kFireStarts && function < kFireEnds) {
         // Six frames, one a step, if the animation is this file's, and the first two in the game's.
         const std::uint32_t soldier = msa::read32(actor + kParent);
         const char* const set = a_soldier(soldier) && up_or_down(soldier) ? (aims_up(soldier) ? "flashup" : "flashdn") : "flash";
         const Script& script = g_scripts[kFlash];
         const std::uint32_t index = at >= script.first + kFrameSize && at < script.end ? (at - script.first) / kFrameSize - 1u : 0u;
-        cel = msa::sheet_cel(g_sheet, set, std::min(index, 5u));
+        cel = msa::sheet_cel(sheet, set, std::min(index, 5u));
     } else if (function < kShieldStep || function >= kOverlayEnds) {
         return false;
     }

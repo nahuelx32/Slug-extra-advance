@@ -35,25 +35,29 @@ constexpr std::uint32_t kLaughPace = 3u, kKneelPace = 4u;
 msa::Sheet g_sheet;
 bool g_on = true, g_loaded = false, g_log = false;
 
+// In the colors of his uniform.
+msa::Sheet& worn(std::uint32_t actor) { return msa::sheet_worn(g_sheet, msa::uniform_of(actor, kPalette)); }
+
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return false;
     const std::uint32_t state = msa::read32(actor + kState), step = msa::read16(kSteps);
     if (msa::sheet_death_of(actor)) return true;
     if (state < kCodeFirst || state >= kCodeEnd) return false;
     const std::uint32_t record = msa::read32(actor + kAnimation), at = msa::read32(record);
+    msa::Sheet& sheet = worn(actor);
     const msa::SheetCel* cel = nullptr;
     if (state == kBazookaStarts || state == kBazookaTurns) {
-        cel = msa::sheet_cel(g_sheet, "tube", static_cast<std::size_t>((msa::read8(record + kRecordAngle) * 24 + 128) / 256 % 24));
+        cel = msa::sheet_cel(sheet, "tube", static_cast<std::size_t>((msa::read8(record + kRecordAngle) * 24 + 128) / 256 % 24));
     } else if (at >= kStands && at < kStandsEnd && msa::arcade_enemies() && msa::nobody_stands()) {
-        cel = msa::sheet_cel(g_sheet, "laugh", kLaugh[step / kLaughPace % sizeof(kLaugh)]);
+        cel = msa::sheet_cel(sheet, "laugh", kLaugh[step / kLaughPace % sizeof(kLaugh)]);
     } else if (at >= kKneels && at < kKneelsEnd) {
-        cel = msa::sheet_cel(g_sheet, "duck", step / kKneelPace % 4u);
+        cel = msa::sheet_cel(sheet, "duck", step / kKneelPace % 4u);
     } else {
-        cel = msa::sheet_cel(g_sheet, actor);
+        cel = msa::sheet_cel(sheet, actor);
         for (const Aim& aim : kAims) {
             if (at < aim.first || at >= aim.end) continue;
             const std::size_t count = g_sheet.sets[aim.set].size(), angle = msa::read16(kAngle);
-            cel = msa::sheet_cel(g_sheet, aim.set, angle < count ? angle : 0u);
+            cel = msa::sheet_cel(sheet, aim.set, angle < count ? angle : 0u);
         }
     }
     if (cel == nullptr) {
@@ -66,7 +70,7 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
 }
 
 void explodes(std::uint32_t) {
-    if (g_on && g_loaded) msa::sheet_explosion(g_sheet, "smoke", g_cpu.R[0], g_cpu.R[4], 1);
+    if (g_on && g_loaded) msa::sheet_explosion(worn(g_cpu.R[4]), "smoke", g_cpu.R[0], g_cpu.R[4], 1);
 }
 
 void window_dies(std::uint32_t) {
@@ -75,7 +79,7 @@ void window_dies(std::uint32_t) {
     msa::SheetDeath death{"hangs"};
     death.floats = true;  // Over the sill, which is no floor.
     death.shadow = false;
-    msa::sheet_death(g_sheet, actor, death);
+    msa::sheet_death(worn(actor), actor, death);
 }
 
 void changed(bool on) {

@@ -18,10 +18,13 @@ constexpr int kTrailEvery = 3, kTrailPace = 1;  // In steps, by eye: there is no
 msa::Sheet g_sheet;
 bool g_on = true, g_loaded = false;
 
+// In the colors of his uniform.
+msa::Sheet& worn(std::uint32_t actor) { return msa::sheet_worn(g_sheet, msa::uniform_of(actor, kPalette)); }
+
 // An angle is in 256ths of a turn, to the left from up for the shell, and from the GBA's own frame, its mouth to the left, for the tube.
-const msa::SheetCel* shell(int angle, bool* mirrored) {
+const msa::SheetCel* shell(msa::Sheet& sheet, int angle, bool* mirrored) {
     *mirrored = angle > 128;
-    return msa::sheet_cel(g_sheet, "shell", static_cast<std::size_t>(((*mirrored ? 256 - angle : angle) * 15 + 64) / 128));
+    return msa::sheet_cel(sheet, "shell", static_cast<std::size_t>(((*mirrored ? 256 - angle : angle) * 15 + 64) / 128));
 }
 
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
@@ -29,15 +32,16 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     const std::uint32_t state = msa::read32(actor + kState);
     if (state < kCodeFirst || state > kShellFlies) return false;
     const int angle = msa::read8(msa::read32(actor + kAnimation) + kRecordAngle);
+    msa::Sheet& sheet = worn(actor);
     const msa::SheetCel* cel = nullptr;
     if (state == kShellStarts || state == kShellFlies) {
-        cel = shell(angle, &flipped);
+        cel = shell(sheet, angle, &flipped);
     } else if (msa::read16(actor + kType) != kMortar) {
         return false;
     } else if (state == kTubeStarts || state == kTubeTurns) {
-        cel = msa::sheet_cel(g_sheet, "tube", static_cast<std::size_t>(((angle + 8) >> 4) & 15));
+        cel = msa::sheet_cel(sheet, "tube", static_cast<std::size_t>(((angle + 8) >> 4) & 15));
     } else {
-        cel = msa::sheet_cel(g_sheet, actor);
+        cel = msa::sheet_cel(sheet, actor);
     }
     if (cel == nullptr) return false;
     *picture = msa::sheet_picture(*cel, flipped);
@@ -50,7 +54,7 @@ void shell_flies(std::uint32_t) {
     if (!g_on || !g_loaded || !msa::arcade_enemies() || msa::actor_number(actor) < 0) return;
     if ((msa::read16(kSteps) + static_cast<std::uint32_t>(msa::actor_number(actor))) % kTrailEvery != 0u) return;
     const std::uint32_t body = msa::read32(actor + kBody);
-    msa::sheet_effect(g_sheet, "trail", static_cast<std::int16_t>(msa::read16(body + kBodyX)), static_cast<std::int16_t>(msa::read16(body + kBodyY)),
+    msa::sheet_effect(worn(actor), "trail", static_cast<std::int16_t>(msa::read16(body + kBodyX)), static_cast<std::int16_t>(msa::read16(body + kBodyY)),
                       msa::read8(actor + kPriority) & 3, kTrailDepth, kTrailPace);
 }
 

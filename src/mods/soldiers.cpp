@@ -2,18 +2,19 @@
 // sheet, which tools/soldiers.py cuts into build/soldiers.bin, and what he throws, with how his grenade and his mine blow up. Feature soldier_art. See
 // CLAUDE.md, "The common soldier". Only pictures: nothing feeds the game.
 //
-// The rest of what he does is not in the sheet and stays the game's. He keeps the colors he has in the game, green, yellow, blue or red.
+// The rest of what he does is not in the sheet and stays the game's. He keeps the colors he has in the game, green, yellow, blue or red, and the grenade in
+// his hand goes by them, as in the player's art/sprites/paletas.png.
 #include "enemy_sheets.h"
 
+#include <algorithm>
 #include <cstdlib>
-#include <map>
 #include <unordered_map>
 
 namespace {
 
 constexpr std::uint32_t kSteps = 0x03002B00u, kState = 8u, kActorSlot = 0x26u, kAnimation = 0x78u, kBody = 0xA4u, kData = 0xCCu, kRecordAngle = 0x1Fu;
 constexpr std::uint32_t kBodyGoesX = 8u, kBodyGoesUp = 0xCu;  // Its speeds, 16.16, with Y up.
-constexpr std::uint32_t kGreen = 0x006u, kPaletteBlue = 0x04Bu, kPaletteOrange = 0x04Cu;
+constexpr std::uint32_t kGreen = 0x006u, kYellow = 1u, kPaletteBlue = 0x04Bu, kPaletteOrange = 0x04Cu;
 // The code of those who have his animations, which are told by their place: his own, and that of the ones who become one.
 constexpr std::uint32_t kCodeFirst = 0x0802D600u, kCodeEnd = 0x08054000u;
 // What he throws: the states of each, from its first to its last.
@@ -25,8 +26,16 @@ constexpr std::uint32_t kMineLeft = 2u;  // In its data, the steps until it goes
 constexpr std::size_t kTurns = 16u, kOpens = 7u, kSpins = 33u;
 constexpr int kTilts = 6;  // The rocket points up or down from a 6th of its speed ahead on.
 
-msa::Sheet g_sheet;                          // As it is in the file.
-std::map<std::uint32_t, msa::Sheet> g_worn;  // In the colors of each palette seen.
+// The grenade in his hand, from light to dark: as the sheet has it, which the green one keeps, and the others'.
+constexpr std::uint16_t rgb(std::uint32_t color) {
+    return static_cast<std::uint16_t>(0x8000u | (color >> 19 & 31u) | (color >> 11 & 31u) << 5 | (color >> 3 & 31u) << 10);
+}
+constexpr std::size_t kShades = 5u;
+constexpr std::uint16_t kInHand[kShades] = {rgb(0xF0E0A0u), rgb(0xC0B070u), rgb(0x908040u), rgb(0x504000u), rgb(0x000000u)};
+constexpr std::uint16_t kGray[kShades] = {rgb(0xD0D0C0u), rgb(0xA0A090u), rgb(0x787868u), rgb(0x505040u), rgb(0x101000u)};
+constexpr std::uint16_t kOrange[kShades] = {rgb(0xF8D080u), rgb(0xF0B060u), rgb(0xE08850u), rgb(0xC86040u), rgb(0x801800u)};
+
+msa::Sheet g_sheet;  // As it is in the file. Never drawn from: the first use of a sheet puts its colors in.
 bool g_on = true, g_loaded = false;
 
 // The step each thing thrown was first seen at. Kept in the host, as it is only for the picture.
@@ -34,6 +43,26 @@ struct Thrown {
     std::uint16_t first = 0u, last = 0u;
 };
 std::unordered_map<std::uint32_t, Thrown> g_thrown;
+
+// The grenade in his hand, in a new copy.
+void color_hand(msa::Sheet& sheet) {
+    const std::uint32_t color = msa::soldier_color(sheet.palette);
+    if (color == 0u) return;
+    const std::uint16_t* const hand = color == kYellow ? kGray : kOrange;
+    for (const auto& [at, slot] : sheet.slots) {
+        for (const std::uint32_t cel : slot.cels) {
+            for (std::vector<std::uint16_t>& pixels : sheet.cels[cel].pixels) {
+                for (std::uint16_t& pixel : pixels) {
+                    const std::uint16_t* const shade = std::find(kInHand, kInHand + kShades, pixel);
+                    if (shade != kInHand + kShades) pixel = hand[shade - kInHand];
+                }
+            }
+        }
+    }
+}
+
+// What he throws has its own colors, so it is the green one's.
+msa::Sheet& worn(std::uint32_t palette) { return msa::sheet_worn(g_sheet, palette, color_hand); }
 
 std::size_t steps_out(std::uint32_t actor) {
     const std::uint16_t now = msa::read16(kSteps);
@@ -49,27 +78,27 @@ std::size_t steps_out(std::uint32_t actor) {
 const msa::SheetCel* mine(std::uint32_t actor, std::uint32_t state) {
     const std::size_t out = steps_out(actor);
     const std::uint32_t left = msa::read16(msa::read32(actor + kData) + kMineLeft);
-    if (state == kMineLies && left < kOpens) return msa::sheet_cel(g_sheet, "opens", kOpens - 1u - left);
-    if (state > kMineLies) return msa::sheet_cel(g_sheet, "opens", kOpens - 1u);
-    return out < kSpins ? msa::sheet_cel(g_sheet, "spin", out) : msa::sheet_cel(g_sheet, "lit", out / 2u % 2u);
+    if (state == kMineLies && left < kOpens) return msa::sheet_cel(worn(kGreen), "opens", kOpens - 1u - left);
+    if (state > kMineLies) return msa::sheet_cel(worn(kGreen), "opens", kOpens - 1u);
+    return out < kSpins ? msa::sheet_cel(worn(kGreen), "spin", out) : msa::sheet_cel(worn(kGreen), "lit", out / 2u % 2u);
 }
 
 const msa::SheetCel* rocket(std::uint32_t actor) {
     const std::uint32_t body = msa::read32(actor + kBody);
     const std::int32_t ahead = std::abs(static_cast<std::int32_t>(msa::read32(body + kBodyGoesX))), up = static_cast<std::int32_t>(msa::read32(body + kBodyGoesUp));
     const char* const set = up > ahead / kTilts ? "rocketup" : up < -ahead / kTilts ? "rocketdn" : "rocket";
-    return msa::sheet_cel(g_sheet, set, steps_out(actor) % 8u);
+    return msa::sheet_cel(worn(kGreen), set, steps_out(actor) % 8u);
 }
 
 const msa::SheetCel* thrown(std::uint32_t actor, std::uint32_t state) {
     if (state >= kGrenade && state < kGrenadeEnd) {
         const std::uint32_t palette = msa::palette_id(msa::read8(actor + kActorSlot));
-        return msa::sheet_cel(g_sheet, palette == kPaletteBlue ? "grenadeb" : palette == kPaletteOrange ? "grenadeo" : "grenade", steps_out(actor) % kTurns);
+        return msa::sheet_cel(worn(kGreen), palette == kPaletteBlue ? "grenadeb" : palette == kPaletteOrange ? "grenadeo" : "grenade", steps_out(actor) % kTurns);
     }
     if (state >= kMine && state < kMineEnd) return mine(actor, state);
     if (state >= kBall && state < kBallEnd) {
         // The GBA's one picture is the second, turned to the left by so much.
-        return msa::sheet_cel(g_sheet, "ball", ((msa::read8(msa::read32(actor + kAnimation) + kRecordAngle) + 16u) / 32u + 1u) % 8u);
+        return msa::sheet_cel(worn(kGreen), "ball", ((msa::read8(msa::read32(actor + kAnimation) + kRecordAngle) + 16u) / 32u + 1u) % 8u);
     }
     if (state >= kRocket && state < kRocketEnd) return rocket(actor);
     return nullptr;
@@ -82,12 +111,7 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (cel == nullptr) {
         if (state < kCodeFirst || state >= kCodeEnd || g_sheet.slots.count(msa::read32(msa::read32(actor + kAnimation))) == 0u) return false;
         const std::uint32_t palette = msa::palette_id(msa::read8(actor + kActorSlot));
-        auto worn = g_worn.find(palette);
-        if (worn == g_worn.end()) {
-            worn = g_worn.emplace(palette, g_sheet).first;
-            worn->second.palette = palette;
-        }
-        cel = msa::sheet_cel(worn->second, actor);
+        cel = msa::sheet_cel(worn(palette), actor);
         if (cel == nullptr) return false;
     }
     *picture = msa::sheet_picture(*cel, flipped);
@@ -95,11 +119,11 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
 }
 
 void grenade_explodes(std::uint32_t) {
-    if (g_on && g_loaded) msa::sheet_explosion(g_sheet, "puff", g_cpu.R[0], g_cpu.R[4], 1);
+    if (g_on && g_loaded) msa::sheet_explosion(worn(kGreen), "puff", g_cpu.R[0], g_cpu.R[4], 1);
 }
 
 void mine_explodes(std::uint32_t) {
-    if (g_on && g_loaded) msa::sheet_explosion(g_sheet, "pillar", g_cpu.R[0], g_cpu.R[4], 2);
+    if (g_on && g_loaded) msa::sheet_explosion(worn(kGreen), "pillar", g_cpu.R[0], g_cpu.R[4], 2);
 }
 
 void level_loads(std::uint32_t) { g_thrown.clear(); }

@@ -64,6 +64,7 @@ These are the player's words, or were proposed and played. They hold unless the 
 | Mortar soldier, his shell and smoke | 0x16 | `soldados/soldado mortar.png` | `mortar` | `mortar_art`, and `arcade_enemies` for the shell's trail |
 | Rifle soldier | 0x17 to 0x19 | `soldados/soldado con rifle.png` | `rifles` | `rifle_art`, and `arcade_enemies` for his cheer and for those who take cover (`cover.cpp`) |
 | Bazooka soldier, and the one on a parachute | 0x1A to 0x29 | `soldados/soldado bazooka.png`, and `soldado rpg salir del tanque.png` for the death at a window | `bazookas` | `bazooka_art`, and `arcade_enemies` for his laugh |
+| Those four in yellow, blue and red, in 24 places | 0x16 to 0x31 | `paletas.png` | `soldier_colors` | `arcade_enemies` |
 | Common soldier: his throws, lying down and getting up, what he throws and two explosions | 0x0B to 0x15 | `soldados/soldados arrojables y otros.png` | `soldiers` | `soldier_art` |
 | Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
 
@@ -146,7 +147,8 @@ A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has 
   ROM's frame (`mortar.cpp`).
 - A frame chosen by an angle and not by time, as where the bazooka soldier aims: its command is 09 and `natives.waits` gives nothing for it. `bazookas.py` has how.
 - What the GBA turns by itself may turn around a point over its place, as the bomb that rolls: compare it with the game's on the floor, not only its shape.
-- A soldier in several colors: one copy of the pictures for each palette, by the actor's slot (`soldiers.cpp`).
+- A soldier in several colors: one copy of the pictures for each palette, by the actor's slot (`msa::sheet_worn`). A palette that the ROM does not have: `soldier_colors.cpp`. Never draw from the sheet the copies come from, as
+  its first use colors it. Try it from a state with something already thrown, and with each color: `MSA_ROOM_WORDS=0,0,0,0,0,n`, 0 to 3.
 - Types share code and change as they run: a soldier of any type is 0x0C once dead, and then the type's own place counts down from 60 (states
   0x0805BB61 and 0x0805BB89), through every number under that. Go by the state too.
 - What an enemy throws is often an actor of its same type, as the natives' torch. Leave its states out.

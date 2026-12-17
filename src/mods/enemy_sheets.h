@@ -32,6 +32,9 @@ struct Sheet {
 
 // From next to the exe. False, with the sheet empty, if it is not there or lacks one of those sets.
 bool load_sheet(const char* file, std::uint32_t palette, const std::vector<std::string>& sets, Sheet* sheet);
+// A copy of it in the colors of a palette, made once and then kept. The first use of a sheet puts its colors in for good, so one with several is only
+// drawn from its copies, never from itself. With made, what else changes in a new copy.
+Sheet& sheet_worn(const Sheet& sheet, std::uint32_t palette, void (*made)(Sheet&) = nullptr);
 
 // What goes in place of what an actor is drawing, by its animation's record, or null if the sheet has nothing for it.
 const SheetCel* sheet_cel(Sheet& sheet, std::uint32_t actor);

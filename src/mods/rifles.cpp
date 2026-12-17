@@ -31,6 +31,9 @@ struct Seen {
 };
 std::unordered_map<std::uint32_t, Seen> g_seen;
 
+// In the colors of his uniform.
+msa::Sheet& worn(std::uint32_t actor) { return msa::sheet_worn(g_sheet, msa::uniform_of(actor, kPalette)); }
+
 // Standing, he puts his foot down first if he came running. When nobody is left he cheers, also in place of his work with the rifle.
 const msa::SheetCel* standing(std::uint32_t actor, std::uint32_t at) {
     const std::uint16_t now = msa::read16(kSteps);
@@ -50,9 +53,9 @@ const msa::SheetCel* standing(std::uint32_t actor, std::uint32_t at) {
     const std::uint16_t since = static_cast<std::uint16_t>(now - seen.since);
     if (cheers) {
         const std::uint32_t frame = since / kCheerPace;
-        return msa::sheet_cel(g_sheet, "cheer", frame < 2u ? frame : 2u + frame % 4u);
+        return msa::sheet_cel(worn(actor), "cheer", frame < 2u ? frame : 2u + frame % 4u);
     }
-    if (seen.stopped && since < kStopSteps) return msa::sheet_cel(g_sheet, "stop", since * 2u / kStopSteps);
+    if (seen.stopped && since < kStopSteps) return msa::sheet_cel(worn(actor), "stop", since * 2u / kStopSteps);
     return nullptr;
 }
 
@@ -63,9 +66,9 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     const std::uint32_t record = msa::read32(actor + kAnimation), at = msa::read32(record);
     const msa::SheetCel* cel = nullptr;
     if (state == kRifleStarts || state == kRifleTurns) {
-        cel = msa::sheet_cel(g_sheet, "rifle", static_cast<std::size_t>(((msa::read8(record + kRecordAngle) + 8) >> 4) & 15));
+        cel = msa::sheet_cel(worn(actor), "rifle", static_cast<std::size_t>(((msa::read8(record + kRecordAngle) + 8) >> 4) & 15));
     } else {
-        const msa::SheetCel* own = msa::sheet_cel(g_sheet, actor);
+        const msa::SheetCel* own = msa::sheet_cel(worn(actor), actor);
         if (own == nullptr) {
             static std::uint32_t last = 0u;
             if (g_log && at != last) std::fprintf(stderr, "[rifles] step %u: the game's own frame, at %08X, state %08X\n", msa::read16(kSteps), last = at, state);

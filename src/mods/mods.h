@@ -152,6 +152,10 @@ void splash_blood(std::uint32_t actor, DeathKind kind, int nearer = 0, int lower
 bool new_deaths();
 // Whether enemies do what they do in the arcade and not on the GBA, the modes' rule "Arcade enemies". From shields.cpp.
 bool arcade_enemies();
+// The color of a uniform by its palette's id, 1 yellow, 2 blue or 3 red, or 0 for green and what is no uniform, and the palette a soldier has on if it is
+// one of those, or else the green one given. From soldier_colors.cpp.
+std::uint32_t soldier_color(std::uint32_t palette);
+std::uint32_t uniform_of(std::uint32_t actor, std::uint32_t green);
 // If a hit that is coming, at 0x0805DB08, does nothing to its target: the shield of a soldier who holds it up or low, and a native who guards from what
 // comes from ahead, as the game has it. From shields.cpp and natives.cpp.
 bool shield_stops(std::uint32_t attacker, std::uint32_t soldier);

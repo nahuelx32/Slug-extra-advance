@@ -32,7 +32,25 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Smooth motion above 60 Hz: the pictures between the game's frames move by whole pixels of the 320x224 picture, so a soldier walking at 3 pixels a step goes half a pixel a refresh at 180 Hz, which shows as a pixel every second refresh. Moving by less than a game pixel would need the picture put together on the GPU at the window's size (`ROADMAP.md`, item 12). About one frame in a hundred is not ready for its refresh, as the game took longer than usual, and shows a refresh late (measured with no window); and with the screen's own clock read from Windows' compositor, a full screen that is exclusive (mode 2) goes by the rate alone, which was not tried.
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
+## 2026-12-17
+
+### Bazooka, shield, mortar and rifle soldiers in yellow, blue and red
+
+- With the colors of the player's `paletas.png`, in 24 places where the game already has common soldiers of that color: Mission 3 part 9, the waterfall (9: shields and mortars in blue, a shield in red, two mortars in yellow), Mission 4 part 2 (a shield in yellow), Mission 5 parts 4 (the two at the windows, blue), 5 (all five, red) and 9 (both shields, blue), and the Dungeon's parts 10 (three bazookas, yellow), 11 (a shield, blue) and 16 (a bazooka, yellow). The rest stay green.
+- They are the ones the game puts there and do the same: only the color is new. The yellow ones' shield is the color of sand, as in the picture. They keep their color dying, and on losing the shield.
+- The game has them only in green, so this goes with `Arcade enemies`: on in ARCADE and MS6-MS7, off in ORIGINAL. Those already on screen keep theirs on changing it.
+- In the test rooms each of these that comes has the next color.
+- Why: asked for by the player, also for more kinds of soldiers in more places later on (`ROADMAP.md`).
+- Measured: each kind in each color in the test room, firing at them, with no pixel of another color's uniform, and in pictures all those places but the shield of Mission 4 part 2, where the test did not get to. With `Arcade enemies` off they are green, and with the sheets off the game's own frames have the color too. Four runs of 9,000 frames on the windowed path with random buttons ended well. Not played yet.
+
 ## 2026-12-16
+
+### The soldiers in yellow, blue and red keep their colors
+
+- They turned green as they threw something, got up or lay down, and went back to theirs after it. It happened once anything of theirs was in the air, as a grenade: that put the green one's colors into the pictures the rest are made from.
+- The grenade in their hand has the colors of the player's `paletas.png`: gray for the yellow one, orange for the blue and the red. The green one's stays as the sheet has it. The same goes for the game's own frames, by `palettes.txt`.
+- Why: the player's marks of 2026-12-16.
+- Measured: the mark of Mission 5 part 8 played again, where the two in red stay red, and 150 steps of each color throwing in the test room, none with a pixel of another's uniform. Not played yet.
 
 ### The common soldier throws as in the arcade
 

@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <map>
+#include <utility>
 
 namespace {
 
@@ -255,6 +257,16 @@ bool msa::load_sheet(const char* name, std::uint32_t palette, const std::vector<
     }
     *sheet = Sheet{};
     return false;
+}
+
+msa::Sheet& msa::sheet_worn(const Sheet& sheet, std::uint32_t palette, void (*made)(Sheet&)) {
+    static std::map<std::pair<const Sheet*, std::uint32_t>, Sheet> copies;
+    const auto [found, is_new] = copies.try_emplace({&sheet, palette}, sheet);
+    if (is_new) {
+        found->second.palette = palette;
+        if (made != nullptr) made(found->second);
+    }
+    return found->second;
 }
 
 const msa::SheetCel* msa::sheet_cel(Sheet& sheet, std::uint32_t actor) {
