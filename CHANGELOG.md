@@ -34,6 +34,16 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-17
 
+### The diver comes out of the water as in the arcade
+
+- With `soldado buzo.png`: 4 frames waiting in the water where the GBA keeps him still, one more as he comes out and one as he takes the rocket from his back, 9 to fall when shot in place of 4, the lit rocket in 4, orange and blue by turns, and the rocket he lets go of drawn at 8 angles, which the GBA makes by turning one. Shot over a floor he stays lying for a moment and blinks, as the other soldiers, where the game took him away at once. `Divers` in VIDEO, `diver_art`.
+- New, with `Arcade enemies`, so on in ARCADE and MS6-MS7 and off in ORIGINAL: the column of water as he comes out, and another as he falls back in, which covers him. Before, he went on down in plain view over the water.
+- Shadows no longer fall on water that is a floor for the game, nor on the air beside a ledge, where they were small dark squares next to the platforms of Mission 3 part 9.
+- He comes in Mission 2 part 1, Mission 3 part 9, Mission 4 part 0 and Mission 5 part 16. However he is killed he falls the same way, as his sheet has one death; the blood is by the weapon.
+- Why: the next of the player's sheets, by Random Rebel Soldier, who asks for credit (`CREDITS.md`).
+- Measured: in pictures in the first three of those parts, two of them from the player's recordings, coming out, throwing and falling back in, shot over a floor in two, and with `Arcade enemies` and then `Divers` off. In Mission 5 part 16 only that he comes out and throws. Four runs of 9,000 frames on the windowed path with random buttons ended well. Played on 2026-12-17: all in order but how he waits, below.
+- Fixed the same day, from the player's mark: waiting in the water he shook between two pictures at every step. The GBA plays a wait of two steps again and again there, and it had two pictures; now his four go round, a step of water up and down each time. Measured from that mark over 40 steps: each stays 4 steps, one row apart at most. No other soldier does that in 12 runs of random play and each kind in the test room. Played the same day.
+
 ### Bazooka, shield, mortar and rifle soldiers in yellow, blue and red
 
 - With the colors of the player's `paletas.png`, in 24 places where the game already has common soldiers of that color: Mission 3 part 9, the waterfall (9: shields and mortars in blue, a shield in red, two mortars in yellow), Mission 4 part 2 (a shield in yellow), Mission 5 parts 4 (the two at the windows, blue), 5 (all five, red) and 9 (both shields, blue), and the Dungeon's parts 10 (three bazookas, yellow), 11 (a shield, blue) and 16 (a bazooka, yellow). The rest stay green.

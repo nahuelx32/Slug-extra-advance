@@ -12,6 +12,8 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
   (`soldados/soldado con rifle.png`), whose sheet asks for it: it goes wherever those are used or shown.
 - **The Mad Soldier** ripped the arcade's soldier with an RPG-2 (`soldados/soldado rpg salir del tanque.png`), whose death those at a window have. The sheet
   asks for credit: it goes wherever it is used or shown.
+- **Random Rebel Soldier** ripped the arcade's diver with a rocket (`soldados/soldado buzo.png`). The sheet requires credit: it goes wherever it is used or
+  shown.
 - **Division 6** (6th-divisions-den.com) ripped the arcade's Japanese soldiers (`soldado japones nuevo.png`).
 - **Ragey** ripped the natives as the GBA has them (`nativos original.gif`), and **Mastermindjarlino**, for The Spriters Resource, its Japanese soldiers
   (`soldado japones original.png`). Those two are only to compare with: the game reads its own from the ROM.

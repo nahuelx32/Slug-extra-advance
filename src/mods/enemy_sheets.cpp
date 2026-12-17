@@ -318,6 +318,7 @@ void msa::sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& how) 
     death.depth = read16(actor + kDepth);
     death.runs = how.runs;
     death.lies = how.lies;
+    death.frame = std::clamp(how.from, 0, static_cast<int>(death.set->size()) - 1);
     death.floats = how.floats;
     death.stays = how.stays;
     death.shades = how.shadow && how.then == nullptr && how.stays;  // Fire and what comes apart in the air give no shadow.
@@ -336,7 +337,7 @@ void msa::sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& how) 
     g_deaths.push_back(death);
 }
 
-void msa::sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority, std::uint32_t depth, int steps_a_frame) {
+void msa::sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority, std::uint32_t depth, int steps_a_frame, bool over) {
     if (static_cast<int>(g_deaths.size()) >= kMostEffects) return;
     color(sheet);
     Death effect;
@@ -347,7 +348,7 @@ void msa::sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority
     effect.priority = priority;
     effect.depth = depth;
     effect.pace = steps_a_frame;
-    effect.smoke = true;  // Behind what else is drawn from pictures with as many sprites in front.
+    effect.smoke = !over;  // Behind what else is drawn from pictures with as many sprites in front.
     effect.stays = effect.shades = false;
     g_deaths.push_back(effect);
 }

@@ -944,6 +944,7 @@ Row g_rows[] = {
     {"Natives", "features.native_art", Kind::OnOff, When::Now, 0, 1, 1, "The natives of Mission 3 and the Dungeon with more frames, from Yossho's sprites."},
     {"Bats", "features.bat_art", Kind::OnOff, When::Now, 0, 1, 1, "The bats of Mission 3 with smoother wings."},
     {"Soldiers", "features.soldier_art", Kind::OnOff, When::Now, 0, 1, 1, "The common soldier's throws, what he throws and how it blows up, with the arcade's animations."},
+    {"Divers", "features.diver_art", Kind::OnOff, When::Now, 0, 1, 1, "The diver who throws a rocket, his fall and the rocket, with the arcade's animations."},
     {"Mortar soldiers", "features.mortar_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a mortar, their shells and their smoke with the arcade's animations."},
     {"Rifle soldiers", "features.rifle_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a rifle with the arcade's animations: the bolt, loading, turning and taking cover."},
     {"Bazooka soldiers", "features.bazooka_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a bazooka with the arcade's animations, their smoke and their parachutes."},

@@ -66,6 +66,7 @@ These are the player's words, or were proposed and played. They hold unless the 
 | Bazooka soldier, and the one on a parachute | 0x1A to 0x29 | `soldados/soldado bazooka.png`, and `soldado rpg salir del tanque.png` for the death at a window | `bazookas` | `bazooka_art`, and `arcade_enemies` for his laugh |
 | Those four in yellow, blue and red, in 24 places | 0x16 to 0x31 | `paletas.png` | `soldier_colors` | `arcade_enemies` |
 | Common soldier: his throws, lying down and getting up, what he throws and two explosions | 0x0B to 0x15 | `soldados/soldados arrojables y otros.png` | `soldiers` | `soldier_art` |
+| Diver with a rocket, the rocket and his splash | 0x08 | `soldados/soldado buzo.png` | `divers` | `diver_art`, and `arcade_enemies` for the column of water |
 | Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
 
 Other art in place of the game's that is no enemy: explosions (`explosiones.png`, `paleta alternativa explosion.png`, `firebomb.png`), the flame shot's
@@ -81,7 +82,6 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 | 0B | Plain soldier (types 0B to 15): standing, walking, running, jumping, with the knife and the rest, without his throws, which are done | 100 or so of 151 | 006 to 009 | Everywhere |
 | 2C | Bazooka soldier at a window: frames 00 to 1B of 1A. Only his death is done, as no sheet has him | 28 | 00A | Missions 4, 5 |
 | 3D | Soldier on a motorbike | 20 | 020 | Mission 5, Dungeon |
-| 08 | Diver with a torpedo | 20 | 021 | Missions 2 to 5 |
 | 09 | Soldier in the water, with a tube | 34 | 016 | Missions 3, 4 |
 | 42 | Green tank | 24 | 017 | Missions 1, 2, 4, 5 |
 | 4F | Gray tank with a cannon, and its crew | 60 | 01A | Missions 2, 4, 5, Dungeon |
@@ -151,6 +151,9 @@ A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has 
   its first use colors it. Try it from a state with something already thrown, and with each color: `MSA_ROOM_WORDS=0,0,0,0,0,n`, 0 to 3.
 - Types share code and change as they run: a soldier of any type is 0x0C once dead, and then the type's own place counts down from 60 (states
   0x0805BB61 and 0x0805BB89), through every number under that. Go by the state too.
+- To see one that only comes late in a fight: recorded states that have him (look for his states' words in the `.state` files), or a copy of `tools/rush.py` that leaves his type alone.
+- Two pictures taking turns at every step: the last wait of an animation that does not go round is played again for as long as the state lasts, so it can only
+  have one. For more, a set by the step (`divers.cpp`, waiting in the water).
 - What an enemy throws is often an actor of its same type, as the natives' torch. Leave its states out.
 - Looking through the scripts by their sections misses some levels: go over all the bytes, as `enemy_frames.py` does.
 

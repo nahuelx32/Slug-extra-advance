@@ -117,6 +117,7 @@ def install_settings():
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "rifles.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "bazookas.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "soldiers.py"))
+    run(sys.executable, "-I", os.path.join(ROOT, "tools", "divers.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "sounds.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "music.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "backdrop.py"))

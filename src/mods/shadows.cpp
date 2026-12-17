@@ -38,6 +38,7 @@ constexpr int kOverTheFloor = 2;
 // Only what the view shows, at least in part, casts one: a prisoner hanging 183 rows over the view in Mission 2 laid a shadow with nothing over it.
 constexpr int kCanvasWidth = 320, kCanvasHeight = 224;
 constexpr int kMostTiles = 40;             // Columns of tiles under a silhouette, at most.
+constexpr std::uint32_t kWater = 4u;       // What the map's high byte says of it, less its top two bits.
 constexpr int kLookFromOver = 8;           // Over the lowest pixel, where the floor is looked for from.
 constexpr int kStepAllowed = 4;            // Rows the ground may go up or down from a column to the next: more is a step, an edge or a wall.
 constexpr std::uint32_t kLayers = 0x03002BB0u, kLayerId = 0x0Cu, kBgControl = 0x08u;  // BG0CNT, in the IO page the frame gives (msa::read16 has no IO).
@@ -151,10 +152,13 @@ struct Silhouette {
 
 constexpr int kMostInAFloor = 16;
 
+// Less the shape 0x01, a loose tile a row over a ledge's corner, for who comes to it from the side: nothing is drawn there.
+bool holds(int x, int y) { return msa::map_holds(x, y) && (msa::map_flags_at(x, y) & 0xFFu) != 1u; }
+
 // From a place in a floor up to its top, or false for a wall, which goes on up.
 bool top_of_floor(int x, int y, int* top) {
     for (int rise = 0; rise <= kMostInAFloor; ++rise) {
-        if (msa::map_holds(x, y + rise)) continue;
+        if (holds(x, y + rise)) continue;
         *top = y + rise;
         return true;
     }
@@ -170,18 +174,22 @@ struct TileFloor {
     bool moves = false;
 };
 
+// A wall's own tiles, 0xC8 to 0xCB, stick out up to two columns past the ground drawn: their top is in the air beside the ledge.
+bool is_wall(std::uint32_t flags) { return (flags & 0xFFu) >= 0xC8u && (flags & 0xFFu) <= 0xCBu; }
+
 TileFloor tile_floor(int tile, int from) {
     TileFloor floor;
     floor.known = true;
     const int x = tile * 8 + 4;
     bool wall = false;
     for (int y = from; y > from - kMostDrop; y -= 8) {
-        if (!msa::map_holds(x, y)) {
+        if (!holds(x, y)) {
             wall = false;
             continue;
         }
         if (wall) continue;
-        if (!top_of_floor(x, y, &floor.top)) {
+        if ((msa::map_flags_at(x, y) >> 8 & 0x3Fu) == kWater) break;  // A floor for the game, where who falls in goes.
+        if (!top_of_floor(x, y, &floor.top) || is_wall(msa::map_flags_at(x, floor.top - 1))) {
             wall = true;
             continue;
         }
