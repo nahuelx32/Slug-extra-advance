@@ -419,7 +419,11 @@ void bleeds_apart(int number, std::uint32_t actor) {
     if (one && !bled[number]) {
         const Kind kind = msa::death_kind(actor);
         if (g_log) std::fprintf(stderr, "[death] %u step %u blood apart, actor %08X type %02X state %08X\n", g_frame, msa::read16(kSteps), actor, type, state);
-        if (kind == Kind::Shot || kind == Kind::Knife || kind == Kind::Blasted) msa::splash_blood(actor, kind, type == kAtAWindow ? 12 : 4, 7);  // Less of them shows, from the waist up.
+        if (type == kSwims && msa::sheet_death_of(actor)) {
+            // floaters.cpp's death has blood of its own.
+        } else if (kind == Kind::Shot || kind == Kind::Knife || kind == Kind::Blasted) {
+            msa::splash_blood(actor, kind, type == kAtAWindow ? 12 : 4, 7);  // Less of them shows, from the waist up.
+        }
     }
     bled[number] = one;
 }

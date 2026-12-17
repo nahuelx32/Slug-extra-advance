@@ -1,22 +1,26 @@
-// The common soldier, types 0x0B to 0x15, and all others who do what he does: his throws, how he lies down, crawls and gets up, drawn from the player's
-// sheet, which tools/soldiers.py cuts into build/soldiers.bin, and what he throws, with how his grenade and his mine blow up. Feature soldier_art. See
-// CLAUDE.md, "The common soldier". Only pictures: nothing feeds the game.
+// The common soldier, types 0x0B to 0x15, and all others who do what he does, drawn from the player's two sheets, which tools/soldiers.py cuts into
+// build/soldiers.bin: how he stands, runs, jumps, turns, crouches, lies down, takes fright, throws and uses the knife, and what he throws, with how his
+// grenade and his mine blow up. Feature soldier_art. See CLAUDE.md, "The common soldier". Only pictures: nothing feeds the game.
 //
-// The rest of what he does is not in the sheet and stays the game's. He keeps the colors he has in the game, green, yellow, blue or red, and the grenade in
-// his hand goes by them, as in the player's art/sprites/paletas.png.
+// The little that is in neither sheet stays the game's. He keeps the colors he has in the game, green, yellow, blue or red, and the grenade in his hand
+// goes by them, as in the player's art/sprites/paletas.png.
+//
+// MSA_SOLDIERS_LOG=1 prints each place of his animations that has no picture.
 #include "enemy_sheets.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <unordered_map>
 
 namespace {
 
-constexpr std::uint32_t kSteps = 0x03002B00u, kState = 8u, kActorSlot = 0x26u, kAnimation = 0x78u, kBody = 0xA4u, kData = 0xCCu, kRecordAngle = 0x1Fu;
+constexpr std::uint32_t kSteps = 0x03002B00u, kType = 4u, kState = 8u, kActorSlot = 0x26u, kAnimation = 0x78u, kBody = 0xA4u, kData = 0xCCu, kRecordAngle = 0x1Fu;
 constexpr std::uint32_t kBodyGoesX = 8u, kBodyGoesUp = 0xCu;  // Its speeds, 16.16, with Y up.
 constexpr std::uint32_t kGreen = 0x006u, kYellow = 1u, kPaletteBlue = 0x04Bu, kPaletteOrange = 0x04Cu;
 // The code of those who have his animations, which are told by their place: his own, and that of the ones who become one.
 constexpr std::uint32_t kCodeFirst = 0x0802D600u, kCodeEnd = 0x08054000u;
+constexpr std::uint32_t kPlaces = 0x085FFFE8u, kPlacesEnd = 0x086009D0u;  // Where the commands of his animations are.
 // What he throws: the states of each, from its first to its last.
 constexpr std::uint32_t kGrenade = 0x0802CC1Cu, kGrenadeEnd = 0x0802CE60u, kMine = 0x0802CEC0u, kMineLies = 0x0802CFEDu, kMineEnd = 0x0802D0D8u, kBall = 0x0802D14Cu, kBallEnd = 0x0802D358u,
                         kRocket = 0x0802D3D4u, kRocketEnd = 0x0802D5A0u;
@@ -36,7 +40,7 @@ constexpr std::uint16_t kGray[kShades] = {rgb(0xD0D0C0u), rgb(0xA0A090u), rgb(0x
 constexpr std::uint16_t kOrange[kShades] = {rgb(0xF8D080u), rgb(0xF0B060u), rgb(0xE08850u), rgb(0xC86040u), rgb(0x801800u)};
 
 msa::Sheet g_sheet;  // As it is in the file. Never drawn from: the first use of a sheet puts its colors in.
-bool g_on = true, g_loaded = false;
+bool g_on = true, g_loaded = false, g_log = false;
 
 // The step each thing thrown was first seen at. Kept in the host, as it is only for the picture.
 struct Thrown {
@@ -109,9 +113,19 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     const std::uint32_t state = msa::read32(actor + kState);
     const msa::SheetCel* cel = thrown(actor, state);
     if (cel == nullptr) {
-        if (state < kCodeFirst || state >= kCodeEnd || g_sheet.slots.count(msa::read32(msa::read32(actor + kAnimation))) == 0u) return false;
+        if (state < kCodeFirst || state >= kCodeEnd) return false;
+        const std::uint32_t at = msa::read32(msa::read32(actor + kAnimation));
+        if (g_sheet.slots.count(at) == 0u) {
+            static std::uint32_t last = 0u;
+            if (g_log && at != last && at >= kPlaces && at < kPlacesEnd) {
+                std::fprintf(stderr, "[soldiers] step %u: the game's own frame, at %08X, type %02X, state %08X\n", msa::read16(kSteps), last = at, msa::read16(actor + kType), state);
+            }
+            return false;
+        }
         const std::uint32_t palette = msa::palette_id(msa::read8(actor + kActorSlot));
-        cel = msa::sheet_cel(worn(palette), actor);
+        const int look = msa::lookout_picture(actor);
+        if (look >= 0) cel = msa::sheet_cel(worn(palette), "look", static_cast<std::size_t>(look));
+        if (cel == nullptr) cel = msa::sheet_cel(worn(palette), actor);
         if (cel == nullptr) return false;
     }
     *picture = msa::sheet_picture(*cel, flipped);
@@ -130,7 +144,8 @@ void level_loads(std::uint32_t) { g_thrown.clear(); }
 void changed(bool on) { g_on = on; }
 
 void install() {
-    g_loaded = msa::load_sheet("soldiers.bin", kGreen, {"grenade", "grenadeb", "grenadeo", "ball", "rocket", "rocketup", "rocketdn", "spin", "opens", "lit", "puff", "pillar"}, &g_sheet);
+    g_log = std::getenv("MSA_SOLDIERS_LOG") != nullptr;
+    g_loaded = msa::load_sheet("soldiers.bin", kGreen, {"grenade", "grenadeb", "grenadeo", "ball", "rocket", "rocketup", "rocketdn", "spin", "opens", "lit", "puff", "pillar", "look"}, &g_sheet);
     if (!g_loaded) return;
     msa::install_sheets();
     msa::actor_art(art);

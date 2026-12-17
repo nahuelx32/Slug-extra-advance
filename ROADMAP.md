@@ -276,6 +276,15 @@ Asked for by the player on 2026-12-15, as a game mode beside ARCADE, with a vide
 
 The player's idea of 2026-12-17, for later: now that the soldiers are more complete, put other kinds of them in places where the game has only common ones, so that it feels more varied. It goes with the modes, as `Arcade enemies`. What there is for it: `msa::spawn_enemy`, as `cover.cpp` places its rifle soldiers with a list of places, and a color for each (`CLAUDE.md`, "Soldiers of other colors"). To settle with the player: which, and where.
 
+### 20. An editor for who comes out, and where
+
+The player's idea of 2026-12-17: a way to place soldiers, and how they come again, and other things later, now that their pictures are done. Asked, not started. What was proposed:
+
+- One file of places, read by the game and again when it changes, as `arcade_difficulty.ini` is: the part, x and y, the kind, its color and which way it looks, how it starts (standing, chatting, on the look-out, running in, on a parachute, behind a step), when it comes (as the view gets there, or once others are dead), and how many times again and how long between. `cover.cpp` and `lookouts.cpp` would become lines of it.
+- A page in the browser, served by a script on this PC, with the level's picture (`tools/levels.py`), its floors and the game's own ones on it (`logs/pal/where.py`, `edgemap.py`), to place and drag them with the mouse. In the game, the part reloads to try them.
+- Later: moving or taking out the game's own ones, by the copy of the ROM in memory. Those that a fight waits for count in a group (see "How fights end" in `CLAUDE.md`), so the editor has to say which.
+- New moves, variants and enemy vehicles are code each, and then one more kind in its list.
+
 ## Suggested order
 
 The player's order, on 2026-11-04: lives and continues (6, 7), then the menu (10, with 8), sound effects little by little, and the music last. Scenery and Neo Geo sprites go on along the way, as the player has time. What follows was the first estimate.

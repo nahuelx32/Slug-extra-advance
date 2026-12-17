@@ -65,8 +65,10 @@ These are the player's words, or were proposed and played. They hold unless the 
 | Rifle soldier | 0x17 to 0x19 | `soldados/soldado con rifle.png` | `rifles` | `rifle_art`, and `arcade_enemies` for his cheer and for those who take cover (`cover.cpp`) |
 | Bazooka soldier, and the one on a parachute | 0x1A to 0x29 | `soldados/soldado bazooka.png`, and `soldado rpg salir del tanque.png` for the death at a window | `bazookas` | `bazooka_art`, and `arcade_enemies` for his laugh |
 | Those four in yellow, blue and red, in 24 places | 0x16 to 0x31 | `paletas.png` | `soldier_colors` | `arcade_enemies` |
-| Common soldier: his throws, lying down and getting up, what he throws and two explosions | 0x0B to 0x15 | `soldados/soldados arrojables y otros.png` | `soldiers` | `soldier_art` |
+| Soldier on a motorbike, the bike he throws and its dust | 0x3D to 0x41 | `soldados/moto.png` | `bikers` | `biker_art` |
+| Common soldier: nearly all he does, what he throws and two explosions | 0x0B to 0x15 | `soldados/standar 01.png`, `soldados/soldado watching.png`, `soldados/soldados arrojables y otros.png` | `soldiers` | `soldier_art` |
 | Diver with a rocket, the rocket and his splash | 0x08 | `soldados/soldado buzo.png` | `divers` | `diver_art`, and `arcade_enemies` for the column of water |
+| Soldier on a tube, in the water, and the smoke of his shot | 0x09, 0x0A | `soldados/soldado flotando.png` | `floaters` | `floater_art`, `soldier_deaths` for his death with blood, and `arcade_enemies` for the smoke |
 | Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
 
 Other art in place of the game's that is no enemy: explosions (`explosiones.png`, `paleta alternativa explosion.png`, `firebomb.png`), the flame shot's
@@ -79,10 +81,8 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 
 | Set | What it is | Frames | Palette | Where |
 |---|---|---|---|---|
-| 0B | Plain soldier (types 0B to 15): standing, walking, running, jumping, with the knife and the rest, without his throws, which are done | 100 or so of 151 | 006 to 009 | Everywhere |
-| 2C | Bazooka soldier at a window: frames 00 to 1B of 1A. Only his death is done, as no sheet has him | 28 | 00A | Missions 4, 5 |
-| 3D | Soldier on a motorbike | 20 | 020 | Mission 5, Dungeon |
-| 09 | Soldier in the water, with a tube | 34 | 016 | Missions 3, 4 |
+| 0B | Plain soldier (types 0B to 15): coming out of a door, frames 00 to 05, only of this game. In the ROM and not seen in play: out of somewhere (92 to 96), from behind (28 to 37, 79 to 7F) and pointing (4C to 4F) | 4, and 30 or so | 006 to 009 | Mission 5 parts 13 and 21 |
+| 2C | Bazooka soldier at a window: frames 00 to 1B of 1A, only of this game (the player's word, 2026-12-17). Only his death is done | 28 | 00A | Missions 4, 5 |
 | 42 | Green tank | 24 | 017 | Missions 1, 2, 4, 5 |
 | 4F | Gray tank with a cannon, and its crew | 60 | 01A | Missions 2, 4, 5, Dungeon |
 | 4E | Tall tank with a cannon | 55 | 018 | Missions 1 to 5 |
@@ -154,6 +154,10 @@ A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has 
 - To see one that only comes late in a fight: recorded states that have him (look for his states' words in the `.state` files), or a copy of `tools/rush.py` that leaves his type alone.
 - Two pictures taking turns at every step: the last wait of an animation that does not go round is played again for as long as the state lasts, so it can only
   have one. For more, a set by the step (`divers.cpp`, waiting in the water).
+- A sheet's frame with more water or blood around than the GBA's goes wrong by shape: by the pixels of the same color it has one clear place (`floaters.placed`).
+- A soldier whose uniform the sheet has apart, over a picture in other colors: it goes where each of its colors falls on one color of the other, which only one
+  place gives (`bikers.uniform_place`).
+- A blink when hit, `actor+0x29`, shown by the GBA while it is 0 or more and odd: `bikers.cpp` has how. Most soldiers die of one hit and have none.
 - What an enemy throws is often an actor of its same type, as the natives' torch. Leave its states out.
 - Looking through the scripts by their sections misses some levels: go over all the bytes, as `enemy_frames.py` does.
 

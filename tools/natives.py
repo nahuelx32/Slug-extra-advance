@@ -53,7 +53,7 @@ r = japanese.r
 # The axe's attack starts with the arm raised ahead and then back: in the sheet's order, with the axe in its hand, it went back, ahead and back again.
 ANIMATIONS_OF = {
     0x00: [("idle", i) for i in (0, 1, 2, 3, 2, 1)], 0x01: [("idle", i) for i in (0, 1, 2, 3, 2, 1)], 0x02: r("run", 0, 11),
-    0x03: [r("jump", 0, 3), r("jump", 4, 4), r("jump", 5, 5), r("jump", 6, 6)], 0x04: [r("jump", 6, 6), r("jump", 7, 7), r("jump", 8, 7)],
+    0x03: [r("jump", 0, 3), r("jump", 4, 4), r("jump", 5, 5), r("jump", 6, 6)], 0x04: [r("jump", 6, 6), r("jump", 7, 7), r("jump", 8, 8)],
     0x05: [r("land", 0, 4), r("land", 5, 5)], 0x06: [r("idle_axe", 0, 0), r("idle_axe", 1, 1), r("idle_axe", 2, 2), r("idle_axe", 3, 3)],
     0x07: [[("run_axe", (2 * k + 1) % 12), ("run_axe", (2 * k + 2) % 12)] for k in range(6)],
     0x08: r("fall", 0, 1), 0x09: r("fall", 2, 3), 0x0A: [r("fall", 4, 6), r("fall", 7, 8), r("fall", 9, 10), r("fall", 11, 12), r("fall", 13, 13)],

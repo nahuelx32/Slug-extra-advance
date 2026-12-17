@@ -34,6 +34,42 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-17
 
+### Soldiers on the look-out
+
+- With `Arcade enemies`, so in ARCADE and MS6-MS7, five ledges have one more soldier, who looks around with a hand over his eyes, ahead and behind him. When he sees you, or a shot goes by, he takes fright and then fights as any other. He has to have been in the view for a second, so you see him first. Two in the climb of Mission 1 (part 5), and one each on the big log of Mission 2 (part 0), on a rock in the water of Mission 3 (part 9) and at the top of the stairs of Mission 4 (part 1). Parts count from 0.
+- Why: the player's wish of 2026-12-17, with `soldado watching.png`, which the game has in its ROM and does not seem to use. The steps on a slope of that sheet stay unseen, also by the player's word.
+- Measured: each place by pictures, from the look to the fright and the fight, but that the last one on the climb and the one in the water were seen to wake only before a last change of how near you have to be. With `Arcade enemies` off there are none. Four runs of 9,000 frames on the windowed path with random buttons ended well. Not played yet.
+
+### The soldier on a motorbike, with the arcade's bike
+
+- With `moto.png`: riding at you on one wheel he has 3 frames in place of one, and 4 to jump off in place of 2; the soldier in the air has 8 in place of 5, the dust of the wheel 8 in place of 4, and the bike that he throws at you is drawn at each angle where the GBA turns one picture. The bike has its own colors, brown with a leather bag, and the soldier stays green: the sheet has his uniform apart, and the two go together. Hit, it blinks in the red of the arcade on the steps the GBA makes it one flat orange. `Bikers` in VIDEO, `biker_art`.
+- He comes in Mission 5 parts 12 and 20 and the Dungeon's part 7. How he rides in from afar, speeds up and stops is in too, though no level has it.
+- The common soldier's look with a hand over his eyes, 5 frames, and his steps up and down a slope, 6 each, from `soldado watching.png`, in place of the game's own. But nothing seems to ask for them: no code that was read gives a common soldier those animations, and they never came up in the test runs. The look has its own soldiers now (above), and the steps are not seen.
+- Not used: the sidecars, the rider with a rocket on his back and pulling up, which the GBA has nothing for.
+- The bazooka soldier at a window and the one who comes out of a door are only of this game, by the player's word, so they stay as they are.
+- Why: the sheets the player found for what was missing. By The Huntress and The Mad Soldier, who ask for credit (`CREDITS.md`).
+- Measured: next to the game's own pictures, step by step, in the Dungeon's part 7 and the test room, to both sides: each thing is where the GBA has it. The blink by writing the count of a hit. Four runs of 9,000 frames on the windowed path with random buttons ended well. Not played yet.
+
+### The common soldier moves as in the arcade
+
+- With `standar 01.png`: he runs and runs away with 12 frames where the GBA has 6, jumps with 7 and leaps with 10 where it has 2 and 3, stands, chats and crouches with 4 where it has 2 or 3, takes fright with 11, and attacks with the knife with 12 on the ground and 12 in the air, where it has 4 and 6. Also stopping, shuffling, taking cover and the two quick turns. With the sheet of his throws, nearly all he does is the arcade's now, in his four colors. Same option, `Soldiers`.
+- Soldiers of other kinds who go on as a common one, as with the shield lost, have it too.
+- Not used, as the GBA has no move for them: 12 frames of sneaking, and 12 of turning around, as its turn lasts two steps. Nor the three that the sheet calls unused.
+- Still the GBA's: coming out of a door (Mission 5 parts 13 and 21).
+- The natives no longer shake between two pictures in a long fall, the same fault as the diver's.
+- Why: the player's last sheet of soldiers.
+- Measured: 20 runs of 9,000 frames on the windowed path with random buttons, in 20 parts, all ended well: of his 51 animations 29 came up, and of those only the deaths, which have sheets of their own, and the door were the GBA's, and none shakes. Four colors of three kinds of soldier, 400 steps each, with no pixel of another's uniform. Not played yet.
+
+### The soldier on a tube dies and fires as in the arcade
+
+- With `soldado flotando.png`: 11 frames to go under the water and to come out where the GBA has 7, and the rest with the arcade's water around him, in the colors of the player's palette. On the water and firing he has as many frames as before, as the GBA kept all of those. `Floaters` in VIDEO, `floater_art`.
+- New, with `Arcade deaths`: his death is the same one with the blood that the GBA took out, all its 12 frames at 2 steps each in place of 9 at one, and a column of water behind it. The common blood no longer goes over it.
+- New, with `Arcade enemies`: the flash and the smoke of his shot, 17 frames, at the end of the bazooka. Both are on in ARCADE and MS6-MS7 and off in ORIGINAL.
+- The sheet calls unused two of its rows. The GBA does use three of their frames, for the shot that goes ahead and not up, so those go in, and the rest do not.
+- He comes in Mission 3 part 9, once, and Mission 4 part 0, twice. However he is killed he dies the same way, as his sheet has one death.
+- Why: the last of the player's sheets of soldiers, by Grey_Wolf_Leader, who asks for credit (`CREDITS.md`).
+- Measured: in pictures, both in those two parts: floating, the shot up and the one ahead, going under, and his death, also with `Arcade deaths` and then `Floaters` off. Three runs of 9,000 frames on the windowed path with random buttons ended well. Not played yet.
+
 ### The diver comes out of the water as in the arcade
 
 - With `soldado buzo.png`: 4 frames waiting in the water where the GBA keeps him still, one more as he comes out and one as he takes the rocket from his back, 9 to fall when shot in place of 4, the lit rocket in 4, orange and blue by turns, and the rocket he lets go of drawn at 8 angles, which the GBA makes by turning one. Shot over a floor he stays lying for a moment and blinks, as the other soldiers, where the game took him away at once. `Divers` in VIDEO, `diver_art`.

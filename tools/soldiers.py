@@ -5,6 +5,12 @@ THROWING PENCIL ROCKET, LAYING MINE, PRONING, CRAWLING and STANDING, a soldier f
 which says where each row goes. His uniform and skin are kept as entries of his palette, as the game has him in green, yellow, blue and red; what he holds
 has the sheet's colors.
 
+art/sprites/soldados/standar 01.png, "Rebel grunt", in the same way, has nearly all the rest: standing, chatting, scared, running, stopping, shuffling, running away,
+taking cover, turning, jumping, crouching, in panic and the knife, on the ground and in the air. What it lacks of the GBA's, its steps up and down a slope and its look
+with a hand over the eyes, is in a third one, art/sprites/soldados/soldado watching.png. How he comes out of a door (0 to 5) and of somewhere else (92 to 96) is in none,
+and stays the game's. Not used: the grunt's 12 frames of sneaking and 12 of turning, which the GBA has no moves for (its turn lasts two steps), and the three that the
+sheet calls unused, the knife with his mouth open.
+
 Under each, what he throws: the grenade at five angles of a quarter of a turn in three colors, the bomb at eight, the pencil rocket in three ways with its
 fire, the mine as it spins until it lies, and how the grenade and the mine blow up. The rest of what he does, as walking, is not in it and stays the game's.
 
@@ -25,6 +31,8 @@ import sprite_art
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHEET = os.path.join(ROOT, "art", "sprites", "soldados", "soldados arrojables y otros.png")
+GRUNT = os.path.join(ROOT, "art", "sprites", "soldados", "standar 01.png")
+WATCHING = os.path.join(ROOT, "art", "sprites", "soldados", "soldado watching.png")
 TARGET = os.path.join(ROOT, "build", "soldiers.bin")
 FRAMES, ANIMATIONS, PALETTE, FRAME_COUNT = 0x086138D8, 0x086009D0, 0x006, 0x86
 BACK = (153, 217, 234)
@@ -32,6 +40,11 @@ SHADES = ((248, 248, 232), (232, 240, 136), (168, 176, 88), (112, 120, 40), (72,
 # The soldier's rows: top, bottom, where they end to the right, how many frames.
 ROWS = {"throw": (21, 64, 600, 16), "roll": (186, 228, 375, 10), "pencil": (264, 314, 661, 16), "mine": (391, 434, 545, 12), "prone": (602, 634, 407, 8),
         "crawl": (651, 668, 197, 4), "low": (685, 728, 700, 15), "stand": (745, 781, 292, 8)}
+GRUNT_ROWS = {"idle": (44, 83, 121, 4), "chat": (102, 142, 519, 4), "shrug": (146, 186, 519, 4), "point": (190, 229, 519, 4), "scared": (246, 290, 519, 11),
+              "run": (308, 349, 519, 12), "stop": (366, 405, 519, 4), "shuffle": (422, 461, 519, 7), "away": (534, 574, 519, 12), "cover": (591, 634, 519, 4),
+              "quick": (709, 748, 519, 2), "quick2": (752, 791, 519, 2), "jump": (808, 853, 519, 7), "leap": (857, 898, 519, 10), "duck": (915, 951, 519, 2),
+              "crouch": (955, 982, 519, 4), "panic": (999, 1026, 519, 2), "knife": (1043, 1081, 519, 12),
+              "air": (1122, 1168, 519, 8), "slash": (1172, 1221, 519, 4), "lands": (1225, 1267, 519, 3)}
 # What he throws. The grenade: each one's box, without what flies off it, and the middle of its body, in the first row of three.
 GRENADE = ((2, 17, 10, 79), (18, 34, 26, 79), (35, 51, 43, 79), (52, 75, 67, 79), (76, 96, 88, 80))
 GRENADE_ROWS = {"grenade": (67, 87, 0), "grenadeb": (112, 132, 45), "grenadeo": (90, 110, 23)}  # As it is, blue and orange.
@@ -62,6 +75,57 @@ LISTS = {
     0x17: [r("crawl", i, i) for i in range(4)],
 }
 
+# The last wait of an animation that does not go round has one picture if he can stay in it, as falling (0x22): the game plays it again and again.
+GRUNT_LISTS = {
+    0x02: [r("stop", 0, 1), r("stop", 2, 3), r("idle", 0, 0), r("idle", 1, 1), r("idle", 0, 0)],
+    0x03: [r("idle", 0, 0), r("idle", 1, 1), r("idle", 2, 3), r("idle", 2, 2) + r("idle", 1, 1)],
+    0x04: [r("crouch", 0, 0), r("crouch", 1, 1), r("crouch", 2, 3), r("crouch", 2, 2) + r("crouch", 1, 1)], 0x05: [r("duck", 1, 1)],
+    0x10: [r("chat", 0, 1), r("chat", 2, 3)], 0x11: [r("shrug", 0, 0), r("shrug", 1, 1), r("shrug", 2, 3) + r("shrug", 3, 3) + r("shrug", 2, 2), r("shrug", 1, 1)],
+    0x12: [r("point", 0, 0), r("point", 1, 1)] * 2 + [r("point", 2, 3), r("point", 1, 1)] * 5, 0x13: [r("point", 0, 0), r("point", 1, 1), r("point", 2, 3), r("point", 1, 1)],
+    0x14: [r("quick", 0, 1)], 0x15: [r("scared", i, i) for i in (0, 1, 2, 3, 4, 1, 2, 3, 4, 3, 4, 5, 6, 7, 8, 9, 10, 5, 6, 7, 1)] + [r("quick2", 0, 0)],
+    0x16: [r("jump", 6, 6) + r("jump", 5, 5), r("jump", 4, 4)], 0x19: [r("idle", 1, 1), r("idle", 2, 2), r("jump", 0, 0), r("idle", 2, 2), r("idle", 1, 1)],
+    0x1A: [r("shuffle", 5, 5) + r("shuffle", 4, 4), r("shuffle", 3, 3) + r("shuffle", 2, 2), r("shuffle", 1, 1) + r("shuffle", 0, 0)],
+    0x1D: [r("shuffle", 0, 1), r("shuffle", 2, 3), r("shuffle", 4, 5)],
+    0x20: [r("idle", 1, 1), r("idle", 0, 0), r("stop", 2, 2), r("stop", 0, 0)], 0x22: [r("jump", 1, 3), r("jump", 4, 6) + r("jump", 5, 5), r("jump", 4, 4)],
+    0x24: [r("cover", 0, 1), r("cover", 3, 3) + r("cover", 2, 2)], 0x2A: [r("panic", 0, 0), r("panic", 1, 1)],
+    0x18: [r("crawl", 0, 0)], 0x25: [r("air", 0, 0), r("air", 1, 6), r("air", 7, 7)], 0x26: [r("slash", 0, 0), r("slash", 1, 1), r("slash", 2, 2)],
+    0x27: [r("lands", 0, 2) + r("knife", 11, 11) * 2, r("knife", 10, 10) + r("knife", 9, 9), r("knife", 8, 8) + r("knife", 7, 7), r("knife", 4, 4) + r("knife", 3, 3), r("knife", 1, 1) + r("knife", 0, 0)],
+    0x28: [r("knife", 0, 2), r("knife", 3, 3) + r("knife", 3, 6), r("knife", 7, 8), r("knife", 9, 10), r("knife", 11, 11), r("knife", 10, 10) + r("knife", 9, 9),
+           r("knife", 8, 8) + r("knife", 7, 7), r("knife", 4, 4) + r("knife", 3, 3), r("knife", 1, 1) + r("knife", 0, 0)],
+}
+WATCHING_ROWS = {"down": (24, 70, 235, 6), "up": (74, 120, 235, 6), "watch": (157, 195, 235, 5)}
+WATCHING_LISTS = {
+    0x1B: [r("up", 5, 5) + r("up", 4, 4), r("up", 3, 3) + r("up", 2, 2), r("up", 1, 1) + r("up", 0, 0)], 0x1C: [r("down", 0, 1), r("down", 2, 3), r("down", 4, 5)],
+    0x1E: [r("up", 0, 1), r("up", 2, 3), r("up", 4, 5)], 0x1F: [r("down", 0, 1), r("down", 2, 3), r("down", 4, 5)],
+    0x29: [r("watch", 0, 1), r("watch", 2, 3), r("watch", 4, 4) + r("watch", 3, 3), r("watch", 2, 2)],
+}
+# These by the frame of the GBA, as they go round and round: running, running away, and coming down from a leap into a run.
+RUN = {6 + i: r("run", 2 * i, 2 * i + 1) for i in range(6)}
+AWAY = {0x53 + i: r("away", 2 * i, 2 * i + 1) for i in range(6)}
+GRUNT_ROUNDS = {0x00: RUN, 0x01: RUN, 0x23: AWAY}
+LEAP = [r("leap", 0, 2), r("leap", 3, 5) + r("leap", 6, 6) * 4, r("leap", 7, 7) + r("leap", 8, 8) * 5 + r("leap", 9, 9)]  # The first three of 0x21, and then it runs.
+
+
+def opened(path):
+    """A sheet's pixels that are drawn, their colors, and the same with the soldier's own as entries of his palette."""
+    image = np.array(Image.open(path).convert("RGBA"))
+    art = (image[:, :, 3] >= 128) & ~(image[:, :, :3] == BACK).all(axis=2)
+    own = japanese.codes_of(image, art)
+    codes = own.copy()
+    for entry, shade in enumerate(SHADES, 1):
+        codes[art & (image[:, :, :3] == shade).all(axis=2)] = 0x4000 | entry
+    return art, own, codes
+
+
+def cut(cels, art, codes, rows, rom):
+    for name, (top, bottom, right, count) in rows.items():
+        here = np.zeros_like(art)
+        here[top:bottom, :right] = art[top:bottom, :right]
+        boxes = soldier_deaths.pieces_of(here, top, bottom)
+        if len(boxes) != count:
+            sys.exit(f"soldiers: {name} has {len(boxes)} frames and not {count}: {boxes}")
+        natives.place_row(cels, name, boxes, [codes[b:d, a:c] for a, b, c, d in boxes], rom)
+
 
 def main():
     if not os.path.exists(SHEET):
@@ -69,22 +133,23 @@ def main():
             os.remove(TARGET)
         print("soldiers: no sheet, nothing written")
         return
-    image = np.array(Image.open(SHEET).convert("RGBA"))
-    art = (image[:, :, 3] >= 128) & ~(image[:, :, :3] == BACK).all(axis=2)
-    own = japanese.codes_of(image, art)
-    codes = own.copy()
-    for entry, shade in enumerate(SHADES, 1):
-        codes[art & (image[:, :, :3] == shade).all(axis=2)] = 0x4000 | entry
+    art, own, codes = opened(SHEET)
     rom = {n: natives.rom_frame(n, table=FRAMES) for n in range(6, FRAME_COUNT) if n not in (0x65, 0x6A, 0x6B)}
     soldier_deaths.JOIN_GAP = 0
     cels = {}
-    for name, (top, bottom, right, count) in ROWS.items():
-        here = np.zeros_like(art)
-        here[top:bottom, :right] = art[top:bottom, :right]
-        boxes = soldier_deaths.pieces_of(here, top, bottom)
-        if len(boxes) != count:
-            sys.exit(f"soldiers: {name} has {len(boxes)} frames and not {count}: {boxes}")
-        natives.place_row(cels, name, boxes, [codes[b:d, a:c] for a, b, c, d in boxes], rom)
+    cut(cels, art, codes, ROWS, rom)
+    lists, rounds = dict(LISTS), {}
+    if os.path.exists(GRUNT):
+        art_too, _, codes_too = opened(GRUNT)
+        knife = {n: natives.rom_frame(n, table=FRAMES) for n in range(0x89, 0x92)}
+        cut(cels, art_too, codes_too, GRUNT_ROWS, {**rom, **knife})
+        lists.update(GRUNT_LISTS)
+        rounds = GRUNT_ROUNDS
+
+    if os.path.exists(WATCHING):
+        art_too, _, codes_too = opened(WATCHING)
+        cut(cels, art_too, codes_too, WATCHING_ROWS, rom)
+        lists.update(WATCHING_LISTS)
 
     def piece(top, bottom, left, right, x, y):
         """What is drawn in a box, from the point x, y of the sheet."""
@@ -132,6 +197,7 @@ def main():
     for i, (left, right) in enumerate(cells):
         cels["pillar", i] = piece(top, bottom, left, right, (left + right) // 2, bottom)
     sets["pillar"] = r("pillar", 0, len(cells) - 1)
+    sets["look"] = r("watch", 0, 4) if ("watch", 0) in cels else []  # For lookouts.cpp, which plays it slower than the game would.
 
     used, index, slots = [], {}, {}
 
@@ -141,7 +207,14 @@ def main():
             used.append(cels[key])
         return index[key]
 
-    for number, frames in LISTS.items():
+    def by_frame(number, frames):
+        return [frames[w[1][0][1]] for w in natives.waits(number, ANIMATIONS) if w[1]]
+
+    for number, frames in rounds.items():
+        lists[number] = by_frame(number, frames)
+    if rounds:
+        lists[0x21] = LEAP + by_frame(0x21, {**RUN, 0x25: [], 0x26: r("leap", 5, 6), 0x27: r("leap", 7, 8)})[3:]
+    for number, frames in lists.items():
         shown = [w for w in natives.waits(number, ANIMATIONS) if w[1]]
         if len(frames) != len(shown):
             sys.exit(f"soldiers: animation {number:X} shows {len(shown)} frames, and has {len(frames)} lists: {[(hex(d[0][1]), l) for _, d, l in shown]}")

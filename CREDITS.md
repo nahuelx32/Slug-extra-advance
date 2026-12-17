@@ -14,12 +14,15 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
   asks for credit: it goes wherever it is used or shown.
 - **Random Rebel Soldier** ripped the arcade's diver with a rocket (`soldados/soldado buzo.png`). The sheet requires credit: it goes wherever it is used or
   shown.
+- **Grey_Wolf_Leader** ripped the arcade's soldier on a tube (`soldados/soldado flotando.png`). The sheet asks for credit: it goes wherever it is used or
+  shown.
+- **The Huntress** and **The Mad Soldier** ripped the arcade's bikers (`soldados/moto.png`). The sheet asks for credit: it goes wherever it is used or shown.
 - **Division 6** (6th-divisions-den.com) ripped the arcade's Japanese soldiers (`soldado japones nuevo.png`).
 - **Ragey** ripped the natives as the GBA has them (`nativos original.gif`), and **Mastermindjarlino**, for The Spriters Resource, its Japanese soldiers
   (`soldado japones original.png`). Those two are only to compare with: the game reads its own from the ROM.
 
-- The bats' sheet (`murcielago nuevas.png`), the mortar soldier's (`soldados/soldado mortar.png`) and the common soldier's
-  (`soldados/soldados arrojables y otros.png`) have no name on them: whose they are is still to be
+- The bats' sheet (`murcielago nuevas.png`), the mortar soldier's (`soldados/soldado mortar.png`) and the common soldier's two
+  (`soldados/soldados arrojables y otros.png`, `soldados/standar 01.png`) and his look-out (`soldados/soldado watching.png`) have no name on them: whose they are is still to be
   found out.
 
 ## Programs
