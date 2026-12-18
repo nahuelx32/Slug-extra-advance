@@ -125,6 +125,7 @@ def install_settings():
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "masknell.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "eacab.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "sarubia.py"))
+    run(sys.executable, "-I", os.path.join(ROOT, "tools", "meltyhoney.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "spawns.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "sounds.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "music.py"))

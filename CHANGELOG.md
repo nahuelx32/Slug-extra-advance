@@ -35,11 +35,33 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-18
 
+### The knife bursts them again, and the tank's shell and the shotgun cut them to pieces
+
+- A soldier killed with the knife bursts, also in the air. The other death, where he is cut to pieces, is for very strong blows: the shell of the tank's cannon and the shotgun. In the air those two burst him, as that one is only drawn for the ground.
+- The change of earlier this day, under "The arcade's sounds in place of the GBA's", had the two the other way around.
+- Two pictures drawn at the same depth go one over the other as the game has it, the last one drawn in front. It was the other way around, which the Melty Honey showed: its cannon was drawn over its blade, as if it had two, and its blade vanished behind the blast that breaks it.
+- With over 16 enemies drawn from the sheets at once, the rest would not have been drawn. There is room for 128 now. Only from reading the code, not seen.
+- Why: the player's word of 2026-12-18, with two bug marks and a picture of how the tank goes together.
+- Measured: 60 soldiers killed with the knife and 112 with the shotgun, each with its own. The helicopters, the Eaca-B, the Sarubia, the soldiers with a shield, the Japanese ones and the motorbike looked at in pictures. The Di-Cokka's soldier came out over its turret with the new order, and is behind it again, as he was. Three runs of 9,000 frames with random buttons ended well. Played by the player, who found it right.
+
+### The Melty Honey with all the arcade's frames, in Metal Slug 2's dark colors
+
+- The tank with a blade, the blade and the man at its cannon have all the arcade's pictures: it leans back as it starts and dips as it stops, its tracks go round in eight pictures in place of four, its cannon goes up in five in place of three and recoils in five in place of two, and it shakes in four in place of two. The man loads it in fifteen, covers himself in thirteen, and stands up or falls over the edge with the arcade's.
+- It breaks in nine pictures in place of five, and its blade in ten in place of five. The sheet has six more of the tank, with the lower half of its tracks cut off, which are left out: in a first version it seemed to float as it died.
+- Its shell points where it goes, at seventeen angles to each side, with the arcade's flame, where the GBA turns one picture of it. The smoke of its cannon has sixteen pictures in place of nine.
+- Its colors are Metal Slug 2's dark ones, the last of the four in the sheet. The man keeps the green soldiers', those of `palettes.txt`.
+- When it moves, aims and fires, its life, its blade's, its shell, the red blink of a hit and its explosions are the game's.
+- A row in VIDEO, `Melty Honey`, turns it off at once. The editor's picture of it is the new one.
+- The shell stays where it goes as its flame turns from short to long. In a first version it jumped up to 8 pixels back and forth on each step, as part of the flame was taken for its body.
+- Not used: the two things that the sheet itself marks as unused, another smoke and shells with no flame. Its shot while driving, which it marks too, stands in for the GBA's low shot, which was not seen to happen.
+- Why: the player's wish of 2026-12-18, with the sheet and the colors to use.
+- Measured: in the test room and in Mission 1 with the new pictures on and off, driving, firing, hit by rockets and by a machine gun, with its blade broken and shot down: the tank, its blade, the man and the shells are in the same place and state at every step. Five runs of 9,000 frames with random buttons, in parts of Missions 2, 4 and 5 and the Dungeon that have it, ended well, and in three of them it came to fire. The player's two bug marks of it, in Mission 1 part 5, played again with their buttons: the shell goes straight and the tank breaks whole, with its blade in front. Played by the player, who found it perfect after those fixes.
+
 ### The arcade's sounds in place of the GBA's
 
 - The sounds that the player recorded from the arcade play in place of the game's: every weapon, the knife, bullets that hit and bounce, the grenade's, the rockets' and the tank cannon's explosions, the tank's jump, its alarm as it is about to blow up, the motorbike, the Eaca-B going by, the enemies' pistols and bazookas, the Sarubia's cannon, the prisoners, what items say, the voice of the missions and the menus. 62 of the game's sounds in all.
 - Soldiers scream as in the arcade. Any of four screams, whatever kills, with all of them in use all the time. By fire always the fire one. By an explosion, a grenade or a rocket, one of two, half and half: the explosions' own or the fire one. The three screams from before are gone, and so is the game's own voice. The soldiers on a tube, at a window and in the Di-Cokka's hatch, who died in silence, scream too.
-- The soldier who comes apart is for a very strong blow, so it is now what the shell of the tank's cannon does, always. The knife no longer does it: it has its other death, and one in the air falls as by a bullet, with the knife's blood. The shotgun still does, by the player's word of 2026-12-10.
+- The deaths by the knife, the tank's cannon and the shotgun changed too: see "The knife bursts them again", above.
 - What the GBA has no sound for: the helicopters as they fly, the R-Shobu's bombs as they fall and the knife on a shield.
 - Allen keeps the game's voice, as the one here is Allen Jr., with the same lines but higher. A first version also had the tank's brakes and the soldiers' cheer, which are out by the player's word.
 - Each one is as loud as the game's sound whose place it takes, so nothing of the balance set before moves.
@@ -47,7 +69,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - A row in AUDIO, `Arcade sounds`, turns all of it off at once and gives the GBA's back.
 - Coins, food, the vehicle's count and `Your great!` at a mission's end have the player's new recordings, cleaner than the ones before.
 - Why: the player's wish of 2026-12-18, with their recordings.
-- Measured: which file is which of the game's sounds by comparing them with the samples in the ROM, and not by their names. Each sound played alone in an empty room, the GBA's and the arcade's, to set how loud they go. The same buttons with the GBA's sounds and with the arcade's, in six parts, 3,600 frames each: every actor, shot and place the same at each step. Ten runs of 9,000 frames with random buttons, in Missions 1 to 5 and the Dungeon, ended well, with no sound over its limit. 280 soldiers hit by the tank's cannon or run over, 60 by the knife, 81 by grenades and 72 by fire, with the deaths and screams said here. Played by the player, who found the knife and others great, but for what was taken out since.
+- Measured: which file is which of the game's sounds by comparing them with the samples in the ROM, and not by their names. Each sound played alone in an empty room, the GBA's and the arcade's, to set how loud they go. The same buttons with the GBA's sounds and with the arcade's, in six parts, 3,600 frames each: every actor, shot and place the same at each step. Ten runs of 9,000 frames with random buttons, in Missions 1 to 5 and the Dungeon, ended well, with no sound over its limit. 280 soldiers hit by the tank's cannon or run over, 60 by the knife, 81 by grenades and 72 by fire, with the screams said here. Played by the player, who found the knife and others great, but for what was taken out since.
 
 ### The Sarubia with all the arcade's frames
 

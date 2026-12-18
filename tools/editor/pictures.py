@@ -36,7 +36,7 @@ SHOWN = {
     **{kind: ("bikers.bin", "wheelie") for kind in range(0x3D, 0x42)},
     0x08: ("divers.bin", "wait"), 0x09: ("floaters.bin", 0), 0x0A: ("floaters.bin", 0),
     0x71: ("natives.bin", 0), 0x72: ("natives.bin", 6), 0x73: ("natives.bin", 0x10),
-    0x46: ("dicokka.bin", "drive"), 0x4E: ("sarubia.bin", "idle"), 0x4F: (None, 0), 0x51: (None, 0), 0x74: (None, [[0]]),
+    0x46: ("dicokka.bin", "drive"), 0x4E: ("sarubia.bin", "idle"), 0x4F: ("meltyhoney.bin", "whole"), 0x51: ("meltyhoney.bin", "whole"), 0x74: (None, [[0]]),
     0x5C: (None, 0), 0x5D: (None, 2), 0x5E: (None, 4), 0x64: (None, 0), 0xBF: (None, 0), 0xC0: (None, 2), 0xC1: (None, 3), 0x66: (None, 4),
 }
 

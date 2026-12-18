@@ -17,6 +17,7 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
   shown.
 - **Grey_Wolf_Leader** ripped the arcade's soldier on a tube (`soldados/soldado flotando.png`). The sheet asks for credit: it goes wherever it is used or
   shown.
+- **Tlamachi** ripped the arcade's Melty Honey (`vehiculos/Type 2B Melty Honey.png`), after a sheet by **Gussprint**, as it says in it.
 - **Gussprint** also ripped the arcade's Sarubia (`vehiculos/sarubia.png`), with thanks in it to Random Talking Bush and Mastermindjarlino. The sheet requires credit: it goes wherever it is used or shown.
 - **The Huntress** also ripped the arcade's Flying Tara and Eaca-B (`vehiculos/Flying Tara & Eaca-B.png`). The sheet says who ripped it: name them wherever it is used or shown.
 - **Gussprint** also ripped the arcade's Masknell (`vehiculos/MH-6J Masknell.png`). The sheet asks for credit: it goes wherever it is used or shown.

@@ -33,6 +33,7 @@ if exist art\scenery (%PY% -I tools\scenery.py) else if exist build\scenery rmdi
 %PY% -I tools\masknell.py
 %PY% -I tools\eacab.py
 %PY% -I tools\sarubia.py
+%PY% -I tools\meltyhoney.py
 %PY% -I tools\spawns.py
 %PY% -I tools\sounds.py
 %PY% -I tools\music.py

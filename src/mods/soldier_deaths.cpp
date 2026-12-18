@@ -255,15 +255,14 @@ void start(std::uint32_t actor) {
             death.set = kShot0 + static_cast<int>(chance % static_cast<std::uint32_t>(kKnifeAny));
             start_blood(death, kBloodShot, kShotBloodUp, kShotBloodAhead, true);
             break;
-        // The soldier who comes apart, the knife's second sheet, is the arcade's for a very strong blow, and not the knife's (the player, 2026-12-18): the
-        // shell of the tank's cannon. The knife has its other sheet, and in the air, which that one is not drawn for, a bullet's death with its own blood.
-        case Kind::Pierced:
-            death.set = kKnifeAny;
-            break;
+        // The knife bursts him, with its first sheet. The second, which cuts him to pieces, is the arcade's for a very strong blow (the player, 2026-12-18): the
+        // shell of the tank's cannon and the shotgun. It is only drawn for the ground, so in the air those burst him too.
         case Kind::Knife:
-            death.set = death.airborne ? kShot0 + static_cast<int>(chance % static_cast<std::uint32_t>(kKnifeAny)) : kKnifeGround;
-            if (death.airborne) start_blood(death, kBloodKnife1, kChest);
-            else start_blood(death, kBloodKnife2, kJetUp, kJetAhead, true);
+            death.set = kKnifeAny;
+            start_blood(death, kBloodKnife1, kChest);
+            break;
+        case Kind::Pierced:
+            death.set = death.airborne ? kKnifeAny : kKnifeGround;
             break;
         case Kind::Thrown:
             death.set = kThrown;
@@ -272,9 +271,8 @@ void start(std::uint32_t actor) {
             death.airborne = true;
             break;
         case Kind::Blasted:
-            // The shotgun: the soldier comes apart, with the knife's sheet that does, in the big blood (the player's wish of 2026-12-10, in place of
-            // flying off as a vehicle throws it).
-            death.set = kKnifeAny;
+            // The shotgun, in the big blood, in place of flying off as a vehicle throws it (the player's wish of 2026-12-10).
+            death.set = death.airborne ? kKnifeAny : kKnifeGround;
             start_blood(death, kBloodBig, kMiddle);
             break;
         case Kind::Blown:

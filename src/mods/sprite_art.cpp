@@ -65,6 +65,7 @@ struct Blast {
     std::uint16_t born, last_drawn;
     std::uint16_t part;
     int last_index;
+    std::uint32_t order;  // When it was last drawn, among all that is.
 };
 
 struct Shown {
@@ -72,6 +73,8 @@ struct Shown {
     int width, height;
     int left, top, key;
     std::uint32_t actor;  // Whose frame it is in place of on this step, or 0 for one that stays in the world.
+    int depth;
+    std::uint32_t order;
 };
 
 // A picture of a feature's, for an actor, on this step.
@@ -79,8 +82,9 @@ struct Direct {
     std::uint32_t actor;
     msa::Picture picture;
     int x, y, priority, depth;
+    std::uint32_t order;
 };
-constexpr int kMostDirect = 16;
+constexpr int kMostDirect = 128;  // Nothing of the game's is drawn for one past them, so more than there are in any scene.
 
 std::vector<Rule> g_rules;
 std::map<std::uint32_t, std::vector<const Rule*>> g_rules_of_frame;
@@ -89,6 +93,7 @@ Shown g_built[kMostBlasts + kMostDirect], g_shown[kMostBlasts + kMostDirect];
 std::vector<msa::ActorArt> g_providers;
 std::vector<Direct> g_direct;
 int g_built_count = 0, g_shown_count = 0;
+std::uint32_t g_drawn = 0u;
 std::uint16_t g_levels[3][32];
 bool g_faded = false;
 int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;  // arcade.cpp draws this way too.
@@ -159,6 +164,7 @@ int way_of_parent(std::uint32_t actor) {
 bool drawing(std::uint32_t, ArmCpuState* cpu) {
     if (!g_on || !gba::g_ws_obj_attr_y_provider) return false;
     const std::uint32_t sp = cpu->R[13];
+    ++g_drawn;
     if (g_draw_log && (cpu->R[14] == kAfterActorDrawn || cpu->R[14] == kAfterActorDrawnFromSet)) log_drawn(cpu, sp);
     if (!g_providers.empty() && (cpu->R[14] == kAfterActorDrawn || cpu->R[14] == kAfterActorDrawnFromSet)) {
         msa::Picture picture{};
@@ -167,7 +173,7 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
             const bool already = std::any_of(g_direct.begin(), g_direct.end(), [&](const Direct& direct) { return direct.actor == cpu->R[8]; });
             if (picture.pixels != nullptr && !already && static_cast<int>(g_direct.size()) < kMostDirect) {
                 g_direct.push_back({cpu->R[8], picture, static_cast<std::int16_t>(cpu->R[1]), static_cast<std::int16_t>(cpu->R[2]),
-                                    static_cast<int>(msa::read32(sp + 0x20u) & 3u), static_cast<int>(msa::read32(sp + 0x28u) & 0xFFFFu)});
+                                    static_cast<int>(msa::read32(sp + 0x20u) & 3u), static_cast<int>(msa::read32(sp + 0x28u) & 0xFFFFu), g_drawn});
             }
             cpu->R[0] = 0u;
             msa::guest_return(cpu);
@@ -216,6 +222,7 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
     if (same != g_blasts.end()) {
         same->last_index = index;
         same->last_drawn = step;
+        same->order = g_drawn;
         same->x = static_cast<std::int16_t>(cpu->R[1]);
         same->y = static_cast<std::int16_t>(cpu->R[2]);
         same->camera_x = s16(kCameraX);
@@ -223,7 +230,7 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
     } else {
         if (static_cast<int>(g_blasts.size()) >= kMostBlasts) g_blasts.erase(g_blasts.begin());
         g_blasts.push_back({rule, actor, static_cast<std::int16_t>(cpu->R[1]), static_cast<std::int16_t>(cpu->R[2]), s16(kCameraX), s16(kCameraY),
-                            static_cast<int>(msa::read32(sp + 0x20u) & 3u), static_cast<int>(msa::read32(sp + 0x28u) & 0xFFFFu), step, step, current_part(), index});
+                            static_cast<int>(msa::read32(sp + 0x20u) & 3u), static_cast<int>(msa::read32(sp + 0x28u) & 0xFFFFu), step, step, current_part(), index, g_drawn});
     }
     if (rule->also != 0u) return false;
     cpu->R[0] = 0u;  // No tiles of a frame to load.
@@ -253,13 +260,16 @@ void sorted_to_oam_buffer(std::uint32_t) {
         const Cel& cel = blast.rule->cels[blast.rule->sequence[age]];
         const int in_front = msa::sprites_in_front(blast.depth);
         g_built[g_built_count++] = {cel.pixels.data(), cel.width, cel.height, blast.x - (camera_x - blast.camera_x) + cel.left, blast.y + (camera_y - blast.camera_y) + cel.top,
-                                    blast.priority * 256 + std::min(in_front, 127), blast.last_drawn == step ? blast.actor : 0u};
+                                    blast.priority * 256 + std::min(in_front, 127), blast.last_drawn == step ? blast.actor : 0u, blast.depth, blast.order};
     }
     for (const Direct& direct : g_direct) {
         g_built[g_built_count++] = {direct.picture.pixels, direct.picture.width, direct.picture.height, direct.x + direct.picture.left, direct.y + direct.picture.top,
-                                    direct.priority * 256 + std::min(msa::sprites_in_front(direct.depth), 127), direct.actor};
+                                    direct.priority * 256 + std::min(msa::sprites_in_front(direct.depth), 127), direct.actor, direct.depth, direct.order};
     }
     g_direct.clear();
+    // Two with the same key, as with no sprite of the game's between them, are drawn with the first one in front. As the game sorts its own: the greatest depth in
+    // front, and of the same depth the last one drawn. The other way around, the Melty Honey's blade was behind its cannon, and behind the blast that breaks it.
+    std::stable_sort(g_built, g_built + g_built_count, [](const Shown& a, const Shown& b) { return a.depth != b.depth ? a.depth > b.depth : a.order > b.order; });
 }
 
 void buffer_to_oam(std::uint32_t) {

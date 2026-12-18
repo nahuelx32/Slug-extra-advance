@@ -71,7 +71,7 @@ constexpr std::uint32_t kMakesHit = 0x0805D948u, kVehicles = 0x0801BC00u, kVehic
 constexpr double kDriveSpeed = 1.05, kShellSpeed = 7.0, kRocketSpeed = 4.5;
 constexpr int kStrongHit = 30, kRocketAngles = 13, kRocketFlat = 6, kRocketLasts = 130;
 constexpr double kAngleStep = 6.0 * 3.14159265358979 / 180.0;
-constexpr std::uint32_t kCrewDepth = 0x8801u, kShotDepth = 0x8830u;
+constexpr std::uint32_t kCrewDepth = 0x87FFu, kShotDepth = 0x8830u;  // Who comes out of the hatch is behind the tank, 0x8800, whose turret covers his legs.
 
 // Where the ROM has nothing, past what shields.cpp writes: the boxes they are hit in, and what their shots hit.
 constexpr std::uint32_t kOurs = 0x087D8000u, kRomBase = 0x08000000u, kTankBox = kOurs, kCrewBox = kOurs + 0x20u, kShellHits = kOurs + 0x40u, kRocketHits = kOurs + 0x58u,

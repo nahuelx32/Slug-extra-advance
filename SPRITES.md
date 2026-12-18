@@ -26,22 +26,20 @@ These are the player's words, or were proposed and played. They hold unless the 
 | `DeathKind` | What killed it | Uniformed soldiers | Japanese soldiers and natives | Bats |
 |---|---|---|---|---|
 | 0 `Shot` | Pistol, machine gun, laser, the plane's gun | One of 5 falls at random, blood ahead of the chest | Fall, with blood | Falls, the game's |
-| 1 `Knife` | Knife, and melee with a card | In the air one, on the ground one of 2; blood from the chest with one, the jet out of the neck with the other | Fall with the jet, or (natives) comes apart | Comes apart |
-| 2 `Pierced` | A tank's shell going through | The knife's, with no blood | Comes apart | Comes apart |
+| 1 `Knife` | Knife, and melee with a card | Bursts (`cuerpo a cuerpo en aire o tierra`), with blood from the chest | Fall with the jet, or (natives) comes apart | Comes apart |
+| 2 `Pierced` | A tank's shell going through | Cut to pieces (`cuerpo a cuerpo solo en tierra`), with no more blood; in the air it bursts | Comes apart | Comes apart |
 | 3 `Thrown` | Run over by a vehicle | Thrown back | Falls back, thrown | Comes apart |
 | 4 `Blown` | Grenades, rockets, iron lizard, missiles | Burned through the air, and on landing | Comes apart | Comes apart |
 | 5 `Burn` | Flame shot, fire bomb | Runs in flames, then falls | Runs in flames and falls, or (Japanese) burns to ashes | Burns, the game's |
 | 6 `Vanish` | A tank's shell blowing up | Only the big blood | Comes apart | Comes apart |
-| 7 `Blasted` | Shotgun | Comes apart, with the big blood | Comes apart | Comes apart |
+| 7 `Blasted` | Shotgun | The same, with the big blood | Comes apart | Comes apart |
 
 - **In the air** it plays the frames of falling, waits at the last of them, and has those on the ground only once it touches it.
 - **Blood.** `sangre.png` is everyone's. A death whose frames have blood drawn keeps its own, and one with none gets the common one: the bullets' splash,
   or the jet, up and ahead out of the neck. It never shows twice.
 - **Bodies** lie for 20 steps and blink for 12. What comes apart leaves none.
-- **Screams**, in place of the game's cry and one at a time: `grito fuego` for fire, `scream artilleria pesada` for a vehicle, a tank's shell and the
-  shotgun, and the game's own for bullets and the knife. Grenades and rockets have the fire's with uniformed soldiers, who burn, and the other one with
-  those that come apart. `scream 01`, at random by bullets and the knife, is only the soldiers'. All at 20 percent, to sit at the game's level. The
-  bats have none.
+- **Screams**, in place of the game's cry and one at a time, by `msa::scream` (`sounds.ini`): by fire the fire one, by an explosion that one or the explosions', half and half, and any of four by all the rest. The Japanese
+  soldiers and the natives keep the game's own for bullets and the knife, and the bats have none.
 - **Facing.** It keeps the way it looked, and what throws it does so towards its back.
 - **Colors.** With the player's palette, the pixels are kept as entries of it, so a later change of `palettes.txt` reaches them (soldiers, natives). If
   not, the sheet's own (Japanese soldiers, bats), and what the sheet lacks is the ROM's frame in the sheet's colors.
@@ -97,6 +95,7 @@ says of the wiki's pages, as it does not let a program read them. The Masknell's
 | Diver with a rocket, the rocket and his splash | 0x08 | `soldados/soldado buzo.png` | `divers` | `diver_art`, and `arcade_enemies` for the column of water |
 | Soldier on a tube, in the water, and the smoke of his shot | 0x09, 0x0A | `soldados/soldado flotando.png` | `floaters` | `floater_art`, `soldier_deaths` for his death with blood, and `arcade_enemies` for the smoke |
 | The Di-Cokka, its shells, and who comes out of it, an enemy that this game did not have | 0x46 | `vehiculos/Type 02 ''Di-Cokka''.png`, `soldados/soldado rpg salir del tanque.png` | `dicokka` | Only where `spawns.txt` puts it |
+| Melty Honey, its blade, the man at its cannon, its shell and the smoke | 0x4F to 0x54 | `vehiculos/Type 2B Melty Honey.png` | `meltyhoney` | `meltyhoney_art` |
 | Sarubia, its ball, its casing and the smoke of its cannon | 0x4E | `vehiculos/sarubia.png` | `sarubia` | `sarubia_art` |
 | Eaca-B, its propeller and its missiles | 0x3B, 0x3C | `vehiculos/Flying Tara & Eaca-B.png` | `eacab` | `eacab_art` |
 | Masknell, the flames of its gun and its bullets | 0x55 to 0x58 | `vehiculos/MH-6J Masknell.png` | `masknell` | `masknell_art` |
@@ -116,7 +115,6 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 | 0B | Plain soldier (types 0B to 15): coming out of a door, frames 00 to 05, only of this game. In the ROM and not seen in play: out of somewhere (92 to 96), from behind (28 to 37, 79 to 7F) and pointing (4C to 4F) | 4, and 30 or so | 006 to 009 | Mission 5 parts 13 and 21 |
 | 2C | Bazooka soldier at a window: frames 00 to 1B of 1A, only of this game (the player's word, 2026-12-17). Only his death is done | 28 | 00A | Missions 4, 5 |
 | 42 | Girida-O, the green tank | 24 | 017 | Missions 1, 2, 4, 5 |
-| 4F | Melty Honey, the gray tank with a cannon, and its crew | 60 | 01A | Missions 2, 4, 5, Dungeon |
 | 4D | R-Shobu: its launcher and missile, frames 0 to 2, only of types 59 to 5B, which no level has. The sheet has both, and the smoke of the shot | 3 | 01D | None |
 | 74 | Rocket Turret, the missile launcher | 4 | 022 | Missions 4, 5, Dungeon |
 | C6 | Poison Maggots and their gas | 66 | 1AA | Mission 3, Dungeon |
@@ -196,6 +194,11 @@ A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has 
 - Frames that the GBA lacks, as starting, stopping, a recoil or a shake, go by the clock over what the game does have it do, from when it began that, and
   give way to whatever comes next. `sarubia.cpp`, `tank_cel`, keeps that by actor in the host. Look first at how long each state lasts in a log.
 - Those have no frame of the GBA to say where they go: a vehicle's tracks do, by their pixels on those of one that has its place, or by their shape if bent.
+- Parts drawn at the same depth: the last one the game draws goes in front, which the painted pictures follow. Look at the whole enemy put together beside the GBA's, and at the sheet's own picture of it whole if it has one.
+- A rip may have frames with a part cut off, as the Melty Honey's wreck: look at each one large before using it.
+- What a picture goes by has to be the same thing in each of them: two with more and less fire around have their middles in other places.
+- A sheet laid out on a grid says where its frames go: find it with those that are the GBA's, whose place is known, and each row may be moved by 8 or 16. `meltyhoney.py`, `place`.
+- A test room whose enemy stands where the soldier comes in from never gives him the controls: start it with `MSA_ROOM_CROWD=0` and write how many at `0x0203FC0C` once he is in.
 - A sheet in another enemy's colors may have the right one once, under REFERENCE: with the same shape, it says each color's. `eacab.py`, `blues`.
 - With the feature on the game's record has no frame, as none is loaded. To compare with it off, leave the frame out and compare the whole state at each
   step: a log that only has the changes looks different without the game being so.
