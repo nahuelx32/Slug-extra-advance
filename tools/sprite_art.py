@@ -106,7 +106,10 @@ FLAME_BACK_RULES = [
 # draws a hand grenade's at 0x1C0 and the cannon of the player's tank at 0x200; hflip, 0 or 1 if it has to be that; states, of the actor; and once, if frames that go back are not a new start.
 # loop: it plays its sequence again and again for as long as its frames are drawn, and shows only on the steps they are, as the items do (item_sets). No palettes: any.
 # The normal one comes with 03C too, the fire bomb's colors: as a fire bomb hits a vehicle, at 0x200 (state 0x0802C951). That one has colors of its own, by the player's word, and without their sheet the normal ones.
+# vehicle: for what has just hit a vehicle, as sprite_art.cpp knows. The player's rockets (03B) and iron lizards (03E) have the game's small explosion whatever they hit, and
+# on a vehicle the fire bomb's large one, by the player's word.
 RULES = [
+    {"frames": NORMAL, "palettes": (0x03B, 0x03E), "scale": 0x100, "states": (0x08018F0D, 0x080199A5), "vehicle": True, "set": "normal_big_fire"},
     {"frames": NORMAL, "palettes": (0x03C,), "scale": 0x200, "set": "normal_big_fire"},
     {"frames": NORMAL, "palettes": (0x03B, 0x03C), "set": "normal_small"},
     {"frames": NORMAL, "palettes": (0x03B, 0x03C), "scale": 0x140, "set": "normal_medium"},
@@ -1239,13 +1242,13 @@ def main():
         f.write(struct.pack("<I", len(values)) + struct.pack(f"<{len(values)}I", *values))
 
     with open(TARGET, "wb") as f:
-        f.write(b"MSAZ" + struct.pack("<I", len(rules)))
+        f.write(b"MSBA" + struct.pack("<I", len(rules)))
         for rule in rules:
             name = rule["set"]
             write_list(rule["frames"])
             write_list(rule["palettes"])
-            f.write(struct.pack("<IiIIIii", rule.get("scale", 0), rule.get("hflip", -1), 1 if rule.get("once") else 0, 1 if rule.get("loop") else 0, 1 if rule.get("also") else 0,
-                                rule.get("from", NO_PLACE), rule.get("way", -1)))
+            f.write(struct.pack("<IiIIIiiI", rule.get("scale", 0), rule.get("hflip", -1), 1 if rule.get("once") else 0, 1 if rule.get("loop") else 0, 1 if rule.get("also") else 0,
+                                rule.get("from", NO_PLACE), rule.get("way", -1), 1 if rule.get("vehicle") else 0))
             write_list(rule.get("states", ()))
             write_list(list(sequences.get(name, range(len(sets[name])))) if name else [])
             f.write(struct.pack("<I", len(sets[name]) if name else 0))

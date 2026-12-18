@@ -40,6 +40,8 @@ constexpr std::uint32_t kLastHit = 0x03004990u, kShieldFirst = 0x080462D4u, kShi
 // What starts the explosion of the tank's shell, with the grenade's sound, and the first state of the R-Shobu's bomb.
 constexpr std::uint32_t kShellBlows = 0x0801EAACu, kBombStarts = 0x08036980u;
 constexpr std::uint32_t kGrenadeSong = 54u;
+// The player's rocket and iron lizard as they blow up, with the large explosion's sound, which the arcade does not give them.
+constexpr std::uint32_t kLargeBlast = 55u, kRocketBlows = 0x08018F0Du, kLizardBlows = 0x080199A5u;
 // The helicopters as they fly: their states, not as they fall, nor their parts', which have their type.
 struct Flier {
     std::uint32_t type, first, end;
@@ -141,9 +143,11 @@ bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     const Rule* rule = g_on ? rule_for(song, type) : nullptr;
     const std::vector<Use>* uses = rule != nullptr && !follows(*rule) ? &rule->uses : nullptr;
     if (shell && g_on && event("cannon") != nullptr) uses = event("cannon");
+    const std::uint32_t state = made ? msa::read32(actor + kState) : 0u;
+    if (song == kLargeBlast && g_on && (state == kRocketBlows || state == kLizardBlows) && event("rocket hits") != nullptr) uses = event("rocket hits");
     const Use* use = uses != nullptr ? &one_of(*uses) : nullptr;
     if (g_log)
-        std::fprintf(stderr, "[sound] frame %u step %u song %u type %02X state %08X: %s\n", g_frames, msa::read16(kSteps), song, type, made ? msa::read32(actor + kState) : 0u,
+        std::fprintf(stderr, "[sound] frame %u step %u song %u type %02X state %08X: %s\n", g_frames, msa::read16(kSteps), song, type, state,
                      use != nullptr ? g_clips[use->clip].name.c_str() : rule != nullptr ? "its file goes round" : "the game's");
     if (use == nullptr) return false;
     const bool guns = msa::read16(kSongTable + song * 8u + 4u) == kGunsPlayer;

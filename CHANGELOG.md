@@ -35,6 +35,14 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-18
 
+### Rockets and iron lizards blow up large on a vehicle
+
+- The rocket launcher and the iron lizard, as they hit a vehicle, make the same large explosion as the fire bomb on one: tanks, helicopters, planes, the motorbike and the bosses. On a soldier, a wall or the floor they blow up small, as before.
+- Both have the sound that the player recorded for them, whatever they hit, in place of the GBA's large explosion's.
+- What they hit and how much it takes are the game's: only the picture and the sound change. It goes with `Arcade explosions`, in VIDEO, and the sound with `Arcade sounds`, in AUDIO.
+- Why: the player's wish of 2026-12-18.
+- Measured: each one fired at a Girida-O, the rocket also at a Melty Honey, and both at a soldier with a shield, in pictures beside the fire bomb's on the same tank. What counts as a vehicle is the game's own rule for the fire bomb, and by the ROM all its vehicles and bosses are made of that. Six runs of 9,000 frames with random buttons ended well, three in Missions 2, 4 and 5, where no rocket came up, and three with the rocket launcher and the iron lizard in hand against tanks and helicopters, with 148 of them blowing up. Not played yet.
+
 ### The knife bursts them again, and the tank's shell and the shotgun cut them to pieces
 
 - A soldier killed with the knife bursts, also in the air. The other death, where he is cut to pieces, is for very strong blows: the shell of the tank's cannon and the shotgun. In the air those two burst him, as that one is only drawn for the ground.

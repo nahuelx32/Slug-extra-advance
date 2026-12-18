@@ -51,6 +51,7 @@ struct Rule {
     std::uint32_t also = 0;               // The game's frame is drawn too: the picture goes with it, as the rest of the boat of the first scene.
     std::int32_t from_parent = kAnyPlace; // How far to the side of its parent the actor has to be, for one of several that draw the same frame.
     std::int32_t way = -1;                // The way its parent has to be going, 0 right, 1 left, 2 up or down, or any: for what a shot leaves behind it.
+    std::uint32_t vehicle = 0;            // Only for what has just hit a vehicle: one of the player's rockets or iron lizards.
     std::vector<std::uint32_t> states;    // The actor's, if it has to be in one of these.
     std::vector<std::uint32_t> sequence;  // The cel of each step of the game.
     std::vector<Cel> cels;                // None: the frames are not drawn, and nothing plays.
@@ -161,6 +162,25 @@ int way_of_parent(std::uint32_t actor) {
     return (msa::read8(parent + kActorFlips) & 1u) != 0u ? 1 : 0;
 }
 
+// What a rocket or an iron lizard of the player's hits, after the test of each of its steps, 0x0805E018, which gives what it is made of: 1 and 2 are vehicles, as the
+// fire bomb's code has it (0x08018018), which makes its large explosion on those alone. By actor, with the step, and for as long as the explosion that comes lasts. A
+// rocket's step has two more tests before that one, which only look for something to turn to.
+constexpr std::uint32_t kRocketTested = 0x08018E40u, kLizardTested = 0x080198DCu;
+constexpr std::uint16_t kHitLasts = 60u;
+std::map<std::uint32_t, std::uint16_t> g_hit_a_vehicle;
+
+void hit_tested(std::uint32_t pc) {
+    const std::uint32_t actor = pc == kLizardTested ? g_cpu.R[4] : g_cpu.R[6], made_of = g_cpu.R[0] & 0xFFFFu;
+    if (g_draw_log && made_of != 0u) std::fprintf(stderr, "[msa] draw: actor %08X hits what is made of %u, at %08X, step %u\n", actor, made_of, pc, msa::read16(kStep));
+    if (made_of == 1u || made_of == 2u) g_hit_a_vehicle[actor] = msa::read16(kStep);
+    else g_hit_a_vehicle.erase(actor);
+}
+
+bool has_hit_a_vehicle(std::uint32_t actor) {
+    const auto found = g_hit_a_vehicle.find(actor);
+    return found != g_hit_a_vehicle.end() && static_cast<std::uint16_t>(msa::read16(kStep) - found->second) <= kHitLasts;
+}
+
 bool drawing(std::uint32_t, ArmCpuState* cpu) {
     if (!g_on || !gba::g_ws_obj_attr_y_provider) return false;
     const std::uint32_t sp = cpu->R[13];
@@ -196,6 +216,7 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
         if (!candidate->palettes.empty() && std::find(candidate->palettes.begin(), candidate->palettes.end(), palette) == candidate->palettes.end()) continue;
         if (!candidate->states.empty() && std::find(candidate->states.begin(), candidate->states.end(), state) == candidate->states.end()) continue;
         if (candidate->from_parent != kAnyPlace && (actor == 0u || side_of_parent(actor) != candidate->from_parent)) continue;
+        if (candidate->vehicle != 0u && !has_hit_a_vehicle(actor)) continue;
         if (candidate->way >= 0) {
             // One that is already playing for this actor goes on, whatever its parent does since.
             const std::uint16_t now = msa::read16(kStep);
@@ -319,7 +340,7 @@ void read_list(std::ifstream& file, std::vector<std::uint32_t>& list) {
 bool load() {
     std::ifstream file(msa::next_to_exe("sprite_art.bin"), std::ios::binary);
     char magic[4] = {};
-    if (!file.read(magic, 4) || std::string(magic, 4) != "MSAZ") return false;
+    if (!file.read(magic, 4) || std::string(magic, 4) != "MSBA") return false;
     g_rules.resize(read_u32(file));
     std::size_t cels = 0;
     for (Rule& rule : g_rules) {
@@ -332,6 +353,7 @@ bool load() {
         rule.also = read_u32(file);
         rule.from_parent = static_cast<std::int32_t>(read_u32(file));
         rule.way = static_cast<std::int32_t>(read_u32(file));
+        rule.vehicle = read_u32(file);
         read_list(file, rule.states);
         read_list(file, rule.sequence);
         rule.cels.resize(read_u32(file));
@@ -372,6 +394,7 @@ void install() {
     load();
     g_draw_log = std::getenv("MSA_DRAW_LOG") != nullptr;
     msa::replace("sprite_art_draw", kDrawFrame, drawing);
+    for (const std::uint32_t pc : {kRocketTested, kLizardTested}) msa::before(pc, hit_tested);
     msa::before(kSortedToOamBuffer, sorted_to_oam_buffer);
     msa::before(kBufferToOam, buffer_to_oam);
     msa::before(kSendPalettes, palettes_sent);
