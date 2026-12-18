@@ -33,7 +33,35 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Smooth motion above 60 Hz: the pictures between the game's frames move by whole pixels of the 320x224 picture, so a soldier walking at 3 pixels a step goes half a pixel a refresh at 180 Hz, which shows as a pixel every second refresh. Moving by less than a game pixel would need the picture put together on the GPU at the window's size (`ROADMAP.md`, item 12). About one frame in a hundred is not ready for its refresh, as the game took longer than usual, and shows a refresh late (measured with no window); and with the screen's own clock read from Windows' compositor, a full screen that is exclusive (mode 2) goes by the rate alone, which was not tried.
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
+## 2026-12-18
+
+### Enemies of your own in the game's fights
+
+- An enemy placed in the editor can come in one of the game's fights, those where the camera stays until everyone is dead. Each wave of a fight is there to choose: yours comes with it, and the wave is not over until it dies. `Cuándo sale` has `En la pelea`, with the number of the wave, and a click on a fight's sign on the map shows its waves, who comes in each one, the game's and yours, and a button to add one there.
+- It comes in by the nearest side, by the one you say or from above. One that does not move, as the mortar soldier, or is doing something, as keeping a look-out, is there from before. With several, one after the other, the wave waits for all of them. With no end, they keep coming until the rest of the wave is dead, and it does not wait for those.
+- One that cannot get into the view goes to its place after 6 seconds, and after 14 the fight stops waiting for it, so that no fight can go on for ever.
+- A Di-Cokka in a fight counts until who comes out of it is dead too.
+- `Jugar desde acá` at the second fight of a part started no fight, as each one only comes once those before it are over: they count as over now for one who starts there. And in some small rooms of Mission 5 it took you back to the part before, as for an instant you were still where you had been, which was on the way out there.
+- Two changes in the editor within the same second left the game, if it was open, with only the first one.
+- The bosses' rooms and the rooms with no fight of the game's have none to choose: there, one placed as always comes as you arrive.
+- Why: the player's wish of 2026-12-18. As the rest of what the editor places, it goes with the modes: off in the original game.
+- Measured: the 37 fights there are with waves, with three soldiers in each wave one after the other, all the enemies hit by the game's own code, to the end of each fight; in Mission 5 part 9 that end is the game's, a piece of furniture to break. The 28 kinds in a fight, each one waited for until it died. Loading a state in the middle of a wave, and with the rule off, where the fight goes as the original's. The editor's page on copies of the files, with `spawns.txt` the same before and after. Four runs of 9,000 frames with random buttons, with enemies in fights, ended well. Not played yet.
+
 ## 2026-12-17
+
+### The editor's enemies have the wiki's names
+
+- The enemies in the editor are called as in the Metal Slug wiki: Girida-O, Melty Honey, Sarubia, R-Shobu, Masknell, Eaca-B, Rocket Turret, Poison Maggot, and the soldiers as `Soldado rebelde (rifle)`. Both the ones to put and the game's own, which are called the same now.
+- What is already placed stays as it was: `spawns.txt` goes by words of its own, which do not change.
+- Why: the player's wish of 2026-12-17, with the wiki's pictures, so that both sides mean the same enemy. The whole list, with the bosses, is in `SPRITES.md`.
+- Measured: each one's picture beside the wiki's, and the editor's page on copies of the files, where every name fits. The Masknell and the Eaca-B are by what a search says of the wiki, which does not let a program read its pages.
+
+### The editor's enemies are there as a room opens, and a tank pays once
+
+- An enemy placed in the editor in view of where a room starts came out of nowhere once the room had finished fading in, while the game's own had been there all along. They are there from the dark now.
+- The blade of the Melty Honey, the gray tank, stays for a moment after it is broken, and each shot at it then counted as another kill: in MAX that was a rain of coins, and points too in any case. Whatever is beaten counts once now. It still pays twice, for its blade and for itself, as they break one after the other.
+- Why: the player's two bug marks of 2026-12-17, in Mission 1 part 5.
+- Measured: on the player's marks, frame by frame, with the same buttons. The tank shows from the first step of the fade, coming into the room and with the editor's `Jugar desde acá`. Shooting the same tank, 10 kills became 2, and the coins they left went from 14 to 4 with the soldier's beside it. Two runs of 9,000 frames with random buttons ended well. Not played yet.
 
 ### The Di-Cokka runs you over, and its shots leave no shadow
 

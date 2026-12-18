@@ -27,7 +27,7 @@ constexpr std::uint32_t kMissionCleared = 0x08009404u;  // Once, when the missio
 // What a boss calls as it dies, 2 frames after the hit that kills it (measured in Mission 1): it takes the controls and walks the soldiers out of what they
 // ride (0x080097E4, 0x08012780), and the mission is won. 0x08009A50 is the same for some levels' own steps. MISSION COMPLETE comes seconds later, on foot.
 constexpr std::uint32_t kBossEnds = 0x08009884u, kLevelEnds = 0x08009A50u, kLevelLoads = 0x08009090u;
-constexpr std::uint32_t kMakeHit = 0x0805D948u, kDamage = 0x0805DB08u, kPrisonerSaved = 0x08007BFCu, kNewMission = 0x080125B8u, kMakeActor = 0x080041E0u;
+constexpr std::uint32_t kMakeHit = 0x0805D948u, kDamage = 0x0805DB08u, kPrisonerSaved = 0x08007BFCu, kNewMission = 0x080125B8u, kMakeActor = 0x080041E0u, kActorReset = 0x080040C0u;
 constexpr std::uint32_t kFreeList = 0x02004890u;
 // A hit's record: its class, 2 for a knife, but the player's own knife has records of classes 2, 3 and 6 by the attack and the card on (0x08017230, as
 // soldier_deaths.cpp goes by), so those are the knife's by where they are: 0x0807F1B0 to 0x0807F2D0, 0x18 bytes each.
@@ -52,7 +52,8 @@ constexpr std::uint32_t kTexts = 0x083CEC50u, kLanguage = 0x0200CCE0u, kEnglish 
 constexpr std::uint32_t kKept = 0x0200F000u;
 constexpr std::uint32_t kScore = kKept, kContinues = kKept + 8u, kCount = kKept + 0x10u, kGenerics = kKept + 0x18u, kWasDead = kKept + 0x1Cu;
 constexpr std::uint32_t kList = kKept + 0x20u, kListLength = 64u;  // u16 each: a number of the game's 100, or 0x100 + one of the generic names.
-constexpr std::uint32_t kCounted = kKept + 0x120u;                  // A byte for each actor: freed and counted.
+constexpr std::uint32_t kCounted = kKept + 0x120u;                  // A byte for each actor: a prisoner freed and counted, or an enemy beaten and counted.
+constexpr std::uint32_t kIsFreed = 1u, kIsBeaten = 2u;
 constexpr std::uint32_t kNamed = kKept + 0x220u;                    // A bit for each of the 100 counted in this mission.
 // The tally: phase, steps in it, counted so far of each, the prisoners' bonus of each, the vehicle's bonus of each, which bonuses are given (kGiven...), and
 // for each one what it rode when the mission was won (kTallyRode), as a ride word: 0 for nothing, or the vehicle's icon << 8 and its life bar << 16. What
@@ -212,7 +213,12 @@ void damage(std::uint32_t) {
     if (msa::shield_stops(attacker, target) || msa::native_guards(target)) return;
     // As 0x0805DB08 takes it from the life, less the part the target says at +0xB7, in percent.
     const int hurts = msa::read16(g_cpu.R[13] + 4u), life = static_cast<std::int16_t>(msa::read16(target + kLife));
+    // One already beaten that still takes hits before it goes, as the blade of the gray tank for 13 steps, gives nothing more: each shot at it counted as a
+    // kill, with its coins (the player's mark of 2026-12-17). Not by the life alone, which is 0 in a common soldier that nobody has hit.
+    const std::uint32_t counted = kCounted + static_cast<std::uint32_t>(msa::actor_number(target));
+    if (life <= 0 && (msa::read8(counted) & kIsBeaten) != 0u) return;
     const bool kills = life - (hurts - hurts * msa::read8(target + kTougher) / 100) <= 0;
+    if (kills) write8(counted, msa::read8(counted) | kIsBeaten);
     const std::uint32_t points = msa::rush_hit(who, target, record, kills, knife ? kPointsKnife : kPointsHit);
     add_points(who, points);
     if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, record %08X class %u\n", msa::read16(kStepCounter), points, who + 1, record, msa::read16(record + kRecordClass));
@@ -224,8 +230,8 @@ void thanked(std::uint32_t) {
     if (!g_on) return;
     const std::uint32_t prisoner = g_cpu.R[0];
     const int number = msa::actor_number(prisoner);
-    if (number < 0 || msa::read8(kCounted + static_cast<std::uint32_t>(number)) != 0u) return;
-    write8(kCounted + static_cast<std::uint32_t>(number), 1u);
+    if (number < 0 || (msa::read8(kCounted + static_cast<std::uint32_t>(number)) & kIsFreed) != 0u) return;
+    write8(kCounted + static_cast<std::uint32_t>(number), kIsFreed);
     const std::uint32_t data = msa::read32(prisoner + kData);
     const int who = msa::second_soldier() != 0u && msa::read8(data + kThankedWho) == 1u ? 1 : 0;
     // One of the game's 100 has its number there, which the game clears later if it was saved before (0x0804FD2A).
@@ -372,6 +378,12 @@ void prisoner_saved(std::uint32_t) {
 void actor_made(std::uint32_t) {
     const int number = msa::actor_number(msa::read32(kFreeList));
     if (number >= 0) write8(kCounted + static_cast<std::uint32_t>(number), 0u);
+}
+
+// Every actor goes through here as it leaves, whatever makes the next one in its place.
+void actor_leaves(std::uint32_t) {
+    const int number = msa::actor_number(g_cpu.R[0]);
+    if (number >= 0 && msa::read8(kCounted + static_cast<std::uint32_t>(number)) != 0u) write8(kCounted + static_cast<std::uint32_t>(number), 0u);
 }
 
 // A boss dies and the mission ends: whoever is alive and riding gets the vehicle's bonus, whoever killed it, as the player asked. This is before the
@@ -1013,6 +1025,7 @@ void install() {
     msa::before(kThanks, thanked);
     msa::before(kPrisonerSaved, prisoner_saved);
     msa::before(kMakeActor, actor_made);
+    msa::before(kActorReset, actor_leaves);
     msa::before(kNewMission, mission_starts);
     msa::before(kEndLettersStep, end_letters);
     msa::before(kMissionCleared, mission_cleared);

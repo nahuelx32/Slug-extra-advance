@@ -14,6 +14,8 @@ of the level, with the feet there, a kind of KINDS, and what is not as usual:
   times=N              how many come in all, one after the other, 0 for no end. 1 if it is not said
   wait=S               how many seconds from one to the next
   id=N after=N         it waits until the one with that id is over
+  fight=N wave=N       it comes in a fight of the part, counted from left to right, with that wave, and the fight waits for it. tools/fights.py lists them.
+                       With times=0 they keep coming until that wave is over, and it waits for none. One that stays where it is (see STAYS) is there from before
   crew=any|soldier|rocket|nobody   who comes out of a Di-Cokka once it is broken, in the uniform of its color
 
   python -I tools/spawns.py
@@ -21,10 +23,14 @@ of the level, with the feet there, a kind of KINDS, and what is not as usual:
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fights
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, "spawns.txt")
 TARGET = os.path.join(ROOT, "build", "spawns.txt")
 MOVES, FLIES, FALLS, ROLLS = 1, 2, 4, 8  # As in spawns.cpp. What rolls cannot come from the sky: the game puts it on the floor under it at once.
+STAYS = 16  # In a fight, where the view does not move: it does not come in, as it does not move or is doing something at its place.
 COLORS = ("green", "yellow", "blue", "red")
 STARTS = ("stand", "lookout", "cover", "chat", "prone")
 FROMS = ("place", "left", "right", "sky")
@@ -41,36 +47,37 @@ def kind(group, name_es, name_en, number, words, flags=MOVES, **more):
 
 
 JAPANESE = [0, 0, 0xFFFF, 0, 0, 0, 0, 0]
-# Each kind's number in the game and the words of its record, as the levels have them most of the time.
+# Each kind's number in the game and the words of its record, as the levels have them most of the time. Their names are the Metal Slug wiki's, the player's
+# wish of 2026-12-17, with what tells two of one apart in brackets, as it does. The editor's list of the game's own (NAMES) takes them from here.
 KINDS = {
-    "soldier": grunt("Soldado con granadas", "Soldier, grenades", 0x0C),
-    "knife": grunt("Soldado con cuchillo", "Soldier, knife", 0x0F, every=45, shots=0),
-    "roller": grunt("Soldado con bombas rodantes", "Soldier, rolling bombs", 0x11),
-    "rocket": grunt("Soldado con cohetes", "Soldier, rockets", 0x10),
-    "miner": grunt("Soldado con minas", "Soldier, mines", 0x0D),
-    "mixed": grunt("Soldado con todo", "Soldier, all of them", 0x13),
-    "rifle": kind("soldiers", "Soldado con rifle", "Rifle soldier", 0x17, [0, 1], colors=True, starts=("stand", "cover")),
-    "mortar": kind("soldiers", "Soldado con mortero", "Mortar soldier", 0x16, [1, 0, 0, 0], 0, colors=True),
-    "bazooka": kind("soldiers", "Soldado con bazuca", "Bazooka soldier", 0x1B, [0, 3, 3], colors=True),
-    "shield": kind("soldiers", "Soldado con escudo", "Shield soldier", 0x2D, [2, 0, 0, 0], colors=True),
-    "parachute": kind("soldiers", "Paracaidista con bazuca", "Bazooka parachutist", 0x29, [1, 3, 0, 0, 0], FALLS, colors=True),
-    "biker": kind("soldiers", "Motociclista", "Biker", 0x40, [0x3C, 0], MOVES | ROLLS),
-    "diver": kind("soldiers", "Buzo (en el agua)", "Diver (in water)", 0x08, [1, 1, 20], 0),
-    "kamikaze": kind("others", "Japonés con bombas", "Japanese soldier, bombs", 0x36, [0, 1, 0, 0, *JAPANESE]),
-    "sword": kind("others", "Japonés con espada", "Japanese soldier, sword", 0x37, [1, 1, 0, 0, *JAPANESE]),
-    "native": kind("others", "Nativo con antorcha", "Native, torch", 0x71, [0, 200, 1, 40, 200]),
-    "axe": kind("others", "Nativo con hacha", "Native, axe", 0x72, [0, 200, 1, 150, 200]),
+    "soldier": grunt("Soldado rebelde (granadas)", "Rebel Soldier (Grenades)", 0x0C),
+    "knife": grunt("Soldado rebelde (cuchillo)", "Rebel Soldier (Knife)", 0x0F, every=45, shots=0),
+    "roller": grunt("Soldado rebelde (bombas)", "Rebel Soldier (Bombs)", 0x11),
+    "rocket": grunt("Soldado rebelde (cohetes)", "Rebel Soldier (Rockets)", 0x10),
+    "miner": grunt("Soldado rebelde (minas)", "Rebel Soldier (Mines)", 0x0D),
+    "mixed": grunt("Soldado rebelde (todo)", "Rebel Soldier (All)", 0x13),
+    "rifle": kind("soldiers", "Soldado rebelde (rifle)", "Rebel Soldier (Rifle)", 0x17, [0, 1], colors=True, starts=("stand", "cover")),
+    "mortar": kind("soldiers", "Soldado rebelde (mortero)", "Rebel Soldier (Mortar)", 0x16, [1, 0, 0, 0], 0, colors=True),
+    "bazooka": kind("soldiers", "Soldado rebelde (bazuca)", "Rebel Soldier (Bazooka)", 0x1B, [0, 3, 3], colors=True),
+    "shield": kind("soldiers", "Soldado rebelde (escudo)", "Rebel Soldier (Shield)", 0x2D, [2, 0, 0, 0], colors=True),
+    "parachute": kind("soldiers", "Soldado rebelde (paracaídas)", "Rebel Soldier (Parachute)", 0x29, [1, 3, 0, 0, 0], FALLS, colors=True),
+    "biker": kind("soldiers", "Motociclista rebelde", "Rebel Biker", 0x40, [0x3C, 0], MOVES | ROLLS),
+    "diver": kind("soldiers", "Soldado rebelde (buzo)", "Rebel Soldier (Diver)", 0x08, [1, 1, 20], 0),
+    "kamikaze": kind("others", "Soldado japonés (bombas)", "Japanese Soldier (Bombs)", 0x36, [0, 1, 0, 0, *JAPANESE]),
+    "sword": kind("others", "Soldado japonés (espada)", "Japanese Soldier (Sword)", 0x37, [1, 1, 0, 0, *JAPANESE]),
+    "native": kind("others", "Nativo (antorcha)", "Native (Torch)", 0x71, [0, 200, 1, 40, 200]),
+    "axe": kind("others", "Nativo (hacha)", "Native (Axe)", 0x72, [0, 200, 1, 150, 200]),
     "bats": kind("others", "Murciélagos", "Bats", 0x33, [0, 1, 1, 0], FLIES),
-    "maggots": kind("others", "Gusanos", "Maggots", 0xC7, [3, 0, 0, 0], 0),
-    "tank": kind("vehicles", "Tanque verde", "Green tank", 0x43, [0, 1, 0], MOVES | ROLLS),
-    "tank2": kind("vehicles", "Tanque verde con mortero", "Green tank, mortar", 0x45, [0, 1, 0], MOVES | ROLLS),
+    "maggots": kind("others", "Poison Maggot", "Poison Maggot", 0xC7, [3, 0, 0, 0], 0),
+    "tank": kind("vehicles", "Girida-O", "Girida-O", 0x43, [0, 1, 0], MOVES | ROLLS),
+    "tank2": kind("vehicles", "Girida-O (mortero)", "Girida-O (Mortar)", 0x45, [0, 1, 0], MOVES | ROLLS),
     "dicokka": kind("vehicles", "Di-Cokka", "Di-Cokka", 0x46, [0, 1, 0], MOVES | ROLLS, colors=True, crew=True),
-    "graytank": kind("vehicles", "Tanque gris con tripulación", "Gray tank with a crew", 0x51, [1, 0, 1, 0, 0], MOVES | ROLLS),
-    "tower": kind("vehicles", "Tanque torre", "Tower tank", 0x4E, [0, 0, 0x80, 0xDC, 0, 0], MOVES | ROLLS),
-    "launcher": kind("vehicles", "Lanzamisiles", "Missile launcher", 0x74, [30, 90, 0, 0], 0),
-    "helicopter": kind("vehicles", "Helicóptero", "Helicopter", 0x55, [0x96, 1, 0x2328, 2, 0, 0], MOVES | FLIES),
-    "bomber": kind("vehicles", "Helicóptero con bombas", "Helicopter with bombs", 0x4D, [0, 1, 0x96, 0, 0, 3, 0, 0], MOVES | FLIES),
-    "plane": kind("vehicles", "Avión", "Plane", 0x3B, [60, 900, 0x100, 60, 150, 1, 3, 0, 0, 0], MOVES | FLIES),
+    "graytank": kind("vehicles", "Melty Honey", "Melty Honey", 0x51, [1, 0, 1, 0, 0], MOVES | ROLLS),
+    "tower": kind("vehicles", "Sarubia", "Sarubia", 0x4E, [0, 0, 0x80, 0xDC, 0, 0], MOVES | ROLLS),
+    "launcher": kind("vehicles", "Rocket Turret", "Rocket Turret", 0x74, [30, 90, 0, 0], 0),
+    "helicopter": kind("vehicles", "Masknell", "Masknell", 0x55, [0x96, 1, 0x2328, 2, 0, 0], MOVES | FLIES),
+    "bomber": kind("vehicles", "R-Shobu", "R-Shobu", 0x4D, [0, 1, 0x96, 0, 0, 3, 0, 0], MOVES | FLIES),
+    "plane": kind("vehicles", "Eaca-B", "Eaca-B", 0x3B, [60, 900, 0x100, 60, 150, 1, 3, 0, 0, 0], MOVES | FLIES),
 }
 
 HEAD = """# Enemies of your own, on top of the game's. The editor, editor.cmd, writes this file, and the game reads it again as it changes.
@@ -109,7 +116,7 @@ def clean(given):
         if value not in allowed:
             raise ValueError(f"{name}={value}")
         place[name] = value
-    for name, usual, most in (("times", 1, 99), ("wait", 2, 600), ("id", 0, 9999), ("after", 0, 9999)):
+    for name, usual, most in (("times", 1, 99), ("wait", 2, 600), ("id", 0, 9999), ("after", 0, 9999), ("fight", 0, 9), ("wave", 1, 99)):
         place[name] = max(0, min(most, int(given.get(name) or 0 if name in given else usual)))
     kind = KINDS[place["kind"]]
     if not kind.get("colors"):
@@ -120,7 +127,27 @@ def clean(given):
         place["from"] = "place"
     if place["start"] not in kind.get("starts", ("stand",)):
         place["start"] = "stand"
+    if place["fight"]:
+        place["after"], place["wave"] = 0, max(1, place["wave"])
+        if stays(place):
+            place["times"], place["from"] = 1, "place"
+    else:
+        place["wave"] = 1
     return place
+
+
+def stays(place):
+    return not KINDS[place["kind"]]["flags"] & (MOVES | FALLS) or place["start"] != "stand"
+
+
+def wave_of(place):
+    """Where its fight's script starts, waits and ends for a place, and the group it waits for, or None if there is no such one."""
+    found = fights.fights_of(fights.level_of(place["mission"], place["part"]))
+    if place["fight"] > len(found) or place["wave"] > len(found[place["fight"] - 1]["waves"]):
+        return None
+    fight = found[place["fight"] - 1]
+    wave = fight["waves"][place["wave"] - 1]
+    return wave["from"], wave["to"], fight["end"], wave["group"]
 
 
 def write(places, path=SOURCE):
@@ -131,12 +158,17 @@ def write(places, path=SOURCE):
         if where != last:
             lines.append(f"\n# {'Dungeon' if where[0] == 5 else f'Mission {where[0] + 1}'}, part {where[1]}\n")
             last = where
-        more = [f"{name}={place[name]}" for name, usual in (("start", "stand"), ("look", "left"), ("color", "green"), ("from", "place"), ("times", 1), ("wait", 2), ("id", 0), ("after", 0), ("crew", "any")) if place[name] != usual]
+        more = [f"{name}={place[name]}" for name, usual in (("start", "stand"), ("look", "left"), ("color", "green"), ("from", "place"), ("times", 1), ("wait", 2), ("id", 0), ("after", 0), ("fight", 0), ("wave", 1), ("crew", "any")) if place[name] != usual]
         lines.append(f"{place['mission']}:{place['part']}  {place['x']:4d} {place['y']:4d}  {place['kind']:10s}  {' '.join(more)}".rstrip() + "\n")
     temporary = path + ".new"
     with open(temporary, "w", encoding="utf-8", newline="\n") as file:
         file.writelines(lines)
     os.replace(temporary, path)
+
+
+def there(place):
+    """Whether its fight and its wave are there, if it is in one."""
+    return not place["fight"] or wave_of(place) is not None
 
 
 def numbers(place, number):
@@ -151,15 +183,17 @@ def numbers(place, number):
     if kind.get("crew"):
         words[0], words[2] = CREWS.index(place["crew"]), color
     start = {"lookout": 1, "cover": 2}.get(place["start"], 0)
-    return " ".join(map(str, [number, place["mission"], place["part"], place["x"], place["y"], kind["type"], kind["flags"], FROMS.index(place["from"]), start, place["times"], place["wait"],
-                              place["after"], right, color, *words]))
+    flags = kind["flags"] | (STAYS if place["fight"] and stays(place) else 0)
+    wave = ["@", *wave_of(place)] if place["fight"] else []
+    return " ".join(map(str, [number, place["mission"], place["part"], place["x"], place["y"], kind["type"], flags, FROMS.index(place["from"]), start, place["times"], place["wait"],
+                              place["after"], right, color, *words, *wave]))
 
 
 def convert(places, path=TARGET):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    text = "# From spawns.txt, by tools/spawns.py: id mission part x y type flags from start times wait after right color and its words.\n"
+    text = "# From spawns.txt, by tools/spawns.py: id mission part x y type flags from start times wait after right color and its words, and if it is in a fight @ and where its wave starts, waits and ends, and its group.\n"
     # One with no id gets a number that none has.
-    text += "".join(numbers(place, place["id"] or 10000 + i) + "\n" for i, place in enumerate(places))
+    text += "".join(numbers(place, place["id"] or 10000 + i) + "\n" for i, place in enumerate(places) if there(place))
     if os.path.exists(path) and open(path, encoding="utf-8").read() == text:
         return
     with open(path + ".new", "w", encoding="utf-8", newline="\n") as file:
@@ -169,6 +203,9 @@ def convert(places, path=TARGET):
 
 def main():
     places, wrong = read()
+    for place in places:
+        if not there(place):
+            wrong.append(f"{place['mission']}:{place['part']} has no fight {place['fight']} with a wave {place['wave']}: the {place['kind']} at {place['x']}")
     for problem in wrong:
         print(f"spawns: {problem}, left out")
     convert(places)

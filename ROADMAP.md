@@ -281,6 +281,7 @@ The player's idea of 2026-12-17, for later: now that the soldiers are more compl
 The player's idea of 2026-12-17, as Mario Maker. Done the same day: `editor.cmd`, see "The editor" in `CLAUDE.md`. It has 28 enemies, to add to the game's own, which it shows and does not touch, as the player asked. Left, when wanted:
 
 - Items, prisoners, crates and vehicles to ride. Items need `test_rooms.cpp`'s `drop_item`, and the tied prisoners came out right in the test room (types 0x5C to 0x5E).
+- A wave of the player's own after a fight's last one, or a fight where the game has none. Theirs can come with the waves there are, since 2026-12-18.
 - Moving or taking out the game's own ones, by the copy of the ROM in memory. Those that a fight waits for count in a group (see "How fights end" in `CLAUDE.md`), so the editor has to say which.
 - New moves, variants and enemy vehicles are code each, and then one more line in `KINDS` of `tools/spawns.py`. The first new one is the Di-Cokka, of the same day (`CLAUDE.md`, "The Di-Cokka").
 

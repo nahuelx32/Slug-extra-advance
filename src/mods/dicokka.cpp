@@ -33,7 +33,7 @@ constexpr std::uint32_t kTankType = 0x46u, kCrewType = 0x0Bu, kShellType = 0xBBu
 // hits, and how its shell blows up.
 constexpr std::uint32_t kDrives = 0x0804C884u, kStands = 0x0804C820u, kTankStepEnds = 0x0804B7D0u, kStopsDead = 0x080074F8u, kShellEnds = 0x0804C308u;
 constexpr std::uint32_t kAnimates = 0x0801162Cu, kAnimation = 0x080115BCu, kMovesInAir = 0x0800FB98u, kTakesHits = 0x0805E654u, kAttacks = 0x0805E018u, kNew = 0x080041E0u, kPlaced = 0x0800750Cu,
-                        kPalette = 0x08003DBCu, kRemove = 0x08004334u, kLeavesGroup = 0x0802E620u, kPushes = 0x0805EA74u, kSong = 0x08071FA8u, kSongStops = 0x08072074u;
+                        kPalette = 0x08003DBCu, kRemove = 0x08004334u, kLeavesGroup = 0x0802E620u, kSameGroup = 0x0802E5ECu, kPushes = 0x0805EA74u, kSong = 0x08071FA8u, kSongStops = 0x08072074u;
 constexpr std::uint32_t kExplosion = 0x0802C679u, kBigExplosion = 0x0802C6D1u, kPastTheBox = 2u;
 constexpr std::uint32_t kEngine = 0x4Eu, kCannonSound = 0x4Bu, kRocketSound = 0x4Au, kWreckSound = 0x7Fu, kUniforms = 0x006u, kBlink = 0x039u;
 
@@ -278,7 +278,6 @@ void breaks(std::uint32_t tank) {
     msa::write32(tank + kState, kTank | 1u);
     write8(tank + kFlash, 0xFFu);
     guest_call(kSongStops, kEngine);
-    guest_call(kLeavesGroup, tank);
     guest_call(kPushes, tank, 0u);
     guest_call(kStopsDead, tank);
     msa::write32(tank + kBox, 0u);
@@ -287,6 +286,7 @@ void breaks(std::uint32_t tank) {
     if (msa::read8(data_of(tank) + kDataCrew) == kAny) write8(data_of(tank) + kDataCrew, (msa::sheet_chance(tank) & 1u) != 0u ? kWithRocket : kWithNothing);
     guest_call(kSong, kWreckSound);
     explosion(tank, kBigExplosion, -10, 0);
+    if (msa::read8(data_of(tank) + kDataCrew) == kNobody) guest_call(kLeavesGroup, tank);  // Or else a fight waits for who comes out too: see leaps.
     does(tank, kWreck);
 }
 
@@ -302,7 +302,8 @@ void wreck(std::uint32_t tank) {
     const std::uint32_t crew = msa::read8(data_of(tank) + kDataCrew);
     const int step = static_cast<int>(get(tank, kStep));
     set(tank, kStep, static_cast<std::uint32_t>(step) + 1u);
-    if (std::abs(from_the_middle(tank)) > kFarX) return msa::write32(tank + kState, kBeaten);
+    if (std::abs(from_the_middle(tank)) > kFarX) return guest_call(kLeavesGroup, tank), msa::write32(tank + kState, kBeaten);
+    if (get(tank, kCrewGone) != 0u) guest_call(kLeavesGroup, tank);
     if (get(tank, kDoes) == kBlows) return blows(tank, step);
     if (crew == kNobody) {
         if (step >= kWreckAlone) does(tank, kBlows);
@@ -434,6 +435,7 @@ void leaps(std::uint32_t man, std::uint32_t tank, bool away) {
     if (made != 0u) {
         const std::uint32_t words[] = {0u, 0u, 45u, 900u, 0u, get(man, kColor), 0u};  // The fifth: in the air. With any other he is put on the floor under him.
         for (std::uint32_t i = 0u; i < std::size(words); ++i) set(made, i * 2u, words[i]);
+        guest_call(kSameGroup, tank, made);
         set(made, kLeapMark, kLeaps + (way > 0 ? kLeapsRight : 0u) + (away ? kLeapsAway : 0u));
     }
     set(tank, kCrewGone, std::max(1u, get(tank, kStep)));

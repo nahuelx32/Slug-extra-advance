@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "editor")]
 import dbg
+import fights
 import levels
 import pictures
 import spawns
@@ -30,28 +31,32 @@ BUILD = os.path.join(ROOT, "build")
 KEPT = os.path.join(BUILD, "editor")  # What is made once: the levels' pictures, and the state that a test starts from.
 GAME = os.path.join(BUILD, "MetalSlugAdvanceRecomp.exe")
 PORT = 8765
-SCRIPTS_END = 0x083E1000
 
 # The game's own things, by their type: which are enemies, and what they are called. What is not here is shown as a small mark with its number.
 ENEMY, PERSON, ITEM, WAY, LOCK = "enemy", "person", "item", "way", "lock"
+
+
+def who(name, es="", en=""):
+    """An enemy that spawns.py has, called the same, with more in brackets if it is another of its type."""
+    kind = spawns.KINDS[name]
+    return ENEMY, f"{kind['es']}{es}", f"{kind['en']}{en}"
+
+
+def rebel(es, en):
+    return ENEMY, f"Soldado rebelde ({es})", f"Rebel Soldier ({en})"
+
+
 NAMES = {
-    0x06: (ITEM, "Avión para vos", "Plane to ride"), 0x08: (ENEMY, "Buzo", "Diver"), 0x09: (ENEMY, "Soldado flotando", "Soldier on a tube"), 0x0A: (ENEMY, "Soldado flotando", "Soldier on a tube"),
-    0x0B: (ENEMY, "Soldado", "Soldier"), 0x0C: (ENEMY, "Soldado con granadas", "Soldier, grenades"), 0x0D: (ENEMY, "Soldado con minas", "Soldier, mines"),
-    0x0E: (ENEMY, "Soldado con granadas y minas", "Soldier, grenades and mines"), 0x0F: (ENEMY, "Soldado con cuchillo", "Soldier, knife"),
-    0x10: (ENEMY, "Soldado con cohetes", "Soldier, rockets"), 0x11: (ENEMY, "Soldado con bombas rodantes", "Soldier, rolling bombs"),
-    0x12: (ENEMY, "Soldado con cohetes y bombas", "Soldier, rockets and bombs"), 0x13: (ENEMY, "Soldado con todo", "Soldier, all of them"),
-    0x16: (ENEMY, "Soldado con mortero", "Mortar soldier"), **{kind: (ENEMY, "Soldado con rifle", "Rifle soldier") for kind in (0x17, 0x18, 0x19)},
-    **{kind: (ENEMY, "Soldado con bazuca", "Bazooka soldier") for kind in range(0x1A, 0x2C)}, 0x29: (ENEMY, "Paracaidista con bazuca", "Bazooka parachutist"),
-    0x2C: (ENEMY, "Soldado con bazuca en una ventana", "Bazooka soldier at a window"), **{kind: (ENEMY, "Soldado con escudo", "Shield soldier") for kind in range(0x2D, 0x32)},
-    **{kind: (ENEMY, "Murciélagos", "Bats") for kind in (0x32, 0x33, 0x34, 0x35, 0xD2)},
-    0x36: (ENEMY, "Japonés con bombas", "Japanese soldier, bombs"), 0x37: (ENEMY, "Japonés con espada", "Japanese soldier, sword"),
-    0x38: (ENEMY, "Japonés con bombas", "Japanese soldier, bombs"), 0x39: (ENEMY, "Japonés con espada", "Japanese soldier, sword"), 0x3A: (ENEMY, "Japonés", "Japanese soldier"),
-    0x3B: (ENEMY, "Avión", "Plane"), 0x3C: (ENEMY, "Avión que bombardea", "Plane, bombs"), **{kind: (ENEMY, "Motociclista", "Biker") for kind in range(0x3D, 0x42)},
-    0x43: (ENEMY, "Tanque verde", "Green tank"), 0x44: (ENEMY, "Tanque verde", "Green tank"), 0x45: (ENEMY, "Tanque verde con mortero", "Green tank, mortar"),
-    0x4D: (ENEMY, "Helicóptero con bombas", "Helicopter with bombs"), 0x4E: (ENEMY, "Tanque torre", "Tower tank"), 0x4F: (ENEMY, "Tanque gris con tripulación", "Gray tank with a crew"),
-    0x51: (ENEMY, "Tanque gris con tripulación", "Gray tank with a crew"), 0x55: (ENEMY, "Helicóptero", "Helicopter"),
-    0x71: (ENEMY, "Nativo con antorcha", "Native, torch"), 0x72: (ENEMY, "Nativo con hacha", "Native, axe"), 0x73: (ENEMY, "Nativo", "Native"), 0x74: (ENEMY, "Lanzamisiles", "Missile launcher"),
-    0xC6: (ENEMY, "Gusanos", "Maggots"), 0xC7: (ENEMY, "Gusanos", "Maggots"),
+    0x06: (ITEM, "Avión para vos", "Plane to ride"), 0x08: who("diver"), **{kind: rebel("bazuca, flotando", "Bazooka, Floating") for kind in (0x09, 0x0A)},
+    0x0B: (ENEMY, "Soldado rebelde", "Rebel Soldier"), 0x0C: who("soldier"), 0x0D: who("miner"), 0x0E: rebel("granadas y minas", "Grenades and Mines"), 0x0F: who("knife"),
+    0x10: who("rocket"), 0x11: who("roller"), 0x12: rebel("cohetes y bombas", "Rockets and Bombs"), 0x13: who("mixed"),
+    0x16: who("mortar"), **{kind: who("rifle") for kind in (0x17, 0x18, 0x19)},
+    **{kind: who("bazooka") for kind in range(0x1A, 0x2C)}, 0x29: who("parachute"), 0x2C: rebel("bazuca, en una ventana", "Bazooka, at a window"), **{kind: who("shield") for kind in range(0x2D, 0x32)},
+    **{kind: who("bats") for kind in (0x32, 0x33, 0x34, 0x35, 0xD2)},
+    **{kind: who("kamikaze") for kind in (0x36, 0x38)}, **{kind: who("sword") for kind in (0x37, 0x39)}, 0x3A: (ENEMY, "Soldado japonés", "Japanese Soldier"),
+    0x3B: who("plane"), 0x3C: who("plane", " (bombas)", " (Bombs)"), **{kind: who("biker") for kind in range(0x3D, 0x42)},
+    0x43: who("tank"), 0x44: who("tank"), 0x45: who("tank2"), 0x4D: who("bomber"), 0x4E: who("tower"), 0x4F: who("graytank"), 0x51: who("graytank"), 0x55: who("helicopter"),
+    0x71: who("native"), 0x72: who("axe"), 0x73: (ENEMY, "Nativo", "Native"), 0x74: who("launcher"), 0xC6: who("maggots"), 0xC7: who("maggots"),
     0x5C: (PERSON, "Prisionero", "Prisoner"), 0x5D: (PERSON, "Prisionero colgado", "Prisoner, hanging"), 0x5E: (PERSON, "Prisionero en un poste", "Prisoner at a post"),
     0x64: (PERSON, "Prisionero", "Prisoner"), 0x66: (PERSON, "Prisionero en una jaula", "Caged prisoner"), 0xBF: (PERSON, "Prisionero recluta", "Prisoner, a rookie"),
     0xC0: (PERSON, "Recluta colgado", "Rookie, hanging"), 0xC1: (PERSON, "Recluta en un poste", "Rookie at a post"), 0x60: (PERSON, "Prisionero", "Prisoner"),
@@ -63,60 +68,28 @@ NAMES = {
 # ----- What the ROM says of a level.
 
 def level_of(mission, part):
-    return levels.level_of_part(mission, part)
-
-
-def script_of(level):
-    return levels.u32(levels.LEVELS + level * 0x24 + 8)
-
-
-def records(level):
-    """What a level's script asks for: (address, group, type, x, y, its words). By going over all the bytes, as following its sections misses some."""
-    starts = sorted({script_of(other) for other in range(102)} | {SCRIPTS_END})
-    at = script_of(level)
-    if not 0x083D0000 <= at < SCRIPTS_END:
-        return []
-    end, found = next(start for start in starts if start > at), []
-    while at < end - 10:
-        length = levels.u8(at + 1)
-        if levels.u8(at) == 8 and 0x0C <= length <= 0x40 and levels.u16(at + 8) in range(1, 0xE0) and -64 <= levels.s16(at + 4) < 3100 and -64 <= levels.s16(at + 6) < 2100:
-            found.append((at, levels.u8(at + 2), levels.u16(at + 8), levels.s16(at + 4), levels.s16(at + 6), [levels.u16(at + 10 + 2 * k) for k in range((length - 10) // 2)]))
-            at += length
-        else:
-            at += 1
-    return found
-
-
-def fight_of(level, words):
-    """The spawns of a fight, by their address, with which wave each one is: a wave ends where the script waits for a group to be gone."""
-    at, wave, found = script_of(level) + words[4], 1, {}
-    for _ in range(400):
-        opcode, length = levels.u8(at), levels.u8(at + 1)
-        if opcode >= 0x80 or length == 0:
-            break
-        if opcode == 8:
-            found[at] = wave
-        elif opcode == 5 and found:
-            wave = max(found.values()) + 1
-        at += length
-    return found
+    return fights.level_of(mission, part)
 
 
 def originals(level):
     """Everything the game puts in a level, for the page."""
-    listed, waves, found = records(level), {}, []
-    for at, _, kind, _, _, words in listed:
-        if kind == 0x6B and len(words) >= 5:
-            waves.update(fight_of(level, words))
+    listed, waves, found = fights.records(level), {}, []
+    locks = {fight["at"]: (number, fight) for number, fight in enumerate(fights.fights_of(level, listed), 1)}
+    for number, fight in locks.values():
+        for which, wave in enumerate(fight["waves"], 1):
+            waves.update({at: (number, which) for at in wave["who"]})
+        waves.update({at: (number, 0) for at in fight["prize"]})  # What it leaves at its end.
     for at, group, kind, x, y, words in listed:
         what, es, en = NAMES.get(kind, ("thing", f"Cosa del nivel {kind:02X}", f"Thing {kind:02X}"))
-        one = {"type": kind, "x": x, "y": y, "what": what, "es": es, "en": en, "wave": waves.get(at, 0)}
+        one = {"type": kind, "x": x, "y": y, "what": what, "es": es, "en": en}
+        if at in waves:
+            one["fight"], one["wave"] = waves[at]
         if 0x0B <= kind <= 0x15 and len(words) > 5:
             one["color"] = words[5] & 3
         if kind == 0x69 and words:
             one["item"] = words[0]
-        if kind == 0x6B and len(words) >= 4:
-            one["box"] = [words[0], words[1], 240 + words[2], 160 + words[3]]
+        if at in locks:
+            one["fight"], one["box"], one["waves"] = locks[at][0], locks[at][1]["box"], len(locks[at][1]["waves"])
         found.append(one)
     return found
 
@@ -169,7 +142,7 @@ _drawing = threading.Lock()
 
 
 def stamp():
-    places = [os.path.join(ROOT, "palettes.txt"), os.path.join(BUILD, "scenery"), os.path.join(HERE, "editor", "pictures.py"), os.path.join(HERE, "editor.py")]
+    places = [os.path.join(ROOT, "palettes.txt"), os.path.join(BUILD, "scenery"), os.path.join(HERE, "editor", "pictures.py"), os.path.join(HERE, "editor.py"), os.path.join(HERE, "spawns.py"), os.path.join(HERE, "fights.py")]
     return "-".join(str(int(os.path.getmtime(place))) for place in places if os.path.exists(place))
 
 
@@ -361,7 +334,7 @@ class Game:
             self.session.request({"cmd": "savestate_load", "path": self.STATE.replace("\\", "/")})
             flags = struct.unpack("<H", self.read(self.CHEATS, 2))[0]
             self.write(self.CHEATS, struct.pack("<H", flags | 0x80 if invincible else flags & ~0x80))
-            self.write(self.ASKED + 4, struct.pack("<BBHii", mission, part, 0, x, y))
+            self.write(self.ASKED + 4, struct.pack("<BBBBii", mission, part, *fights.done_before(level_of(mission, part), x, y), x, y))
             self.write(self.ASKED, b"EDGO")
             bring_to_front(self.process)
             self.doing = ""

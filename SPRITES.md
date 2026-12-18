@@ -52,6 +52,33 @@ These are the player's words, or were proposed and played. They hold unless the 
   What an enemy does, or smoke and the like that the GBA lacks, asks `msa::arcade_enemies()`, which is `Arcade enemies`. One rule for each of those two,
   as the modes' screen is full at 13: one more needs it to scroll.
 
+## What each one is called
+
+The Metal Slug wiki's names, the player's wish of 2026-12-17, so that both sides mean the same one. The editor has them too, from `KINDS` in
+`tools/spawns.py`. What tells two of one apart goes in brackets, as the wiki does: Rebel Soldier (Rifle), in Spanish `Soldado rebelde (rifle)`.
+
+| Name | Types | What it was called here before |
+|---|---|---|
+| Rebel Soldier | 0x08 to 0x31 | Soldiers, by what they carry; 0x09 and 0x0A are Rebel Soldier (Bazooka, Floating) |
+| Rebel Biker | 0x3D to 0x41 | Soldier on a motorbike |
+| Japanese Soldier | 0x36 to 0x3A | The same |
+| Native, Bat | 0x71 to 0x73, 0x32 to 0x35 and 0xD2 | Warriors with feathers, bats |
+| Poison Maggot | 0xC6, 0xC7 | Maggots |
+| Girida-O | 0x42 to 0x4C | Green tank; 0x45 has a mortar |
+| Di-Cokka | 0x46, when marked | The same |
+| Melty Honey | 0x4F, 0x51 | Gray tank with a blade, a cannon and its crew |
+| Sarubia | 0x4E | Tower tank, the tall one |
+| Rocket Turret | 0x74 | Missile launcher |
+| R-Shobu | 0x4D | Helicopter with bombs |
+| Masknell | 0x55 | Small helicopter |
+| Eaca-B | 0x3B, 0x3C | Blue plane |
+| Balor | 0xC9 | What hangs in Mission 2's swamp |
+| Allen Jr. | 0x75 | Allen |
+| Formor, Emain Macha, Kaladgolg, Keesi III, Cabracan | 0x76 to 0x7A | The bosses of Missions 1 to 5: the tank, the two tanks, the train, the plane and the final one |
+
+By their pictures beside the player's, from the wiki, but for two that are not alone in them: the Masknell, which is a Little Bird as this one, and the
+Eaca-B, the blue one of the pair it makes with the Flying Tara. Those two are from what a search says of the wiki's pages, as it does not let a program read them.
+
 ## Done
 
 | Enemy | Types | Sheet | Code and tool | Feature |
@@ -84,18 +111,18 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 |---|---|---|---|---|
 | 0B | Plain soldier (types 0B to 15): coming out of a door, frames 00 to 05, only of this game. In the ROM and not seen in play: out of somewhere (92 to 96), from behind (28 to 37, 79 to 7F) and pointing (4C to 4F) | 4, and 30 or so | 006 to 009 | Mission 5 parts 13 and 21 |
 | 2C | Bazooka soldier at a window: frames 00 to 1B of 1A, only of this game (the player's word, 2026-12-17). Only his death is done | 28 | 00A | Missions 4, 5 |
-| 42 | Green tank | 24 | 017 | Missions 1, 2, 4, 5 |
-| 4F | Gray tank with a cannon, and its crew | 60 | 01A | Missions 2, 4, 5, Dungeon |
-| 4E | Tall tank with a cannon | 55 | 018 | Missions 1 to 5 |
-| 4D | Helicopter with bombs | 29 | 01D | Missions 1, 2 |
-| 55 | Small helicopter | 40 | 01C | Missions 1, 2, 4, 5 |
-| 3B | Plane | 21 | 01E | Mission 5 |
-| 74 | Missile launcher | 4 | 022 | Missions 4, 5, Dungeon |
-| C6 | Maggots and their gas | 66 | 1AA | Mission 3, Dungeon |
+| 42 | Girida-O, the green tank | 24 | 017 | Missions 1, 2, 4, 5 |
+| 4F | Melty Honey, the gray tank with a cannon, and its crew | 60 | 01A | Missions 2, 4, 5, Dungeon |
+| 4E | Sarubia, the tall tank with a cannon | 55 | 018 | Missions 1 to 5 |
+| 4D | R-Shobu, the helicopter with bombs | 29 | 01D | Missions 1, 2 |
+| 55 | Masknell, the small helicopter | 40 | 01C | Missions 1, 2, 4, 5 |
+| 3B | Eaca-B, the plane | 21 | 01E | Mission 5 |
+| 74 | Rocket Turret, the missile launcher | 4 | 022 | Missions 4, 5, Dungeon |
+| C6 | Poison Maggots and their gas | 66 | 1AA | Mission 3, Dungeon |
 | CE | Gas out of the ground | 22 | 1B8 | Mission 3 |
-| C9 | What hangs in Mission 2's swamp | 52 | 1AC | Mission 2 part 1 |
+| C9 | Balor, what hangs in Mission 2's swamp | 52 | 1AC | Mission 2 part 1 |
 | CB | Cannon's shots | 7 | 1B3 | Mission 2 part 0 |
-| 75 | Allen | 107 | 025 | Mission 5 part 15 |
+| 75 | Allen Jr. | 107 | 025 | Mission 5 part 15 |
 | 76 to 7A | The bosses of Missions 1 to 5. The last three are also layers of the map | 69, 50, 83, 68, 127 | 13D, 141, 143, 148, 14B | Each one's |
 | 5C, 66 | Prisoners, the old ones and the recruits | 95, 80 | 139, 1A9 | Everywhere |
 
