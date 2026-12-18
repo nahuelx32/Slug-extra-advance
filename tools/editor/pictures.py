@@ -36,7 +36,7 @@ SHOWN = {
     **{kind: ("bikers.bin", "wheelie") for kind in range(0x3D, 0x42)},
     0x08: ("divers.bin", "wait"), 0x09: ("floaters.bin", 0), 0x0A: ("floaters.bin", 0),
     0x71: ("natives.bin", 0), 0x72: ("natives.bin", 6), 0x73: ("natives.bin", 0x10),
-    0x46: ("dicokka.bin", "drive"), 0x4E: (None, 0), 0x4F: (None, 0), 0x51: (None, 0), 0x74: (None, [[0]]),
+    0x46: ("dicokka.bin", "drive"), 0x4E: ("sarubia.bin", "idle"), 0x4F: (None, 0), 0x51: (None, 0), 0x74: (None, [[0]]),
     0x5C: (None, 0), 0x5D: (None, 2), 0x5E: (None, 4), 0x64: (None, 0), 0xBF: (None, 0), 0xC0: (None, 2), 0xC1: (None, 3), 0x66: (None, 4),
 }
 
@@ -179,10 +179,19 @@ def masknell(kind):
     return [(1, *art.picture(cel, own_colors(0x01C))) for cel in art.sets["fly"][:6]]
 
 
+def eacab(kind):
+    """Level, with its missile and its propeller going round, from the player's sheet."""
+    art = sheet("eacab.bin")
+    if art is None:
+        return vehicle([[0, 5], [8, 5], [9, 5]], 1)(kind)
+    colors = own_colors(0x01E)
+    return [(1, *joined([art.picture(cel, colors), art.picture(art.sets["armed"][4], colors)])) for cel in art.sets["prop"]]
+
+
 VEHICLES = {
     **{kind: vehicle([[0x0B, 0]]) for kind in (0x43, 0x44)}, 0x45: vehicle([[0x0D, 0]]),
     0x4D: rshobu, 0x55: masknell,
-    0x3B: vehicle([[0, 5], [8, 5], [9, 5]], 1), 0x3C: vehicle([[0, 5], [8, 5], [9, 5]], 1),
+    0x3B: eacab, 0x3C: eacab,
     0xC7: vehicle([[0x34], [0x35], [0x36], [0x37]], 6), 0xC6: vehicle([[5], [6], [7], [8]], 4),
 }
 

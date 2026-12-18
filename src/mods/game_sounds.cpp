@@ -1,7 +1,16 @@
-// Sounds of the player's own, brought from the arcade: sonidos/*.wav, which tools/sounds.py turns into build/sounds.bin at 65536 Hz, mono. The
-// framework mixes them into the game's sound (gbarecomp/src/gba/mod_audio.h), up to 8 at once, in emulated time, so they go with the picture
-// and stop with fast forward as the game's own do. Other features play them by their file's name, with msa::play_sound. [sound] arcade_volume
-// in settings.ini, in percent, from 0 to 200, 100 as they come. MSA_SOUND_LOG=1 writes each one asked for to the log, with the step, for tests.
+// The arcade's sounds, the player's files: build/sounds.bin, which tools/sounds.py makes from sonidos/ as sounds.ini says. The framework mixes them into the
+// game's sound (gbarecomp/src/gba/mod_audio.h, patches/0026-more-mod-sounds.patch), in emulated time, so they go with the picture and stop with fast forward
+// as the game's own do. See CLAUDE.md, "The arcade's sounds".
+//
+// What this port plays by itself, by the names of [events], with msa::play_sound: the coins, the count at the end of a mission, the continue's numbers.
+//
+// And with the feature arcade_sounds, live, the game's own: each of its effects starts through 0x08071FA8(song), from an animation's command 05 or from code.
+// For a song that has a file, the file plays and the song does not start, so it takes no voice of the engine's either. One whose file goes round, as the laser's
+// or a tank's about to blow up, is left to the game, which says when it starts, stops and waits in the pause: the song goes on with no sound (volumes.cpp) and the
+// file follows it. The soldiers' screams, the helicopters, the knife on metal and the rest of what the GBA has no sound for go with it too.
+//
+// [sound] arcade_volume in settings.ini, in percent, from 0 to 200, on top of the options' effects volume. MSA_SOUND_LOG=1 writes each sound asked for to the log,
+// with the game's song, the type and state of who makes it, and what plays.
 #include "mods.h"
 
 #include <algorithm>
@@ -17,70 +26,320 @@
 
 namespace {
 
-std::map<std::string, GBAModAudioClip> g_clips;
-int g_volume = 100;
-// All of these against the game's own: they sounded about 30% louder to the player (2026-12-15).
+constexpr std::uint32_t kStartSong = 0x08071FA8u, kAfterAnimationSound = 0x08011A6Bu, kRunning = 0x02000630u;
+constexpr std::uint32_t kSongTable = 0x080A3798u, kSongs = 151u, kFirstEffect = 30u, kGunsPlayer = 2u;
+constexpr std::uint32_t kPlayer = 0x020048A0u, kType = 4u, kState = 8u, kBody = 0xA4u, kDead = 0xBCu, kIsDead = 0x80u;
+constexpr std::uint32_t kBodyX = 0x16u, kBodyY = 0x1Au, kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu, kSteps = 0x03002B00u, kStepDrawn = 0x080028E4u;
+constexpr std::uint32_t kAnyType = 0xFFFFu;
+
+// The knife's two blows, after their test: r4 is what the one they hit is made of, 2 metal, and the block goes on with the sound it makes on flesh.
+constexpr std::uint32_t kKnifeHits[] = {0x0801662Cu, 0x08016680u};
+constexpr std::uint32_t kMetal = 2u, kKnifeSongs[] = {34u, 36u};
+// Whom a blow or a bullet has just hit, and a soldier's shield, which the game has as made of the same as him.
+constexpr std::uint32_t kLastHit = 0x03004990u, kShieldFirst = 0x080462D4u, kShieldEnd = 0x08046620u;
+// What starts the explosion of the tank's shell, with the grenade's sound, and the first state of the R-Shobu's bomb.
+constexpr std::uint32_t kShellBlows = 0x0801EAACu, kBombStarts = 0x08036980u;
+constexpr std::uint32_t kGrenadeSong = 54u;
+// The helicopters as they fly: their states, not as they fall, nor their parts', which have their type.
+struct Flier {
+    std::uint32_t type, first, end;
+};
+constexpr Flier kHelicopters[] = {{0x4Du, 0x080355B4u, 0x08035CF8u}, {0x59u, 0x080355B4u, 0x08035CF8u}, {0x5Au, 0x080355B4u, 0x08035CF8u}, {0x5Bu, 0x080355B4u, 0x08035CF8u},
+                                  {0x55u, 0x08039DA4u, 0x0803AEFCu}, {0x56u, 0x08039DA4u, 0x0803AEFCu}, {0x57u, 0x08039DA4u, 0x0803AEFCu}, {0x58u, 0x0803C440u, 0x0803C488u}};
+// All of these against the game's own: they sounded about 30% louder to the player (2026-12-15). tools/sounds.py counts on it.
 constexpr int kAgainstTheGame = 77;
+// A song asked for again before that is the same burst and is heard once: the fragments of a missile ask every 4. The Masknell's three shots, 6 apart, are three, and
+// one that comes that soon cuts the one before.
+constexpr unsigned kBurstFrames = 5u, kCutsFrames = 12u;
+constexpr std::uint32_t kCutFrames = 256u, kEndFrames = 5000u;  // Of fading, at 65536 Hz: one sound cut by itself, and one that goes round as it ends.
+
+struct Clip {
+    GBAModAudioClip sound = GBA_MOD_AUDIO_CLIP_INVALID;
+    int loops_from = -1;
+    std::string name;
+};
+struct Use {
+    std::size_t clip;
+    int gain;  // In thousandths.
+};
+struct Rule {
+    std::uint32_t song, first, last;
+    std::vector<Use> uses;
+};
+std::vector<Clip> g_clips;
+std::vector<Rule> g_rules;
+std::map<std::string, std::vector<Use>> g_events;
+std::map<std::string, unsigned> g_held;
+std::vector<std::uint32_t> g_followed;
+
+bool g_on = true, g_log = false;
+int g_volume = 100;
 unsigned g_volume_version = ~0u;
-unsigned g_frames = 0u;  // For the log.
+unsigned g_frames = 0u;
+unsigned g_asked[kSongs] = {};
+bool g_shell_blows = false;
+unsigned g_knife_on_metal = ~0u;
+std::uint32_t g_last_step = 0xFFFFFFFFu, g_chance = 0x2545F491u;
 
-void frame(const gbarecomp::ExtendedViewFrameInfo&) { ++g_frames; }
-
-void install() {
-    std::ifstream file(msa::next_to_exe("sounds.bin"), std::ios::binary);
-    char magic[4] = {};
-    std::uint32_t count = 0;
-    if (!file.read(magic, 4) || std::memcmp(magic, "MSAS", 4) != 0 || !file.read(reinterpret_cast<char*>(&count), 4)) return;
-    for (std::uint32_t i = 0; i < count; ++i) {
-        char name[33] = {};
-        std::uint32_t samples = 0;
-        if (!file.read(name, 32) || !file.read(reinterpret_cast<char*>(&samples), 4)) break;
-        std::vector<std::int16_t> pcm(samples);
-        if (!file.read(reinterpret_cast<char*>(pcm.data()), static_cast<std::streamsize>(samples) * 2)) break;
-        const GBAModAudioClip clip = gba_mod_audio_register_pcm_s16_mono(pcm.data(), samples, GBA_MOD_AUDIO_SAMPLE_RATE);
-        if (clip == GBA_MOD_AUDIO_CLIP_INVALID) {
-            std::fprintf(stderr, "[msa] game_sounds: no room for %s\n", name);
-            continue;
-        }
-        gba_mod_audio_set_enabled(clip, 1);
-        g_clips[name] = clip;
-    }
-    std::fprintf(stderr, "[msa] game_sounds: %zu sounds\n", g_clips.size());
+std::uint32_t chance() {
+    g_chance ^= g_chance << 13;
+    g_chance ^= g_chance >> 17;
+    g_chance ^= g_chance << 5;
+    return g_chance;
 }
 
-int volume() {
+int percent(const Use& use) {
     if (g_volume_version != msa::settings_version()) {
         g_volume_version = msa::settings_version();
         const std::string value = msa::setting("sound.arcade_volume");
         g_volume = value.empty() ? 100 : std::max(0, std::min(200, std::atoi(value.c_str())));
     }
-    return g_volume;
+    return static_cast<int>((static_cast<long long>(g_volume) * msa::effects_volume() * use.gain * kAgainstTheGame / 1000 + 5000) / 10000);
+}
+
+void play(const Use& use, bool cut) {
+    const Clip& clip = g_clips[use.clip];
+    if (cut) gba_mod_audio_release(clip.sound, kCutFrames);
+    if (clip.loops_from >= 0) gba_mod_audio_play_looped(clip.sound, percent(use), static_cast<std::uint32_t>(clip.loops_from));
+    else gba_mod_audio_play(clip.sound, percent(use), 0);
+}
+
+const Use& one_of(const std::vector<Use>& uses) {
+    return uses[uses.size() == 1u ? 0u : chance() % uses.size()];
+}
+
+const std::vector<Use>* event(const char* name) {
+    const auto found = g_events.find(name);
+    return found == g_events.end() || found->second.empty() ? nullptr : &found->second;
+}
+
+// ----- The game's own sounds.
+
+const Rule* rule_for(std::uint32_t song, std::uint32_t type) {
+    for (const Rule& rule : g_rules) {  // Those for some types come first.
+        if (rule.song == song && type >= rule.first && type <= rule.last && !rule.uses.empty()) return &rule;
+    }
+    return nullptr;
+}
+
+bool follows(const Rule& rule) {
+    return g_clips[rule.uses.front().clip].loops_from >= 0;
+}
+
+bool song_asked(std::uint32_t, ArmCpuState* cpu) {
+    const std::uint32_t song = cpu->R[0] & 0xFFFFu;
+    if (song < kFirstEffect || song >= kSongs) return false;
+    const std::uint32_t actor = cpu->R[14] == kAfterAnimationSound ? cpu->R[8] : msa::read32(kRunning);
+    const bool made = actor == kPlayer || msa::actor_number(actor) >= 0;
+    const std::uint32_t type = made ? msa::read16(actor + kType) : kAnyType;
+    if (g_on && (song == kKnifeSongs[0] || song == kKnifeSongs[1]) && g_knife_on_metal == g_frames) {  // It has had its sound.
+        msa::guest_return(cpu);
+        return true;
+    }
+    const bool shell = g_shell_blows && song == kGrenadeSong;
+    g_shell_blows = false;
+    const Rule* rule = g_on ? rule_for(song, type) : nullptr;
+    const std::vector<Use>* uses = rule != nullptr && !follows(*rule) ? &rule->uses : nullptr;
+    if (shell && g_on && event("cannon") != nullptr) uses = event("cannon");
+    const Use* use = uses != nullptr ? &one_of(*uses) : nullptr;
+    if (g_log)
+        std::fprintf(stderr, "[sound] frame %u step %u song %u type %02X state %08X: %s\n", g_frames, msa::read16(kSteps), song, type, made ? msa::read32(actor + kState) : 0u,
+                     use != nullptr ? g_clips[use->clip].name.c_str() : rule != nullptr ? "its file goes round" : "the game's");
+    if (use == nullptr) return false;
+    const bool guns = msa::read16(kSongTable + song * 8u + 4u) == kGunsPlayer;
+    const unsigned since = g_frames - g_asked[song];
+    g_asked[song] = g_frames;
+    // A gun's sound cuts itself, as it does in the game, and a burst of one sound, as the fragments of a missile ask for, is heard as one.
+    const bool said = std::any_of(uses->begin(), uses->end(), [](const Use& one) { return gba_mod_audio_playing(g_clips[one.clip].sound) != 0; });
+    if (since != 0u && (guns || since >= kBurstFrames || !said)) play(*use, guns || since < kCutsFrames);
+    else if (g_log) std::fprintf(stderr, "[sound] frame %u part of a burst\n", g_frames);
+    msa::guest_return(cpu);
+    return true;
+}
+
+// ----- What the GBA has no sound for.
+
+int s16(std::uint32_t address) {
+    return static_cast<std::int16_t>(msa::read16(address));
+}
+
+bool in_view(std::uint32_t actor) {
+    const std::uint32_t body = msa::read32(actor + kBody);
+    const int x = s16(body + kBodyX) - s16(kCameraX) - 120, y = s16(body + kBodyY) - s16(kCameraY) - 80;
+    return x > -200 && x < 200 && y > -150 && y < 150;
+}
+
+void knife_hits(std::uint32_t) {
+    const std::uint32_t hit = g_cpu.R[4] & 0xFFFFu;
+    if (hit == 0u) return;
+    const std::uint32_t whom = msa::read32(kLastHit), state = msa::actor_number(whom) >= 0 ? msa::read32(whom + kState) : 0u;
+    if (g_log) std::fprintf(stderr, "[sound] frame %u step %u the knife hits %08X, made of %u, state %08X\n", g_frames, msa::read16(kSteps), whom, hit, state);
+    if (!g_on || (hit != kMetal && (state < kShieldFirst || state >= kShieldEnd)) || !msa::play_sound("knife on metal", true)) return;
+    g_knife_on_metal = g_frames;
+}
+
+void shell_blows(std::uint32_t) {
+    g_shell_blows = true;
+}
+
+void bomb_starts(std::uint32_t) {
+    if (g_on) msa::play_sound("bomb falls");
+}
+
+void step_drawn(std::uint32_t) {
+    const std::uint32_t now = msa::read16(kSteps);
+    if (now == g_last_step || !g_on) return;
+    g_last_step = now;
+    bool flies = false;
+    for (int number = 0; number < msa::actors_made(); ++number) {
+        const std::uint32_t actor = msa::actor_at(number);
+        if (actor == 0u) continue;
+        const std::uint32_t type = msa::read16(actor + kType), state = msa::read32(actor + kState);
+        for (const Flier& flier : kHelicopters) {
+            if (type != flier.type || state < flier.first || state >= flier.end) continue;
+            flies = flies || ((msa::read8(actor + kDead) & kIsDead) == 0u && in_view(actor));
+        }
+    }
+    if (flies) msa::hold_sound("helicopter");
+}
+
+// ----- What goes round.
+
+// One that goes round, held by the game's song or by who asks for it each step.
+void goes_on(const Use& use, bool on) {
+    const Clip& clip = g_clips[use.clip];
+    const bool playing = gba_mod_audio_playing(clip.sound) != 0;
+    if (on == playing) return;
+    if (on) play(use, false);
+    else gba_mod_audio_release(clip.sound, kEndFrames);
+    if (g_log) std::fprintf(stderr, "[sound] frame %u step %u %s %s\n", g_frames, msa::read16(kSteps), clip.name.c_str(), on ? "goes round" : "ends");
+}
+
+void frame(const gbarecomp::ExtendedViewFrameInfo&) {
+    ++g_frames;
+    for (const Rule& rule : g_rules) {
+        if (!rule.uses.empty() && follows(rule)) goes_on(rule.uses.front(), g_on && msa::song_plays(rule.song));
+    }
+    for (const auto& [name, asked] : g_held) {
+        const std::vector<Use>* uses = event(name.c_str());
+        if (uses != nullptr) goes_on(uses->front(), g_on && g_frames - asked <= 4u);  // A step is two frames, or three in a busy scene.
+    }
+}
+
+// ----- The file.
+
+struct Reader {
+    std::ifstream file;
+    template <class T>
+    T number() {
+        T value = 0;
+        file.read(reinterpret_cast<char*>(&value), sizeof(value));
+        return value;
+    }
+    std::string text() {
+        std::string value(number<std::uint16_t>(), '\0');
+        file.read(value.data(), static_cast<std::streamsize>(value.size()));
+        return value;
+    }
+    std::vector<Use> uses() {
+        std::vector<Use> found(number<std::uint16_t>());
+        for (Use& use : found) use.clip = number<std::uint16_t>(), use.gain = number<std::uint16_t>();
+        found.erase(std::remove_if(found.begin(), found.end(), [](const Use& use) { return use.clip >= g_clips.size() || g_clips[use.clip].sound == GBA_MOD_AUDIO_CLIP_INVALID; }), found.end());
+        return found;
+    }
+};
+
+void install() {
+    g_log = std::getenv("MSA_SOUND_LOG") != nullptr;
+    Reader in{std::ifstream(msa::next_to_exe("sounds.bin"), std::ios::binary)};
+    char magic[4] = {};
+    if (!in.file.read(magic, 4) || std::memcmp(magic, "MSAT", 4) != 0) return;
+    for (std::uint32_t left = in.number<std::uint32_t>(); left != 0u && in.file; --left) {
+        Clip clip;
+        clip.name = in.text();
+        clip.loops_from = in.number<std::int32_t>();
+        std::vector<std::int16_t> pcm(in.number<std::uint32_t>());
+        if (!in.file.read(reinterpret_cast<char*>(pcm.data()), static_cast<std::streamsize>(pcm.size()) * 2)) break;
+        clip.sound = gba_mod_audio_register_pcm_s16_mono(pcm.data(), static_cast<std::uint32_t>(pcm.size()), GBA_MOD_AUDIO_SAMPLE_RATE);
+        if (clip.sound == GBA_MOD_AUDIO_CLIP_INVALID) std::fprintf(stderr, "[msa] game_sounds: no room for %s\n", clip.name.c_str());
+        else gba_mod_audio_set_enabled(clip.sound, 1);
+        g_clips.push_back(clip);
+    }
+    for (std::uint32_t left = in.number<std::uint32_t>(); left != 0u && in.file; --left) {
+        Rule rule;
+        rule.song = in.number<std::uint16_t>(), rule.first = in.number<std::uint16_t>(), rule.last = in.number<std::uint16_t>();
+        rule.uses = in.uses();
+        g_rules.push_back(rule);
+        if (!rule.uses.empty() && follows(rule)) g_followed.push_back(rule.song);
+    }
+    for (std::uint32_t left = in.number<std::uint32_t>(); left != 0u && in.file; --left) {
+        const std::string name = in.text();
+        g_events[name] = in.uses();
+    }
+    for (unsigned& asked : g_asked) asked = 0u - kBurstFrames;
+    std::fprintf(stderr, "[msa] game_sounds: %zu sounds, for %zu of the game's and %zu of the port's\n", g_clips.size(), g_rules.size(), g_events.size());
+}
+
+void install_arcade() {
+    msa::replace("arcade_sounds", kStartSong, song_asked);
+    for (const std::uint32_t pc : kKnifeHits) msa::before(pc, knife_hits);
+    msa::before(kShellBlows, shell_blows);
+    msa::before(kBombStarts, bomb_starts);
+    msa::before(kStepDrawn, step_drawn);
+}
+
+void changed(bool on) {
+    g_on = on;
 }
 
 }  // namespace
 
 namespace msa {
 
-bool play_sound(const char* name, bool cut, int gain) {
-    if (!feature_on("game_sounds")) return false;
-    const auto found = g_clips.find(name);
-    if (found == g_clips.end()) return false;
-    if (cut) gba_mod_audio_stop(found->second);
-    const bool played = gba_mod_audio_play(found->second, (volume() * effects_volume() / 100 * std::max(0, gain) * kAgainstTheGame + 5000) / 10000, 0) != 0;
-    static const bool log = std::getenv("MSA_SOUND_LOG") != nullptr;
-    if (log) std::fprintf(stderr, "[msa] game_sounds: %s at frame %u, step %u%s\n", name, g_frames, read32(0x03002B00u), played ? "" : ", not played");
-    return played;
-}
-
-bool has_sound(const char* name) {
-    return feature_on("game_sounds") && g_clips.find(name) != g_clips.end();
+bool play_sound(const char* name, bool cut) {
+    const std::vector<Use>* uses = feature_on("game_sounds") ? event(name) : nullptr;
+    if (uses == nullptr) return false;
+    const Use& use = one_of(*uses);
+    if (cut) stop_sound(name);
+    play(use, false);
+    if (g_log) std::fprintf(stderr, "[sound] frame %u step %u %s: %s\n", g_frames, read16(kSteps), name, g_clips[use.clip].name.c_str());
+    return true;
 }
 
 void stop_sound(const char* name) {
-    const auto found = g_clips.find(name);
-    if (found != g_clips.end()) gba_mod_audio_stop(found->second);
+    if (const std::vector<Use>* uses = event(name)) {
+        for (const Use& use : *uses) gba_mod_audio_release(g_clips[use.clip].sound, kCutFrames);
+    }
+}
+
+void hold_sound(const char* name) {
+    if (feature_on("game_sounds")) g_held[name] = g_frames;
+}
+
+Scream scream_of(DeathKind kind) {
+    switch (kind) {
+        case DeathKind::Burn: return Scream::Fire;
+        case DeathKind::Blown: case DeathKind::Vanish: return Scream::Blast;
+        default: return Scream::Any;
+    }
+}
+
+bool scream(Scream which) {
+    static constexpr const char* kNames[] = {"death", "death blast", "death fire"};
+    if (which == Scream::None || !g_on || !feature_on("game_sounds")) return false;
+    const char* name = kNames[static_cast<int>(which) - 1];
+    if (event(name) == nullptr) return false;
+    // One at a time, so that six soldiers burned at once are not six echoes (the player's rule).
+    for (const char* other : kNames) stop_sound(other);
+    return play_sound(name);
+}
+
+int followed_songs(const std::uint32_t** songs) {
+    *songs = g_followed.data();
+    return g_on && feature_on("game_sounds") ? static_cast<int>(g_followed.size()) : 0;
 }
 
 }  // namespace msa
 
 MSA_FEATURE(game_sounds, "game_sounds", nullptr, install, frame);
+MSA_LIVE_FEATURE(arcade_sounds, "arcade_sounds", nullptr, install_arcade, nullptr, changed);

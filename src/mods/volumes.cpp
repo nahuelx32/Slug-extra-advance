@@ -5,7 +5,8 @@
 // voices and the sound chip's 4: each voice has a right and a left volume, which the engine writes when a note starts and when its track's volume
 // changes, and from which the mixer makes its level again each frame. A voice's track says whose it is: one of the music's 9, or an effect's.
 // After the players have run and before the chip's voices and the mixer, each voice's two volumes are made what the engine wrote times its share:
-// the music's (none at all while a file plays in the song's place), or the effects'. The game's own sound has no room over 100.
+// the music's (none at all while a file plays in the song's place), or the effects', with none for an effect whose file goes round in its place
+// (game_sounds.cpp). The game's own sound has no room over 100.
 //
 // What the engine wrote is kept for each voice, in memory that a saved state brings, with the share it was last written with: the engine only
 // writes those two bytes now and then, so without that a voice would be made quieter again each frame. They are the engine's again when they are
@@ -69,6 +70,11 @@ void players_have_run(std::uint32_t) {
     const bool file_plays = msa::music_file_plays();
     const std::uint32_t music = file_plays ? 0u : g_on ? static_cast<std::uint32_t>(g_music) : 100u;
     const std::uint32_t effects = g_on ? static_cast<std::uint32_t>(g_effects) : 100u;
+    const std::uint32_t* followed = nullptr;
+    const int followed_count = msa::followed_songs(&followed);
+    const auto has_a_file = [&](std::uint32_t track) {
+        return std::any_of(followed, followed + followed_count, [track](std::uint32_t song) { return msa::track_plays(track, song); });
+    };
     const auto set = [&](std::uint32_t voice, std::uint32_t count, std::uint32_t first) {
         for (std::uint32_t i = 0u; i < count; ++i, voice += kVoiceSize) {
             const std::uint32_t kept = kKept + (first + i) * kKeptSize;
@@ -82,7 +88,7 @@ void players_have_run(std::uint32_t) {
                 write16(kept + kKeptVolumes, wrote);
             }
             const bool of_music = track >= kMusicTracks && track < kMusicTracks + kTrackCount * kTrackSize;
-            const std::uint32_t share = of_music ? music : effects;
+            const std::uint32_t share = of_music ? music : (word & 0xC7u) != 0u && has_a_file(track) ? 0u : effects;
             if (share != share_before) write16(kept + kKeptShare, share);
             const std::uint32_t want = scaled(wrote, share);
             if (want != now) msa::write32(voice, (word & 0xFFFFu) | want << 16);

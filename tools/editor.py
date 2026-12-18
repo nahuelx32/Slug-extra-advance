@@ -54,7 +54,7 @@ NAMES = {
     **{kind: who("bazooka") for kind in range(0x1A, 0x2C)}, 0x29: who("parachute"), 0x2C: rebel("bazuca, en una ventana", "Bazooka, at a window"), **{kind: who("shield") for kind in range(0x2D, 0x32)},
     **{kind: who("bats") for kind in (0x32, 0x33, 0x34, 0x35, 0xD2)},
     **{kind: who("kamikaze") for kind in (0x36, 0x38)}, **{kind: who("sword") for kind in (0x37, 0x39)}, 0x3A: (ENEMY, "Soldado japonés", "Japanese Soldier"),
-    0x3B: who("plane"), 0x3C: who("plane", " (bombas)", " (Bombs)"), **{kind: who("biker") for kind in range(0x3D, 0x42)},
+    0x3B: who("plane"), 0x3C: who("plane", " (de paso)", " (Fly-by)"), **{kind: who("biker") for kind in range(0x3D, 0x42)},
     0x43: who("tank"), 0x44: who("tank"), 0x45: who("tank2"), 0x4D: who("bomber"), 0x4E: who("tower"), 0x4F: who("graytank"), 0x51: who("graytank"), 0x55: who("helicopter"),
     0x71: who("native"), 0x72: who("axe"), 0x73: (ENEMY, "Nativo", "Native"), 0x74: who("launcher"), 0xC6: who("maggots"), 0xC7: who("maggots"),
     0x5C: (PERSON, "Prisionero", "Prisoner"), 0x5D: (PERSON, "Prisionero colgado", "Prisoner, hanging"), 0x5E: (PERSON, "Prisionero en un poste", "Prisoner at a post"),

@@ -25,18 +25,8 @@ constexpr std::uint32_t kDrawFrame = 0x080026DCu, kAfterActorDrawn = 0x0801191Fu
 // The game's voice of a soldier's death is in its animation: the command 05 nn, at 0x08011A62 in 0x08011638 with the actor in r8, starts song nn
 // (57, measured) by a call to 0x08071FA8 at 0x08011A66.
 constexpr std::uint32_t kStartSong = 0x08071FA8u, kAfterAnimationSound = 0x08011A6Bu;
-// The player's screams, in sonidos/, by the player's word: fire for a soldier that burns, of the flame shot or of an explosion; the heavy one for one
-// that a shell goes through, a vehicle hits or the shotgun throws, or that a shell's blast leaves nothing of; and the other one, at random with the
-// game's voice, for bullets and the knife. Each takes the place of the game's voice, and one at a time: a new one stops the last.
-constexpr const char* kFireScream = "grito fuego";
-constexpr const char* kHeavyScream = "scream artilleria pesada";
-constexpr const char* kOtherScream = "scream 01";
-constexpr const char* kScreams[] = {kFireScream, kHeavyScream, kOtherScream};
-// The screams' files are about 8 times as loud as the game's own sounds: at 20 percent they are as loud as the game's voice they replace, under
-// the effects' and the master's volumes as all are. Measured in the player's session (segment 4, its three knife deaths), with each death made to
-// have the game's voice, none and scream 01: the voice's loudest tenth of a second is 1515 in the dump, and that of the three screams, at 20
-// percent, 1530 to 1580 (their files 12119 to 12652, at the effects' 90 and the master's 70).
-constexpr int kScreamGain = 20;
+// The player's screams take its place, by the player's word of 2026-12-18: in the arcade every one of them is heard all the time, whatever kills, but for
+// fire, which has its own, and explosions, which have that one or another. msa::scream in game_sounds.cpp, with the files that sounds.ini says.
 constexpr std::uint32_t kSortedToOamBuffer = 0x080028E4u, kBufferToOam = 0x08002B00u, kSpritesBeingBuilt = 0x03000C88u;
 constexpr std::uint32_t kFade = 0x030020B0u, kSendPalettes = 0x08003B64u;
 constexpr std::uint32_t kSpriteList = 0x03000D90u, kSpriteListSize = 12u, kSpriteListDepth = 8u, kSpriteCount = 0x03000C80u;
@@ -115,7 +105,7 @@ struct Death {
     bool mirrored = false, airborne = false;
     int blood = -1, blood_frame = 0, blood_x = 0, blood_y = 0;  // Whole pixels, in the world.
     bool blood_turned = false;  // The blood the other way than the soldier.
-    const char* voice = nullptr;  // One of kScreams in place of the game's voice, or null for the game's.
+    bool screams = false;  // With one of the player's in place of the game's voice.
     std::uint16_t colors[16] = {};
     int priority = 1;
     std::uint32_t depth = 0u;
@@ -265,10 +255,15 @@ void start(std::uint32_t actor) {
             death.set = kShot0 + static_cast<int>(chance % static_cast<std::uint32_t>(kKnifeAny));
             start_blood(death, kBloodShot, kShotBloodUp, kShotBloodAhead, true);
             break;
-        case Kind::Knife: case Kind::Pierced:
-            death.set = death.airborne || (chance & 1u) == 0u ? kKnifeAny : kKnifeGround;
-            if (death.kind == Kind::Knife && death.set == kKnifeAny) start_blood(death, kBloodKnife1, kChest);
-            else if (death.kind == Kind::Knife) start_blood(death, kBloodKnife2, kJetUp, kJetAhead, true);
+        // The soldier who comes apart, the knife's second sheet, is the arcade's for a very strong blow, and not the knife's (the player, 2026-12-18): the
+        // shell of the tank's cannon. The knife has its other sheet, and in the air, which that one is not drawn for, a bullet's death with its own blood.
+        case Kind::Pierced:
+            death.set = kKnifeAny;
+            break;
+        case Kind::Knife:
+            death.set = death.airborne ? kShot0 + static_cast<int>(chance % static_cast<std::uint32_t>(kKnifeAny)) : kKnifeGround;
+            if (death.airborne) start_blood(death, kBloodKnife1, kChest);
+            else start_blood(death, kBloodKnife2, kJetUp, kJetAhead, true);
             break;
         case Kind::Thrown:
             death.set = kThrown;
@@ -297,26 +292,7 @@ void start(std::uint32_t actor) {
             break;
     }
     // A death that comes back after a state or a rewind, with no hit seen, keeps the game's voice, which it had already.
-    if (hit.record != 0u) {
-        switch (death.kind) {
-            case Kind::Burn: case Kind::Blown: death.voice = kFireScream; break;
-            case Kind::Pierced: case Kind::Thrown: case Kind::Vanish: case Kind::Blasted: death.voice = kHeavyScream; break;
-            case Kind::Shot: case Kind::Knife: death.voice = (chance >> 16 & 1u) != 0u ? kOtherScream : nullptr; break;
-        }
-    }
-    if (death.voice != nullptr && !msa::has_sound(death.voice)) death.voice = nullptr;
-    // For tests, MSA_DEATH_VOICE: "game" keeps the game's voice for all, "none" leaves it out with nothing in its place, or a scream's name for all.
-    static const char* const voice_asked = std::getenv("MSA_DEATH_VOICE");
-    if (voice_asked != nullptr && hit.record != 0u) {
-        if (std::strcmp(voice_asked, "game") == 0) death.voice = nullptr;
-        else if (std::strcmp(voice_asked, "none") == 0) death.voice = "";
-        else death.voice = voice_asked;
-    }
-    if (death.voice != nullptr && *death.voice != '\0') {
-        // One at a time, so that six soldiers burned at once are not six echoes (the player's rule).
-        for (const char* scream : kScreams) msa::stop_sound(scream);
-        msa::play_sound(death.voice, false, kScreamGain);
-    }
+    death.screams = hit.record != 0u && msa::scream(msa::scream_of(death.kind));
     if (g_log)
         std::fprintf(stderr, "[death] %u step %u start actor %08X type %02X pal %03X kind %d set %d record %08X class %u at %d,%d %s%s\n", g_frame,
                      msa::read16(kSteps), actor, msa::read16(actor + kType), msa::palette_id(msa::read8(actor + kSlotNow)), static_cast<int>(death.kind),
@@ -533,7 +509,7 @@ bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     const std::uint32_t actor = cpu->R[8];
     if (msa::actor_number(actor) < 0) return false;
     const Death* death = death_of(actor);
-    if (death == nullptr || death->voice == nullptr) return false;
+    if (death == nullptr || !death->screams) return false;
     if (g_log) std::fprintf(stderr, "[death] %u step %u voice %u of actor %08X left out\n", g_frame, msa::read16(kSteps), cpu->R[0] & 0xFFu, actor);
     msa::guest_return(cpu);
     return true;
@@ -660,7 +636,7 @@ void install() {
     msa::before(kDamage, damage);
     if (!g_loaded) return;
     msa::replace("soldier_deaths_draw", kDrawFrame, drawing);
-    msa::replace("soldier_deaths_voice", kStartSong, song_asked);
+    msa::replace("soldier_deaths_voice", kStartSong, song_asked, true);  // Ahead of game_sounds.cpp's.
     msa::before(kSortedToOamBuffer, sorted_to_oam_buffer);
     msa::before(kBufferToOam, buffer_to_oam);
     msa::before(kSendPalettes, palettes_sent);

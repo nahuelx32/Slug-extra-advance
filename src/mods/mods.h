@@ -217,13 +217,21 @@ struct ArtPicture {
     int width, height;
 };
 bool art_picture(const char* set, int index, ArtPicture* picture);
-// The player's sounds from the arcade, build/sounds.bin, by their file's name in sonidos/, mixed into the game's. cut stops that sound first if it is
-// still playing. gain, in percent, goes with [sound] arcade_volume and the effects' volume. False with no such sound, or game_sounds off. From
-// game_sounds.cpp.
-bool play_sound(const char* name, bool cut = false, int gain = 100);
+// The player's sounds from the arcade, by the names of [events] in sounds.ini, mixed into the game's at the level that tools/sounds.py gives them. cut
+// stops that sound first if it is still playing. False with no such sound, or game_sounds off. From game_sounds.cpp.
+bool play_sound(const char* name, bool cut = false);
 void stop_sound(const char* name);
-// Whether play_sound would play it: game_sounds on and the sound there.
-bool has_sound(const char* name);
+// One that goes round, for as long as it is asked for on each step.
+void hold_sound(const char* name);
+// A soldier's scream as it dies, by what killed it, in place of the game's voice, which is left out if this gives true. A new one stops the last.
+enum class Scream { None, Any, Blast, Fire };
+Scream scream_of(DeathKind kind);
+bool scream(Scream which);
+// The songs of the game that go on with no sound, with a file of the player's that goes round in their place. From game_sounds.cpp.
+int followed_songs(const std::uint32_t** songs);
+// If a song of the effects is going, on whichever of the game's players or of those added, and if a track is of it then. From more_sounds.cpp.
+bool song_plays(std::uint32_t number);
+bool track_plays(std::uint32_t track, std::uint32_t number);
 // Two weapons carried at once, a button to change and one thrown as an item: the second one's buttons in its step, which the throw adds to, and whether its switch button is down.
 // From weapon_slots.cpp.
 void second_weapon_buttons(std::uint32_t* held, std::uint32_t* fresh, bool switch_down);

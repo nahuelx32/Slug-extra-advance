@@ -471,6 +471,7 @@ void crew_dies(std::uint32_t man, std::uint32_t tank) {
     const msa::DeathKind kind = msa::death_kind(man);
     msa::SheetDeath death{thrown_right == to_the_right(man) ? "dyingl" : "dyingr"};
     death.floats = true;  // Over the edge of the hatch, which is no floor.
+    death.scream = msa::scream_of(kind);
     death.shadow = false;
     msa::sheet_death(sheet_in(get(man, kColor)), man, death);
     if (msa::new_deaths()) msa::splash_blood(man, kind, 4, 7);

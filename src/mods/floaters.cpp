@@ -63,6 +63,7 @@ void dies(std::uint32_t) {
     msa::SheetDeath death{"die"};
     death.stays = death.shadow = false;
     death.floats = true;
+    death.scream = msa::scream_of(msa::death_kind(actor));
     msa::sheet_death(g_sheet, actor, death);
 }
 

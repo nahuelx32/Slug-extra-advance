@@ -38,7 +38,7 @@ constexpr std::uint32_t kPlayersRecords = 0x0807F000u, kPlayersRecordsEnd = 0x08
 // give, with the arcade's points for each, from the player's notes. And 29 to 32 the stones of the arcade, which do nothing in the game and were not found in its levels.
 constexpr std::uint32_t kItemGiven = 0x080592CCu, kFoodFirst = 24u, kBody = 0xA4u, kBodyX = 0x16u, kBodyY = 0x1Au;
 constexpr std::uint32_t kPointsFood[] = {100u, 1000u, 1000u, 500u, 500u, 100u, 100u, 100u, 100u};
-constexpr const char kFoodSound[] = "metal_slug_coin";  // The same as a coin's (rush_blaster.cpp), each one cutting the one before.
+constexpr const char kFoodSound[] = "food";  // Each one cuts the one before. These are the names of [events] in sounds.ini.
 // Canned food and bread left on the floor for 120 steps go bad (0x08059A09, then 0x08059A75): the can spills, kind 135, and the bread grows a mushroom, 136.
 // They take 8 and 5 of life in the game, and its table has 10 for both where it has the arcade's points.
 constexpr std::uint32_t kSpoiledFirst = 135u, kSpoiledLast = 136u, kPointsSpoiled = 10u;
@@ -88,10 +88,10 @@ enum : std::uint32_t { kIdle = 0u, kDimming = 1u, kCounting = 2u, kBonus = 3u, k
 // the prisoners' bonus, with GREAT! and its sound. It holds for 2 seconds more. Fire held counts faster.
 constexpr std::uint32_t kDimSteps = 12u, kStepsEach = 16u, kStepsEachFast = 2u, kAfterCount = 15u, kJingleToBonus = 72u, kBonusToBonus = 93u, kHoldSteps = 60u;
 constexpr std::uint32_t kGreatBlink = 10u;
-constexpr const char* kPrisonerSound = "recoleccion de prisionero";
-constexpr const char* kVehicleSound = "ganar con vehiculo";
-constexpr const char* kVehicleBonusSound = "your great";
-constexpr const char* kPrisonersBonusSound = "sonido puntos al final";
+constexpr const char* kPrisonerSound = "prisoner counted";
+constexpr const char* kVehicleSound = "vehicle counted";
+constexpr const char* kVehicleBonusSound = "vehicle bonus";
+constexpr const char* kPrisonersBonusSound = "prisoners bonus";
 
 // Rookies of the US army, for those the game gives no name: the tied soldiers who give weapons.
 constexpr const char* kRookies[] = {"PVT.SMITH",  "PVT.JOHNSON", "PVT.MILLER", "PVT.DAVIS",  "PVT.WILSON",  "PVT.MOORE",   "PVT.TAYLOR", "PVT.ANDERSON",
@@ -318,7 +318,7 @@ void item_given(std::uint32_t) {
     const int who = msa::second_is_the_player() ? 1 : 0;
     const std::uint32_t item_body = msa::read32(item + kBody), body = msa::read32(soldier(who) + kBody);
     add_points(who, points);
-    msa::play_sound(kFoodSound, true, 35);
+    msa::play_sound(kFoodSound, true);
     if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, item %u\n", msa::read16(kStepCounter), points, who + 1, kind);
     show_points(points, (s16(item_body + kBodyX) + s16(body + kBodyX)) / 2, s16(item_body + kBodyY));
 }
@@ -490,7 +490,7 @@ void end_letters(std::uint32_t) {
         if (vehicle && steps >= vehicle_at && (given & kGivenVehicle) == 0u) {
             given |= kGivenVehicle;
             for (int who = 0; who < 2; ++who) add_points(who, msa::read32(kTally + 0x18u + static_cast<std::uint32_t>(who) * 4u));
-            msa::play_sound(kVehicleBonusSound, false, 75);  // As loud as the game's explosions.
+            msa::play_sound(kVehicleBonusSound);
         }
         if (prisoners && steps >= prisoners_at && (given & kGivenPrisoners) == 0u) {
             given |= kGivenPrisoners;

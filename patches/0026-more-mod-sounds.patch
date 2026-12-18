@@ -1,0 +1,110 @@
+diff --git a/src/gba/mod_audio.cpp b/src/gba/mod_audio.cpp
+index a6948e5..04fde54 100644
+--- a/src/gba/mod_audio.cpp
++++ b/src/gba/mod_audio.cpp
+@@ -19,6 +19,10 @@ struct Voice {
+     uint32_t position = 0;
+     int gain_percent = 100;
+     bool loop = false;
++    uint32_t loop_start = 0;
++    // A fade out: its length and what is left of it, 0 for none.
++    uint32_t release_length = 0;
++    uint32_t release_left = 0;
+ };
+ 
+ struct StreamSlot {
+@@ -187,6 +191,34 @@ extern "C" int gba_mod_audio_play(GBAModAudioClip clip, int gain_percent,
+     return 1;
+ }
+ 
++extern "C" int gba_mod_audio_play_looped(GBAModAudioClip clip,
++                                          int gain_percent,
++                                          uint32_t loop_start) {
++    ClipSlot* slot = clip_slot(clip);
++    if (!slot || !slot->enabled || loop_start >= slot->samples.size()) return 0;
++    Voice* voice = allocate_fixed_voice();
++    *voice = {clip, 0, std::clamp(gain_percent, 0, 200), true, loop_start};
++    return 1;
++}
++
++extern "C" void gba_mod_audio_release(GBAModAudioClip clip, uint32_t frames) {
++    if (frames == 0) {
++        gba_mod_audio_stop(clip);
++        return;
++    }
++    for (Voice& voice : state().voices) {
++        if (voice.clip != clip || voice.release_length != 0) continue;
++        voice.release_length = voice.release_left = frames;
++    }
++}
++
++extern "C" int gba_mod_audio_playing(GBAModAudioClip clip) {
++    int count = 0;
++    for (const Voice& voice : state().voices)
++        if (voice.clip == clip && voice.release_length == 0) ++count;
++    return clip == GBA_MOD_AUDIO_CLIP_INVALID ? 0 : count;
++}
++
+ extern "C" void gba_mod_audio_stop(GBAModAudioClip clip) {
+     for (Voice& voice : state().voices)
+         if (voice.clip == clip) clear_voice(voice);
+@@ -313,10 +345,22 @@ void render_overlay(int32_t* out, size_t count) {
+             continue;
+         }
+         for (size_t i = 0; i < count; ++i) {
+-            out[i] += (static_cast<int32_t>(slot->samples[voice.position++]) *
+-                       voice.gain_percent) / 100;
++            int32_t sample = (static_cast<int32_t>(
++                                  slot->samples[voice.position++]) *
++                              voice.gain_percent) / 100;
++            if (voice.release_length != 0) {
++                if (voice.release_left == 0) {
++                    clear_voice(voice);
++                    break;
++                }
++                sample = static_cast<int32_t>(
++                    static_cast<int64_t>(sample) * voice.release_left /
++                    voice.release_length);
++                --voice.release_left;
++            }
++            out[i] += sample;
+             if (voice.position == slot->samples.size()) {
+-                if (voice.loop) voice.position = 0;
++                if (voice.loop) voice.position = voice.loop_start;
+                 else {
+                     clear_voice(voice);
+                     break;
+diff --git a/src/gba/mod_audio.h b/src/gba/mod_audio.h
+index 130b272..2289a48 100644
+--- a/src/gba/mod_audio.h
++++ b/src/gba/mod_audio.h
+@@ -26,8 +26,8 @@ typedef uint64_t GBAModAudioStream;
+ #define GBA_MOD_AUDIO_CLIP_INVALID 0
+ #define GBA_MOD_AUDIO_STREAM_INVALID ((GBAModAudioStream)0)
+ #define GBA_MOD_AUDIO_SAMPLE_RATE 65536u
+-#define GBA_MOD_AUDIO_MAX_CLIPS 64u
+-#define GBA_MOD_AUDIO_MAX_VOICES 8u
++#define GBA_MOD_AUDIO_MAX_CLIPS 192u
++#define GBA_MOD_AUDIO_MAX_VOICES 24u
+ #define GBA_MOD_AUDIO_MAX_STREAM_CALLBACK_FRAMES 1024u
+ 
+ // Pull up to max_frames of 65536-Hz mono S16 audio into dst and return the
+@@ -53,6 +53,18 @@ int gba_mod_audio_set_enabled(GBAModAudioClip clip, int enabled);
+ // occupied, replacement is deterministic round-robin. Returns 1 on success.
+ int gba_mod_audio_play(GBAModAudioClip clip, int gain_percent, int loop);
+ 
++// The same, a loop that goes back to loop_start, in frames, in place of the
++// clip's first one: a sound with a start and then a part that goes round.
++int gba_mod_audio_play_looped(GBAModAudioClip clip, int gain_percent,
++                              uint32_t loop_start);
++
++// Voices using one source fade out over so many 65536-Hz frames and end, in
++// place of stopping in the middle of a wave, which clicks.
++void gba_mod_audio_release(GBAModAudioClip clip, uint32_t frames);
++
++// How many voices use one source now, those fading out left aside.
++int gba_mod_audio_playing(GBAModAudioClip clip);
++
+ // Stop voices using one source, or all sources without unregistering them.
+ void gba_mod_audio_stop(GBAModAudioClip clip);
+ void gba_mod_audio_stop_all(void);

@@ -51,7 +51,7 @@ struct SheetDeath {
     const char* set;
     const char* then = nullptr;
     bool runs = false, stays = true, thrown = false;
-    const char* scream = nullptr;  // In place of the game's voice.
+    Scream scream = Scream::None;  // In place of the game's voice.
     int lies = 0;       // Its first frame on the ground, if it falls: in the air it waits at the one before.
     bool floats = false;  // Stays where it was, as one that flies and comes apart.
     bool shadow = true;
@@ -71,8 +71,5 @@ void install_sheets();
 
 // If every soldier playing lies dead, for those who laugh at it.
 bool nobody_stands();
-
-constexpr const char* kFireScream = "grito fuego";
-constexpr const char* kHeavyScream = "scream artilleria pesada";
 
 }  // namespace msa

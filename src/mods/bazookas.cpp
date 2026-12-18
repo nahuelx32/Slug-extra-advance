@@ -78,6 +78,7 @@ void window_dies(std::uint32_t) {
     if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return;
     msa::SheetDeath death{"hangs"};
     death.floats = true;  // Over the sill, which is no floor.
+    death.scream = msa::scream_of(msa::death_kind(actor));
     death.shadow = false;
     msa::sheet_death(worn(actor), actor, death);
 }

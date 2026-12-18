@@ -26,7 +26,6 @@ constexpr std::uint32_t kRecordLeft = 0x18u, kIsDead = 0x80u, kOnGround = 0x80u,
 constexpr int kUnit = 16, kGravity = 9, kFallMost = -6 * kUnit, kThrownSide = 34, kThrownUp = 72, kBurnSpeed = 20, kBurnSteps = 40;
 constexpr int kFeetCanClimb = 6, kFeetCanDrop = 10, kHoldSteps = 20, kBlinkSteps = 12, kStepsAFrame = 2;
 constexpr int kMostDeaths = 128, kMostEffects = 80;  // Of all of them, how many there may be for smoke to add one more.
-constexpr int kScreamGain = 20;  // As soldier_deaths.cpp has it.
 
 struct Death {
     std::uint32_t actor = 0u;  // While the game's is still there.
@@ -379,13 +378,7 @@ void msa::sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& how) 
         death.vy = kThrownUp;
         death.airborne = true;
     }
-    if (how.scream != nullptr && has_sound(how.scream)) {
-        // One at a time (the player's rule).
-        stop_sound(kFireScream);
-        stop_sound(kHeavyScream);
-        play_sound(how.scream, false, kScreamGain);
-        death.silent = true;
-    }
+    death.silent = scream(how.scream);
     g_deaths.push_back(death);
 }
 
@@ -432,7 +425,7 @@ void msa::clear_sheet_deaths() {
 void msa::install_sheets() {
     if (g_installed) return;
     g_installed = true;
-    replace("sheets_voice", kStartSong, song_asked);
+    replace("sheets_voice", kStartSong, song_asked, true);  // Ahead of game_sounds.cpp's.
     before(kSortedToOamBuffer, sorted_to_oam_buffer);
     before(kBufferToOam, buffer_to_oam);
     before(kSendPalettes, palettes_sent);

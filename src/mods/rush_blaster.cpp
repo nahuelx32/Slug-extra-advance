@@ -28,8 +28,7 @@ constexpr int kLight = 384, kHeavy = 922, kGreat = 12 * kUnit, kKill = 384, kSam
 constexpr int kDecay = 11, kDrain = kFull / 150;
 // The coins: the first is worth 10 and each one taken soon after the one before twice as much. In the video 28 pictures between two went on doubling and 116 did not, so how soon
 // is a choice in between. The most one gives, from the eleventh on, is from the player's notes, the Metal Slug wiki's.
-constexpr const char kCoinSound[] = "metal_slug_coin";  // The player's. Each one cuts the one before, as they asked.
-constexpr int kCoinGain = 35;  // Its file is four times as loud as the other sounds of the arcade (measured).
+constexpr const char kCoinSound[] = "coin";  // The player's, by sounds.ini. Each one cuts the one before, as they asked.
 constexpr std::uint32_t kFirstCoin = 10u, kMostCoinPoints = 6400u, kMostDoubled = 10u, kChainSteps = 45u;
 
 // The records of a hit, as CLAUDE.md has them by weapon: the grenade's own hit and its explosions, then by class.
@@ -147,7 +146,7 @@ void take_coin(int who, int index) {
     write16(coin_at(index, kCoinThere), 0u);
     msa::score_points(who, points);
     msa::show_number(points, false, x, y);
-    msa::play_sound(kCoinSound, true, kCoinGain);
+    msa::play_sound(kCoinSound, true);
     if (g_log) std::fprintf(stderr, "[rush] step %u: player %d takes a coin for %u\n", msa::read16(kStepCounter), who + 1, points);
 }
 

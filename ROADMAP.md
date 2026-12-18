@@ -152,6 +152,8 @@ Done on 2026-11-06, apart from this: the arcade's own sounds for the continue an
 
 The player leaves the music for last, as the simplest. Sound effects come before it, little by little, as the game's bank repeats sounds: an effect's number and a file in its place. They go through the same function, with numbers over 17.
 
+Started on 2026-12-18 with the player's recordings of the arcade: 62 of the game's effects have a file (`sounds.ini`, which lists the ones that still have none). Left: those, and the voices and sounds of the bosses.
+
 The player has a SoundFont, `Metal_Slug.sf2`, on their desktop, read on 2026-11-04: 53 MB, from 2011, by Txai, with SynthFont Viena. 10 instruments and 361 samples at 44100 Hz: piano, 2 guitars, strings, choir, French horn, brass, orchestra hits, timpani and drums, with a sample named `ms1 march snare`. No effects and no voices, so it does not help with those. It does not look taken from the arcade's chip, with 44100 Hz and a sample for each note (inferred). It could serve the music: m4a songs are notes and instruments, so the game's notes could be played or rendered with these. Not tried. It is someone else's work: not to be shared with the project.
 
 The way in is known (`CLAUDE.md`, "Sound"): all songs start through one function, `0x08071FA8`, with a number. The music is numbers 1 to 17, on one player, and the rest of the 151 are sound effects and voices on others. So replacing that function for the music, by the number and with

@@ -28,6 +28,7 @@ constexpr std::uint32_t kBossLoops[] = {78u, 131u, 134u, 147u}, kOtherLoops[] = 
 
 // In a player.
 constexpr std::uint32_t kPlayerSong = 0u, kPlayerStatus = 4u, kPlayerTrackCount = 8u, kPlayerMemory = 0x18u, kPlayerTracks = 0x2Cu, kPlayerIdent = 0x34u, kPlayerNextMain = 0x38u, kPlayerNext = 0x3Cu;
+constexpr std::uint32_t kPlayerFadeSpeed = 0x24u;
 constexpr std::uint32_t kPlayerSize = 0x40u, kTrackSize = 0x50u, kPaused = 0x80000000u;
 // In a track and a voice.
 constexpr std::uint32_t kTrackVoice = 0x20u, kVoiceStatus = 0u, kVoiceTrack = 0x2Cu, kVoicePrevious = 0x30u, kVoiceNext = 0x34u;
@@ -265,6 +266,41 @@ void changed(bool on) {
     g_on = on;
 }
 
+// Whichever player of the effects has a song, with tracks going, not stopped and not on its way out, or 0.
+std::uint32_t player_with(std::uint32_t song) {
+    const auto has = [song](std::uint32_t player) {
+        const std::uint32_t status = msa::read32(player + kPlayerStatus);
+        return msa::read32(player + kPlayerSong) == song && (status & kPaused) == 0u && (status & 0xFFFFu) != 0u && msa::read16(player + kPlayerFadeSpeed) == 0u;
+    };
+    for (std::uint32_t index = kFirstEffectsPlayer; index < kPlayers; ++index) {
+        if (has(table_player(index))) return table_player(index);
+    }
+    for (std::uint32_t index = 0u; index < kExtraCount; ++index) {
+        if (msa::read32(extra(index) + kPlayerIdent) == kMagic && has(extra(index))) return extra(index);
+    }
+    return 0u;
+}
+
 }  // namespace
+
+bool msa::song_plays(std::uint32_t number) {
+    return number < kSongs && player_with(read32(kSongTable + number * 8u)) != 0u;
+}
+
+bool msa::track_plays(std::uint32_t track, std::uint32_t number) {
+    if (number >= kSongs) return false;
+    const std::uint32_t song = read32(kSongTable + number * 8u);
+    const auto has = [track, song](std::uint32_t player) {
+        const std::uint32_t tracks = read32(player + kPlayerTracks);
+        return read32(player + kPlayerSong) == song && track >= tracks && track < tracks + read8(player + kPlayerTrackCount) * kTrackSize;
+    };
+    for (std::uint32_t index = kFirstEffectsPlayer; index < kPlayers; ++index) {
+        if (has(table_player(index))) return true;
+    }
+    for (std::uint32_t index = 0u; index < kExtraCount; ++index) {
+        if (read32(extra(index) + kPlayerIdent) == kMagic && has(extra(index))) return true;
+    }
+    return false;
+}
 
 MSA_LIVE_FEATURE(more_sounds, "more_sounds", nullptr, install, frame, changed);

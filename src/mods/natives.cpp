@@ -80,8 +80,8 @@ void dies(std::uint32_t) {
     if (!g_on || !g_loaded || !msa::new_deaths() || msa::actor_number(actor) < 0) return;
     const msa::DeathKind kind = msa::death_kind(actor);
     const bool one = (msa::sheet_chance(actor) & 1u) != 0u;
-    msa::SheetDeath death{"burst", nullptr, false, false, false, msa::kHeavyScream};
-    const msa::SheetDeath fall{"fall", nullptr, false, true, false, nullptr, kFallLies};
+    msa::SheetDeath death{"burst", nullptr, false, false, false, msa::Scream::Blast};
+    const msa::SheetDeath fall{"fall", nullptr, false, true, false, msa::Scream::None, kFallLies};
     bool bleeds = false;
     switch (kind) {
         // Falling back has no blood of its own in the sheet, so it gets the soldiers'.
@@ -90,8 +90,8 @@ void dies(std::uint32_t) {
             bleeds = one;
             death = one ? fall : msa::SheetDeath{"burst", nullptr, false, false};
             break;
-        case msa::DeathKind::Thrown: death = {"fall", nullptr, false, true, true, msa::kHeavyScream, kFallLies}; break;
-        case msa::DeathKind::Burn: death = {"burn", "burnfall", true, true, false, msa::kFireScream}; break;
+        case msa::DeathKind::Thrown: death = {"fall", nullptr, false, true, true, msa::Scream::Any, kFallLies}; break;
+        case msa::DeathKind::Burn: death = {"burn", "burnfall", true, true, false, msa::Scream::Fire}; break;
         default: break;
     }
     if (g_log) std::fprintf(stderr, "[natives] step %u actor %08X dies, kind %d, set %s\n", msa::read16(kSteps), actor, static_cast<int>(kind), death.set);

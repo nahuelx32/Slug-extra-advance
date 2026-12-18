@@ -97,6 +97,8 @@ says of the wiki's pages, as it does not let a program read them. The Masknell's
 | Diver with a rocket, the rocket and his splash | 0x08 | `soldados/soldado buzo.png` | `divers` | `diver_art`, and `arcade_enemies` for the column of water |
 | Soldier on a tube, in the water, and the smoke of his shot | 0x09, 0x0A | `soldados/soldado flotando.png` | `floaters` | `floater_art`, `soldier_deaths` for his death with blood, and `arcade_enemies` for the smoke |
 | The Di-Cokka, its shells, and who comes out of it, an enemy that this game did not have | 0x46 | `vehiculos/Type 02 ''Di-Cokka''.png`, `soldados/soldado rpg salir del tanque.png` | `dicokka` | Only where `spawns.txt` puts it |
+| Sarubia, its ball, its casing and the smoke of its cannon | 0x4E | `vehiculos/sarubia.png` | `sarubia` | `sarubia_art` |
+| Eaca-B, its propeller and its missiles | 0x3B, 0x3C | `vehiculos/Flying Tara & Eaca-B.png` | `eacab` | `eacab_art` |
 | Masknell, the flames of its gun and its bullets | 0x55 to 0x58 | `vehiculos/MH-6J Masknell.png` | `masknell` | `masknell_art` |
 | R-Shobu, its rotor, bombs and their smoke | 0x4D | `vehiculos/R-Shobu.png` | `rshobu` | `rshobu_art` |
 | Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
@@ -115,9 +117,7 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 | 2C | Bazooka soldier at a window: frames 00 to 1B of 1A, only of this game (the player's word, 2026-12-17). Only his death is done | 28 | 00A | Missions 4, 5 |
 | 42 | Girida-O, the green tank | 24 | 017 | Missions 1, 2, 4, 5 |
 | 4F | Melty Honey, the gray tank with a cannon, and its crew | 60 | 01A | Missions 2, 4, 5, Dungeon |
-| 4E | Sarubia, the tall tank with a cannon | 55 | 018 | Missions 1 to 5 |
 | 4D | R-Shobu: its launcher and missile, frames 0 to 2, only of types 59 to 5B, which no level has. The sheet has both, and the smoke of the shot | 3 | 01D | None |
-| 3B | Eaca-B, the plane | 21 | 01E | Mission 5 |
 | 74 | Rocket Turret, the missile launcher | 4 | 022 | Missions 4, 5, Dungeon |
 | C6 | Poison Maggots and their gas | 66 | 1AA | Mission 3, Dungeon |
 | CE | Gas out of the ground | 22 | 1B8 | Mission 3 |
@@ -193,6 +193,12 @@ A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has 
 - The blink of a hit, all in one flat color: `msa::sheet_lit`.
 - A shape that the GBA has at several angles and the sheet at one: if that one is the same shape, its colors give one for each entry of the GBA's palette, and
   the rest are the GBA's frames in those. `masknell.py`, the flames.
+- Frames that the GBA lacks, as starting, stopping, a recoil or a shake, go by the clock over what the game does have it do, from when it began that, and
+  give way to whatever comes next. `sarubia.cpp`, `tank_cel`, keeps that by actor in the host. Look first at how long each state lasts in a log.
+- Those have no frame of the GBA to say where they go: a vehicle's tracks do, by their pixels on those of one that has its place, or by their shape if bent.
+- A sheet in another enemy's colors may have the right one once, under REFERENCE: with the same shape, it says each color's. `eacab.py`, `blues`.
+- With the feature on the game's record has no frame, as none is loaded. To compare with it off, leave the frame out and compare the whole state at each
+  step: a log that only has the changes looks different without the game being so.
 - The game may stop an animation, with 0 at `+0x1A` of its record: what goes round by the step has to stop too. `masknell.cpp`.
 - The test room's line of what is in use covers what flies. In a level it is also faster: the editor's state, `build/editor/start.state`, and `EDGO` to the
   place (`CLAUDE.md`, "The editor") get there in two seconds, with `MSA_SPAWNS` for a kind that the level does not have.

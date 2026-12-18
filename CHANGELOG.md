@@ -35,6 +35,42 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-18
 
+### The arcade's sounds in place of the GBA's
+
+- The sounds that the player recorded from the arcade play in place of the game's: every weapon, the knife, bullets that hit and bounce, the grenade's, the rockets' and the tank cannon's explosions, the tank's jump, its alarm as it is about to blow up, the motorbike, the Eaca-B going by, the enemies' pistols and bazookas, the Sarubia's cannon, the prisoners, what items say, the voice of the missions and the menus. 62 of the game's sounds in all.
+- Soldiers scream as in the arcade. Any of four screams, whatever kills, with all of them in use all the time. By fire always the fire one. By an explosion, a grenade or a rocket, one of two, half and half: the explosions' own or the fire one. The three screams from before are gone, and so is the game's own voice. The soldiers on a tube, at a window and in the Di-Cokka's hatch, who died in silence, scream too.
+- The soldier who comes apart is for a very strong blow, so it is now what the shell of the tank's cannon does, always. The knife no longer does it: it has its other death, and one in the air falls as by a bullet, with the knife's blood. The shotgun still does, by the player's word of 2026-12-10.
+- What the GBA has no sound for: the helicopters as they fly, the R-Shobu's bombs as they fall and the knife on a shield.
+- Allen keeps the game's voice, as the one here is Allen Jr., with the same lines but higher. A first version also had the tank's brakes and the soldiers' cheer, which are out by the player's word.
+- Each one is as loud as the game's sound whose place it takes, so nothing of the balance set before moves.
+- `sounds.ini` says which file goes with each sound, one or several at random, and how loud each file is. It also has the list of the game's sounds that have no file yet, which stay the GBA's.
+- A row in AUDIO, `Arcade sounds`, turns all of it off at once and gives the GBA's back.
+- Coins, food, the vehicle's count and `Your great!` at a mission's end have the player's new recordings, cleaner than the ones before.
+- Why: the player's wish of 2026-12-18, with their recordings.
+- Measured: which file is which of the game's sounds by comparing them with the samples in the ROM, and not by their names. Each sound played alone in an empty room, the GBA's and the arcade's, to set how loud they go. The same buttons with the GBA's sounds and with the arcade's, in six parts, 3,600 frames each: every actor, shot and place the same at each step. Ten runs of 9,000 frames with random buttons, in Missions 1 to 5 and the Dungeon, ended well, with no sound over its limit. 280 soldiers hit by the tank's cannon or run over, 60 by the knife, 81 by grenades and 72 by fire, with the deaths and screams said here. Played by the player, who found the knife and others great, but for what was taken out since.
+
+### The Sarubia with all the arcade's frames
+
+- The tall tank jolts as it starts and as it stops, its tracks go round in six pictures in place of three, it turns in eleven in place of five, loads in seven, and recoils for most of a second after each shot, lit up by it.
+- Its cannon lets out the arcade's smoke, in 16 pictures in place of nine. It comes with the sound of the shot, as does the light on the tank. The game has both 8 steps later, about a quarter of a second, as the ball comes out. The ball still comes out when it did, out of the smoke.
+- Grenades, rockets, the shotgun and a vehicle's shell shake it, if it is standing. It breaks in six pictures in place of one, the last ones with its top coming off.
+- Its ball and its casing are the arcade's too, the casing at sixteen angles in place of turned by the GBA.
+- When it moves, fires and turns, its life, its ball, the red blink of a hit and its explosions are the game's. Its colors are those of `palettes.txt`.
+- A row in VIDEO, `Sarubia`, turns it off at once. The editor's picture of it is the new one.
+- Not used: the pieces it breaks in, which this game does not throw.
+- Why: the player's wish of 2026-12-18, to go on through the vehicles that the game has.
+- Measured: placed in Mission 1 with the new pictures on and off, step by step: firing, turning, starting again, hit by grenades and shot down, with the tank, its balls and casings in the same place and state at every step. Three runs of 9,000 frames with random buttons, in parts of Missions 1, 2 and 5 that have it, ended well. How long the jolts, the recoil, the shake and the wreck last is by eye. Not played yet.
+
+### The Eaca-B banks as it flies
+
+- The blue plane of Mission 5 shows its top as it dives and its belly as it climbs, in nine pictures, with its missile and without, where it was always level. Its propeller has nine pictures in place of three, and it takes another missile in eight in place of three.
+- Its missiles point where they go, at eleven angles, where they were always level too. The one that a plane passing by lets go of drops its nose as it falls.
+- How it flies, when it fires, where its missiles go and what they hit, its life and the red blink of a hit are the game's. Its colors are those of `palettes.txt`, which are the sheet's, with three shades more that the GBA's palette has no room for.
+- A row in VIDEO, `Eaca-B`, turns it off at once. The editor's picture of it is the new one, and there the one that passes by is called `de paso` and not `bombas`, as what it lets go of is a missile.
+- The sheet also has its loops, its bombs and the pieces it breaks in. This game never does any of the three, so they are not used.
+- Why: the player's wish of 2026-12-18, to go on through the vehicles that the game has.
+- Measured: the same battle with the new pictures on and off, step by step, in the air battle, on the bridge and placed in Mission 1: every plane and missile is in the same place and state at every step. Four runs with random buttons, 9,000 frames each, in the two parts of Mission 5 that have it, ended well. How fast the propeller goes, a picture a step, and how fast the plane banks, one every two steps, are by eye. Not played yet.
+
 ### The Masknell with the arcade's rotor and shots
 
 - The small helicopter's rotor goes round in the arcade's six pictures, at each of its eight poses, where it had three. The flames of its gun are the arcade's yellow in place of red, at the same angles, and its bullets are the arcade's two balls by turns.

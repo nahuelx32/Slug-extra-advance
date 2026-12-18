@@ -119,7 +119,7 @@ constexpr std::uint32_t kFade = 0x030020B0u, kSendPalettes = 0x08003B64u;  // Se
 // and the sound of the continue, "continue bucle", starting with each one.
 constexpr int kFramesForANumber = 102;
 constexpr int kFramesOfTheTurn = 24;
-constexpr const char* kContinueSound = "continue bucle";
+constexpr const char* kContinueSound = "continue";
 constexpr int kNumberBelowMiddle = 9, kPressBelowMiddle = 46;  // The number's place is that of the player's picture of the arcade, where it fits pixel by pixel. That picture has the other text in another place.
 
 // From these places the game draws an actor's frame, with the actor in r8. See sprite_art.cpp.
@@ -1248,7 +1248,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if (frames >= 10 * kFramesForANumber || g_digits.size() < 10u) return;
     const Cel& number = g_digits[static_cast<std::size_t>(9 - frames / kFramesForANumber)];
     const int into = frames % kFramesForANumber;
-    if (into == 0) msa::play_sound(kContinueSound, true, 91);  // As loud as the game's explosions, the loudest of what it plays most.
+    if (into == 0) msa::play_sound(kContinueSound, true);
     const int turned = std::min({into + 1, kFramesForANumber - 1 - into, kFramesOfTheTurn});
     const int width = number.width * turned / kFramesOfTheTurn;
     if (width <= 0) return;

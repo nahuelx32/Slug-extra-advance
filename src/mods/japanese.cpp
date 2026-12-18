@@ -120,13 +120,13 @@ void start_death(std::uint32_t actor, msa::DeathKind kind) {
     const bool one = (msa::sheet_chance(actor) & 1u) != 0u;
     // In the air, as one that leaps, only the fall onto his back, which waits for the ground: in the other one he is on his feet.
     const bool in_the_air = (msa::read8(actor + kFlip) & kOnGround) == 0u;
-    const msa::SheetDeath back{"back", nullptr, false, true, false, nullptr, kBackLies};
-    msa::SheetDeath death{"burst", nullptr, false, false, false, msa::kHeavyScream};
+    const msa::SheetDeath back{"back", nullptr, false, true, false, msa::Scream::None, kBackLies};
+    msa::SheetDeath death{"burst", nullptr, false, false, false, msa::Scream::Blast};
     switch (kind) {
         case msa::DeathKind::Shot: case msa::DeathKind::Knife: death = one && !in_the_air ? msa::SheetDeath{"shot"} : back; break;
-        case msa::DeathKind::Thrown: death = back, death.thrown = true, death.scream = msa::kHeavyScream; break;
+        case msa::DeathKind::Thrown: death = back, death.thrown = true, death.scream = msa::Scream::Any; break;
         // It runs about and falls, or burns where it stands down to ashes.
-        case msa::DeathKind::Burn: death = one ? msa::SheetDeath{"burnrun", "burnfall", true, true, false, msa::kFireScream} : msa::SheetDeath{"blaze", "char", false, false, false, msa::kFireScream}; break;
+        case msa::DeathKind::Burn: death = one ? msa::SheetDeath{"burnrun", "burnfall", true, true, false, msa::Scream::Fire} : msa::SheetDeath{"blaze", "char", false, false, false, msa::Scream::Fire}; break;
         default: break;
     }
     if (g_log) std::fprintf(stderr, "[japanese] step %u actor %08X dies, kind %d, set %s\n", msa::read16(kSteps), actor, static_cast<int>(kind), death.set);
