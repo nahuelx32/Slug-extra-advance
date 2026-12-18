@@ -1,5 +1,6 @@
 // The Di-Cokka, the arcade's tank, which this game does not have: it drives a little, stops, aims and fires two shells straight ahead, over whoever ducks,
-// turns if the soldier gets behind it, and once beaten its hatch opens and a soldier comes out, with an RPG-2 or with nothing. Then the wreck blows up.
+// runs over whoever is near its front, turns if the soldier gets behind it, and once beaten its hatch opens and a soldier comes out, with an RPG-2 or with
+// nothing. Then the wreck blows up.
 // Placed with the editor (tools/spawns.py). See CLAUDE.md, "The Di-Cokka".
 //
 // It is made of what the ROM has and no level uses: type 0x46, the green tank standing still (first state 0x0804B1B4, then 0x0804B220), which takes hits,
@@ -33,12 +34,13 @@ constexpr std::uint32_t kTankType = 0x46u, kCrewType = 0x0Bu, kShellType = 0xBBu
 constexpr std::uint32_t kDrives = 0x0804C884u, kStands = 0x0804C820u, kTankStepEnds = 0x0804B7D0u, kStopsDead = 0x080074F8u, kShellEnds = 0x0804C308u;
 constexpr std::uint32_t kAnimates = 0x0801162Cu, kAnimation = 0x080115BCu, kMovesInAir = 0x0800FB98u, kTakesHits = 0x0805E654u, kAttacks = 0x0805E018u, kNew = 0x080041E0u, kPlaced = 0x0800750Cu,
                         kPalette = 0x08003DBCu, kRemove = 0x08004334u, kLeavesGroup = 0x0802E620u, kPushes = 0x0805EA74u, kSong = 0x08071FA8u, kSongStops = 0x08072074u;
-constexpr std::uint32_t kExplosion = 0x0802C679u, kBigExplosion = 0x0802C6D1u;
+constexpr std::uint32_t kExplosion = 0x0802C679u, kBigExplosion = 0x0802C6D1u, kPastTheBox = 2u;
 constexpr std::uint32_t kEngine = 0x4Eu, kCannonSound = 0x4Bu, kRocketSound = 0x4Au, kWreckSound = 0x7Fu, kUniforms = 0x006u, kBlink = 0x039u;
 
 // In each one's data, from +0x30 on, which a tank's code does not use.
 constexpr std::uint32_t kDataCrew = 0x20u, kDataColor = 0x21u;  // Two of the words it is made with, as the game keeps them.
 constexpr std::uint32_t kDoes = 0x30u, kStep = 0x32u, kTimes = 0x34u, kShaken = 0x36u, kCrewGone = 0x38u, kAngle = 0x3Au, kColor = 0x3Cu, kMark = 0x3Eu;
+constexpr std::uint32_t kDroveFrom = kAngle;  // The tank's: where it started driving. A rocket keeps its angle there.
 constexpr std::uint32_t kMarked = 0xD1C0u;
 // And in the common soldier's he goes on as, at +0x70 as the other files: that he has yet to leap.
 constexpr std::uint32_t kSoldierFalls = 0x08032B4Cu, kLeapMark = 0x70u, kLeaps = 0xA5CCu, kLeapsRight = 1u, kLeapsAway = 2u;
@@ -63,18 +65,25 @@ constexpr int kHatchOpens = 42, kCrewComes = 55, kHatchShutsAfter = 32, kHatchSh
 // Places, from its middle on the ground, with it looking to the left.
 constexpr int kMuzzleX = -27, kMuzzleY = 45, kHalf = 36, kHatchX = -1, kHatchY = 41;
 constexpr int kAwakeX = 190, kFarX = 300, kNearEnough = 84, kFarOff = 150, kBehind = 10, kFloorStep = 14;
-constexpr double kDriveSpeed = 1.05, kShellSpeed = 7.0, kRocketSpeed = 3.4;
+// Its shots go over one who ducks next to it, so one that near is run over: it drives at it, up to so many stretches, and hits what is in front of it
+// as it moves, as the tank of Mission 1 does in its dash. Again, while it moved at least this much and the soldier is still there.
+constexpr int kMostRams = 4, kRamMoved = 8;
+// The rocket at the speed of the bazooka soldiers' (state 0x08042D71: 4.5 pixels a step, measured).
+constexpr double kDriveSpeed = 1.05, kShellSpeed = 7.0, kRocketSpeed = 4.5;
 constexpr int kStrongHit = 30, kRocketAngles = 13, kRocketFlat = 6, kRocketLasts = 130;
 constexpr double kAngleStep = 6.0 * 3.14159265358979 / 180.0;
 constexpr std::uint32_t kCrewDepth = 0x8801u, kShotDepth = 0x8830u;
 
 // Where the ROM has nothing, past what shields.cpp writes: the boxes they are hit in, and what their shots hit.
-constexpr std::uint32_t kOurs = 0x087D8000u, kRomBase = 0x08000000u, kTankBox = kOurs, kCrewBox = kOurs + 0x20u, kShellHits = kOurs + 0x40u, kRocketHits = kOurs + 0x58u;
+constexpr std::uint32_t kOurs = 0x087D8000u, kRomBase = 0x08000000u, kTankBox = kOurs, kCrewBox = kOurs + 0x20u, kShellHits = kOurs + 0x40u, kRocketHits = kOurs + 0x58u,
+                        kRamHits = kOurs + 0x70u;
 constexpr std::int16_t kWritten[] = {2, 2, 0, 0, 0, 0, -30, 0, 60, 48, -32768, -32768, -32768, -32768, 0, 0,  // The tank's. The first word is what it is made of, by which
                                                                                                                          // a shot sounds on it: 2 metal, as all the tanks', and 6 a soldier.
                                      6, 2, 0, 0, 0, 0, -9, 0, 18, 26, -32768, -32768, -32768, -32768, 0, 0,   // The soldier's.
                                      -12, -20, 26, 27, 9, 0x0109, 20, 0, -32768, -32768, -32768, -32768,       // A shell: down to the head of one who stands.
-                                     -7, -6, 14, 12, 9, 0x0109, 20, 0, -32768, -32768, -32768, -32768};
+                                     -7, -6, 14, 12, 9, 0x0109, 20, 0, -32768, -32768, -32768, -32768,
+                                     // Its front as it drives, of the class and kind of the dash of Mission 1's tank (0x083CB7E8), which looks left as this.
+                                     -46, 0, 40, 36, 9, 0x0109, 20, 0, -32768, -32768, -32768, -32768};
 
 msa::Sheet g_sheet;  // As it was read. What is drawn is a copy for each uniform, as the first use of one puts its colors in for good.
 bool g_loaded = false, g_log = false;
@@ -140,12 +149,23 @@ std::uint32_t make(std::uint32_t from, std::uint32_t state, std::uint32_t type, 
     write16(made + kType, type);
     write16(made + kDepth, depth);
     write16(made + kDepthNow, depth);
+    msa::write32(made + kBox, 0u);  // A new actor keeps what the last one in its place had.
     begin(made);
-    // Any animation of the tank's, whose tables a new actor does not get: it is drawn at each step, and the picture goes in its place.
+    // An animation of the tank's, whose tables a new actor does not get: it is drawn at each step, and the picture goes in its place. Whatever has a box
+    // to be hit at +0xAC casts a shadow of the frame it draws (shadows.cpp), here a frame of the tank: the shells, the rocket, the tube and the soldier
+    // in the hatch had one, all of the tank's shape (measured, 61 by 30), as the animation starts with 10 01, which gives a box of the type's list
+    // (0x08011A6E). So it starts past that, at the mark that its loop goes back to, and none of them has a box, as the game's tanks' shells have none.
     msa::write32(made + kTable, msa::read32(from + kTable));
     msa::write32(made + kFrames, msa::read32(from + kFrames));
-    guest_call(kAnimation, made, msa::read32(msa::read32(made + kTable) + 4u), 0x100u);
+    guest_call(kAnimation, made, msa::read32(msa::read32(made + kTable) + 4u) + kPastTheBox, 0x100u);
     return made;
+}
+
+// A step of that animation for the soldier, who can be hit: his box is there between his steps, and not as he draws.
+void animates(std::uint32_t man, std::uint32_t box) {
+    msa::write32(man + kBox, 0u);
+    guest_call(kAnimates, man);
+    msa::write32(man + kBox, box);
 }
 
 void explosion(std::uint32_t from, std::uint32_t kind, int x, int up) {
@@ -185,13 +205,17 @@ double speed_at(std::uint32_t doing, int step) {
     return std::max(0.0, kDriveSpeed * (1.0 - step / 12.0));
 }
 
+// Whether a soldier so far ahead of its middle is near enough to be run over.
+bool runs_over(int ahead) { return ahead > 0 && ahead < kNearEnough; }
+
 void choose(std::uint32_t tank) {
     const std::uint32_t soldier = target_of(tank);
     if (soldier == 0u || std::abs(from_the_middle(tank)) > kAwakeX) return set(tank, kStep, 0u);
     const int ahead = (x_of(soldier) - x_of(tank)) * way_of(tank);
     set(tank, kTimes, 0u);
     if (ahead < -kBehind) return does(tank, kTurns);
-    if (ahead < kNearEnough || !floor_ahead(tank)) return does(tank, kAims);
+    if (ahead <= 0 || !floor_ahead(tank)) return does(tank, kAims);
+    set(tank, kDroveFrom, static_cast<std::uint32_t>(x_of(tank)));
     guest_call(kSong, kEngine);
     does(tank, kStarts);
 }
@@ -199,20 +223,24 @@ void choose(std::uint32_t tank) {
 void drive(std::uint32_t tank, std::uint32_t doing, int step) {
     const std::uint32_t soldier = target_of(tank);
     const int ahead = soldier != 0u ? (x_of(soldier) - x_of(tank)) * way_of(tank) : kFarOff;
-    const bool can = floor_ahead(tank) && (ahead < 0 || ahead > kHalf + 24);  // It does not run anyone over.
-    msa::write32(tank + kSpeedAlong, can ? fixed(speed_at(doing, step) * way_of(tank)) : 0u);
-    const bool blocked = guest_call(kDrives, tank) != 0u || !can;
+    const double speed = floor_ahead(tank) ? speed_at(doing, step) : 0.0;
+    msa::write32(tank + kSpeedAlong, fixed(speed * way_of(tank)));
+    const bool blocked = guest_call(kDrives, tank) != 0u || speed == 0.0;
+    if (speed > 0.0) guest_call(kAttacks, tank, kRamHits);  // Whoever it runs into.
     if (doing == kStarts && step + 1 >= static_cast<int>(std::size(kStartFrames))) return does(tank, blocked ? kStops : kGoes);
     if (doing == kGoes && blocked) return does(tank, kStops);
     if (doing == kGoes && step + 1 >= kDriveSteps) {
         const std::uint32_t times = get(tank, kTimes) + 1u;
         set(tank, kTimes, times);
-        return does(tank, ahead > kFarOff && times < static_cast<std::uint32_t>(kMostDrives) ? kGoes : kStops);
+        const bool on = runs_over(ahead) ? times < static_cast<std::uint32_t>(kMostRams) : ahead > kFarOff && times < static_cast<std::uint32_t>(kMostDrives);
+        return does(tank, on ? kGoes : kStops);
     }
     if (doing == kStops && step + 1 >= static_cast<int>(std::size(kStopFrames))) {
         guest_call(kSongStops, kEngine);
         guest_call(kStopsDead, tank);
-        does(tank, kAims);
+        // One still in front of it is run over again, after a rest, if it got anywhere; up against something it aims.
+        const bool moved = std::abs(x_of(tank) - static_cast<std::int16_t>(get(tank, kDroveFrom))) >= kRamMoved;
+        does(tank, runs_over(ahead) && moved ? kIdles : kAims);
     }
 }
 
@@ -482,10 +510,9 @@ bool crew_step(std::uint32_t, ArmCpuState* cpu) {
         const std::uint32_t step = get(man, kStep) + 1u;
         set(man, kStep, step);
         if (step > static_cast<std::uint32_t>(kNotDrawnYet)) guest_call(kRemove, man);
-        else guest_call(kAnimates, man);
+        else animates(man, 0u);
     } else {
-        guest_call(kAnimates, man);
-        msa::write32(man + kBox, kCrewBox);
+        animates(man, kCrewBox);
         guest_call(kTakesHits, man);
         if ((msa::read8(man + kDeadByte) & kIsDead) != 0u) crew_dies(man, tank);
         else crew_goes_on(man, tank);

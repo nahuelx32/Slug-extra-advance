@@ -35,6 +35,14 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-17
 
+### The Di-Cokka runs you over, and its shots leave no shadow
+
+- Crouching right next to it, or near its front, was safe, as its shells go over you. Now it drives at you and runs you over: one hit with the arcade's lives, as the dash of Mission 1's tank. It keeps going while you are in front of it, and after a stop it comes again. Further away it fires, as before.
+- Its shells, the soldier's rocket and the tube he throws had a shadow on the ground, of the whole tank, which ran along under them. The game's own tanks' shells have none, so these have none now. The soldier in the hatch had the same one, under the tank's.
+- The soldier's rocket goes as fast as the bazooka soldiers' rockets, a third faster than before.
+- Why: the player's word of 2026-12-17, after playing the Di-Cokka.
+- Measured, in the test room: crouching at 38, 50, 75 and 100 pixels from its middle it reached and hit him every time, with Walter's hit kept by his ability first and then the death, and with no ability the death at once, whether the test held him in place or let him go. The rocket at 4.5 pixels a step, the same as the bazooka's, measured next to it. No shadow from its shots, the tube or the soldier in the shadows' log, and the tank's own as before. Four runs of 9,000 frames with random buttons in Mission 1 part 1, with the player's own tank there, ended well. Played by the player, who found all of it right.
+
 ### Soldiers in the air no longer shake
 
 - A rifle soldier jumping down at you went back and forth between two frames for all of his jump. He holds the last one now until he lands. The same goes for every enemy drawn from a sheet, whose last frames could do that whenever the game left him waiting at the end of an animation.
