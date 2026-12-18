@@ -76,8 +76,8 @@ The Metal Slug wiki's names, the player's wish of 2026-12-17, so that both sides
 | Allen Jr. | 0x75 | Allen |
 | Formor, Emain Macha, Kaladgolg, Keesi III, Cabracan | 0x76 to 0x7A | The bosses of Missions 1 to 5: the tank, the two tanks, the train, the plane and the final one |
 
-By their pictures beside the player's, from the wiki, but for two that are not alone in them: the Masknell, which is a Little Bird as this one, and the
-Eaca-B, the blue one of the pair it makes with the Flying Tara. Those two are from what a search says of the wiki's pages, as it does not let a program read them.
+By their pictures beside the player's, from the wiki, but for the Eaca-B, the blue one of the pair it makes with the Flying Tara, which is from what a search
+says of the wiki's pages, as it does not let a program read them. The Masknell's is also its sheet's title.
 
 ## Done
 
@@ -97,6 +97,8 @@ Eaca-B, the blue one of the pair it makes with the Flying Tara. Those two are fr
 | Diver with a rocket, the rocket and his splash | 0x08 | `soldados/soldado buzo.png` | `divers` | `diver_art`, and `arcade_enemies` for the column of water |
 | Soldier on a tube, in the water, and the smoke of his shot | 0x09, 0x0A | `soldados/soldado flotando.png` | `floaters` | `floater_art`, `soldier_deaths` for his death with blood, and `arcade_enemies` for the smoke |
 | The Di-Cokka, its shells, and who comes out of it, an enemy that this game did not have | 0x46 | `vehiculos/Type 02 ''Di-Cokka''.png`, `soldados/soldado rpg salir del tanque.png` | `dicokka` | Only where `spawns.txt` puts it |
+| Masknell, the flames of its gun and its bullets | 0x55 to 0x58 | `vehiculos/MH-6J Masknell.png` | `masknell` | `masknell_art` |
+| R-Shobu, its rotor, bombs and their smoke | 0x4D | `vehiculos/R-Shobu.png` | `rshobu` | `rshobu_art` |
 | Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
 
 Other art in place of the game's that is no enemy: explosions (`explosiones.png`, `paleta alternativa explosion.png`, `firebomb.png`), the flame shot's
@@ -114,8 +116,7 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 | 42 | Girida-O, the green tank | 24 | 017 | Missions 1, 2, 4, 5 |
 | 4F | Melty Honey, the gray tank with a cannon, and its crew | 60 | 01A | Missions 2, 4, 5, Dungeon |
 | 4E | Sarubia, the tall tank with a cannon | 55 | 018 | Missions 1 to 5 |
-| 4D | R-Shobu, the helicopter with bombs | 29 | 01D | Missions 1, 2 |
-| 55 | Masknell, the small helicopter | 40 | 01C | Missions 1, 2, 4, 5 |
+| 4D | R-Shobu: its launcher and missile, frames 0 to 2, only of types 59 to 5B, which no level has. The sheet has both, and the smoke of the shot | 3 | 01D | None |
 | 3B | Eaca-B, the plane | 21 | 01E | Mission 5 |
 | 74 | Rocket Turret, the missile launcher | 4 | 022 | Missions 4, 5, Dungeon |
 | C6 | Poison Maggots and their gas | 66 | 1AA | Mission 3, Dungeon |
@@ -187,6 +188,14 @@ A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has 
   place gives (`bikers.uniform_place`).
 - A blink when hit, `actor+0x29`, shown by the GBA while it is 0 or more and odd: `bikers.cpp` has how. Most soldiers die of one hit and have none.
 - What an enemy throws is often an actor of its same type, as the natives' torch. Leave its states out.
+- The game may work out more than it draws: the R-Shobu has its tilt, one of seven, at data `+0x2B`, and one frame for all. Before spreading the sheet's
+  frames over time, look in the enemy's data for what would choose them.
+- The blink of a hit, all in one flat color: `msa::sheet_lit`.
+- A shape that the GBA has at several angles and the sheet at one: if that one is the same shape, its colors give one for each entry of the GBA's palette, and
+  the rest are the GBA's frames in those. `masknell.py`, the flames.
+- The game may stop an animation, with 0 at `+0x1A` of its record: what goes round by the step has to stop too. `masknell.cpp`.
+- The test room's line of what is in use covers what flies. In a level it is also faster: the editor's state, `build/editor/start.state`, and `EDGO` to the
+  place (`CLAUDE.md`, "The editor") get there in two seconds, with `MSA_SPAWNS` for a kind that the level does not have.
 - Looking through the scripts by their sections misses some levels: go over all the bytes, as `enemy_frames.py` does.
 
 ## Trying it, with no window

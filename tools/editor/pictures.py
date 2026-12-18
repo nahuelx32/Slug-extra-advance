@@ -162,9 +162,26 @@ def vehicle(frames, steps=2):
     return made
 
 
+def rshobu(kind):
+    """Level, with its rotor going round, from the player's sheet."""
+    art = sheet("rshobu.bin")
+    if art is None:
+        return vehicle([[0x10, 0x13], [0x11, 0x13], [0x12, 0x13]], 1)(kind)
+    colors, level = own_colors(0x01D), 3
+    return [(1, *joined([art.picture(art.sets["rotor"][level * 5 + i], colors), art.picture(art.sets["fly"][level], colors)])) for i in range(5)]
+
+
+def masknell(kind):
+    """From its side, with its rotor going round, from the player's sheet."""
+    art = sheet("masknell.bin")
+    if art is None:
+        return vehicle([[0], [1], [2]], 1)(kind)
+    return [(1, *art.picture(cel, own_colors(0x01C))) for cel in art.sets["fly"][:6]]
+
+
 VEHICLES = {
     **{kind: vehicle([[0x0B, 0]]) for kind in (0x43, 0x44)}, 0x45: vehicle([[0x0D, 0]]),
-    0x4D: vehicle([[0x10, 0x13], [0x11, 0x13], [0x12, 0x13]], 1), 0x55: vehicle([[0], [1], [2]], 1),
+    0x4D: rshobu, 0x55: masknell,
     0x3B: vehicle([[0, 5], [8, 5], [9, 5]], 1), 0x3C: vehicle([[0, 5], [8, 5], [9, 5]], 1),
     0xC7: vehicle([[0x34], [0x35], [0x36], [0x37]], 6), 0xC6: vehicle([[5], [6], [7], [8]], 4),
 }

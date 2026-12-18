@@ -951,6 +951,8 @@ Row g_rows[] = {
     {"Rifle soldiers", "features.rifle_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a rifle with the arcade's animations: the bolt, loading, turning and taking cover."},
     {"Bazooka soldiers", "features.bazooka_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a bazooka with the arcade's animations, their smoke and their parachutes."},
     {"Shield soldiers", "features.shield_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a shield with the arcade's animations."},
+    {"R-Shobu", "features.rshobu_art", Kind::OnOff, When::Now, 0, 1, 1, "The helicopter with bombs tilts as it flies, with the arcade's rotor, bombs and smoke."},
+    {"Masknell", "features.masknell_art", Kind::OnOff, When::Now, 0, 1, 1, "The small helicopter with the arcade's rotor and the colors of its shots."},
     {"Shadows", "features.shadows", Kind::OnOff, When::Now, 0, 1, 1, "A shadow on the ground under soldiers, enemies and vehicles, as the sun at noon, whatever their height."},
     {"Frame rate", kFrameRateKey, Kind::Number, When::Now, 0, 1000, 0, "ORIGINAL as the GBA. Higher: moves drawn between the game's steps, that many a second, up to the screen's."},
     {"HUD down", "hud.down", Kind::Number, When::Now, 0, 40, 7, "How far the HUD is from the top of the screen."},

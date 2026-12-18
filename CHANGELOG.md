@@ -35,6 +35,30 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-18
 
+### The Masknell with the arcade's rotor and shots
+
+- The small helicopter's rotor goes round in the arcade's six pictures, at each of its eight poses, where it had three. The flames of its gun are the arcade's yellow in place of red, at the same angles, and its bullets are the arcade's two balls by turns.
+- How it flies, turns and fires, its life, the red blink of a hit and how it falls are the game's, with the rotor stopped as it falls, as the game has it. The helicopter itself was already the arcade's: the sheet's is the same one, pixel by pixel in its shape, with a few more shades.
+- A row in VIDEO, `Masknell`, turns it off at once. The editor's picture of it is the new one.
+- The sheet also has another one, with guns on its sides, and the colors of a "ringleader". This game has neither in any level, so they are not used.
+- Why: the player's wish of 2026-12-18, to go on through the vehicles that the game has.
+- Measured: placed in Mission 1 and flown, hit and shot down, step by step beside the same with the new pictures off: the same places and the same fall. Six runs of 9,000 frames with random buttons, in parts of Missions 1, 2, 4 and 5 that have it, ended well. How fast the rotor goes, a picture a step, is by eye. Not played yet.
+
+### The R-Shobu tilts as it flies
+
+- The helicopter with bombs, the first of the vehicles, has the arcade's pictures: it lowers its nose as it goes forward and raises it as it backs, in seven positions where it had one, with its rotor at each of them, in five pictures where it had three. Its bombs swing as they fall, and the smoke under it as it lets one go has eight pictures in place of five.
+- How it flies, what it drops, its life and its place are the game's, as are the red blink of a hit and how it blows up. Its colors are still those of `palettes.txt`.
+- A row in VIDEO, `R-Shobu`, turns it off at once. The editor's picture of it is the new one.
+- Why: the player's wish of 2026-12-18, to go through the vehicles' sheets from the smallest up, as with the soldiers.
+- Measured: in Mission 1's own fight, step by step beside the same one with the new pictures off, in the same places. Hit, shot down, and a kind that turns around, which no level has. Runs of 9,000 frames with random buttons in its three levels of Missions 1 and 2 ended well. How fast the bombs swing is by eye. Not played yet.
+
+### The Di-Cokka moves a little and fires, and does not hurt the Slug by touching it
+
+- It drove at you for as long as you were near, one stretch after another. Now it always goes by turns: it moves a little, stops, aims and fires, and again, also with you right in front of it. While it moves it still runs over whoever is on foot in its way, so crouching next to it is not safe for long.
+- Running into the Slug, or anything else you ride, took life from it as if it had been shot, 20 of 50. Touching it does nothing now. Its shells still hurt it.
+- Why: the player's word of 2026-12-18, with a bug mark in Mission 1 part 1.
+- Measured: on the player's mark, where the Slug went from 30 of life to 10 as the Di-Cokka touched it. Now, standing still and driving into it, its life only goes down with the shells. Crouching on foot at 50, 75 and 100 pixels from its middle, it ran him over as it moved, at 100 on its second turn, and in between it fired each time. Two runs of 9,000 frames with random buttons ended well, with 26 of those turns. The player found the change right.
+
 ### Enemies of your own in the game's fights
 
 - An enemy placed in the editor can come in one of the game's fights, those where the camera stays until everyone is dead. Each wave of a fight is there to choose: yours comes with it, and the wave is not over until it dies. `Cuándo sale` has `En la pelea`, with the number of the wave, and a click on a fight's sign on the map shows its waves, who comes in each one, the game's and yours, and a button to add one there.

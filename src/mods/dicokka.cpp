@@ -1,5 +1,5 @@
 // The Di-Cokka, the arcade's tank, which this game does not have: it drives a little, stops, aims and fires two shells straight ahead, over whoever ducks,
-// runs over whoever is near its front, turns if the soldier gets behind it, and once beaten its hatch opens and a soldier comes out, with an RPG-2 or with
+// and again, running over whoever on foot is in its way, turns if the soldier gets behind it, and once beaten its hatch opens and a soldier comes out, with an RPG-2 or with
 // nothing. Then the wreck blows up.
 // Placed with the editor (tools/spawns.py). See CLAUDE.md, "The Di-Cokka".
 //
@@ -40,7 +40,6 @@ constexpr std::uint32_t kEngine = 0x4Eu, kCannonSound = 0x4Bu, kRocketSound = 0x
 // In each one's data, from +0x30 on, which a tank's code does not use.
 constexpr std::uint32_t kDataCrew = 0x20u, kDataColor = 0x21u;  // Two of the words it is made with, as the game keeps them.
 constexpr std::uint32_t kDoes = 0x30u, kStep = 0x32u, kTimes = 0x34u, kShaken = 0x36u, kCrewGone = 0x38u, kAngle = 0x3Au, kColor = 0x3Cu, kMark = 0x3Eu;
-constexpr std::uint32_t kDroveFrom = kAngle;  // The tank's: where it started driving. A rocket keeps its angle there.
 constexpr std::uint32_t kMarked = 0xD1C0u;
 // And in the common soldier's he goes on as, at +0x70 as the other files: that he has yet to leap.
 constexpr std::uint32_t kSoldierFalls = 0x08032B4Cu, kLeapMark = 0x70u, kLeaps = 0xA5CCu, kLeapsRight = 1u, kLeapsAway = 2u;
@@ -64,10 +63,10 @@ constexpr int kHatchOpens = 42, kCrewComes = 55, kHatchShutsAfter = 32, kHatchSh
 
 // Places, from its middle on the ground, with it looking to the left.
 constexpr int kMuzzleX = -27, kMuzzleY = 45, kHalf = 36, kHatchX = -1, kHatchY = 41;
-constexpr int kAwakeX = 190, kFarX = 300, kNearEnough = 84, kFarOff = 150, kBehind = 10, kFloorStep = 14;
-// Its shots go over one who ducks next to it, so one that near is run over: it drives at it, up to so many stretches, and hits what is in front of it
-// as it moves, as the tank of Mission 1 does in its dash. Again, while it moved at least this much and the soldier is still there.
-constexpr int kMostRams = 4, kRamMoved = 8;
+constexpr int kAwakeX = 190, kFarX = 300, kFarOff = 150, kBehind = 10, kFloorStep = 14;
+// Its shots go over one who ducks next to it, so it hits who is in front of it as it moves, as the tank of Mission 1 does in its dash. But only on foot: up
+// against what the player rides it did 20 of damage for touching it (the player's mark of 2026-12-18). That is any actor with a state in the vehicles' code.
+constexpr std::uint32_t kMakesHit = 0x0805D948u, kVehicles = 0x0801BC00u, kVehiclesEnd = 0x08024000u;
 // The rocket at the speed of the bazooka soldiers' (state 0x08042D71: 4.5 pixels a step, measured).
 constexpr double kDriveSpeed = 1.05, kShellSpeed = 7.0, kRocketSpeed = 4.5;
 constexpr int kStrongHit = 30, kRocketAngles = 13, kRocketFlat = 6, kRocketLasts = 130;
@@ -205,9 +204,7 @@ double speed_at(std::uint32_t doing, int step) {
     return std::max(0.0, kDriveSpeed * (1.0 - step / 12.0));
 }
 
-// Whether a soldier so far ahead of its middle is near enough to be run over.
-bool runs_over(int ahead) { return ahead > 0 && ahead < kNearEnough; }
-
+// Before each time it fires it drives one stretch, however near the soldier is, and only with it far off goes on for more.
 void choose(std::uint32_t tank) {
     const std::uint32_t soldier = target_of(tank);
     if (soldier == 0u || std::abs(from_the_middle(tank)) > kAwakeX) return set(tank, kStep, 0u);
@@ -215,7 +212,6 @@ void choose(std::uint32_t tank) {
     set(tank, kTimes, 0u);
     if (ahead < -kBehind) return does(tank, kTurns);
     if (ahead <= 0 || !floor_ahead(tank)) return does(tank, kAims);
-    set(tank, kDroveFrom, static_cast<std::uint32_t>(x_of(tank)));
     guest_call(kSong, kEngine);
     does(tank, kStarts);
 }
@@ -232,16 +228,22 @@ void drive(std::uint32_t tank, std::uint32_t doing, int step) {
     if (doing == kGoes && step + 1 >= kDriveSteps) {
         const std::uint32_t times = get(tank, kTimes) + 1u;
         set(tank, kTimes, times);
-        const bool on = runs_over(ahead) ? times < static_cast<std::uint32_t>(kMostRams) : ahead > kFarOff && times < static_cast<std::uint32_t>(kMostDrives);
-        return does(tank, on ? kGoes : kStops);
+        return does(tank, ahead > kFarOff && times < static_cast<std::uint32_t>(kMostDrives) ? kGoes : kStops);
     }
     if (doing == kStops && step + 1 >= static_cast<int>(std::size(kStopFrames))) {
         guest_call(kSongStops, kEngine);
         guest_call(kStopsDead, tank);
-        // One still in front of it is run over again, after a rest, if it got anywhere; up against something it aims.
-        const bool moved = std::abs(x_of(tank) - static_cast<std::int16_t>(get(tank, kDroveFrom))) >= kRamMoved;
-        does(tank, runs_over(ahead) && moved ? kIdles : kAims);
+        does(tank, kAims);
     }
+}
+
+// A hit about to be made: its front on a vehicle makes none.
+bool makes_hit(std::uint32_t, ArmCpuState* cpu) {
+    if (cpu->R[2] != kRamHits) return false;
+    const std::uint32_t state = msa::read32(cpu->R[1] + kState);
+    if (state < kVehicles || state >= kVehiclesEnd) return false;
+    msa::guest_return(cpu);
+    return true;
 }
 
 void fires(std::uint32_t tank) {
@@ -617,6 +619,7 @@ void install() {
     msa::install_sheets();
     msa::actor_art(art);
     msa::replace("dicokka", kTank, tank_step);
+    msa::replace("dicokka_ram", kMakesHit, makes_hit);
     msa::before(kSoldierFalls, soldier_falls);
     msa::replace("dicokka_turret", kTurret, turret_starts);
     msa::replace("dicokka_shell", kShell, shell_step);

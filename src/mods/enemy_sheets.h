@@ -40,6 +40,8 @@ Sheet& sheet_worn(const Sheet& sheet, std::uint32_t palette, void (*made)(Sheet&
 const SheetCel* sheet_cel(Sheet& sheet, std::uint32_t actor);
 const SheetCel* sheet_cel(Sheet& sheet, const char* set, std::size_t index);
 Picture sheet_picture(const SheetCel& cel, bool flipped);
+// The same picture all in the flat red of the game's blink, on the steps that it blinks an actor that was hit, for a sheet drawn from itself.
+const SheetCel* sheet_lit(Sheet& sheet, std::uint32_t actor, const SheetCel* cel);
 // A number that changes by actor and step, for what is at random.
 std::uint32_t sheet_chance(std::uint32_t actor);
 

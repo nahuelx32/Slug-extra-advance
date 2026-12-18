@@ -16,6 +16,7 @@ namespace {
 constexpr std::uint32_t kSteps = 0x03002B00u, kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu, kLevelLoads = 0x08009090u;
 constexpr std::uint32_t kSortedToOamBuffer = 0x080028E4u, kBufferToOam = 0x08002B00u, kSpritesBeingBuilt = 0x03000C88u, kFade = 0x030020B0u, kSendPalettes = 0x08003B64u;
 constexpr std::uint32_t kStartSong = 0x08071FA8u, kAfterAnimationSound = 0x08011A6Bu, kPalettes = 0x083CD108u, kFreeActor = 0x080040A9u;
+constexpr std::uint32_t kHitCount = 0x29u, kBlinkPalette = 0x039u;  // Odd while it blinks, and the palette it blinks in.
 constexpr std::uint32_t kState = 8u, kFlip = 0x27u, kPriority = 0x2Fu, kDepth = 0x34u, kAnimation = 0x78u, kBody = 0xA4u, kBodyX = 0x16u, kBodyY = 0x1Au, kDead = 0xBCu;
 // The code of the game's explosions, and in an explosion's data, from +0x70 on free, that another takes its place.
 constexpr std::uint32_t kExplosionFirst = 0x0802C600u, kExplosionEnd = 0x0802CC00u, kData = 0xCCu, kDataMark = 0x70u, kNotDrawn = 0xA5C9u, kExplosionDepth = 0x1001u;
@@ -302,6 +303,21 @@ msa::Sheet& msa::sheet_worn(const Sheet& sheet, std::uint32_t palette, void (*ma
         if (made != nullptr) made(found->second);
     }
     return found->second;
+}
+
+const msa::SheetCel* msa::sheet_lit(Sheet& sheet, std::uint32_t actor, const SheetCel* cel) {
+    const int count = static_cast<std::int8_t>(read8(actor + kHitCount));
+    if (cel == nullptr || count < 0 || (count & 1) == 0) return cel;
+    const auto all_alike = [](Sheet& copy) {
+        copy.colored = false;  // It is a copy of one that has its colors by now.
+        for (SheetCel& one : copy.cels)
+            for (auto& pixels : one.pixels)
+                for (std::uint16_t& pixel : pixels)
+                    if (pixel != 0u) pixel = 0x4001u;
+    };
+    Sheet& blinking = sheet_worn(sheet, kBlinkPalette, all_alike);
+    color(blinking);
+    return &blinking.cels[static_cast<std::size_t>(cel - sheet.cels.data())];
 }
 
 const msa::SheetCel* msa::sheet_cel(Sheet& sheet, std::uint32_t actor) {

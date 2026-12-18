@@ -17,6 +17,8 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
   shown.
 - **Grey_Wolf_Leader** ripped the arcade's soldier on a tube (`soldados/soldado flotando.png`). The sheet asks for credit: it goes wherever it is used or
   shown.
+- **Gussprint** also ripped the arcade's Masknell (`vehiculos/MH-6J Masknell.png`). The sheet asks for credit: it goes wherever it is used or shown.
+- **The Mad Soldier** also ripped the arcade's R-Shobu (`vehiculos/R-Shobu.png`). The sheet requires credit: it goes wherever it is used or shown.
 - **The Huntress** and **The Mad Soldier** ripped the arcade's bikers (`soldados/moto.png`). The sheet asks for credit: it goes wherever it is used or shown.
 - **Division 6** (6th-divisions-den.com) ripped the arcade's Japanese soldiers (`soldado japones nuevo.png`).
 - **Ragey** ripped the natives as the GBA has them (`nativos original.gif`), and **Mastermindjarlino**, for The Spriters Resource, its Japanese soldiers
