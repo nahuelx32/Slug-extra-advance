@@ -127,6 +127,17 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 | 76 to 7A | The bosses of Missions 1 to 5. The last three are also layers of the map | 69, 50, 83, 68, 127 | 13D, 141, 143, 148, 14B | Each one's |
 | 5C, 66 | Prisoners, the old ones and the recruits | 95, 80 | 139, 1A9 | Everywhere |
 
+The weapons' effects: the player's `art/sprites/fx.png`, 605 by 6950, Gussprint's sheet of every weapon's effects of the series, on green with titles, brought on
+2026-12-21 to start replacing the game's with the arcade's, a weapon at a time (`tools/weapon_fx.py`, `src/mods/weapon_fx.cpp`, feature `weapon_art`). Done: the heavy
+machine gun's bullet, at its 64 angles, and the slugs' gun's, blue, from `vehiculos/Metal Slug.png`; the rocket launcher's rocket, with its long flame and its trail of smoke; the shotgun's blast, the game's own frames in the sheet's "Original Palette"; the laser, in its four
+colors; the enemy chaser's missile, whose other angles are made from the sheet's one; the iron lizard. Left of what the game has: drop shot, super
+grenade, the bombs and the capsules. From its top: heavy machine gun, normal and big (the other angles are
+those turned), rocket launcher, normal, big and "Nuke 'Em", the rockets' trail of smoke and their flames, flame shot (Metal Slug 1's, its pieces, the big one
+and the "Hellish" one), laser, normal and big, and the X-ray and thunder ones, enemy chaser, iron lizard, drop shot and super grenade, each normal and big, the
+Zantetsu sword, shotgun (a prototype, normal, big and "Nightmare"), dual machine gun, thunder cloud, mobile satellite, the bombs (stick grenade, fire bomb,
+under water), armor piercer, and the capsules, normal and pulsing, with the crates and what plays on taking one. The big weapons are not in the game: what
+the ROM has left of them is in `CLAUDE.md`, "The big weapons".
+
 Not to be done: what is only in the level under water, Mission 3 part 6 and Mission 4 part 5, as the game does not use it (the player's word,
 2026-12-16). That is the floating mine with an eye (CD) and the squid (CC), and the yellow submarine (07), which no level asks for. The diver and the
 soldier in the water are not among them: they come in Mission 3 part 9, Mission 4 part 0 and others.

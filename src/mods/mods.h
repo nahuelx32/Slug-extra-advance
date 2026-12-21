@@ -171,6 +171,8 @@ bool first_entering();
 struct Picture {
     int left, top, width, height;
     const std::uint16_t* pixels;
+    bool in_order = false;  // Behind the sprites of its depth that the game draws after it, as its own frame would be, and not in front of them all.
+    bool each = false;  // For this frame alone, whose address is in r0 of g_cpu, and not for all of the actor's in the step: a laser is some twenty.
 };
 // A picture in place of all that an actor draws in a step, from the point it draws at: asked of each feature that gave a function, for each frame an
 // actor draws, with the flip the game draws it with. True if this actor is its own, and then its frames are not drawn; with pixels, the picture
@@ -356,7 +358,9 @@ std::uint32_t palette_id(std::uint32_t slot);
 std::uint32_t palette_colors(std::uint32_t slot);
 std::uint32_t extra_palettes_in_use();
 // view.cpp.
-int sprites_in_front(int depth);
+// With listed, what sprites_listed said as something was drawn, also those of that same depth that came after it.
+int sprites_in_front(int depth, int listed = -1);
+int sprites_listed();
 int sprites_in_step();
 std::uint32_t sprites_left_out();
 // video_blocks.cpp.

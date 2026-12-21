@@ -122,6 +122,7 @@ def install_settings():
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "bikers.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "dicokka.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "bradley.py"))
+    run(sys.executable, "-I", os.path.join(ROOT, "tools", "weapon_fx.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "rshobu.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "masknell.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "eacab.py"))

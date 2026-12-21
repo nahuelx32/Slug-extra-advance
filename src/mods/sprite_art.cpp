@@ -84,6 +84,7 @@ struct Direct {
     msa::Picture picture;
     int x, y, priority, depth;
     std::uint32_t order;
+    int listed;  // The game's sprites before it, or -1 to go in front of all those of its depth.
 };
 constexpr int kMostDirect = 128;  // Nothing of the game's is drawn for one past them, so more than there are in any scene.
 
@@ -190,10 +191,11 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
         msa::Picture picture{};
         for (const msa::ActorArt provider : g_providers) {
             if (!provider(cpu->R[8], msa::read32(sp + 0xCu) != 0u, &picture)) continue;
-            const bool already = std::any_of(g_direct.begin(), g_direct.end(), [&](const Direct& direct) { return direct.actor == cpu->R[8]; });
+            const bool already = !picture.each && std::any_of(g_direct.begin(), g_direct.end(), [&](const Direct& direct) { return direct.actor == cpu->R[8]; });
             if (picture.pixels != nullptr && !already && static_cast<int>(g_direct.size()) < kMostDirect) {
                 g_direct.push_back({cpu->R[8], picture, static_cast<std::int16_t>(cpu->R[1]), static_cast<std::int16_t>(cpu->R[2]),
-                                    static_cast<int>(msa::read32(sp + 0x20u) & 3u), static_cast<int>(msa::read32(sp + 0x28u) & 0xFFFFu), g_drawn});
+                                    static_cast<int>(msa::read32(sp + 0x20u) & 3u), static_cast<int>(msa::read32(sp + 0x28u) & 0xFFFFu), g_drawn,
+                                    picture.in_order ? msa::sprites_listed() : -1});
             }
             cpu->R[0] = 0u;
             msa::guest_return(cpu);
@@ -285,7 +287,7 @@ void sorted_to_oam_buffer(std::uint32_t) {
     }
     for (const Direct& direct : g_direct) {
         g_built[g_built_count++] = {direct.picture.pixels, direct.picture.width, direct.picture.height, direct.x + direct.picture.left, direct.y + direct.picture.top,
-                                    direct.priority * 256 + std::min(msa::sprites_in_front(direct.depth), 127), direct.actor, direct.depth, direct.order};
+                                    direct.priority * 256 + std::min(msa::sprites_in_front(direct.depth, direct.listed), 127), direct.actor, direct.depth, direct.order};
     }
     g_direct.clear();
     // Two with the same key, as with no sprite of the game's between them, are drawn with the first one in front. As the game sorts its own: the greatest depth in

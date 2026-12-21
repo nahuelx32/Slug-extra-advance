@@ -1864,10 +1864,12 @@ void set_canvas_open(bool open) {
 
 }  // namespace msa
 
-int msa::sprites_in_front(int depth) {
+int msa::sprites_listed() { return g_listed_count; }
+
+int msa::sprites_in_front(int depth, int listed) {
     int in_front = 0;
     for (int index = 0; index < g_listed_count; ++index) {
-        if (g_listed_objs[index].depth > depth) ++in_front;
+        if (g_listed_objs[index].depth > depth || (listed >= 0 && index >= listed && g_listed_objs[index].depth == depth)) ++in_front;
     }
     // In keys, as the renderer has them.
     return g_listed_count > 128 ? in_front * 128 / g_listed_count : in_front;
