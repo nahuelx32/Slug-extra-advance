@@ -211,6 +211,8 @@ void damage(std::uint32_t) {
     if ((msa::read8(target + kDead) & (kIsDead | kIsSafe)) != 0u || msa::read16(g_cpu.R[13] + 4u) == 0u) return;
     // What stops on a shield or a native's guard is no hit: each one counted as a kill, with its coins (seen in the player's mark of 2026-12-16).
     if (msa::shield_stops(attacker, target) || msa::native_guards(target)) return;
+    // Nor is one that takes all of it off, as the Bradley's missiles, which only stop what is fired at them.
+    if (msa::read8(target + kTougher) >= 100u) return;
     // As 0x0805DB08 takes it from the life, less the part the target says at +0xB7, in percent.
     const int hurts = msa::read16(g_cpu.R[13] + 4u), life = static_cast<std::int16_t>(msa::read16(target + kLife));
     // One already beaten that still takes hits before it goes, as the blade of the gray tank for 13 steps, gives nothing more: each shot at it counted as a

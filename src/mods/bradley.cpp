@@ -26,7 +26,7 @@ namespace {
 constexpr std::uint32_t kSteps = 0x03002B00u, kCameraX = 0x0300443Au, kReturnsHere = 0xF0000001u, kNoActor = 0x020004E0u, kFreeActor = 0x080040A9u;
 constexpr std::uint32_t kType = 4u, kState = 8u, kParent = 0x14u, kFlip = 0x27u, kFlash = 0x29u, kDepth = 0x32u, kDepthNow = 0x34u, kTable = 0x38u, kFrames = 0x3Cu, kBody = 0xA4u, kLife = 0xA8u, kBox = 0xACu,
                         kDeadByte = 0xBCu, kSpeedAlong = 0xC0u, kData = 0xCCu, kBodyX = 0x16u, kBodyY = 0x1Au, kBodyGoesX = 8u, kBodyGoesUp = 0xCu;
-constexpr std::uint32_t kLooksRight = 1u, kOnGround = 0x80u, kAgainstWall = 1u;
+constexpr std::uint32_t kLooksRight = 1u, kOnGround = 0x80u, kAgainstWall = 1u, kIsDead = 0x80u, kTougher = 0xB7u;
 // Its states, the turret that the game makes for every tank, which this one has in its picture, and where a tank goes as it dies.
 constexpr std::uint32_t kTank = 0x080372A4u, kMissile = 0x08037268u, kTurret = 0x0804BD54u, kTankDies = 0x0804B83Du, kBeaten = 0x0805BB61u;
 constexpr std::uint32_t kTankType = 0x4Bu, kShellType = 0xBBu;
@@ -35,7 +35,7 @@ constexpr std::uint32_t kBlocks = 0x0805B8F0u, kReadsRecord = 0x0804C548u, kOnFl
 // The game's: a tank's step that moves it, which says if something is in its way, the one that keeps it on the ground, the end of all its steps, with its
 // hits, and how its shell blows up.
 constexpr std::uint32_t kDrives = 0x0804C884u, kStands = 0x0804C820u, kTankStepEnds = 0x0804B7D0u, kStopsDead = 0x080074F8u, kShellEnds = 0x0804C308u;
-constexpr std::uint32_t kAnimates = 0x0801162Cu, kAnimation = 0x080115BCu, kMovesInAir = 0x0800FB98u, kAttacks = 0x0805E018u, kNew = 0x080041E0u, kPlaced = 0x0800750Cu,
+constexpr std::uint32_t kAnimates = 0x0801162Cu, kAnimation = 0x080115BCu, kMovesInAir = 0x0800FB98u, kAttacks = 0x0805E018u, kTakesHits = 0x0805E654u, kNew = 0x080041E0u, kPlaced = 0x0800750Cu,
                         kRemove = 0x08004334u, kLeavesGroup = 0x0802E620u, kPushes = 0x0805EA74u, kSong = 0x08071FA8u, kSongStops = 0x08072074u;
 constexpr std::uint32_t kExplosion = 0x0802C679u, kBigExplosion = 0x0802C6D1u, kPastTheBox = 2u;
 constexpr std::uint32_t kEngine = 0x4Eu, kLaunchSound = 0x4Au, kWreckSound = 0x7Fu, kNoPalette = 0x017u, kBlink = 0x039u;
@@ -85,11 +85,13 @@ constexpr Place kUpTubes[] = {{0, 0}, {-7, -7}, {-9, 0}, {-15, -7}}, kDownTubes[
 constexpr int kTrailFrom = 3, kTrailEvery = 2, kTailBack = 24, kMissileLasts = 90, kInTheFire = 3, kNoseAhead = 9, kOverGround = 9;  // Its first steps it is in the launch's fire, and not seen.
 
 // Where the ROM has nothing, past what dicokka.cpp writes: the boxes it is hit in, launcher up and down, and what a missile hits.
-constexpr std::uint32_t kOurs = 0x087D8100u, kRomBase = 0x08000000u, kBoxUp = kOurs, kBoxDown = kOurs + 0x20u, kMissileHits = kOurs + 0x40u, kBlastHits = kOurs + 0x58u;
+constexpr std::uint32_t kOurs = 0x087D8100u, kRomBase = 0x08000000u, kBoxUp = kOurs, kBoxDown = kOurs + 0x20u, kMissileHits = kOurs + 0x40u, kBlastHits = kOurs + 0x58u,
+                        kMissileBox = kOurs + 0x70u;
 constexpr std::int16_t kWritten[] = {2, 2, 0, 0, 0, 0, -34, 0, 66, 58, -32768, -32768, -32768, -32768, 0, 0,  // The first word is what it is made of: 2 metal, as all the tanks'.
                                      2, 2, 0, 0, 0, 0, -36, 0, 72, 44, -32768, -32768, -32768, -32768, 0, 0,
                                      -9, -9, 18, 18, 9, 0x0109, 20, 0, -32768, -32768, -32768, -32768,  // Of the class and kind of a tank's shell.
-                                     -18, -12, 36, 38, 9, 0x0109, 20, 0, -32768, -32768, -32768, -32768};  // And where it lands: whoever is next to it.
+                                     -18, -12, 36, 38, 9, 0x0109, 20, 0, -32768, -32768, -32768, -32768,  // And where it lands: whoever is next to it.
+                                     4, 2, 0, 0, 0, 0, -11, -11, 22, 22, -32768, -32768, -32768, -32768, 0, 0};  // What a missile is hit in: 4, a shell.
 
 constexpr char kChargeSound[] = "bradley charges";  // Of sounds.ini.
 
@@ -470,7 +472,19 @@ bool missile_step(std::uint32_t, ArmCpuState* cpu) {
         msa::sheet_effect(sheet(), "trail", x_of(missile) - back * way_of(missile), y_of(missile) - down, 1, kShotDepth - 2u, 1, false, to_the_right(missile));
     }
     guest_call(kMovesInAir, missile);
+    // It stops what is fired at it, as a shield does, and nothing hurts it: in the arcade the soldier's bullets end on a missile, which goes on (the
+    // player's clip of 2026-12-21). Its box is there between its steps and not as it draws, or it would cast a shadow of the tank's frame it plays; with
+    // all of a hit taken off (+0xB7, in percent) it loses nothing, and score.cpp gives no points for such a hit. The game's safe bit does not last to the
+    // next step's shots.
+    msa::write32(missile + kBox, 0u);
     guest_call(kAnimates, missile);
+    if (step > static_cast<std::size_t>(kInTheFire)) {
+        msa::write32(missile + kBox, kMissileBox);
+        write16(missile + kLife, 0x7FFFu);
+        write8(missile + kTougher, 100u);
+        write8(missile + kDeadByte, msa::read8(missile + kDeadByte) & ~kIsDead);
+        guest_call(kTakesHits, missile);
+    }
     // It blows up with its middle this close over the ground, as in the clip, both ways, or with its nose in a wall. And what blows up is its nose.
     const double points = kPictureAngles[picture_at(up, step)] * 3.14159265358979 / 180.0;
     const int ahead = static_cast<int>(std::lround(kNoseAhead * std::cos(points))) * way_of(missile), higher = static_cast<int>(std::lround(kNoseAhead * std::sin(points)));

@@ -107,9 +107,11 @@ FLAME_BACK_RULES = [
 # loop: it plays its sequence again and again for as long as its frames are drawn, and shows only on the steps they are, as the items do (item_sets). No palettes: any.
 # The normal one comes with 03C too, the fire bomb's colors: as a fire bomb hits a vehicle, at 0x200 (state 0x0802C951). That one has colors of its own, by the player's word, and without their sheet the normal ones.
 # vehicle: for what has just hit a vehicle, as sprite_art.cpp knows. The player's rockets (03B) and iron lizards (03E) have the game's small explosion whatever they hit, and
-# on a vehicle the fire bomb's large one, by the player's word.
+# on a vehicle the fire bomb's large one, by the player's word. The iron lizard's are blue, as the game's own for it and the arcade's (LIZARD_BLUE).
 RULES = [
-    {"frames": NORMAL, "palettes": (0x03B, 0x03E), "scale": 0x100, "states": (0x08018F0D, 0x080199A5), "vehicle": True, "set": "normal_big_fire"},
+    {"frames": NORMAL, "palettes": (0x03B,), "scale": 0x100, "states": (0x08018F0D,), "vehicle": True, "set": "normal_big_fire"},
+    {"frames": NORMAL, "palettes": (0x03E,), "scale": 0x100, "states": (0x080199A5,), "vehicle": True, "set": "normal_big_blue"},
+    {"frames": NORMAL, "palettes": (0x03E,), "states": (0x080199A5,), "set": "normal_small_blue"},
     {"frames": NORMAL, "palettes": (0x03C,), "scale": 0x200, "set": "normal_big_fire"},
     {"frames": NORMAL, "palettes": (0x03B, 0x03C), "set": "normal_small"},
     {"frames": NORMAL, "palettes": (0x03B, 0x03C), "scale": 0x140, "set": "normal_medium"},
@@ -281,6 +283,37 @@ def blue_set(frames):
         for code, color in zip(image[there].tolist(), cell[there].tolist()):
             colors[code] = color_code(tuple(color[:3]))
     return [frame[:4] + (np.vectorize(lambda code: colors.get(code, code), otypes=[np.uint16])(frame[4]),) for frame in frames]
+
+
+# The iron lizard's explosion in the arcade is the normal one in blue. Each color of the sheet and the one the arcade has in its place, from the player's
+# clip of 2026-12-21: the large set's frames found in its pictures, and for each color of theirs the one most of its pixels have there (some 30,000
+# pixels of three explosions). The flash's dark disc is the first of them, and its white one stays white.
+LIZARD_BLUE = {
+    (0x20, 0x18, 0x00): (0x48, 0x48, 0x88), (0x38, 0x30, 0x20): (0x40, 0x40, 0xB0), (0x58, 0x50, 0x40): (0x50, 0x70, 0xE0), (0x38, 0x00, 0x00): (0x28, 0x50, 0xB0),
+    (0x68, 0x00, 0x00): (0x40, 0x60, 0xD0), (0x98, 0x30, 0x10): (0x58, 0x88, 0xE8), (0xC8, 0x60, 0x20): (0x60, 0xA8, 0xF8), (0xE0, 0x88, 0x30): (0x68, 0xD0, 0xF8),
+    (0xF0, 0xB0, 0x40): (0x70, 0xE0, 0xF8), (0xF8, 0xD0, 0x60): (0x98, 0xF8, 0xF8), (0xF8, 0xF0, 0x90): (0xC0, 0xF8, 0xF8), (0xF8, 0xF8, 0xF8): (0xD0, 0xF8, 0xF8),
+    (0x78, 0x70, 0x60): (0x50, 0xB0, 0xF0), (0x90, 0x88, 0x78): (0x58, 0xD8, 0xF8), (0xB0, 0xA8, 0x98): (0x60, 0xE8, 0xF8),
+}
+
+
+def lizard_blue(frames, flash):
+    """A set of the normal explosion in the iron lizard's blue: each color changed for another, and one it does not know for that of the nearest it does."""
+    known = {color_code(source): color_code(target) for source, target in LIZARD_BLUE.items()}
+    channels = lambda code: np.array((code & 31, code >> 5 & 31, code >> 10 & 31))
+    def blue(code):
+        if code not in known:
+            known[code] = known[min(list(known), key=lambda other: int(((channels(other) - channels(code)) ** 2).sum()))]
+        return known[code]
+    white = color_code((0xF8, 0xF8, 0xF8))
+    made = []
+    for number, frame in enumerate(frames):
+        image = frame[4].copy()
+        for code in np.unique(image[image != 0]).tolist():
+            if number < flash and code == white:
+                continue
+            image[frame[4] == code] = blue(code)
+        made.append(frame[:4] + (image,))
+    return made
 
 
 def mirrored(frames):
@@ -1211,6 +1244,9 @@ def main():
     blue = blue_set(sets["grenade_big"]) if "grenade_big" in sets else None
     if blue:
         sets["grenade_blue"] = blue
+    for name in ("normal_small", "normal_big"):
+        if name in sets:
+            sets[name + "_blue"] = lizard_blue(sets[name], SETS[name]["flash"])
     item_set, item_rules, item_sequences = item_sets()
     attached_set, attached_rules, attached_sequences = attached_sets()
     item_set.update(attached_set)
