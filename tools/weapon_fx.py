@@ -37,6 +37,19 @@ with the last 2, which are the GBA's 289 and 290 with their flame whole. The set
 again, the 4 and the 2. "lizarddn" is the first thrown up, upside down. On a slope the middle of what touches the ground goes where it is on the flat.
 The bombs with legs after it are the fat soldier's, and are not used.
 
+The drop shot, "DROP SHOT SFX Normal": the GBA's 281 to 284, pixel for pixel, in the sheet's colors. The super grenade: 277 and 278, with the first one's
+flame whole, 13 columns longer; 279 and 280 are those going up, which the GBA has turned, two pixels further on.
+
+The grenade, "StielhandGrenade": 16 pictures, half a turn to the right, and the other half is those upside down and from behind: "stick" is the 32. The GBA
+has one frame, 315, and turns it. The fire bomb, "FIRE BOMB SFX Normal": 16 pictures, a turn to the right, the first the GBA's 235 pixel for pixel, of which
+it has four with other flames and turns them: "firebomb". Where each goes is where its shape fits best that frame turned (looked for by hand once).
+
+The crate that the capsules come out of, "the containers where you can find those weapon capsules": 11 pictures. The GBA has 7, of the table of food and
+the like: its first three are the sheet's first, second and fourth pixel for pixel, in fewer colors, and the rest are cut. They go in its animations 0 and
+2 of 0x087589D8, in the game's time: whole, and two for each wait as it breaks.
+
+"ring" is what opens where a capsule was taken, "the SFX that plays after picking up a capsule", which the GBA does not have.
+
   python -I tools/weapon_fx.py [--preview OUT.png] [--check]
 """
 import os
@@ -69,6 +82,17 @@ LIZARD = (3419, 3757)  # The rows of all its pictures, and then each row's: top,
 LIZARD_ROWS = {"thrown": [(3420, 3452, 120)], "steep up": [(3454, 3516, 605)], "up": [(3517, 3555, 605), (3556, 3581, 100)],
                "flat": [(3584, 3617, 605), (3620, 3645, 200)], "down": [(3646, 3679, 605), (3680, 3704, 52)], "steep down": [(3695, 3757, 605)]}
 LIZARD_COUNTS = {"thrown": 4, "steep up": 15, "up": 15, "flat": 16, "down": 15, "steep down": 15}
+DROP, DROP_FRAMES = (3917, 3939, 0, 66, 4), range(281, 285)
+SUPER, SUPER_NOSE, SUPER_TOP, SUPER_UP = (3943, 3958, 0, 90, 2), 14, -5, -16
+STICK, STICK_MIDDLE = (5955, 5976, 0, 304, 16), (0.5, 1.0)  # The middle of its box from the point the GBA turns it around, as it stands.
+FIREBOMB = (6004, 6034, 0, 430)
+FIREBOMB_PLACES = ((-16, -14), (-15, -16), (-10, -17), (-11, -17), (-11, -16), (-11, -17), (-10, -13), (-7, -11), (-4, -11), (-6, -11), (-9, -10), (-12, -8),
+                   (-15, -4), (-15, -7), (-16, -9), (-16, -12))
+# The crate: each picture's columns and where its left goes, the last ones by where they look most like the GBA's; its animations, and which go in each wait.
+CRATE = ((5, 37, -16), (40, 72, -16), (75, 107, -16), (110, 142, -16), (145, 177, -16), (180, 212, -16), (215, 246, -15), (249, 280, -15), (283, 312, -15),
+         (315, 344, -16), (347, 373, -13))
+CRATE_ROWS, CRATE_ANIMATIONS, CRATE_LISTS = (6300, 6352), 0x087589D8, {0: ((0,),), 2: ((1, 2), (3, 4), (5, 5), (6, 7), (8, 8), (9, 10))}
+RINGS, RING_ROWS = ((376, 394), (397, 423), (426, 460), (462, 502), (503, 547), (548, 596)), (6309, 6352)
 SHOTGUN_FRAMES, SHOTGUN_UP, SHOTGUN_PALETTE = range(208, 234), 13, 0x034
 # The two palettes' swatches next to the shotgun's rows: two rows of colors each, from this column on.
 SWATCH_LEFT, SWATCH_RIGHT, SWATCH_MS5, SWATCH_ORIGINAL = 488, 530, (4240, 4244), (4256, 4260)
@@ -85,7 +109,7 @@ def cut(art, top, bottom, left, right, count, name):
             ys = np.nonzero(here[:, start:x].any(axis=1))[0]
             boxes.append((left + start, top + int(ys.min()), left + x, top + int(ys.max()) + 1))
             start = None
-    if len(boxes) != count:
+    if count is not None and len(boxes) != count:
         sys.exit(f"weapon_fx: {name} has {len(boxes)} pictures and not {count}: {boxes}")
     return boxes
 
@@ -214,7 +238,10 @@ def main():
         print("weapon_fx: no sheet, nothing written")
         return
     image = np.array(Image.open(SHEET).convert("RGBA"))
-    back = (image[:, :, 1] >= 240) & (image[:, :, 0] <= 8) & (image[:, :, 2] <= 8)
+    green = (image[:, :, 1] >= 240) & (image[:, :, 0] <= 8) & (image[:, :, 2] <= 8)
+    # Some of its rows are on magenta, and one box of it reaches down to the grenade's.
+    magenta = (image[:, :, 0] >= 240) & (image[:, :, 1] <= 8) & (image[:, :, 2] >= 240)
+    back = green | magenta
     art = (image[:, :, 3] >= 128) & ~back
     codes = japanese.codes_of(image, art)
     cels = {}
@@ -344,16 +371,53 @@ def main():
             places.append((origin[0] + dx, origin[1] + dy, picture))
         for i, cel in enumerate(places):
             cels["lizard", 5 + k * 8 + i] = cel
+    # The drop shot, the super grenade, the bombs and the ring.
+    for i, (number, (a, b, c, d)) in enumerate(zip(DROP_FRAMES, cut(art, *DROP, "the drop shot's row"))):
+        left, top, frame = natives.rom_frame(number, table=SHOTS)
+        if ((frame != 0) != art[b:d, a:c]).any():
+            sys.exit(f"weapon_fx: the drop shot's picture {i} is not the GBA's {number}")
+        cels["drop", i] = (left, top, codes[b:d, a:c])
+    for i, (a, b, c, d) in enumerate(cut(art, *SUPER, "the super grenade's row")):
+        picture = codes[b:d, a:c]
+        up = np.rot90(picture, 1)
+        cels["super", i] = (SUPER_NOSE - picture.shape[1], SUPER_TOP, picture)
+        cels["superup", i] = (SUPER_TOP, SUPER_UP, up)
+        cels["superdn", i] = (SUPER_TOP, -(SUPER_UP + up.shape[0]), up[::-1])
+    for i, (a, b, c, d) in enumerate(cut(art, *STICK, "the grenade's row")):
+        picture, turn = codes[b:d, a:c], np.pi * i / 16
+        x, y = STICK_MIDDLE[0] * np.cos(turn) - STICK_MIDDLE[1] * np.sin(turn), STICK_MIDDLE[0] * np.sin(turn) + STICK_MIDDLE[1] * np.cos(turn)
+        for half, way in ((0, 1), (16, -1)):
+            cels["stick", i + half] = (round(way * x - picture.shape[1] / 2), round(way * y - picture.shape[0] / 2), picture[::way, ::way])
+    fires = [box for box in cut(art, *FIREBOMB, None, "the fire bomb's row") if box[2] - box[0] > 5]
+    if len(fires) != 16:
+        sys.exit(f"weapon_fx: the fire bomb's row has {len(fires)} pictures and not 16")
+    for i, (a, b, c, d) in enumerate(fires):
+        left, top = FIREBOMB_PLACES[i]
+        cels["firebomb", i] = (left, top, codes[b:d, a:c])
+    for i, (a, b) in enumerate(RINGS):
+        picture = codes[RING_ROWS[0]:RING_ROWS[1], a:b]
+        cels["ring", i] = (-(picture.shape[1] // 2), -picture.shape[0], picture)
+    for i, (a, b, left) in enumerate(CRATE):
+        cels["crate", i] = (left, CRATE_ROWS[0] - CRATE_ROWS[1], codes[CRATE_ROWS[0]:CRATE_ROWS[1], a:b])
     used, sets = [], {}
     laser, splash = 4 * len(LASER), 4 * len(SPLASH)
     for name, count in (("hmg", TURN), ("vulcan", TURN), ("rocket", 9), ("rocketup", 9), ("rocketdn", 9), ("rktrail", len(puffs)), ("shotgun", 26), ("shotgdn", 13),
                         ("laser", laser), ("laserup", laser), ("laserdn", laser), ("splash", splash), ("splashup", splash), ("splashdn", splash),
-                        ("chaser", 2 * TURN), ("lizard", 45), ("lizarddn", 1)):
+                        ("chaser", 2 * TURN), ("lizard", 45), ("lizarddn", 1), ("drop", 4), ("super", 2), ("superup", 2), ("superdn", 2),
+                        ("stick", 32), ("firebomb", 16), ("ring", len(RINGS)), ("crate", len(CRATE))):
         sets[name] = list(range(len(used), len(used) + count))
         used += [cels[name, n] for n in range(count)]
     if any(len(name) > 8 for name in sets):
         sys.exit("weapon_fx: a set's name has 8 letters at most")
-    japanese.write(TARGET, used, {}, sets)
+    slots = {}
+    for number, lists in CRATE_LISTS.items():
+        shown = natives.waits(number, CRATE_ANIMATIONS)
+        if len(shown) != len(lists):
+            sys.exit(f"weapon_fx: the crate's animation {number} has {len(shown)} waits and not {len(lists)}")
+        for (places, _, length), pictures in zip(shown, lists):
+            for at in places:
+                slots[at] = (length, [sets["crate"][pictures[j * len(pictures) // length]] for j in range(length)])
+    japanese.write(TARGET, used, slots, sets)
     print(f"weapon_fx: {len(used)} pictures")
     if "--preview" in sys.argv:
         japanese.preview(sys.argv[sys.argv.index("--preview") + 1], cels)

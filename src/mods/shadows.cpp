@@ -230,6 +230,13 @@ bool ground_at(Tiles& tiles, int x, int* ground, TileFloor* floor) {
     return true;
 }
 
+// If what follows a ground, in the next column, is a wall or a step up from it, and not an edge.
+bool rises_from(int x, int ground) {
+    for (int rise = kStepAllowed + 1; rise <= kStepAllowed + 8; ++rise)
+        if (holds(x, ground + rise)) return true;
+    return false;
+}
+
 // The renderer's key of what is behind a caster: its priority and its place among the step's sprites, front first, past all of those of its
 // depth or greater, its own parts and those of the same depth among them, and one more: a picture painted in place of the game's frames, as a
 // soldier's death or the player's fall, is not in the list, and has the key of the first one behind it. The game's list has them (0x03000D90,
@@ -256,7 +263,9 @@ void lay(const Silhouette& silhouette, int camera_x, int camera_y, int key) {
     tiles.from = lowest + kLookFromOver;
     for (TileFloor& floor : tiles.floors) floor.known = false;
     // The ground of each column, from the one under its middle, or the nearest to it that has one, out to each side for as long as it goes on with no
-    // step: past an edge, a step, a wall or a pit the shadow ends, as on the GBA's picture those are where the ground is no longer the same.
+    // step: past an edge or a pit the shadow ends, as on the GBA's picture those are where the ground is no longer the same. Against a wall or a step
+    // up it goes on at the height it had, as whoever casts it is in front of that: cut there, a soldier standing against Mission 1's earth pillars had
+    // a few columns of it left (the player's bug mark of 2026-12-21).
     // A step of 8 rows up beside Mission 1's first slope left a piece of shadow on top of a wall (the player's bug mark of 2026-12-10).
     int grounds[kMostSide], depths[kMostSide];
     bool has[kMostSide];
@@ -274,7 +283,16 @@ void lay(const Silhouette& silhouette, int camera_x, int camera_y, int key) {
     for (const int way : {-1, 1}) {
         for (int column = start + way; column >= 0 && column < silhouette.width; column += way) {
             const int previous = grounds[column - way];
-            if (!ground_at(tiles, left + column, &grounds[column], &floor) || std::abs(grounds[column] - previous) > kStepAllowed) break;
+            const bool found = ground_at(tiles, left + column, &grounds[column], &floor);
+            if (!found || std::abs(grounds[column] - previous) > kStepAllowed) {
+                if (!rises_from(left + column, previous)) break;
+                for (; column >= 0 && column < silhouette.width; column += way) {
+                    grounds[column] = previous;
+                    depths[column] = depths[column - way];
+                    has[column] = true;
+                }
+                break;
+            }
             depths[column] = floor.depth;
             has[column] = true;
         }

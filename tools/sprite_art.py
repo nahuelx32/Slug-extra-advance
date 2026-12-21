@@ -344,12 +344,10 @@ def flame_back_sets():
     return sets, {name: range(1, len(frames)) for name, frames in sets.items()}
 
 
-# The flame shot as the arcade draws it, for src/mods/flame_shot.cpp, build/flame_shot.bin: its frames are the ROM's, of which the arcade shows 14 of the 25
-# of the tongue and 15 of the 26 of a cloud, one each step, as found in the player's video. The ones for up and down are those of the same number in
-# their own rows. And the flash, the two round frames, in the player's sheet's colors, which the video has too and the GBA does not.
+# The flame shot as the arcade draws it, for src/mods/flame_shot.cpp, build/flame_shot.bin: all the frames of the ROM's four rows, 26 each, of which that file
+# says which goes on each step. To a side the tongue is of the row that the GBA shows at the end, and up and down of the other one, as found in the player's
+# clips. And the flash, the two round frames, in the player's sheet's colors, which the clips have too and the GBA does not.
 FLAME_TARGET = os.path.join(ROOT, "build", "flame_shot.bin")
-TONGUE_STEPS = [n - 55 for n in (55, 58, 60, 63, 66, 68, 70, 71, 73, 75, 76, 77, 78, 79)]
-CLOUD_STEPS = [FLAME_SIDEWAYS.index(big_effects([n])[0]) for n in (22, 25, 27, 30, 39, 41, 43, 44, 46, 47, 48, 49, 50, 52, 53)]
 FLASH_COLORS = ((152, 0, 0), (128, 8, 0))
 
 
@@ -363,10 +361,10 @@ def write_flame_shot():
 
     sets = {
         "flash": [cel(frame, [(0, 0, 0, 0)] + [color + (255,)] * 15) for frame, color in zip(effects((3, 4)), FLASH_COLORS)],
-        "tongue": [cel(FLAME_BACK_SIDEWAYS[i], colors) for i in TONGUE_STEPS],
-        "cloud": [cel(FLAME_SIDEWAYS[i], colors) for i in CLOUD_STEPS],
-        "tongueup": [cel(FLAME_BACK_UP_OR_DOWN[i], colors) for i in TONGUE_STEPS],
-        "cloudup": [cel(FLAME_UP_OR_DOWN[i], colors) for i in CLOUD_STEPS],
+        "tongue": [cel(frame, colors) for frame in FLAME_BACK_SIDEWAYS],
+        "cloud": [cel(frame, colors) for frame in FLAME_SIDEWAYS],
+        "tongueup": [cel(frame, colors) for frame in FLAME_UP_OR_DOWN],
+        "cloudup": [cel(frame, colors) for frame in FLAME_BACK_UP_OR_DOWN],
     }
     with open(FLAME_TARGET, "wb") as f:
         f.write(b"MSFS")
@@ -1085,12 +1083,43 @@ def preview(path, sets):
 # Items drawn from the player's pictures in art/items/renovados, in place of the frames that tools/items_export.py draws from the ROM. "items_NN.png" is one
 # picture for that frame of the items' table. "item NN anything.png" is a strip of frames, in a row with empty columns between them: the first one still, and
 # once every ITEM_PERIOD steps (a second, at 30 a second) the others, ITEM_STEPS steps each, as the player asked. For those in ITEM_TAKEN_LAST the last
-# frame is the one drawn as the item is taken (state 0x0805A59D, where the game keeps it 3 steps), and not part of the loop. Each frame goes with the
-# bottom and the middle of what the game's frame shows.
+# frame is the one drawn as the item is taken (state 0x0805A59D, where the game keeps it 3 steps), and not part of the loop. The rest, and the capsules
+# with no picture of the player's, are drawn then in light blue, as in the player's clips of the arcade, by taken_blue. Each frame goes with the bottom and
+# the middle of what the game's frame shows.
 ITEMS_DIR = os.path.join(ROOT, "art", "items", "renovados")
 ITEM_PERIOD, ITEM_STEPS = 30, 2
 ITEM_TAKEN_LAST = (4, 5, 6)
 ITEM_TAKEN_STATES = (0x0805A59D,)
+# How light a color is, of 31, and the light blue it turns into, 5 bits each: from the player's own last frame of item 04, color by color.
+TAKEN_BLUE = ((0, 9, 16, 20), (7, 14, 21, 25), (11, 19, 25, 28), (18, 24, 29, 31), (25, 28, 31, 31), (31, 31, 31, 31))
+
+
+def taken_blue(codes):
+    """A picture of codes, 0x8000 and 5 bits a channel, in light blue."""
+    light = ((codes & 31) + (codes >> 5 & 31) + (codes >> 10 & 31)) / 3
+    red, green, blue = (np.rint(np.interp(light, [row[0] for row in TAKEN_BLUE], [row[i] for row in TAKEN_BLUE])).astype(np.uint16) for i in (1, 2, 3))
+    return np.where(codes & 0x8000, 0x8000 | red | green << 5 | blue << 10, 0).astype(np.uint16)
+
+
+# Items with no picture of the player's, from the sheet of the weapons' effects: BOMB, whose first picture is the game's own, with the light that goes
+# over it, as the player's have. Top, bottom, left and right of its row.
+ITEMS_OF_FX = {8: (6208, 6236, 428, 580)}
+
+
+def item_pictures():
+    """Each item's picture or strip, by a name as the player's files have: item NN a strip, items_NN one picture."""
+    pictures = {file: np.array(Image.open(os.path.join(ITEMS_DIR, file)).convert("RGBA")) for file in sorted(os.listdir(ITEMS_DIR)) if file.lower().endswith(".png")}
+    given = {words[1].zfill(2) for words in (os.path.splitext(file)[0].replace("_", " ").split() for file in pictures) if len(words) > 1}
+    sheet = os.path.join(ART, "fx.png")
+    if os.path.exists(sheet):
+        whole = None
+        for index, (top, bottom, left, right) in ITEMS_OF_FX.items():
+            if f"{index:02d}" not in given:
+                whole = np.array(Image.open(sheet).convert("RGBA")) if whole is None else whole
+                strip = whole[top:bottom, left:right].copy()
+                strip[(strip[:, :, 1] >= 240) & (strip[:, :, 0] <= 8) & (strip[:, :, 2] <= 8), 3] = 0
+                pictures[f"item {index:02d} fx.png"] = strip
+    return pictures
 
 
 def item_sets():
@@ -1100,12 +1129,9 @@ def item_sets():
     import items_export
     import sprites
     table = next(t for t in items_export.TABLES if t[0] == "items")
-    sets, rules, sequences = {}, [], {}
-    for file in sorted(os.listdir(ITEMS_DIR)):
-        stem, ext = os.path.splitext(file)
-        if ext.lower() != ".png":
-            continue
-        words = stem.replace("_", " ").split()
+    sets, rules, sequences, done = {}, [], {}, set()
+    for file, rgba in item_pictures().items():
+        words = os.path.splitext(file)[0].replace("_", " ").split()
         if len(words) < 2 or words[0] not in ("item", "items") or not words[1].isdigit():
             print("items: not an item's name,", file)
             continue
@@ -1116,7 +1142,6 @@ def item_sets():
         seen = np.nonzero(original[:, :, 3] > 0)
         middle = left + (seen[1].min() + seen[1].max() + 1) / 2
         bottom = top + seen[0].max() + 1
-        rgba = np.array(Image.open(os.path.join(ITEMS_DIR, file)).convert("RGBA"))
         solid = rgba[:, :, 3] >= 128
         rows = np.nonzero(solid.any(axis=1))[0]
         strip = rgba[rows[0]:rows[-1] + 1].astype(np.uint16)
@@ -1156,11 +1181,19 @@ def item_sets():
             sequences[name] = [0] * max(ITEM_PERIOD - len(moving), 0) + moving
         else:
             sequences[name] = [0]
-        if taken:
-            sets[name + "t"] = frames[-1:]
-            sequences[name + "t"] = [0]
-            rules.append({"frames": (frame,), "palettes": (), "states": ITEM_TAKEN_STATES, "loop": True, "set": name + "t"})
+        sets[name + "t"] = frames[-1:] if taken else [frames[0][:4] + (taken_blue(frames[0][4]),)]
+        sequences[name + "t"] = [0]
+        rules.append({"frames": (frame,), "palettes": (), "states": ITEM_TAKEN_STATES, "loop": True, "set": name + "t"})
+        done.add(index)
         rules.append({"frames": (frame,), "palettes": (), "loop": True, "set": name})
+    for index in set(range(table[2])) - done:
+        frame = items_export.u32(table[1] + index * 4)
+        original = np.array(sprites.draw_frame(frame, sprites.palette(table[3]))).astype(np.uint16)
+        left, top = items_export.frame_box(frame)
+        codes = np.where(original[:, :, 3] > 0, 0x8000 | original[:, :, 0] >> 3 | original[:, :, 1] >> 3 << 5 | original[:, :, 2] >> 3 << 10, 0)
+        name = f"item{index:02d}t"
+        sets[name], sequences[name] = [(left, top, codes.shape[1], codes.shape[0], taken_blue(codes))], [0]
+        rules.append({"frames": (frame,), "palettes": (), "states": ITEM_TAKEN_STATES, "loop": True, "set": name})
     if sets:
         print("items:", ", ".join(f"{name} {len(frames)}" for name, frames in sets.items()))
     return sets, rules, sequences

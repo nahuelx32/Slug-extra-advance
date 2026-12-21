@@ -130,8 +130,9 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 The weapons' effects: the player's `art/sprites/fx.png`, 605 by 6950, Gussprint's sheet of every weapon's effects of the series, on green with titles, brought on
 2026-12-21 to start replacing the game's with the arcade's, a weapon at a time (`tools/weapon_fx.py`, `src/mods/weapon_fx.cpp`, feature `weapon_art`). Done: the heavy
 machine gun's bullet, at its 64 angles, and the slugs' gun's, blue, from `vehiculos/Metal Slug.png`; the rocket launcher's rocket, with its long flame and its trail of smoke; the shotgun's blast, the game's own frames in the sheet's "Original Palette"; the laser, in its four
-colors; the enemy chaser's missile, whose other angles are made from the sheet's one; the iron lizard. Left of what the game has: drop shot, super
-grenade, the bombs and the capsules. From its top: heavy machine gun, normal and big (the other angles are
+colors; the enemy chaser's missile, whose other angles are made from the sheet's one; the iron lizard; the drop shot, the super grenade, the grenade and
+the fire bomb at their angles, the ring of a capsule taken, the BOMB capsule and the crate that capsules come out of (not the blue
+trunk, type 0x6A, which the sheet lacks). That is all of the soldier's: the tank's shell goes with the slugs, and the big weapons later. From its top: heavy machine gun, normal and big (the other angles are
 those turned), rocket launcher, normal, big and "Nuke 'Em", the rockets' trail of smoke and their flames, flame shot (Metal Slug 1's, its pieces, the big one
 and the "Hellish" one), laser, normal and big, and the X-ray and thunder ones, enemy chaser, iron lizard, drop shot and super grenade, each normal and big, the
 Zantetsu sword, shotgun (a prototype, normal, big and "Nightmare"), dual machine gun, thunder cloud, mobile satellite, the bombs (stick grenade, fire bomb,

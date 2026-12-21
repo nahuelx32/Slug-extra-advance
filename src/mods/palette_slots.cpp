@@ -20,7 +20,7 @@ constexpr std::uint32_t kActorPalettes = 0x2Eu, kMostPalettes = 3u, kActorSlotNo
 constexpr std::uint32_t kLetGo = 0x08003EA8u, kSendPalettes = 0x08003B64u, kFade = 0x030020B0u, kPaletteTable = 0x083CD108u;
 // All zero in 201 recorded states, from 0x0200E2B0 up. A word for each: id in the low half, and users in the high one.
 constexpr std::uint32_t kGameColors = 0x03001CA8u;  // The copy of the sprites' palettes that goes to the screen.
-constexpr std::uint32_t kExtraRecords = 0x0200E400u, kExtraColors = 0x0200E500u, kExtraCount = 48u - msa::kTintPalettes, kFirstExtra = 16u;  // The last ones are arcade_tanks.cpp's.
+constexpr std::uint32_t kExtraRecords = 0x0200E400u, kExtraColors = 0x0200E500u, kExtraCount = 48u - msa::kTintPalettes - msa::kLitPalettes, kFirstExtra = 16u;  // The last ones are arcade_tanks.cpp's and weapon_fx.cpp's.
 
 // Requests that found nothing at all, for the test rooms' line.
 std::uint32_t g_failures = 0u;

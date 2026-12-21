@@ -42,6 +42,9 @@ constexpr std::uint32_t kShellBlows = 0x0801EAACu, kBombStarts = 0x08036980u;
 constexpr std::uint32_t kGrenadeSong = 54u;
 // The player's rocket and iron lizard as they blow up, with the large explosion's sound, which the arcade does not give them.
 constexpr std::uint32_t kLargeBlast = 55u, kRocketBlows = 0x08018F0Du, kLizardBlows = 0x080199A5u, kChaserBlows = 0x0801926Du;
+// The super grenade: the soldier's shot, for which the game asks for the shotgun's, by the weapon in their data, and its explosion, which the drop shot's
+// shares, with the large explosion's sound. In the arcade it has those of the tank's cannon.
+constexpr std::uint32_t kShotgunSong = 33u, kRocketSong = 56u, kSuperBlows = 0x0801A31Du, kData = 0xCCu, kWeaponInHand = 0x5Du, kSuperGrenade = 15u;
 // The iron lizard as it leaves, which asks for its own sound and in the arcade has the rocket launcher's shot too.
 constexpr std::uint32_t kLizardSong = 87u, kLizardLeaves = 0x08019795u;
 // The game's explosion with its large sound, and the fire bomb's palette, which is the player's.
@@ -160,6 +163,9 @@ bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     const bool players = state == kRocketBlows || state == kLizardBlows || state == kChaserBlows;
     if (song == kLargeBlast && g_on && players && event("rocket hits") != nullptr) uses = event("rocket hits");
     if (song == kLargeBlast && g_on && uses == nullptr && made && shell_landed(actor, state, cpu->R[14] == kAfterAnimationSound)) uses = event("enemy shell hits");
+    const bool soldiers = made && (actor == kPlayer || actor == msa::second_soldier());
+    if (song == kShotgunSong && g_on && soldiers && msa::read8(msa::read32(actor + kData) + kWeaponInHand) == kSuperGrenade && event("super grenade leaves") != nullptr) uses = event("super grenade leaves");
+    if (song == kRocketSong && g_on && state == kSuperBlows && event("super grenade hits") != nullptr) uses = event("super grenade hits");
     if (song == kLizardSong && g_on && state == kLizardLeaves) msa::play_sound("lizard leaves", true);
     const Use* use = uses != nullptr ? &one_of(*uses) : nullptr;
     if (g_log)

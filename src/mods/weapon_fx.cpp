@@ -12,6 +12,11 @@
 // The laser, all of it an actor that draws its ball, each stretch of its beam and what it does to who it hits: the arcade's four colors, one a step,
 // where the GBA has three, and that last one in them and with all its frames. The enemy chaser's missile, with its flame whole and its angles clean, and
 // the rockets' trail. And the iron lizard, which sinks as it lands, lights its engine and leans with the ground, where the GBA has it flat with two frames.
+//
+// The crate that capsules come out of, with all the colors and pictures of the arcade's.
+//
+// The drop shot and the super grenade, the same shapes with the arcade's colors and flame, and the two bombs, the grenade and the fire bomb, which the GBA
+// turns by itself, drawn at each angle. And a ring that opens where a capsule was taken, which the GBA does not have, with msa::arcade_enemies.
 #include <cmath>
 #include <map>
 
@@ -48,16 +53,35 @@ constexpr std::uint32_t kLizardFirst = 0x08019374u, kLizardDown = 0x080195F1u, k
 constexpr int kLizardFalls = 285, kLizardThrown = 291, kLizardThrows = 4;
 // Its pictures: falling, thrown up, and for each lie of the ground, from steep up to steep down, sunk, up again, four as its engine lights and two running.
 constexpr int kLizardGrounds = 5, kGrounds = 5, kLizardStarts = 6, kLizardLoop = 2, kLizardPictures = kLizardStarts + kLizardLoop;
+// The drop shot, a ball that is flatter as it bounces, frames 281 to 284, and the super grenade, 277 and 278 ahead and 279 and 280 up, both up to where they
+// blow up. And the bombs: the grenade, frame 315, and the fire bomb, 235 to 238, turned by the GBA, from as they stand and to the left, 256 a turn.
+constexpr std::uint32_t kDropFirst = 0x08019CD4u, kDropBlows = 0x0801A31Cu, kSuperFirst = 0x0801A368u, kSuperEnd = 0x0801A7B4u;
+constexpr int kDropFrame = 281, kDropFrames = 4, kSuperFrame = 277, kSuperFrames = 2;
+constexpr std::uint32_t kGrenadeFirst = 0x08017B84u, kGrenadeBlows = 0x08017ED0u, kFireBombFirst = 0x08018018u, kFireBombEnd = 0x08018170u;
+constexpr int kGrenadeFrame = 315, kGrenades = 32, kFireBombFrame = 235, kFireBombFrames = 4, kFireBombs = 16;
+// An item as it is taken, its steps after that, 3 of them by a count, and its kind in its data: the capsules of weapons, bombs and ammo are the first ones,
+// and food and the rest come after.
+constexpr std::uint32_t kItemTaken = 0x0805A580u, kItemGoes = 0x0805A59Cu, kItemSteps = 0x2Eu, kItemKind = 0x14u, kRingDepth = 0x8839u;
+constexpr int kLastCapsule = 23, kLastWeapon = 9, kRingPace = 1, kUnderItem = 3;  // An item's picture ends this many rows under its place.
+// The crate that capsules come out of, whole and as it breaks: an object of this type, by its animation's place, which the file has pictures for.
+constexpr std::uint32_t kType = 4u, kCrate = 0x69u;
 constexpr int kProbe = 8, kProbeRows = 14;  // The ground is felt this far to each side of it, up to so many rows over and under.
-// The trail: a puff every so many steps, a frame a step, this far behind the rocket's middle, as the Bradley's missiles', which were measured in a clip
-// of the arcade and have this very smoke. There is no measure of the rocket's own.
+// The trail: a puff every so many steps, a frame a step, this far behind the rocket's middle. By the player's clips of the arcade, the rocket's goes on with
+// no gaps, a puff each step, and the enemy chaser's has them 16 to 20 apart at 10 a step, one every two.
 constexpr std::uint32_t kSteps = 0x03002B00u, kTrailDepth = 0x1000u;
-constexpr int kTrailEvery = 2, kTrailPace = 1, kTrailBehind = 20;
+constexpr int kChaserTrailEvery = 2, kTrailPace = 1, kTrailBehind = 20;
 constexpr std::uint32_t kAnyPalette = 0x032u;  // The bullets': the file has its own colors, so it is not asked.
 constexpr int kTurn = 64;  // Pictures in a turn. The game counts 256, to the left from flying to the right.
 
+constexpr std::uint32_t kPlayer = 0x020048A0u;
+
 msa::Sheet g_sheet;
 bool g_on = true, g_loaded = false;
+
+void write16(std::uint32_t address, std::uint32_t value) {
+    const std::uint32_t shift = (address & 2u) * 8u;
+    msa::write32(address & ~3u, (msa::read32(address & ~3u) & ~(0xFFFFu << shift)) | (value & 0xFFFFu) << shift);
+}
 
 // The number of the frame that an actor's animation shows as it is drawn, or -1. While a frame is shown its record keeps where that frame's commands
 // start, which may be a sound or the like before it, or the loop's end that leads to it: 01 is a frame, with its number after a byte, big end first.
@@ -196,6 +220,23 @@ bool lizard_art(std::uint32_t actor, std::uint32_t state, bool flipped, msa::Pic
     return true;
 }
 
+bool cel_of(const char* set, int index, bool flipped, msa::Picture* picture) {
+    const msa::SheetCel* const cel = msa::sheet_cel(g_sheet, set, static_cast<std::size_t>(index));
+    if (cel == nullptr) return false;
+    *picture = msa::sheet_picture(*cel, flipped);
+    return true;
+}
+
+bool super_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
+    const int shown = frame_shown(actor) - kSuperFrame;
+    if (shown < 0 || shown >= 2 * kSuperFrames) return false;
+    if (shown < kSuperFrames) return cel_of("super", shown, flipped, picture);
+    return cel_of((msa::read8(actor + kFlip) & kUpsideDown) != 0u ? "superdn" : "superup", shown - kSuperFrames, flipped, picture);
+}
+
+// One of so many pictures of a turn to the right, from how it stands.
+int turned_right(std::uint32_t actor, int pictures) { return ((256 - angle_of(actor)) * pictures + 128) / 256 % pictures; }
+
 bool picture_of(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return false;
     const std::uint32_t state = msa::read32(actor + kState);
@@ -204,6 +245,22 @@ bool picture_of(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (state >= kLaserFirst && state < kLaserEnd) return laser_art(actor, flipped, picture);
     if (state >= kChaserFlies && state < kChaserBlows) return chaser_art(actor, picture);
     if (state >= kLizardFirst && state < kLizardBlows) return lizard_art(actor, state, flipped, picture);
+    if (state >= kDropFirst && state < kDropBlows) {
+        const int shown = frame_shown(actor) - kDropFrame;
+        return shown >= 0 && shown < kDropFrames && cel_of("drop", shown, flipped, picture);
+    }
+    if (msa::read16(actor + kType) == kCrate) {
+        const msa::SheetCel* const cel = msa::sheet_cel(g_sheet, actor);
+        if (cel == nullptr) return false;
+        *picture = msa::sheet_picture(*cel, flipped);
+        return true;
+    }
+    if (state >= kSuperFirst && state < kSuperEnd) return super_art(actor, flipped, picture);
+    if (state >= kGrenadeFirst && state < kGrenadeBlows) return frame_shown(actor) == kGrenadeFrame && cel_of("stick", turned_right(actor, kGrenades), flipped, picture);
+    if (state >= kFireBombFirst && state < kFireBombEnd) {
+        const int shown = frame_shown(actor) - kFireBombFrame;
+        return shown >= 0 && shown < kFireBombFrames && cel_of("firebomb", turned_right(actor, kFireBombs), flipped, picture);
+    }
     if (state < kBulletFirst || state >= kBulletLast) return false;
     const std::uint32_t record = msa::read32(actor + kAnimation);
     if (msa::read32(record + kRecordStart) != kHeavyBullet) return false;
@@ -228,7 +285,6 @@ void rocket_flies(std::uint32_t) {
     if (!g_on || !g_loaded || !msa::arcade_enemies() || msa::actor_number(actor) < 0) return;
     const int shown = rocket_picture(actor);
     if (shown < 0 || shown == kRocketFlames) return;
-    if ((msa::read16(kSteps) + static_cast<std::uint32_t>(msa::actor_number(actor))) % kTrailEvery != 0u) return;
     const std::uint32_t body = msa::read32(actor + kBody), flip = msa::read8(actor + kFlip);
     int x = static_cast<std::int16_t>(msa::read16(body + kBodyX)), y = static_cast<std::int16_t>(msa::read16(body + kBodyY));
     // The world's rows count up.
@@ -241,7 +297,7 @@ void rocket_flies(std::uint32_t) {
 void chaser_flies(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0];
     if (!g_on || !g_loaded || !msa::arcade_enemies() || msa::actor_number(actor) < 0) return;
-    if ((msa::read16(kSteps) + static_cast<std::uint32_t>(msa::actor_number(actor))) % kTrailEvery != 0u) return;
+    if ((msa::read16(kSteps) + static_cast<std::uint32_t>(msa::actor_number(actor))) % kChaserTrailEvery != 0u) return;
     const std::uint32_t body = msa::read32(actor + kBody);
     const double angle = angle_of(actor) * 3.14159265358979 / 128.0;
     const int x = static_cast<std::int16_t>(msa::read16(body + kBodyX)) - static_cast<int>(std::lround(kChaserBehind * std::cos(angle)));
@@ -249,18 +305,83 @@ void chaser_flies(std::uint32_t) {
     msa::sheet_effect(g_sheet, "rktrail", x, y, msa::read8(actor + kPriority) & 3, kTrailDepth, kTrailPace);
 }
 
+// Whoever takes a weapon goes light blue for a step, again two later, and then the gun alone, as in the player's clips. The steps are kept here, for each
+// soldier: only pictures go by them. The colors are the palette's own by how light they are, in two of the palettes past the hardware's.
+constexpr std::uint16_t kGunLit = 4u;
+struct Flash {
+    std::uint16_t step;
+    bool on;
+};
+Flash g_flashes[msa::kLitPalettes] = {};
+
+std::uint32_t light_blue(std::uint32_t color) {
+    // How light a color is, and what it turns into, each channel of 5 bits: measured pixel by pixel in the clip, a picture against the one before.
+    constexpr int kRamp[][4] = {{0, 3, 8, 11}, {4, 9, 14, 18}, {9, 16, 22, 25}, {17, 23, 28, 30}, {26, 26, 31, 31}, {31, 31, 31, 31}};
+    const int light = static_cast<int>((color & 31u) + (color >> 5u & 31u) + (color >> 10u & 31u));
+    std::uint32_t lit = 0u;
+    for (std::size_t i = 1u; i < std::size(kRamp); ++i) {
+        if (light > kRamp[i][0] * 3 && i + 1u < std::size(kRamp)) continue;
+        const int from = kRamp[i - 1u][0] * 3, to = kRamp[i][0] * 3;
+        for (int channel = 0; channel < 3; ++channel) {
+            const int a = kRamp[i - 1u][channel + 1], b = kRamp[i][channel + 1];
+            lit |= static_cast<std::uint32_t>(a + (b - a) * (light - from) / (to - from)) << channel * 5;
+        }
+        break;
+    }
+    return lit;
+}
+
+// 0x0805A580(item): it has just been taken. Whoever did is the player, for the game, in this step.
+void item_taken(std::uint32_t) {
+    const std::uint32_t item = g_cpu.R[0];
+    if (!g_on || !msa::arcade_enemies() || msa::actor_number(item) < 0) return;
+    const int kind = msa::read16(msa::read32(item + kData) + kItemKind);
+    if (kind >= 1 && kind <= kLastWeapon) g_flashes[msa::second_is_the_player() ? 1 : 0] = {msa::read16(kSteps), true};
+}
+
+// Its steps from there on. The ring opens on the second one, over the capsule, which is light blue by then (tools/sprite_art.py).
+void item_goes(std::uint32_t) {
+    const std::uint32_t item = g_cpu.R[0];
+    if (!g_on || !g_loaded || !msa::arcade_enemies() || msa::actor_number(item) < 0) return;
+    const std::uint32_t data = msa::read32(item + kData);
+    const int kind = msa::read16(data + kItemKind);
+    if (kind < 1 || kind > kLastCapsule || msa::read16(data + kItemSteps) != 1u) return;
+    const std::uint32_t body = msa::read32(item + kBody);
+    msa::sheet_effect(g_sheet, "ring", static_cast<std::int16_t>(msa::read16(body + kBodyX)), static_cast<std::int16_t>(msa::read16(body + kBodyY)) - kUnderItem,
+                      msa::read8(item + kPriority) & 3, kRingDepth, kRingPace, true);
+}
+
 void changed(bool on) { g_on = on; }
 
 void install() {
     g_loaded = msa::load_sheet("weapon_fx.bin", kAnyPalette, {"hmg", "vulcan", "rocket", "rocketup", "rocketdn", "rktrail", "shotgun", "shotgdn", "laser", "laserup", "laserdn", "splash",
-                                                                "splashup", "splashdn", "chaser", "lizard", "lizarddn"}, &g_sheet);
+                                                                "splashup", "splashdn", "chaser", "lizard", "lizarddn", "drop",
+                                                                "super", "superup", "superdn", "stick", "firebomb", "ring"}, &g_sheet);
     if (!g_loaded) return;
     msa::install_sheets();
     msa::actor_art(art);
     msa::before(kRocketFlies & ~1u, rocket_flies);
     msa::before(kChaserFlies & ~1u, chaser_flies);
+    msa::before(kItemTaken, item_taken);
+    msa::before(kItemGoes, item_goes);
 }
 
 }  // namespace
+
+std::uint32_t msa::lit_palette(std::uint32_t actor, std::uint32_t slot) {
+    if (!g_on || actor == 0u || (actor != kPlayer && actor != msa::second_soldier())) return slot;
+    const std::uint32_t who = actor == kPlayer ? 0u : 1u;
+    if (!g_flashes[who].on) return slot;
+    const std::uint16_t age = static_cast<std::uint16_t>(msa::read16(kSteps) - g_flashes[who].step);
+    if (age > kGunLit) g_flashes[who].on = false;
+    if (age > kGunLit || age % 2u != 0u) return slot;
+    const std::uint32_t from = msa::palette_colors(slot), to = msa::palette_colors(kFirstLitPalette + who);
+    for (std::uint32_t entry = 0u; entry < 16u; ++entry) {
+        const std::uint32_t color = msa::read16(from + entry * 2u) & 0x7FFFu;
+        // The gun is entries 2 and 3 of either soldier's.
+        write16(to + entry * 2u, static_cast<std::uint32_t>(age != kGunLit || entry == 2u || entry == 3u ? light_blue(color) : color));
+    }
+    return kFirstLitPalette + who;
+}
 
 MSA_LIVE_FEATURE(weapon_art, "weapon_art", nullptr, install, nullptr, changed);
