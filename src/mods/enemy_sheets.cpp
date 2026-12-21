@@ -25,7 +25,7 @@ constexpr std::uint32_t kRecordLeft = 0x18u, kIsDead = 0x80u, kOnGround = 0x80u,
 // A death, in 16ths of a pixel a step with Y up, as soldier_deaths.cpp has them.
 constexpr int kUnit = 16, kGravity = 9, kFallMost = -6 * kUnit, kThrownSide = 34, kThrownUp = 72, kBurnSpeed = 20, kBurnSteps = 40;
 constexpr int kFeetCanClimb = 6, kFeetCanDrop = 10, kHoldSteps = 20, kBlinkSteps = 12, kStepsAFrame = 2;
-constexpr int kMostDeaths = 128, kMostEffects = 80;  // Of all of them, how many there may be for smoke to add one more.
+constexpr int kMostDeaths = 256, kMostEffects = 208;  // Of all of them, how many there may be for smoke to add one more.
 
 struct Death {
     std::uint32_t actor = 0u;  // While the game's is still there.

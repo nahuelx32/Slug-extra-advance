@@ -72,6 +72,7 @@ KINDS = {
     "tank": kind("vehicles", "Girida-O", "Girida-O", 0x43, [0, 1, 0], MOVES | ROLLS),
     "tank2": kind("vehicles", "Girida-O (mortero)", "Girida-O (Mortar)", 0x45, [0, 1, 0], MOVES | ROLLS),
     "dicokka": kind("vehicles", "Di-Cokka", "Di-Cokka", 0x46, [0, 1, 0], MOVES | ROLLS, colors=True, crew=True),
+    "bradley": kind("vehicles", "M-15A Bradley", "M-15A Bradley", 0x4B, [0, 1, 0], MOVES | ROLLS),
     "graytank": kind("vehicles", "Melty Honey", "Melty Honey", 0x51, [1, 0, 1, 0, 0], MOVES | ROLLS),
     "tower": kind("vehicles", "Sarubia", "Sarubia", 0x4E, [0, 0, 0x80, 0xDC, 0, 0], MOVES | ROLLS),
     "launcher": kind("vehicles", "Rocket Turret", "Rocket Turret", 0x74, [30, 90, 0, 0], 0),

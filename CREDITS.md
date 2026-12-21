@@ -11,6 +11,7 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
   (`soldados/soldado bazooka.png`), and with a rifle
   (`soldados/soldado con rifle.png`), whose sheet asks for it: it goes wherever those are used or shown.
 - **Gussprint** also ripped the arcade's Di-Cokka (`vehiculos/Type 02 ''Di-Cokka''.png`). The sheet asks for credit: it goes wherever it is used or shown.
+- **Gussprint** also ripped the arcade's M-15A Bradley (`vehiculos/M-15A ''Bradley''.png`), with thanks in it to c2000mc for its other frames of the wreck, which are not used here. The sheet asks for credit: it goes wherever it is used or shown. The puffs of smoke of its missiles are `estela de humo.png`, which the player brought: the sheet has no name on it.
 - **The Mad Soldier** ripped the arcade's soldier with an RPG-2 (`soldados/soldado rpg salir del tanque.png`), who comes out of the Di-Cokka, and whose death those at a window have. The sheet
   asks for credit: it goes wherever it is used or shown.
 - **Random Rebel Soldier** ripped the arcade's diver with a rocket (`soldados/soldado buzo.png`). The sheet requires credit: it goes wherever it is used or

@@ -62,8 +62,9 @@ The Metal Slug wiki's names, the player's wish of 2026-12-17, so that both sides
 | Japanese Soldier | 0x36 to 0x3A | The same |
 | Native, Bat | 0x71 to 0x73, 0x32 to 0x35 and 0xD2 | Warriors with feathers, bats |
 | Poison Maggot | 0xC6, 0xC7 | Maggots |
-| Girida-O | 0x42 to 0x4C | Green tank; 0x45 has a mortar |
+| Girida-O | 0x42 to 0x4A | Green tank; 0x45 has a mortar |
 | Di-Cokka | 0x46, when marked | The same |
+| M-15A Bradley | 0x4B | The missile launcher of the arcade, a new one. Not the Rocket Turret, which is the game's own |
 | Melty Honey | 0x4F, 0x51 | Gray tank with a blade, a cannon and its crew |
 | Sarubia | 0x4E | Tower tank, the tall one |
 | Rocket Turret | 0x74 | Missile launcher |
@@ -95,6 +96,7 @@ says of the wiki's pages, as it does not let a program read them. The Masknell's
 | Diver with a rocket, the rocket and his splash | 0x08 | `soldados/soldado buzo.png` | `divers` | `diver_art`, and `arcade_enemies` for the column of water |
 | Soldier on a tube, in the water, and the smoke of his shot | 0x09, 0x0A | `soldados/soldado flotando.png` | `floaters` | `floater_art`, `soldier_deaths` for his death with blood, and `arcade_enemies` for the smoke |
 | The Di-Cokka, its shells, and who comes out of it, an enemy that this game did not have | 0x46 | `vehiculos/Type 02 ''Di-Cokka''.png`, `soldados/soldado rpg salir del tanque.png` | `dicokka` | Only where `spawns.txt` puts it |
+| The M-15A Bradley, its missiles, their fire and their smoke, an enemy that this game did not have | 0x4B, and 0x4C's first state for its missiles | `vehiculos/M-15A ''Bradley''.png`, `estela de humo.png` | `bradley` | Only where `spawns.txt` puts it |
 | Melty Honey, its blade, the man at its cannon, its shell and the smoke | 0x4F to 0x54 | `vehiculos/Type 2B Melty Honey.png` | `meltyhoney` | `meltyhoney_art` |
 | Girida-O, its turret, its ball and the flash | 0x43 to 0x45 | `vehiculos/Type 04 Girida-O.png` | `girida` | `girida_art` |
 | Sarubia, its ball, its casing and the smoke of its cannon | 0x4E | `vehiculos/sarubia.png` | `sarubia` | `sarubia_art` |
@@ -196,6 +198,12 @@ A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has 
 - Those have no frame of the GBA to say where they go: a vehicle's tracks do, by their pixels on those of one that has its place, or by their shape if bent.
 - Parts drawn at the same depth: the last one the game draws goes in front, which the painted pictures follow. Look at the whole enemy put together beside the GBA's, and at the sheet's own picture of it whole if it has one.
 - A rip may have frames with a part cut off, as the Melty Honey's wreck: look at each one large before using it.
+- An enemy the ROM does not have, from a clip of the arcade (the Bradley): find the sheet's frames in the clip's pictures, by pixels, with the clip brought to the arcade's size. That gives which frame is on each step, where the effects go from its middle, and the way of what it fires, step by step: copy that way as measured, as it was no curve of a throw.
+- A set played by `msa::sheet_effect` shows from its second frame, on the step after it starts: put its first frame twice and start it a step sooner.
+- Never draw from the sheet as it was read if a copy of it is made later, as the blink's: the copy made after its first use shows nothing. Draw from `msa::sheet_worn` of it.
+- A hit takes the life in the step of what hit, not in the enemy's own: how hard it was is the life since its last step.
+- What flies and lands goes by its middle in the game: one that is long, as a missile, has to end as its nose gets to the ground, and its own box is small, so what it does to who is next to it is a hit of its own as it lands.
+- The game's move in the air (`0x0800FB98`) takes a fall off the speed up by itself, so what has to follow a measured way is put at each place of it, with no speed. And an effect the sheet lacks, as a puff of smoke: ask the player for its sheet before making one up, and say that it is missing when the work is handed over. To check it, the smoke can be counted in the clip by its colors, in columns ahead of what leaves it.
 - What a picture goes by has to be the same thing in each of them: two with more and less fire around have their middles in other places.
 - A sheet's colors a shade off the GBA's palette, as a white of F8F8F8 for F8F8E8: the frames that both have, pixel on pixel, say which entry each color is. `girida.py`, `LEARNT`.
 - A row of a part at several angles may not start with the GBA's frame: the Girida-O's turret from behind is the third of its row. Match every frame of a row before taking the first.

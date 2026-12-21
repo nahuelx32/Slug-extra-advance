@@ -29,6 +29,7 @@ if exist art\scenery (%PY% -I tools\scenery.py) else if exist build\scenery rmdi
 %PY% -I tools\floaters.py
 %PY% -I tools\bikers.py
 %PY% -I tools\dicokka.py
+%PY% -I tools\bradley.py
 %PY% -I tools\rshobu.py
 %PY% -I tools\masknell.py
 %PY% -I tools\eacab.py
