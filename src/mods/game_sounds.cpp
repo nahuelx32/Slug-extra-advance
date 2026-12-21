@@ -41,7 +41,11 @@ constexpr std::uint32_t kLastHit = 0x03004990u, kShieldFirst = 0x080462D4u, kShi
 constexpr std::uint32_t kShellBlows = 0x0801EAACu, kBombStarts = 0x08036980u;
 constexpr std::uint32_t kGrenadeSong = 54u;
 // The player's rocket and iron lizard as they blow up, with the large explosion's sound, which the arcade does not give them.
-constexpr std::uint32_t kLargeBlast = 55u, kRocketBlows = 0x08018F0Du, kLizardBlows = 0x080199A5u;
+constexpr std::uint32_t kLargeBlast = 55u, kRocketBlows = 0x08018F0Du, kLizardBlows = 0x080199A5u, kChaserBlows = 0x0801926Du;
+// The iron lizard as it leaves, which asks for its own sound and in the arcade has the rocket launcher's shot too.
+constexpr std::uint32_t kLizardSong = 87u, kLizardLeaves = 0x08019795u;
+// The game's explosion with its large sound, and the fire bomb's palette, which is the player's.
+constexpr std::uint32_t kExplosion = 0x0802C951u, kParent = 0x14u, kSlotNow = 0x26u, kFireBomb = 0x03Cu, kFreeActor = 0x080040A9u;
 // The helicopters as they fly: their states, not as they fall, nor their parts', which have their type.
 struct Flier {
     std::uint32_t type, first, end;
@@ -128,6 +132,15 @@ bool follows(const Rule& rule) {
     return g_clips[rule.uses.front().clip].loops_from >= 0;
 }
 
+// If an explosion with the large sound is of something an enemy fired, as a shell, a missile or a tank's ball, and not of what drives or flies blowing up. The
+// game makes the same actor for both, and its sound is asked by its animation: what made it, its parent, is gone by then if it was a shot, which ends as it
+// makes it, and still there, as a wreck, if it was the vehicle (measured with each enemy that fires). The fire bomb's on a vehicle is the player's.
+bool shell_landed(std::uint32_t actor, std::uint32_t state, bool by_animation) {
+    if (state != kExplosion || !by_animation || msa::palette_id(msa::read8(actor + kSlotNow)) == kFireBomb) return false;
+    const std::uint32_t maker = msa::read32(actor + kParent);
+    return msa::actor_number(maker) >= 0 && msa::read32(maker + kState) == kFreeActor && event("enemy shell hits") != nullptr;
+}
+
 bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     const std::uint32_t song = cpu->R[0] & 0xFFFFu;
     if (song < kFirstEffect || song >= kSongs) return false;
@@ -144,7 +157,10 @@ bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     const std::vector<Use>* uses = rule != nullptr && !follows(*rule) ? &rule->uses : nullptr;
     if (shell && g_on && event("cannon") != nullptr) uses = event("cannon");
     const std::uint32_t state = made ? msa::read32(actor + kState) : 0u;
-    if (song == kLargeBlast && g_on && (state == kRocketBlows || state == kLizardBlows) && event("rocket hits") != nullptr) uses = event("rocket hits");
+    const bool players = state == kRocketBlows || state == kLizardBlows || state == kChaserBlows;
+    if (song == kLargeBlast && g_on && players && event("rocket hits") != nullptr) uses = event("rocket hits");
+    if (song == kLargeBlast && g_on && uses == nullptr && made && shell_landed(actor, state, cpu->R[14] == kAfterAnimationSound)) uses = event("enemy shell hits");
+    if (song == kLizardSong && g_on && state == kLizardLeaves) msa::play_sound("lizard leaves", true);
     const Use* use = uses != nullptr ? &one_of(*uses) : nullptr;
     if (g_log)
         std::fprintf(stderr, "[sound] frame %u step %u song %u type %02X state %08X: %s\n", g_frames, msa::read16(kSteps), song, type, state,

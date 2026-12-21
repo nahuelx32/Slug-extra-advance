@@ -65,8 +65,10 @@ const msa::SheetCel* missile(std::uint32_t actor) {
     constexpr int kMost = kFlames / 2;
     const int across = std::max(std::abs(speed(actor, kSpeedX)), 256);
     const int up = std::clamp(part_of_a_turn(speed(actor, kSpeedY), static_cast<float>(across), 64.0f), -kMost, kMost);
-    if (up == 0) return msa::sheet_cel(g_sheet, "level", msa::read16(kSteps) % kLevelFlames);
-    return msa::sheet_cel(g_sheet, "flame", static_cast<std::size_t>(kMost - up));
+    // Its flame burns in three pictures, at any angle.
+    const std::size_t burns = msa::read16(kSteps) % kLevelFlames;
+    if (up == 0) return msa::sheet_cel(g_sheet, "level", burns);
+    return msa::sheet_cel(g_sheet, "flame", static_cast<std::size_t>(kMost - up) * kLevelFlames + burns);
 }
 
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
@@ -98,7 +100,7 @@ void changed(bool on) { g_on = on; }
 void install() {
     const auto has = [](const char* set, int count) { return g_sheet.sets[set].size() == static_cast<std::size_t>(count); };
     g_loaded = msa::load_sheet("eacab.bin", kPalette, {"bare", "armed", "prop", "flame", "level", "drop"}, &g_sheet) && has("bare", kPoses) && has("armed", kPoses) && has("prop", kPropellers) &&
-               has("flame", kFlames) && has("level", kLevelFlames) && has("drop", kFalls);
+               has("flame", kFlames * kLevelFlames) && has("level", kLevelFlames) && has("drop", kFalls);
     if (!g_loaded) return;
     msa::install_sheets();
     msa::actor_art(art);

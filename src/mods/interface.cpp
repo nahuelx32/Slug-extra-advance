@@ -956,6 +956,7 @@ Row g_rows[] = {
     {"Eaca-B", "features.eacab_art", Kind::OnOff, When::Now, 0, 1, 1, "The blue plane banks as it climbs and dives, and its missiles point where they go."},
     {"Sarubia", "features.sarubia_art", Kind::OnOff, When::Now, 0, 1, 1, "The tall tank jolts, recoils, shakes and breaks with all the arcade's frames and smoke."},
     {"Melty Honey", "features.meltyhoney_art", Kind::OnOff, When::Now, 0, 1, 1, "The tank with a blade and the man at its cannon with all the arcade's frames, in Metal Slug 2's dark colors."},
+    {"Girida-O", "features.girida_art", Kind::OnOff, When::Now, 0, 1, 1, "The green tank drives, starts, recoils, shakes and breaks with all the arcade's frames, and its ball cools."},
     {"Shadows", "features.shadows", Kind::OnOff, When::Now, 0, 1, 1, "A shadow on the ground under soldiers, enemies and vehicles, as the sun at noon, whatever their height."},
     {"Frame rate", kFrameRateKey, Kind::Number, When::Now, 0, 1000, 0, "ORIGINAL as the GBA. Higher: moves drawn between the game's steps, that many a second, up to the screen's."},
     {"HUD down", "hud.down", Kind::Number, When::Now, 0, 40, 7, "How far the HUD is from the top of the screen."},

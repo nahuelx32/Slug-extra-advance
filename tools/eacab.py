@@ -45,6 +45,7 @@ DROPS = [(2, a, 37, b) for a, b in ((1044, 1057), (1057, 1070), (1070, 1085), (1
 LIGHTS = [(2, 1019, 37, 1031), (2, 1031, 37, 1044)]  # As it is let go of, the GBA's two.
 GREEN, BLUE = (510, 38, 590, 84), (71, 1256, 151, 1302)
 HALF_MISSILE = 16
+MISSILE_BODY, FIN_REACH = 30, 4  # Its columns from the nose up to its flame, and how much further its fins reach at an angle.
 RELOAD, LIGHT = 0x0C, 0x10  # The GBA's animations.
 RELOAD_WAITS = ((0, 1), (2, 3, 4), (5, 6, 7))  # In place of its three, which are the first, the third and the sixth.
 SAME = {("bare", 5): 5, ("bare", 7): 6, ("bare", 1): 7, ("armed", 4): 0xC, ("armed", 7): 0xD, ("armed", 1): 0xE, ("reload", 0): 0x12, ("reload", 2): 0x13, ("reload", 5): 0x14, ("prop", 0): 0,
@@ -94,6 +95,7 @@ def main():
         for i, box in enumerate(boxes):
             picture = cut(box, name)
             cels[name, i] = (-(picture.shape[1] // 2), -(picture.shape[0] // 2), picture)
+    burning(cels)
 
     keys = list(cels)
     slots = {}
@@ -113,6 +115,65 @@ def main():
         preview(sys.argv[sys.argv.index("--preview") + 1], cels)
 
 
+def is_dark(code):
+    """If a pixel is of the missile's outline. Its colors are the sheet's own, 5 bits each."""
+    return (code & 0xC000) != 0x4000 and (code & 31) + (code >> 5 & 31) + (code >> 10 & 31) < 24
+
+
+def burning(cels):
+    """The sheet has one flame for a missile at each angle, and three for the level one, which is how it burns: each angle gets the level one's other two,
+    turned to it, behind its own body. Its pictures are then three for each angle, the sheet's own the last."""
+    level = [cels["level", i] for i in range(len(LEVEL_FLAMES))]
+    tips = [float(np.nonzero(picture[:, :MISSILE_BODY])[0].mean()) for _, _, picture in level]  # The row its body's middle is at.
+    body = MISSILE_BODY
+    made = {}
+    for i in range(len(FLAMES)):
+        left, top, picture = cels["flame", i]
+        angle = (len(FLAMES) // 2 - i) * math.pi / 32
+        tip = float(np.nonzero(picture[:, 0])[0].mean())
+        cos, sin = math.cos(angle), math.sin(angle)
+        # Its own body: what is that near its nose, and past that its fins, which reach further back at an angle: their dark outline, which no flame has, and
+        # what that outline has in between in a row.
+        # Along the missile from its nose, and across it from its middle. It looks left, its tail lower when its nose is up. A round nose's first column is
+        # not where its middle line starts, so that line goes through the middle of its body, found with that first column and then again.
+        start, aside = 0.0, 0.0
+        along_of = lambda x, y: x * cos + (y - tip) * sin - start
+        across_of = lambda x, y: (y - tip) * cos - x * sin - aside
+        dark = np.vectorize(lambda code: code != 0 and is_dark(int(code)))(picture)
+        own = np.zeros(picture.shape, bool)
+        for _ in range(2):
+            for y in range(picture.shape[0]):
+                for x in range(picture.shape[1]):
+                    own[y, x] = picture[y, x] != 0 and (along_of(x, y) < body - 0.5 or dark[y, x])
+            inside = [(along_of(x, y), across_of(x, y)) for y, x in zip(*np.nonzero(own)) if along_of(x, y) < body - 0.5]
+            start, aside = start + min(a for a, _ in inside), aside + sum(b for _, b in inside) / len(inside)
+        for y in range(picture.shape[0]):
+            for x in range(picture.shape[1]):
+                if picture[y, x] != 0 and not own[y, x] and along_of(x, y) < body + FIN_REACH and own[y, :x].any() and dark[y, x + 1:x + 4].any():
+                    own[y, x] = True
+        for flame, ((_, _, source), source_tip) in enumerate(zip(level[:-1], tips)):
+            pad = 12
+            canvas = np.zeros((picture.shape[0] + pad * 2, picture.shape[1] + pad * 2), picture.dtype)
+            for y in range(canvas.shape[0]):
+                for x in range(canvas.shape[1]):
+                    along, across = along_of(x - pad, y - pad), across_of(x - pad, y - pad)
+                    if 0 <= y - pad < picture.shape[0] and 0 <= x - pad < picture.shape[1] and own[y - pad, x - pad]:
+                        canvas[y, x] = picture[y - pad, x - pad]
+                        continue
+                    if along < body - 0.5:
+                        continue
+                    sx, sy = int(round(along)), int(round(across + source_tip))
+                    if 0 <= sy < source.shape[0] and 0 <= sx < source.shape[1] and not is_dark(int(source[sy, sx])):  # Only its fire, not the end of its tail.
+                        canvas[y, x] = source[sy, sx]
+            ys, xs = np.nonzero(canvas)
+            made[i * len(level) + flame] = (left + int(xs.min()) - pad, top + int(ys.min()) - pad, canvas[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
+        made[i * len(level) + len(level) - 1] = (left, top, picture)
+    for i in range(len(FLAMES)):
+        del cels["flame", i]
+    for i in sorted(made):
+        cels["flame", i] = made[i]
+
+
 def blues(own):
     """The blue plane's color for each of the green one's."""
     (a, b, c, d), (e, f, g, h) = GREEN, BLUE
@@ -129,7 +190,7 @@ def blues(own):
 def preview(out, cels):
     colors = sprite_art.palette_with_changes(PALETTE)
     wide, high, scale = 100, 60, 2
-    sheet = np.zeros((high * 6, wide * 9, 3), np.uint8) + np.array((90, 150, 190), np.uint8)
+    sheet = np.zeros((high * 10, wide * 9, 3), np.uint8) + np.array((90, 150, 190), np.uint8)
 
     def draw(column, line, key):
         left, top, picture = cels[key]
@@ -146,14 +207,14 @@ def preview(out, cels):
             draw(i, line, ("prop", i))
     for i in range(8):
         draw(i, 2, ("reload", i))
-    for i in range(11):
-        draw(i % 9, 3 + i // 9, ("flame", i))
-    for i in range(3):
-        draw(3 + i, 4, ("level", i))
     for i in range(6):
-        draw(i, 5, ("drop", i))
+        draw(i, 3, ("drop", i))
     for i in range(2):
-        draw(6 + i, 5, ("light", i))
+        draw(6 + i, 3, ("light", i))
+    for i in range(3):  # Each angle's three flames in a row, in two blocks, and the level one's last.
+        for angle in range(len(FLAMES)):
+            draw(i + (angle % 2) * 3, 4 + angle // 2, ("flame", angle * 3 + i))
+        draw(i + 3, 4 + len(FLAMES) // 2, ("level", i))
     Image.fromarray(sheet).resize((sheet.shape[1] * scale, sheet.shape[0] * scale), 0).save(out)
 
 

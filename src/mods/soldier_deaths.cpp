@@ -31,7 +31,7 @@ constexpr std::uint32_t kSortedToOamBuffer = 0x080028E4u, kBufferToOam = 0x08002
 constexpr std::uint32_t kFade = 0x030020B0u, kSendPalettes = 0x08003B64u;
 constexpr std::uint32_t kSpriteList = 0x03000D90u, kSpriteListSize = 12u, kSpriteListDepth = 8u, kSpriteCount = 0x03000C80u;
 constexpr std::uint32_t kPlayer = 0x020048A0u, kSteps = 0x03002B00u, kFreeActor = 0x080040A9u, kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu;
-constexpr std::uint32_t kLevelLoads = 0x08009090u;
+constexpr std::uint32_t kManagerState = 0x02000108u, kPartComesIn = 0x08009281u;  // The level manager's state, and the one a part fades in with.
 constexpr std::uint32_t kType = 4u, kState = 8u, kSlotNow = 0x26u, kFlip = 0x27u, kPriority = 0x2Fu, kDepth = 0x34u, kBody = 0xA4u, kLife = 0xA8u,
                         kHitKind = 0xB4u, kHitSide = 0xB5u, kDead = 0xBCu;
 constexpr std::uint32_t kBodySpeedX = 8u, kBodySpeedY = 0xCu, kBodyParent = 0x10u, kBodyX = 0x14u, kBodyY = 0x18u;
@@ -129,6 +129,7 @@ Shown g_built[kMostShown], g_shown[kMostShown];
 int g_built_count = 0, g_shown_count = 0;
 
 bool g_on = false, g_loaded = false, g_log = false, g_faded = false;
+std::uint32_t g_manager = 0u;
 std::uint16_t g_levels[3][32];
 std::uint32_t g_last_step = 0xFFFFFFFFu, g_frame = 0u;
 int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;
@@ -410,6 +411,14 @@ void sorted_to_oam_buffer(std::uint32_t) {
     }
     const std::uint32_t now = msa::read16(kSteps);
     const bool new_step = now != g_last_step;
+    // A new part: what was dying in the last one is not here. The game asks for the load (0x08009090) as the picture starts to go dark, 16 steps before the
+    // part changes, and a soldier still dying then got a second death that went on into the next part. So it goes by the level manager, as the new part comes in.
+    const std::uint32_t manager = msa::read32(kManagerState);
+    if (manager != g_manager && (manager == kPartComesIn || manager == kFreeActor)) {
+        if (g_log) std::fprintf(stderr, "[death] %u step %u a new part, with %zu deaths\n", g_frame, now, g_deaths.size());
+        g_deaths.clear();
+    }
+    g_manager = manager;
     // A rewind or a state loaded goes back in steps, to soldiers that are alive there.
     if (g_last_step != 0xFFFFFFFFu && static_cast<std::int16_t>(static_cast<std::uint16_t>(now - g_last_step)) < 0) g_deaths.clear();
     g_last_step = now;
@@ -616,12 +625,6 @@ void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     }
 }
 
-// A new part: what was dying in the last one is not here.
-void level_loads(std::uint32_t) {
-    g_deaths.clear();
-    g_built_count = g_shown_count = 0;
-}
-
 void changed(bool on) {
     g_on = on;
     if (!on) g_deaths.clear();
@@ -638,7 +641,6 @@ void install() {
     msa::before(kSortedToOamBuffer, sorted_to_oam_buffer);
     msa::before(kBufferToOam, buffer_to_oam);
     msa::before(kSendPalettes, palettes_sent);
-    msa::before(kLevelLoads, level_loads);
     g_next_painter = gba::g_ws_obj_paint_row;
     gba::g_ws_obj_paint_row = paint_row;
 }

@@ -48,7 +48,9 @@ def main():
         return
     image = np.array(Image.open(SHEET).convert("RGBA"))
     solid = image[:, :, 3] >= 128
-    codes = japanese.codes_of(image, solid)
+    # Not the titles' black, which no picture has: the tails of Jumping's p and g reach into the row under it, and one was a line over him as he came out.
+    # The rows are cut with them, as they were, and only the pixels are left out.
+    codes = japanese.codes_of(image, solid & ~(image[:, :, :3] == 0).all(axis=2))
     rom = {n: natives.rom_frame(n, table=FRAMES) for n in range(FRAME_COUNT)}
     soldier_deaths.JOIN_GAP = 0
     cels = {}

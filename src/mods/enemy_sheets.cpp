@@ -13,7 +13,7 @@
 
 namespace {
 
-constexpr std::uint32_t kSteps = 0x03002B00u, kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu, kLevelLoads = 0x08009090u;
+constexpr std::uint32_t kSteps = 0x03002B00u, kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu, kManagerState = 0x02000108u, kPartComesIn = 0x08009281u;
 constexpr std::uint32_t kSortedToOamBuffer = 0x080028E4u, kBufferToOam = 0x08002B00u, kSpritesBeingBuilt = 0x03000C88u, kFade = 0x030020B0u, kSendPalettes = 0x08003B64u;
 constexpr std::uint32_t kStartSong = 0x08071FA8u, kAfterAnimationSound = 0x08011A6Bu, kPalettes = 0x083CD108u, kFreeActor = 0x080040A9u;
 constexpr std::uint32_t kHitCount = 0x29u, kBlinkPalette = 0x039u;  // Odd while it blinks, and the palette it blinks in.
@@ -50,7 +50,7 @@ int g_built_count = 0, g_shown_count = 0;
 
 bool g_installed = false, g_faded = false;
 std::uint16_t g_levels[3][32];
-std::uint32_t g_last_step = 0xFFFFFFFFu;
+std::uint32_t g_last_step = 0xFFFFFFFFu, g_manager = 0u;
 int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;
 
 int s16(std::uint32_t address) { return static_cast<std::int16_t>(msa::read16(address)); }
@@ -156,10 +156,17 @@ const msa::SheetCel& cel_of(const Death& death) { return death.sheet->cels[(*dea
 bool seen(const Death& death) { return death.held <= kHoldSteps || (death.held & 1) == 0; }
 int left_of(const msa::SheetCel& cel, bool mirrored) { return mirrored ? -(cel.left + cel.width) : cel.left; }
 
+void part_comes_in();
+
 void sorted_to_oam_buffer(std::uint32_t) {
     g_built_count = 0;
     const std::uint32_t now = msa::read16(kSteps);
     const bool new_step = now != g_last_step;
+    // A new part, by the level manager: the game asks for the load (0x08009090) as the picture starts to go dark, 16 steps before the part changes, and what
+    // died in those steps went on into the next part.
+    const std::uint32_t manager = msa::read32(kManagerState);
+    if (manager != g_manager && (manager == kPartComesIn || manager == kFreeActor)) part_comes_in();
+    g_manager = manager;
     if (g_last_step != 0xFFFFFFFFu && static_cast<std::int16_t>(static_cast<std::uint16_t>(now - g_last_step)) < 0) msa::clear_sheet_deaths();
     g_last_step = now;
     const auto gone = [](std::uint32_t actor) { return msa::read32(actor + kState) == kFreeActor || (msa::read8(actor + kDead) & kIsDead) == 0u; };
@@ -227,9 +234,8 @@ bool explosion_art(std::uint32_t actor, bool, msa::Picture*) {
     return state >= kExplosionFirst && state < kExplosionEnd && (msa::read32(msa::read32(actor + kData) + kDataMark) & 0xFFFFu) == kNotDrawn;
 }
 
-void level_loads(std::uint32_t) {
+void part_comes_in() {
     msa::clear_sheet_deaths();
-    g_built_count = g_shown_count = 0;
     g_played.clear();
 }
 
@@ -429,7 +435,6 @@ void msa::install_sheets() {
     before(kSortedToOamBuffer, sorted_to_oam_buffer);
     before(kBufferToOam, buffer_to_oam);
     before(kSendPalettes, palettes_sent);
-    before(kLevelLoads, level_loads);
     before(kAnimationStarts, animation_starts);
     msa::actor_art(explosion_art);
     g_next_painter = gba::g_ws_obj_paint_row;

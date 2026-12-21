@@ -96,6 +96,7 @@ says of the wiki's pages, as it does not let a program read them. The Masknell's
 | Soldier on a tube, in the water, and the smoke of his shot | 0x09, 0x0A | `soldados/soldado flotando.png` | `floaters` | `floater_art`, `soldier_deaths` for his death with blood, and `arcade_enemies` for the smoke |
 | The Di-Cokka, its shells, and who comes out of it, an enemy that this game did not have | 0x46 | `vehiculos/Type 02 ''Di-Cokka''.png`, `soldados/soldado rpg salir del tanque.png` | `dicokka` | Only where `spawns.txt` puts it |
 | Melty Honey, its blade, the man at its cannon, its shell and the smoke | 0x4F to 0x54 | `vehiculos/Type 2B Melty Honey.png` | `meltyhoney` | `meltyhoney_art` |
+| Girida-O, its turret, its ball and the flash | 0x43 to 0x45 | `vehiculos/Type 04 Girida-O.png` | `girida` | `girida_art` |
 | Sarubia, its ball, its casing and the smoke of its cannon | 0x4E | `vehiculos/sarubia.png` | `sarubia` | `sarubia_art` |
 | Eaca-B, its propeller and its missiles | 0x3B, 0x3C | `vehiculos/Flying Tara & Eaca-B.png` | `eacab` | `eacab_art` |
 | Masknell, the flames of its gun and its bullets | 0x55 to 0x58 | `vehiculos/MH-6J Masknell.png` | `masknell` | `masknell_art` |
@@ -114,7 +115,6 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 |---|---|---|---|---|
 | 0B | Plain soldier (types 0B to 15): coming out of a door, frames 00 to 05, only of this game. In the ROM and not seen in play: out of somewhere (92 to 96), from behind (28 to 37, 79 to 7F) and pointing (4C to 4F) | 4, and 30 or so | 006 to 009 | Mission 5 parts 13 and 21 |
 | 2C | Bazooka soldier at a window: frames 00 to 1B of 1A, only of this game (the player's word, 2026-12-17). Only his death is done | 28 | 00A | Missions 4, 5 |
-| 42 | Girida-O, the green tank | 24 | 017 | Missions 1, 2, 4, 5 |
 | 4D | R-Shobu: its launcher and missile, frames 0 to 2, only of types 59 to 5B, which no level has. The sheet has both, and the smoke of the shot | 3 | 01D | None |
 | 74 | Rocket Turret, the missile launcher | 4 | 022 | Missions 4, 5, Dungeon |
 | C6 | Poison Maggots and their gas | 66 | 1AA | Mission 3, Dungeon |
@@ -197,6 +197,9 @@ A new animation goes in the ROM's copy, where it has nothing: `shields.cpp` has 
 - Parts drawn at the same depth: the last one the game draws goes in front, which the painted pictures follow. Look at the whole enemy put together beside the GBA's, and at the sheet's own picture of it whole if it has one.
 - A rip may have frames with a part cut off, as the Melty Honey's wreck: look at each one large before using it.
 - What a picture goes by has to be the same thing in each of them: two with more and less fire around have their middles in other places.
+- A sheet's colors a shade off the GBA's palette, as a white of F8F8F8 for F8F8E8: the frames that both have, pixel on pixel, say which entry each color is. `girida.py`, `LEARNT`.
+- A row of a part at several angles may not start with the GBA's frame: the Girida-O's turret from behind is the third of its row. Match every frame of a row before taking the first.
+- A title's letters reaching into the row under it, as the tail of a p: a line of a pixel or two beside the enemy for one frame. Count the title's color inside each row (`divers.py`).
 - A sheet laid out on a grid says where its frames go: find it with those that are the GBA's, whose place is known, and each row may be moved by 8 or 16. `meltyhoney.py`, `place`.
 - A test room whose enemy stands where the soldier comes in from never gives him the controls: start it with `MSA_ROOM_CROWD=0` and write how many at `0x0203FC0C` once he is in.
 - A sheet in another enemy's colors may have the right one once, under REFERENCE: with the same shape, it says each color's. `eacab.py`, `blues`.

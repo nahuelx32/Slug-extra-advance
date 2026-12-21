@@ -97,6 +97,11 @@ void splash(std::uint32_t actor, int y, bool over) {
     msa::sheet_effect(g_sheet, "splash", s16(msa::read32(actor + kBody) + kBodyX), y, msa::read8(actor + kPriority) & 3, msa::read16(actor + kDepth) + (over ? 1u : 0xFFFFFFFFu), kSplashPace, over);
 }
 
+// The arcade's sounds for him, of sounds.ini, with the options' "Arcade sounds".
+void sounds(const char* name) {
+    if (msa::feature_on("arcade_sounds")) msa::play_sound(name, true);
+}
+
 void comes_out(std::uint32_t) {
     const int y = s16(msa::read32(g_cpu.R[0] + kBody) + kBodyY);
     g_water[g_cpu.R[0]] = {y, false};
@@ -111,6 +116,7 @@ void comes_down(std::uint32_t) {
     if (static_cast<std::int32_t>(msa::read32(body + kBodyGoesUp)) >= 0 || s16(body + kBodyY) > found->second.y) return;
     splash(g_cpu.R[0], found->second.y, true);
     found->second.under = true;
+    sounds("diver in");
 }
 
 // Where that water is a floor, the state he goes to on it, alive, and the one of landing from a hit.
@@ -121,6 +127,16 @@ void falls_in(std::uint32_t pc) {
     if (found == g_water.end() || found->second.under) return;
     splash(actor, s16(msa::read32(actor + kBody) + kBodyY), true);
     found->second.under = true;
+    sounds("diver in");
+}
+
+// His rocket as it is made, its first step: the arcade's sound of him throwing it, which the GBA has none for.
+void throws(std::uint32_t) {
+    static std::unordered_map<std::uint32_t, std::uint16_t> thrown;
+    const std::uint16_t now = msa::read16(kSteps);
+    const auto [found, is_new] = thrown.try_emplace(g_cpu.R[0], now);
+    if (is_new || static_cast<std::uint16_t>(now - found->second) > 1u) sounds("diver throws");
+    found->second = now;
 }
 
 // The game takes him away two steps after this. Here he lies as any other soldier.
@@ -153,6 +169,7 @@ void install() {
     msa::before(kComesOut, comes_out);
     for (const std::uint32_t step : {kFalls, kThrows, kThrown & ~1u}) msa::before(step, comes_down);
     msa::before(kFallsIn, falls_in);
+    msa::before(kRocket, throws);
     msa::before(kLands, falls_in);
     msa::before(kOnFloor, dies_on_floor);
     msa::before(0x08009090u, level_loads);
