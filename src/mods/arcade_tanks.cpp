@@ -65,6 +65,9 @@ std::uint32_t guest_call(std::uint32_t target, std::uint32_t r0, std::uint32_t r
 }
 
 Tank tank_here() {
+    // MSA_TANK=0 to 3, for tests: this one everywhere.
+    static const char* const asked = std::getenv("MSA_TANK");
+    if (asked != nullptr) return static_cast<Tank>(std::atoi(asked));
     switch (msa::read8(msa::read32(kManagerData) + 6u)) {
         case 1u: return Tank::Red;
         case 2u: return Tank::Walker;
@@ -179,10 +182,7 @@ unsigned g_tint_steps = 0u;
 void color_tint(std::uint32_t index) {
     const std::uint32_t from = msa::palette_colors(g_tints[index].source), to = msa::palette_colors(msa::kFirstTintPalette + index);
     for (std::uint32_t entry = 0u; entry < 16u; ++entry) {
-        const std::uint32_t color = msa::read16(from + entry * 2u);
-        const int r = static_cast<int>(color & 31u), g = static_cast<int>(color >> 5u & 31u), b = static_cast<int>(color >> 10u & 31u), light = (r + g + b) / 3;
-        const int red = r * 72 / 100, green = g * 92 / 100, blue = std::min(31, std::max(b, light) * 122 / 100);
-        write16(to + entry * 2u, static_cast<std::uint32_t>(red | green << 5 | blue << 10));
+        write16(to + entry * 2u, msa::second_tank_color(msa::read16(from + entry * 2u)));
     }
 }
 
@@ -211,6 +211,12 @@ int msa::tank_card(std::uint32_t card) {
     if (!g_on || card < kRedCard || card > kWalkerCard || msa::room_now() != 0) return -1;
     const Tank tank = tank_here();
     return (card == kRedCard && tank == Tank::Red) || (card == kBlackCard && tank == Tank::Black) || (card == kWalkerCard && tank == Tank::Walker) ? 1 : 0;
+}
+
+std::uint32_t msa::second_tank_color(std::uint32_t color) {
+    const int r = static_cast<int>(color & 31u), g = static_cast<int>(color >> 5u & 31u), b = static_cast<int>(color >> 10u & 31u), light = (r + g + b) / 3;
+    const int red = r * 72 / 100, green = g * 92 / 100, blue = std::min(31, std::max(b, light) * 122 / 100);
+    return static_cast<std::uint32_t>(red | green << 5 | blue << 10);
 }
 
 std::uint32_t msa::tinted_palette(std::uint32_t actor, std::uint32_t slot) {

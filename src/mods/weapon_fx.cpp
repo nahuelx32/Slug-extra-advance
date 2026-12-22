@@ -26,16 +26,12 @@ namespace {
 
 constexpr std::uint32_t kState = 8u, kAnimation = 0x78u, kData = 0xCCu, kRecordStart = 8u, kRecordAngle = 0x1Fu;
 // What a bullet is of, in its data: a weapon's number, or from this on a vehicle's kind of shot (0x080177D4).
-constexpr std::uint32_t kBulletOf = 0xEu, kOfVehicles = 0x13u;
+constexpr std::uint32_t kBulletOf = 0xEu, kOfVehicles = 0x13u, kOfTheWalker = 0x17u;
 // A bullet's states, from its first to where it ends, and the animation that the heavy machine gun's plays: one frame, 0x086EF3AE. The pistol's is another.
-constexpr std::uint32_t kBulletFirst = 0x08018540u, kBulletLast = 0x080189E8u, kHeavyBullet = 0x086BD074u;
+constexpr std::uint32_t kBulletFirst = 0x08018540u, kBulletLast = 0x080189E8u, kHeavyBullet = 0x086BD074u, kPlaneBullet = 0x086BE0D4u;
 // The rocket: from where it is made to where it blows up, which is the game's explosion. Its frames are 175 to 182 of its table, with a flame, and 196,
 // alone.
 constexpr std::uint32_t kRocketFirst = 0x08018B70u, kRocketFlies = 0x08018C7Du, kRocketBlows = 0x08018F0Cu;
-constexpr std::uint32_t kRomFirst = 0x08000000u, kRomEnd = 0x08800000u, kCommandFrame = 2u;
-constexpr std::uint32_t kWaits = 0u, kShows = 1u, kLoopsFrom = 2u, kLoops = 3u, kEnds = 4u;
-// How long a command of an animation is: a frame's 8, three that set a word of the game's 3, 4 and 6, and the rest 2.
-constexpr std::uint32_t length_of(std::uint32_t command) { return command == 1u ? 8u : command == 0x0Bu ? 3u : command == 0x0Cu ? 4u : command == 0x0Du ? 6u : 2u; }
 constexpr int kRocketFlame = 175, kRocketFlames = 8, kRocketAlone = 196;
 // The shotgun's code, from what makes its blast to the next weapon's, and the blast's frames.
 constexpr std::uint32_t kShotgunFirst = 0x08019B0Cu, kShotgunEnd = 0x08019CD4u;
@@ -83,36 +79,9 @@ void write16(std::uint32_t address, std::uint32_t value) {
     msa::write32(address & ~3u, (msa::read32(address & ~3u) & ~(0xFFFFu << shift)) | (value & 0xFFFFu) << shift);
 }
 
-// The number of the frame that an actor's animation shows as it is drawn, or -1. While a frame is shown its record keeps where that frame's commands
-// start, which may be a sound or the like before it, or the loop's end that leads to it: 01 is a frame, with its number after a byte, big end first.
-int frame_shown(std::uint32_t actor) {
-    const std::uint32_t record = msa::read32(actor + kAnimation), start = msa::read32(record + kRecordStart);
-    std::uint32_t at = msa::read32(record);
-    for (int tries = 0; tries < 8; ++tries) {
-        if (at < kRomFirst || at >= kRomEnd) return -1;
-        const std::uint32_t command = msa::read8(at);
-        if (command == kShows) return static_cast<std::int16_t>(msa::read8(at + kCommandFrame) << 8 | msa::read8(at + kCommandFrame + 1u));
-        if (command == kWaits || command == kEnds) return -1;
-        if (command == kLoops) {
-            // Back to after the last 02 before it, or to the start, which the game makes the loop's start once it has been around.
-            std::uint32_t back = start;
-            for (std::uint32_t walk = start; walk >= kRomFirst && walk < at;) {
-                const std::uint32_t passed = msa::read8(walk);
-                walk += length_of(passed);
-                if (passed == kLoopsFrom) back = walk;
-            }
-            if (back == at) return -1;
-            at = back;
-        } else {
-            at += length_of(command);
-        }
-    }
-    return -1;
-}
-
 // Which of the rocket's nine pictures an actor shows, or -1 if it is not one of them.
 int rocket_picture(std::uint32_t actor) {
-    const int frame = frame_shown(actor);
+    const int frame = msa::sheet_frame(actor);
     if (frame == kRocketAlone) return kRocketFlames;
     return frame >= kRocketFlame && frame < kRocketFlame + kRocketFlames ? frame - kRocketFlame : -1;
 }
@@ -131,7 +100,7 @@ bool rocket_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
 
 // The shotgun's blast: 13 frames to a side and 13 up, which upside down are the shot down.
 bool shotgun_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
-    const int frame = frame_shown(actor) - kShotgunFrame;
+    const int frame = msa::sheet_frame(actor) - kShotgunFrame;
     if (frame < 0 || frame >= kShotgunFrames) return false;
     const bool down = frame >= kShotgunUp && (msa::read8(actor + kFlip) & kUpsideDown) != 0u;
     const msa::SheetCel* const cel = msa::sheet_cel(g_sheet, down ? "shotgdn" : "shotgun", static_cast<std::size_t>(down ? frame - kShotgunUp : frame));
@@ -162,7 +131,7 @@ bool laser_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
 }
 
 bool chaser_art(std::uint32_t actor, msa::Picture* picture) {
-    const int shown = frame_shown(actor) - kChaserFrame;
+    const int shown = msa::sheet_frame(actor) - kChaserFrame;
     if (shown < 0 || shown > 1) return false;
     const msa::SheetCel* const cel = msa::sheet_cel(g_sheet, "chaser", static_cast<std::size_t>(shown * kTurn + ((angle_of(actor) + 2) >> 2) % kTurn));
     if (cel == nullptr) return false;
@@ -209,7 +178,7 @@ bool lizard_art(std::uint32_t actor, std::uint32_t state, bool flipped, msa::Pic
         }
         cel = msa::sheet_cel(g_sheet, "lizard", static_cast<std::size_t>(kLizardGrounds + lie_of_ground(actor, flipped) * kLizardPictures + shown));
     } else {
-        const int frame = frame_shown(actor);
+        const int frame = msa::sheet_frame(actor);
         g_landings[actor] = {true, step};
         if (state == kLizardDown || (msa::read8(actor + kFlip) & kUpsideDown) != 0u) cel = frame == kLizardThrown ? msa::sheet_cel(g_sheet, "lizarddn", 0u) : nullptr;
         else if (frame == kLizardFalls) cel = msa::sheet_cel(g_sheet, "lizard", 0u);
@@ -228,7 +197,7 @@ bool cel_of(const char* set, int index, bool flipped, msa::Picture* picture) {
 }
 
 bool super_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
-    const int shown = frame_shown(actor) - kSuperFrame;
+    const int shown = msa::sheet_frame(actor) - kSuperFrame;
     if (shown < 0 || shown >= 2 * kSuperFrames) return false;
     if (shown < kSuperFrames) return cel_of("super", shown, flipped, picture);
     return cel_of((msa::read8(actor + kFlip) & kUpsideDown) != 0u ? "superdn" : "superup", shown - kSuperFrames, flipped, picture);
@@ -246,7 +215,7 @@ bool picture_of(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (state >= kChaserFlies && state < kChaserBlows) return chaser_art(actor, picture);
     if (state >= kLizardFirst && state < kLizardBlows) return lizard_art(actor, state, flipped, picture);
     if (state >= kDropFirst && state < kDropBlows) {
-        const int shown = frame_shown(actor) - kDropFrame;
+        const int shown = msa::sheet_frame(actor) - kDropFrame;
         return shown >= 0 && shown < kDropFrames && cel_of("drop", shown, flipped, picture);
     }
     if (msa::read16(actor + kType) == kCrate) {
@@ -256,16 +225,18 @@ bool picture_of(std::uint32_t actor, bool flipped, msa::Picture* picture) {
         return true;
     }
     if (state >= kSuperFirst && state < kSuperEnd) return super_art(actor, flipped, picture);
-    if (state >= kGrenadeFirst && state < kGrenadeBlows) return frame_shown(actor) == kGrenadeFrame && cel_of("stick", turned_right(actor, kGrenades), flipped, picture);
+    if (state >= kGrenadeFirst && state < kGrenadeBlows) return msa::sheet_frame(actor) == kGrenadeFrame && cel_of("stick", turned_right(actor, kGrenades), flipped, picture);
     if (state >= kFireBombFirst && state < kFireBombEnd) {
-        const int shown = frame_shown(actor) - kFireBombFrame;
+        const int shown = msa::sheet_frame(actor) - kFireBombFrame;
         return shown >= 0 && shown < kFireBombFrames && cel_of("firebomb", turned_right(actor, kFireBombs), flipped, picture);
     }
     if (state < kBulletFirst || state >= kBulletLast) return false;
     const std::uint32_t record = msa::read32(actor + kAnimation);
-    if (msa::read32(record + kRecordStart) != kHeavyBullet) return false;
+    const std::uint32_t starts = msa::read32(record + kRecordStart);
+    if (starts != kHeavyBullet && starts != kPlaneBullet) return false;  // The plane's are small balls on the GBA.
     const int angle = msa::read8(record + kRecordAngle);
-    const bool slug = msa::read8(msa::read32(actor + kData) + kBulletOf) >= kOfVehicles;
+    const std::uint32_t of = msa::read8(msa::read32(actor + kData) + kBulletOf);
+    const bool slug = of >= kOfVehicles && of != kOfTheWalker;  // The walker's sheet has the machine gun's own, orange.
     const msa::SheetCel* const cel = msa::sheet_cel(g_sheet, slug ? "vulcan" : "hmg", static_cast<std::size_t>(((angle + 2) >> 2) % kTurn));
     if (cel == nullptr) return false;
     *picture = msa::sheet_picture(*cel, false);

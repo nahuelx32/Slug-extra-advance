@@ -22,8 +22,10 @@ constexpr std::uint32_t kShotDepth = 0xE0F0u;
 constexpr int kJoltPace = 2, kHurtPace = 2, kSmokeUp = 32;
 // How many steps each picture of the recoil lasts, from the one that lights up, the second. Its lid is open until the casing comes out, 8 steps on.
 constexpr int kRecoil[] = {2, 3, 4, 2, 2, 2, 2, 2, 2, 2, 2};
-// And of it breaking, over the 30 that the game gives it.
-constexpr int kWreck[] = {3, 3, 3, 8, 5, 8};
+// And of it breaking, over the 30 that the game gives it, in one of two ways, by chance: the sheet's row has the four pictures of one, thrown up and coming
+// down on its broken tracks, and then the two of the other, with its side torn off (the player's word of 2026-12-22: one after the other they were two
+// different ends).
+constexpr int kFalls[] = {3, 3, 3, 21}, kTorn[] = {5, 25}, kFirstTorn = static_cast<int>(std::size(kFalls));
 constexpr int kNever = 1000;
 
 enum class Does { kStand, kAhead, kBack, kFire, kTurn, kBreak, kOther };
@@ -35,6 +37,7 @@ bool g_on = true, g_loaded = false;
 struct Tank {
     Does does = Does::kOther, before = Does::kOther;
     int since = kNever, fired = kNever, hurt = kNever;
+    bool torn = false;
     std::uint16_t last = 0u;
 };
 std::unordered_map<std::uint32_t, Tank> g_tanks;
@@ -80,7 +83,7 @@ const msa::SheetCel* tank_cel(std::uint32_t tank, std::uint32_t at, bool flipped
     Tank& one = g_tanks[tank];
     const std::uint16_t gone = static_cast<std::uint16_t>(now - one.last);
     const Does does = what_it_does(at);
-    if (gone > 1u) one = Tank{does, does, kNever, kNever, kNever, now};
+    if (gone > 1u) one = Tank{does, does, kNever, kNever, kNever, false, now};
     if (gone == 1u) {
         one.since = std::min(one.since + 1, kNever);
         one.fired = std::min(one.fired + 1, kNever);
@@ -91,6 +94,7 @@ const msa::SheetCel* tank_cel(std::uint32_t tank, std::uint32_t at, bool flipped
         one.before = one.does;
         one.does = does;
         one.since = 0;
+        if (does == Does::kBreak) one.torn = (msa::sheet_chance(tank) & 1u) != 0u;
     }
     const int shaken = static_cast<int>(g_sheet.sets["hurt"].size()) * kHurtPace, jolt = static_cast<int>(g_sheet.sets["start"].size());
     if (shakes_it(tank) && one.hurt >= shaken) one.hurt = 0;
@@ -101,8 +105,8 @@ const msa::SheetCel* tank_cel(std::uint32_t tank, std::uint32_t at, bool flipped
     if (does != Does::kFire && does != Does::kStand) one.fired = kNever;
 
     if (does == Does::kBreak) {
-        const int part = at_step(kWreck, one.since);
-        return cel("wreck", part < 0 ? static_cast<int>(std::size(kWreck)) - 1 : part);
+        const int part = one.torn ? at_step(kTorn, one.since) : at_step(kFalls, one.since), last = static_cast<int>(one.torn ? std::size(kTorn) : std::size(kFalls)) - 1;
+        return cel("wreck", (one.torn ? kFirstTorn : 0) + (part < 0 ? last : part));
     }
     const int recoil = at_step(kRecoil, one.fired);
     if (does == Does::kFire && recoil >= 0) return cel("fire", recoil + 1);
@@ -152,7 +156,7 @@ void changed(bool on) {
 void install() {
     const auto has = [](const char* set, std::size_t count) { return g_sheet.sets[set].size() == count; };
     g_loaded = msa::load_sheet("sarubia.bin", kPalette, {"idle", "start", "stop", "fire", "hurt", "wreck", "case", "blast"}, &g_sheet) && has("start", g_sheet.sets["stop"].size()) &&
-               has("fire", std::size(kRecoil) + 1u) && has("wreck", std::size(kWreck)) && has("case", 16u);
+               has("fire", std::size(kRecoil) + 1u) && has("wreck", std::size(kFalls) + std::size(kTorn)) && has("case", 16u);
     if (!g_loaded) return;
     msa::install_sheets();
     msa::actor_art(art);

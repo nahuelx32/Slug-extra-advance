@@ -39,6 +39,10 @@ Sheet& sheet_worn(const Sheet& sheet, std::uint32_t palette, void (*made)(Sheet&
 // What goes in place of what an actor is drawing, by its animation's record, or null if the sheet has nothing for it.
 const SheetCel* sheet_cel(Sheet& sheet, std::uint32_t actor);
 const SheetCel* sheet_cel(Sheet& sheet, const char* set, std::size_t index);
+// The number, in its table, of the frame that an actor's animation shows as it is drawn, or -1. While a frame is shown its record keeps where that frame's
+// commands start, which may be a sound or the like before it, or the loop's end that leads to it: 01 is a frame, with its number after a byte, big end
+// first. Only as it is drawn: between two steps the record is past the wait that is over.
+int sheet_frame(std::uint32_t actor);
 Picture sheet_picture(const SheetCel& cel, bool flipped);
 // The same picture all in the flat red of the game's blink, on the steps that it blinks an actor that was hit, for a sheet drawn from itself.
 const SheetCel* sheet_lit(Sheet& sheet, std::uint32_t actor, const SheetCel* cel);

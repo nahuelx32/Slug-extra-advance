@@ -68,6 +68,9 @@ constexpr int kAwakeX = 190, kFarX = 300, kFarOff = 150, kBehind = 10, kFloorSte
 // against what the player rides it did 20 of damage for touching it (the player's mark of 2026-12-18). That is any actor with a state in the vehicles' code.
 constexpr std::uint32_t kMakesHit = 0x0805D948u, kVehicles = 0x0801BC00u, kVehiclesEnd = 0x08024000u;
 // The rocket at the speed of the bazooka soldiers' (state 0x08042D71: 4.5 pixels a step, measured).
+// The cannon in a tree stump: its shell's state, the one it waits in, with the steps left at its data, and where its mouth is.
+constexpr std::uint32_t kStump = 0xCBu, kStumpShell = 0x08062228u, kStumpWaits = 0x080620BCu, kStumpWait = 2u, kStumpFlown = 0x72u;
+constexpr int kStumpX = -14, kStumpY = -4;
 constexpr double kDriveSpeed = 1.05, kShellSpeed = 7.0, kRocketSpeed = 4.5;
 constexpr int kStrongHit = 30, kRocketAngles = 13, kRocketFlat = 6, kRocketLasts = 130;
 constexpr double kAngleStep = 6.0 * 3.14159265358979 / 180.0;
@@ -580,7 +583,33 @@ const msa::SheetCel* crew_cel(std::uint32_t man) {
     return cel("escape", escape_frame(step, false), kEscapeFrames);
 }
 
+// ----- The cannon in a tree stump, type 0xCB, the game's own, of Mission 2 part 0. It fires the shell of this tank, so it has its pictures (the player's
+// word of 2026-12-22), and in the arcade's modes the light, the flash and the smoke that go with a shot. Nothing else of it changes.
+bool of_a_stump(std::uint32_t actor) { return g_loaded && msa::actor_number(actor) >= 0 && msa::read16(actor + kType) == kStump; }
+
+// Its shell's step, with how many it has flown at its data.
+void stump_shell_flies(std::uint32_t) {
+    const std::uint32_t shell = g_cpu.R[0], stump = msa::read32(shell + kParent);
+    if (!of_a_stump(shell)) return;
+    const std::uint32_t flown = get(shell, kStumpFlown);
+    set(shell, kStumpFlown, flown + 1u);
+    if (!msa::arcade_enemies() || !of_a_stump(stump)) return;
+    if (flown == 0u) effect(stump, "flash", kStumpX, kStumpY, 1);
+    if (flown == static_cast<std::uint32_t>(kSmokeAfter)) effect(stump, "smoke", kStumpX, kStumpY, 2);
+}
+
+void stump_waits(std::uint32_t) {
+    const std::uint32_t stump = g_cpu.R[0];
+    if (!of_a_stump(stump) || !msa::arcade_enemies()) return;
+    const int left = static_cast<int>(get(stump, kStumpWait));
+    if (left == kAimSteps - kFirstCharge || left == kAimSteps - kSecondCharge) effect(stump, "charge", kStumpX, kStumpY, 1);
+}
+
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
+    if (of_a_stump(actor) && msa::read32(actor + kState) == (kStumpShell | 1u)) {
+        *picture = msa::sheet_picture(*msa::sheet_cel(sheet_in(0u), "shell", get(actor, kStumpFlown) % 4u), flipped);
+        return true;
+    }
     if (!g_loaded || !ours(actor)) return false;
     const std::uint32_t state = msa::read32(actor + kState) & ~1u, step = get(actor, kStep);
     static const msa::SheetCel kNothing{};
@@ -620,6 +649,8 @@ void install() {
     msa::install_sheets();
     msa::actor_art(art);
     msa::replace("dicokka", kTank, tank_step);
+    msa::before(kStumpShell, stump_shell_flies);
+    msa::before(kStumpWaits, stump_waits);
     msa::replace("dicokka_ram", kMakesHit, makes_hit);
     msa::before(kSoldierFalls, soldier_falls);
     msa::replace("dicokka_turret", kTurret, turret_starts);

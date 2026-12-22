@@ -50,6 +50,7 @@ PLACES = {
 
 # Which frame goes on each step of the game, 30 a second, when it is not one each. The player stepped through the arcade: from its first frame a grenade's lasts 58 to 60 pictures of the 60 a second, each frame
 # for 2 of them, which is one step. The big set has those 30 frames. The small one's sheet lacks 3 of them, the big one's 7, 28 and 29, so the frames next to those stay for them.
+SHELL_STARTS = 6
 SEQUENCES = {
     "grenade_hand": [0, 1, 2, 3, 4, 5, 6, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 26, 26],
 }
@@ -119,6 +120,8 @@ RULES = [
     # The blast of a Japanese soldier's fuse, the only one that 0x0802C5ED makes, which then is in the state of the plain explosions.
     {"frames": GRENADE, "palettes": (0x03B,), "states": (0x0802C951,), "set": "grenade_blue"},
     {"frames": GRENADE, "palettes": (0x03B,), "set": "grenade_hand"},
+    # The slugs' shell has the same one with no beginning, from the first of its tall flames on, as in the player's clip of the arcade, on who it hits and on the ground.
+    {"frames": GRENADE, "palettes": (0x03B,), "scale": 0x200, "states": (0x0801EB21,), "set": "shell_big"},
     {"frames": GRENADE, "palettes": (0x03B,), "scale": 0x200, "set": "grenade_big"},
     {"frames": GRENADE, "palettes": (0x03C,), "set": "firebomb"},
     {"frames": FLAME_SIDEWAYS, "palettes": (0x031,), "hflip": 0, "states": FLAME_STATES, "set": "flame"},
@@ -1274,6 +1277,8 @@ def main():
         frames = cut_set(name, pixels, art, spec)
         if frames:
             sets[name] = frames
+    if "grenade_big" in sets:
+        sets["shell_big"] = sets["grenade_big"][SHELL_STARTS:]
     blue = blue_set(sets["grenade_big"]) if "grenade_big" in sets else None
     if blue:
         sets["grenade_blue"] = blue

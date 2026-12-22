@@ -148,6 +148,9 @@ int sheet_death_pictures(DeathPicture* pictures, int most);
 bool sheet_death_of(std::uint32_t actor);
 // The blood of a soldier's death for another's, from its place as it dies. From soldier_deaths.cpp, and only with it on.
 void splash_blood(std::uint32_t actor, DeathKind kind, int nearer = 0, int lower = 0);
+// A soldier's death that the game has another one for, as his at a window: he leaps out in flames, or burns as he falls, and goes on to the floor. False if it
+// is not one for this, with those deaths off or with no room, and then nothing is done. From soldier_deaths.cpp.
+bool leaps_in_flames(std::uint32_t actor, DeathKind kind);
 // Whether the deaths that the GBA does not have are on, for whoever has some: the modes' rule, "Arcade deaths". Also from soldier_deaths.cpp.
 bool new_deaths();
 // Whether enemies do what they do in the arcade and not on the GBA, the modes' rule "Arcade enemies". From shields.cpp.
@@ -245,6 +248,7 @@ void weapon_put_away(int who);
 int tank_card(std::uint32_t card);
 constexpr std::uint32_t kTintPalettes = 4u, kFirstTintPalette = 16u + 48u - kTintPalettes, kLitPalettes = 2u, kFirstLitPalette = kFirstTintPalette - kLitPalettes;
 std::uint32_t tinted_palette(std::uint32_t actor, std::uint32_t slot);
+std::uint32_t second_tank_color(std::uint32_t color);  // What that does to a color.
 // The same for a soldier who has just taken a weapon, light blue for a moment. From weapon_fx.cpp.
 std::uint32_t lit_palette(std::uint32_t actor, std::uint32_t slot);
 // If a card of the game helps now, by having it (owned) or having it on: not with no_cards, and some for a soldier of their own. From abilities.cpp.

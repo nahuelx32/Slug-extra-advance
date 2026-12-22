@@ -3,7 +3,8 @@
 // one frame, and the smoke his shot ends in. Feature bazooka_art. See CLAUDE.md, "The bazooka soldier". Only pictures: nothing feeds the game.
 //
 // Those at a window (type 0x2C) have frames of their own, which no sheet has, and stay as the game has them. They only share the smoke and the bazooka,
-// and die with seven frames of another sheet where the game has three of those, hanging over the sill.
+// and die with seven frames of another sheet where the game has three of those, hanging over the sill. But for what blows them up, a rocket, an iron lizard or a
+// grenade, and for fire: those have them leap out in flames, as on the ground or in the air (the player's word of 2026-12-22), by msa::leaps_in_flames.
 //
 // He also laughs once nobody is left, which the GBA does not have, so it goes with the modes: msa::arcade_enemies.
 //
@@ -29,11 +30,13 @@ constexpr Aim kAims[] = {{0x08613F46u, 0x08613FD9u, "aimair"}, {0x0861460Bu, 0x0
 // His shot's end makes the game's explosion, and here it has just been made, in r0, with the shot in r4.
 constexpr std::uint32_t kExplodes = 0x08042886u;
 constexpr std::uint32_t kWindowDies = 0x08043C98u;
+constexpr std::uint32_t kIsDead = 0xBCu, kDeadBit = 0x80u;
 constexpr std::uint8_t kLaugh[] = {0u, 1u, 2u, 3u, 0u, 1u, 2u, 3u, 4u, 5u, 5u, 4u};
 constexpr std::uint32_t kLaughPace = 3u, kKneelPace = 4u;
 
 msa::Sheet g_sheet;
 bool g_on = true, g_loaded = false, g_log = false;
+bool g_leapt[256] = {};  // Of each actor, if it has left its window that way: nothing of the game's is drawn of it until it goes.
 
 // In the colors of his uniform.
 msa::Sheet& worn(std::uint32_t actor) { return msa::sheet_worn(g_sheet, msa::uniform_of(actor, kPalette)); }
@@ -42,6 +45,14 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return false;
     const std::uint32_t state = msa::read32(actor + kState), step = msa::read16(kSteps);
     if (msa::sheet_death_of(actor)) return true;
+    if (bool& leapt = g_leapt[msa::actor_number(actor) & 0xFF]; leapt) {
+        leapt = (msa::read8(actor + kIsDead) & kDeadBit) != 0u;
+        if (leapt) {
+            static const msa::SheetCel kNothing{};
+            *picture = msa::sheet_picture(kNothing, false);
+            return true;
+        }
+    }
     if (state < kCodeFirst || state >= kCodeEnd) return false;
     const std::uint32_t record = msa::read32(actor + kAnimation), at = msa::read32(record);
     msa::Sheet& sheet = worn(actor);
@@ -76,9 +87,13 @@ void explodes(std::uint32_t) {
 void window_dies(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0];
     if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return;
+    const msa::DeathKind kind = msa::death_kind(actor);
+    bool& leapt = g_leapt[msa::actor_number(actor) & 0xFF];
+    leapt = msa::leaps_in_flames(actor, kind);
+    if (leapt || g_sheet.sets.count("hangs") == 0u) return;
     msa::SheetDeath death{"hangs"};
     death.floats = true;  // Over the sill, which is no floor.
-    death.scream = msa::scream_of(msa::death_kind(actor));
+    death.scream = msa::scream_of(kind);
     death.shadow = false;
     msa::sheet_death(worn(actor), actor, death);
 }
@@ -95,7 +110,7 @@ void install() {
     msa::install_sheets();
     msa::actor_art(art);
     msa::before(kExplodes, explodes);
-    if (g_sheet.sets.count("hangs") != 0u) msa::before(kWindowDies, window_dies);
+    msa::before(kWindowDies, window_dies);
 }
 
 }  // namespace

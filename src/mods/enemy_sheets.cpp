@@ -20,7 +20,7 @@ constexpr std::uint32_t kHitCount = 0x29u, kBlinkPalette = 0x039u;  // Odd while
 constexpr std::uint32_t kState = 8u, kFlip = 0x27u, kPriority = 0x2Fu, kDepth = 0x34u, kAnimation = 0x78u, kBody = 0xA4u, kBodyX = 0x16u, kBodyY = 0x1Au, kDead = 0xBCu;
 // The code of the game's explosions, and in an explosion's data, from +0x70 on free, that another takes its place.
 constexpr std::uint32_t kExplosionFirst = 0x0802C600u, kExplosionEnd = 0x0802CC00u, kData = 0xCCu, kDataMark = 0x70u, kNotDrawn = 0xA5C9u, kExplosionDepth = 0x1001u;
-constexpr std::uint32_t kRecordLeft = 0x18u, kIsDead = 0x80u, kOnGround = 0x80u, kLooksRight = 1u;
+constexpr std::uint32_t kRecordStart = 8u, kRecordLeft = 0x18u, kIsDead = 0x80u, kOnGround = 0x80u, kLooksRight = 1u;
 
 // A death, in 16ths of a pixel a step with Y up, as soldier_deaths.cpp has them.
 constexpr int kUnit = 16, kGravity = 9, kFallMost = -6 * kUnit, kThrownSide = 34, kThrownUp = 72, kBurnSpeed = 20, kBurnSteps = 40;
@@ -287,6 +287,12 @@ bool read_sheet(std::ifstream& file, msa::Sheet* sheet) {
     return static_cast<bool>(file);
 }
 
+// An animation's commands: a wait, a frame to show, where a loop starts, its end and the end of it all. And how long each is: a frame's 8, three that set a
+// word of the game's 3, 4 and 6, and the rest 2.
+constexpr std::uint32_t kRomFirst = 0x08000000u, kRomEnd = 0x08800000u, kCommandFrame = 2u;
+constexpr std::uint32_t kWaits = 0u, kShows = 1u, kLoopsFrom = 2u, kLoops = 3u, kEnds = 4u;
+constexpr std::uint32_t length_of(std::uint32_t command) { return command == 1u ? 8u : command == 0x0Bu ? 3u : command == 0x0Cu ? 4u : command == 0x0Du ? 6u : 2u; }
+
 }  // namespace
 
 bool msa::load_sheet(const char* name, std::uint32_t palette, const std::vector<std::string>& sets, Sheet* sheet) {
@@ -347,6 +353,31 @@ const msa::SheetCel* msa::sheet_cel(Sheet& sheet, const char* set, std::size_t i
 
 msa::Picture msa::sheet_picture(const SheetCel& cel, bool flipped) {
     return {left_of(cel, flipped), cel.top, cel.width, cel.height, cel.pixels[flipped ? 1 : 0].data()};
+}
+
+int msa::sheet_frame(std::uint32_t actor) {
+    const std::uint32_t record = read32(actor + kAnimation), start = read32(record + kRecordStart);
+    std::uint32_t at = read32(record);
+    for (int tries = 0; tries < 8; ++tries) {
+        if (at < kRomFirst || at >= kRomEnd) return -1;
+        const std::uint32_t command = read8(at);
+        if (command == kShows) return static_cast<std::int16_t>(read8(at + kCommandFrame) << 8 | read8(at + kCommandFrame + 1u));
+        if (command == kWaits || command == kEnds) return -1;
+        if (command == kLoops) {
+            // Back to after the last 02 before it, or to the start, which the game makes the loop's start once it has been around.
+            std::uint32_t back = start;
+            for (std::uint32_t walk = start; walk >= kRomFirst && walk < at;) {
+                const std::uint32_t passed = read8(walk);
+                walk += length_of(passed);
+                if (passed == kLoopsFrom) back = walk;
+            }
+            if (back == at) return -1;
+            at = back;
+        } else {
+            at += length_of(command);
+        }
+    }
+    return -1;
 }
 
 std::uint32_t msa::sheet_chance(std::uint32_t actor) {

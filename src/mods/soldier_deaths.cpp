@@ -37,6 +37,8 @@ constexpr std::uint32_t kType = 4u, kState = 8u, kSlotNow = 0x26u, kFlip = 0x27u
 constexpr std::uint32_t kBodySpeedX = 8u, kBodySpeedY = 0xCu, kBodyParent = 0x10u, kBodyX = 0x14u, kBodyY = 0x18u;
 constexpr std::uint32_t kRecordClass = 8u, kRecordKind = 0xAu, kRecordFlags = 0xBu, kRecordDamage = 0xCu;
 constexpr std::uint32_t kLeaves = 0x0805BB61u, kWaitsToGo = 0x0805BB89u, kAtAWindow = 0x2Cu, kSwims = 0x0Au, kDives = 0x08u;
+// An actor of the player's code, as a shot, can keep the type of who had its place before, and it bled as it ended.
+constexpr std::uint32_t kEnemyCode = 0x08024000u;
 constexpr std::uint32_t kIsDead = 0x80u, kOnGround = 0x80u, kLooksRight = 1u;
 constexpr std::uint32_t kGameColors = 0x03001CA8u, kSoldierInDeath = 0x0Cu;
 
@@ -73,6 +75,7 @@ constexpr int kUnit = 16;
 constexpr int kGravity = 9, kFallMost = -6 * kUnit;
 constexpr int kThrownSide = 34, kThrownUp = 72;
 constexpr int kBlownSide = 24, kBlownUp = 104;
+constexpr int kLeapUp = 48;  // Out of a window.
 constexpr int kBurnSpeed = 20, kBurnSteps = 32;
 constexpr int kFeetCanClimb = 6, kFeetCanDrop = 10;
 constexpr int kChest = 20, kMiddle = 18;  // Rows up from the feet.
@@ -390,7 +393,7 @@ void bleeds_apart(int number, std::uint32_t actor) {
     static bool bled[256] = {};
     if (actor == 0u) return;
     const std::uint32_t type = msa::read16(actor + kType), state = msa::read32(actor + kState);
-    const bool one = (type == kAtAWindow || type == kSwims || type == kDives) && (msa::read8(actor + kDead) & kIsDead) != 0u && state != kFreeActor && state != kLeaves && state != kWaitsToGo;
+    const bool one = (type == kAtAWindow || type == kSwims || type == kDives) && (msa::read8(actor + kDead) & kIsDead) != 0u && state != kFreeActor && state != kLeaves && state != kWaitsToGo && state >= kEnemyCode;
     if (one && !bled[number]) {
         const Kind kind = msa::death_kind(actor);
         if (g_log) std::fprintf(stderr, "[death] %u step %u blood apart, actor %08X type %02X state %08X\n", g_frame, msa::read16(kSteps), actor, type, state);
@@ -684,6 +687,17 @@ void msa::splash_blood(std::uint32_t actor, DeathKind kind, int nearer, int lowe
     if (kind == DeathKind::Knife) start_blood(death, kBloodKnife2, kJetUp - lower, kJetAhead - nearer, true);
     else start_blood(death, kBloodShot, kShotBloodUp - lower, kShotBloodAhead - nearer, true);
     g_deaths.push_back(death);
+}
+
+bool msa::leaps_in_flames(std::uint32_t actor, DeathKind kind) {
+    if (!g_on || !g_loaded || static_cast<int>(g_deaths.size()) >= kMostDeaths || (kind != Kind::Blown && kind != Kind::Burn)) return false;
+    start(actor);
+    Death& death = g_deaths.back();
+    death.actor = 0u;  // The game's is not in one of the deaths of this file.
+    death.airborne = true;
+    death.vy = kLeapUp;
+    if (kind == Kind::Burn) death.vx = (death.mirrored ? 1 : -1) * kBurnSpeed;
+    return true;
 }
 
 msa::DeathKind msa::death_kind(std::uint32_t actor) {
