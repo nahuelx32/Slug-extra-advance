@@ -28,8 +28,8 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Soldiers with a shield: their shadow is that of the standing one, also with the shield up or low. The one of Mission 3 part 9 that comes walking by itself (type 0x2F) has only the pictures, not the new moves.
 - The Girida-O: what its hull and turret are doing is kept out of saved states, so right after loading one or a rewind its tracks may skip a picture, and one loaded as it breaks shows broken at once.
 - The Bradley: its missiles stop every shot of the soldier's, also grenades and rockets, which blow up on one, and whether the enemy chaser goes after them or the knife comes out next to one was not tried. On a ground that moves, with two players, and with the soldier on another floor than its own, it was not tried: it fires as if he were on its floor. It does not go up or down a step of more than 14 rows. The fire and the smoke it makes are not in saved states, so they are gone after loading one or a rewind.
-- The big flame shot: the sheet has its pictures and not where each goes, so it goes as the normal one, a fifth further, with fewer clouds. The laser's beam as it goes out is made from
-  the normal one's, as the sheet lacks it.
+- The big flame shot: fired up, its clouds after the first two, and fired down, those after the first, are hidden in the player's clip, so where they go is made from a shot ahead. The white of the big shotgun and
+  the end of its smoke are not in saved states, so they are gone after loading one or a rewind.
 - The slugs: the smoke of the cannon, the dust and the bursts of the bullets are not in saved states, so they are gone after loading one or a rewind, and a shell in the air then starts white again.
 - The Di-Cokka: on a ground that moves, as a platform, and with two players, it was not tried. It does not go up or down a step of more than 14 rows: it stops and fires from there.
 - Natives: the torch in the air is the GBA's, as the sheet's has no more than that one. Their deaths have the same limits as the soldiers', below, and the blood of some, as of the Japanese soldiers', goes with `Soldier deaths` on.
@@ -40,6 +40,16 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-22
 
+- The big weapons as in the player's clip of the arcade, one by one. The flame shot is another one: a dark red disc, a tongue of fire and eight clouds that grow, rise and go out, 39 steps in all, with each picture and
+  place read from the clip, ahead, up and down. The shotgun has the colors of the first games, turns the whole screen white for a thirtieth of a second as it fires, as the arcade does, and its smoke stays longer.
+  That white is an option of its own, `Big shotgun flash` in VIDEO, on as it comes: at the player's word, as a flash can bother. Without it the blast shows from its first picture (seen both ways in the test room).
+  The rocket leaves a puff every 16 pixels and not one over another. The machine gun's bullets end in the arcade's orange splash. The laser goes out as the thin one, fading.
+  And a fault of the game's own, in both lasers: as the beam ended it came back whole for a thirtieth of a second. Not with `Weapon effects` on.
+  Measured in the test room, in pictures beside the clip: the five ahead, and the flame, the shotgun and the laser also up and down; the second player's shotgun and flame; and six random games of 7,000 frames, one with
+  `Weapon effects` off, that ended well. Not played yet.
+- The yellow slug is quick and jumps high, by the player's word and clip: 4 pixels a step for 3, and a jump of 67 for 38, up and down in 20 steps. With `Arcade tanks` on, so in ARCADE and MS6-MS7, and
+  ORIGINAL keeps the game's. The normal one is not changed: its speed, 2.6, and its jump, 38, are already the ones in the clip. Measured in Missions 1 and 2, the second one on its slopes and jumping both ways, and in two
+  random games of 7,000 frames. Not played yet.
 - The big weapons, at the player's word: the heavy machine gun, the shotgun, the rocket launcher, the flame shot and the laser of the large letters. The game had them half made:
   their ammo, their voices and their capsules were there, but the capsules gave the pistol. Now each fires what its normal one does, larger: the shotgun reaches 120
   pixels for 88, the laser's hit is twice as tall and the flame shot goes a little further. By the player's word they hurt as the normal ones in the mode ARCADE, and half as much again
@@ -49,7 +59,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
   and they work with two weapons, thrown, and for the second player. `Big weapons` in the options, a new rule of the modes: ARCADE and MS6-MS7 have it, ORIGINAL has not. `Big weapon power`, another, is the damage, for CUSTOM to choose, and is on there as it comes.
   Measured: each one's damage on a tank with that on and off, and the machine gun's in ARCADE and MS6-MS7, each capsule taken, both players firing at once, five of the six places seen with theirs (not Mission 2's, whose prisoner did
   not come out by just moving the soldier there), the five normal weapons the same step by step with it on and off, and eleven random games of 5,000 to 7,000 frames that ended well. Not played yet. How the flame's clouds
-  go was made from the normal one's, with no clip of the big one to measure.
+  go was made from the normal one's, with no clip of the big one to measure (measured since, above).
 
 ### The Slug Flyer's shots and smoke, as in Metal Slug 3
 

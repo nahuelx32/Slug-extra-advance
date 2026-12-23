@@ -354,72 +354,34 @@ FLAME_TARGET = os.path.join(ROOT, "build", "flame_shot.bin")
 FLASH_COLORS = ((152, 0, 0), (128, 8, 0))
 
 
-# The big one's, from the player's sheet of effects, "Flame Shot Deluxe(Post-MSX)/Big": 38 pictures of fire with its round flash behind, flat dark red, which
-# is taken off, and 38 of the tongue with the bright ball ahead of it, each row's top, bottom and the columns of each. They have no place of their own: each goes by
-# the ROM's frame at its time, on the same ground, the fire around its middle and the tongue from its tail on. Up, turned, and the tongue down, that upside down.
+# The big one's, from the player's sheet of effects, in "Flame Shot Pieces": its round flash, two, and the 26 pictures of a cloud, one row for a shot to a side
+# and one for up and down. Each has its middle as its point. Its tongue is the normal one's. The rows of "Flame Shot Deluxe(Post-MSX)/Big" are the same put together,
+# for one place in the world, and the clip of 2026-12-22 has the pieces going each its way (src/mods/big_flame.h).
 FLAME_SHEET = "fx.png"
-BIG_FIRE = ((1255, 1313, ((4, 55), (58, 120), (123, 189), (192, 259), (262, 334), (337, 410), (413, 485), (488, 561))),
-            (1317, 1396, ((4, 78), (81, 155), (158, 232), (235, 309), (312, 386), (389, 463), (466, 541))),
-            (1398, 1486, ((4, 79), (82, 156), (159, 233), (236, 308), (311, 382), (385, 456), (459, 529))),
-            (1487, 1578, ((4, 74), (77, 147), (150, 220), (227, 292), (295, 362), (366, 433), (440, 504), (507, 570))),
-            (1582, 1661, ((4, 72), (75, 136), (139, 205), (207, 271), (272, 330), (334, 392), (397, 450), (453, 490))))
-BIG_TONGUE = ((1667, 1731, ((5, 65), (69, 139), (142, 216), (219, 295), (298, 386), (389, 480), (483, 576))),
-              (1736, 1809, ((5, 100), (103, 207), (210, 316), (319, 429), (432, 544))), (1809, 1888, ((5, 126), (129, 241), (244, 357), (360, 475), (478, 592))),
-              (1890, 1968, ((5, 119), (122, 235), (238, 352), (355, 463), (466, 572))), (1970, 2044, ((5, 116), (119, 211), (214, 304), (307, 397), (400, 488), (491, 576))),
-              (2048, 2117, ((5, 85), (88, 170), (173, 242), (245, 310), (313, 377), (380, 445), (448, 514), (517, 567))), (2126, 2162, ((5, 53), (57, 113))))
-BIG_FIRE_DISCS = 16  # How many of the first ones have the flash behind.
-BIG_LOWER = 9  # The ball would be that much too high over the ground on the ROM's line.
+BIG_DISC = ((2697, 2750, ((4, 55), (58, 109))),)
+BIG_CLOUD = ((2697, 2750, ((112, 165), (168, 223), (226, 285), (288, 347), (350, 409), (412, 472), (475, 535), (538, 598))),
+             (2751, 2822, ((4, 64), (67, 126), (129, 188), (191, 250), (253, 312), (315, 372), (375, 428), (431, 482), (485, 537), (540, 590))),
+             (2824, 2882, ((4, 50), (53, 98), (101, 146), (149, 193), (196, 237), (240, 279), (287, 320), (334, 360))))
+BIG_CLOUD_UP = ((2884, 2949, ((4, 47), (50, 95), (98, 147), (150, 199), (202, 255), (258, 313), (316, 369), (372, 425), (428, 480), (483, 535), (538, 590))),
+                (2951, 3021, ((4, 56), (59, 111), (114, 164), (167, 213), (216, 260), (263, 309), (312, 355), (358, 396), (399, 436), (439, 474), (477, 511), (514, 546), (549, 576))),
+                (3030, 3051, ((4, 30), (33, 57))))
 
 
-def big_flame_sets(tongue, cloud, tongue_up, cloud_up):
+def big_flame_sets():
     path = os.path.join(ART, FLAME_SHEET)
-    names = ("bigtong", "bigfire", "bigtongu", "bigfireu", "bigtongd")
+    sets = {"bigdisc": [], "bigcloud": [], "bigcldup": []}
     if not os.path.exists(path):
-        return {name: [] for name in names}
+        return sets
     rgba = np.array(Image.open(path).convert("RGBA"))
-    green = (rgba[:, :, 1] >= 240) & (rgba[:, :, 0] <= 8) & (rgba[:, :, 2] <= 8)
-    rgba[green] = 0
+    rgba[(rgba[:, :, 1] >= 240) & (rgba[:, :, 0] <= 8) & (rgba[:, :, 2] <= 8)] = 0
     codes = codes_of(rgba)
-
-    def pictures(rows):
-        found = []
+    for name, rows in zip(sets, (BIG_DISC, BIG_CLOUD, BIG_CLOUD_UP)):
         for top, bottom, columns in rows:
             for left, right in columns:
-                cell = codes[top:bottom, left:right].copy()
-                if rows is BIG_FIRE and len(found) < BIG_FIRE_DISCS:
-                    # The flash: what is of one flat color, joined to the outside.
-                    values, counts = np.unique(cell[:, -14:][cell[:, -14:] != 0], return_counts=True)
-                    disc = next(iter(values[np.argsort(-counts)]), 0)
-                    dark = [code for code in values if (code & 31) < 20 and (code >> 5 & 31) < 3]
-                    disc = max(dark, key=lambda code: counts[list(values).index(code)], default=disc) if dark else None
-                    if disc is not None:
-                        edge = [(y, x) for y in range(cell.shape[0]) for x in range(cell.shape[1]) if cell[y, x] == disc and (
-                            y in (0, cell.shape[0] - 1) or x in (0, cell.shape[1] - 1) or not cell[y - 1, x] or not cell[y + 1, x] or not cell[y, x - 1] or not cell[y, x + 1])]
-                        while edge:
-                            y, x = edge.pop()
-                            if 0 <= y < cell.shape[0] and 0 <= x < cell.shape[1] and cell[y, x] == disc:
-                                cell[y, x] = 0
-                                edge += [(y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)]
+                cell = codes[top:bottom, left:right]
                 ys, xs = np.nonzero(cell)
-                found.append(cell[ys.min():ys.max() + 1, xs.min():xs.max() + 1] if len(ys) else np.zeros((1, 1), dtype=cell.dtype))
-        return found
-
-    sets = {name: [] for name in names}
-    fire, tongues = pictures(BIG_FIRE), pictures(BIG_TONGUE)
-    for i, picture in enumerate(tongues):
-        left, top, image = tongue[i * (len(tongue) - 1) // (len(tongues) - 1)]
-        tall, wide = picture.shape
-        sets["bigtong"].append((left, top + image.shape[0] - tall + BIG_LOWER, picture))
-        left, top, image = tongue_up[i * (len(tongue_up) - 1) // (len(tongues) - 1)]
-        up = np.rot90(picture, 1)
-        sets["bigtongu"].append((-(tall // 2), top + image.shape[0] - wide, up))
-        sets["bigtongd"].append((-(tall // 2), top, up[::-1]))
-    for i, picture in enumerate(fire):
-        left, top, image = cloud[i * (len(cloud) - 1) // (len(fire) - 1)]
-        sets["bigfire"].append((left + (image.shape[1] - picture.shape[1]) // 2, top + image.shape[0] - picture.shape[0] + BIG_LOWER, picture))
-        left, top, image = cloud_up[i * (len(cloud_up) - 1) // (len(fire) - 1)]
-        up = np.rot90(picture, 1)
-        sets["bigfireu"].append((left + (image.shape[1] - up.shape[1]) // 2, top + (image.shape[0] - up.shape[0]) // 2, up))
+                cell = cell[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+                sets[name].append((-(cell.shape[1] // 2), -(cell.shape[0] // 2), cell))
     return sets
 
 
@@ -438,7 +400,7 @@ def write_flame_shot():
         "tongueup": [cel(frame, colors) for frame in FLAME_UP_OR_DOWN],
         "cloudup": [cel(frame, colors) for frame in FLAME_BACK_UP_OR_DOWN],
     }
-    sets.update(big_flame_sets(sets["tongue"], sets["cloud"], sets["tongueup"], sets["cloudup"]))
+    sets.update(big_flame_sets())
     with open(FLAME_TARGET, "wb") as f:
         f.write(b"MSFS")
         for name, cels in sets.items():

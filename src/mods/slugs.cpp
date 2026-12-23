@@ -74,6 +74,7 @@ constexpr int kLieHolds = 3;  // Of 256 of a turn, how far from a picture's angl
 // animation, and what of the map by how that is turned and its flips.
 constexpr std::uint32_t kHitEnds = 0x080189E8u, kBulletOf = 0xEu, kOfVehicles = 0x13u, kRecordStart = 8u, kOnTheMap = 0x086BD2B8u, kOnAWall = 0x40u, kHitDepth = 0xE0EDu;
 constexpr std::uint32_t kFromTheRight = 1u, kUnderACeiling = 2u;
+constexpr std::uint32_t kOfTheBigGun = 10u;  // The big machine gun's do the same, by the clip of 2026-12-22.
 // How hot the shell is on each step from the first one: measured in the player's clip.
 constexpr int kHeats[] = {9, 9, 9, 9, 9, 8, 8, 7, 7, 6, 5, 5, 4, 3, 2, 1, 0}, kHeatCount = 10;
 // The dust: this far behind the tank's place, on steps it drives at so much or more. In the clip a cloud comes after another by 4 to 17 steps, with no rule seen.
@@ -417,7 +418,12 @@ void tank_drawn(std::uint32_t actor) {
     msa::sheet_effect(g_effects, "dust", x + (left ? kDustBehind : -kDustBehind), s16(body + kBodyY), msa::read8(actor + kPriority) & 3, kDustDepth, 1, false, left);
 }
 
-bool hit_is_ours(std::uint32_t actor) { return msa::read32(actor + kState) == (kHitEnds | 1u) && msa::read8(msa::read32(actor + kData) + kBulletOf) >= kOfVehicles; }
+bool bullet_is_ours(std::uint32_t actor) {
+    const std::uint32_t of = msa::read8(msa::read32(actor + kData) + kBulletOf);
+    return of >= kOfVehicles || of == kOfTheBigGun;
+}
+
+bool hit_is_ours(std::uint32_t actor) { return msa::read32(actor + kState) == (kHitEnds | 1u) && bullet_is_ours(actor); }
 
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return false;
@@ -445,8 +451,8 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
 // Each step of a bullet where it ended: on its first one, what it does there, which goes on by itself.
 void hit_ends(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0];
-    if (!g_on || !g_loaded || msa::actor_number(actor) < 0 || msa::read8(msa::read32(actor + kData) + kBulletOf) < kOfVehicles) return;
-    if (!seen(g_hits, actor).second) return;
+    if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return;
+    if (!bullet_is_ours(actor) || !seen(g_hits, actor).second) return;
     const std::uint32_t record = msa::read32(actor + kAnimation), body = msa::read32(actor + kBody), flip = msa::read8(actor + kFlip);
     const bool on_the_map = msa::read32(record + kRecordStart) == kOnTheMap, wall = msa::read8(record + kRecordAngle) == kOnAWall;
     const char* const set = !on_the_map ? "hitbody" : wall ? "hitwall" : (flip & kUnderACeiling) != 0u ? "hitceil" : "hitfloor";

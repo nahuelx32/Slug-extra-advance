@@ -24,6 +24,8 @@
 
 #include "enemy_sheets.h"
 
+#include "gba_ppu.h"
+
 namespace {
 
 constexpr std::uint32_t kState = 8u, kAnimation = 0x78u, kData = 0xCCu, kRecordStart = 8u, kRecordAngle = 0x1Fu;
@@ -42,7 +44,8 @@ constexpr int kShotgunFrame = 208, kShotgunFrames = 26, kShotgunUp = 13;
 constexpr std::uint32_t kFlip = 0x27u, kUpsideDown = 2u, kLooksLeft = 1u, kQuarter = 64u, kPriority = 0x2Fu, kBody = 0xA4u, kBodyX = 0x16u, kBodyY = 0x1Au;
 // The laser's code, and its frames in that table: 42 to 44 what it does to who it hits, and from 45 its ball, its beam and what fades of them.
 constexpr std::uint32_t kLaserFirst = 0x0801A840u, kLaserEnd = 0x0801B0A8u, kShots = 0x086F4D54u;
-constexpr int kSplashFrame = 42, kLaserFrame = 45, kLaserFrames = 34, kLaserColors = 4, kSplashes = 6;
+constexpr std::uint32_t kLaserFades = 0x0801AAF5u, kLaserFadesUp = 0x0801ABBDu;
+constexpr int kSplashFrame = 42, kLaserFrame = 45, kLaserFadeSteps = 12, kLaserFrames = 34, kLaserColors = 4, kSplashes = 6;
 // The enemy chaser's missile, as it flies and the step it ends, before it blows up. Its frames are 275 and 276, by turns.
 constexpr std::uint32_t kChaserFlies = 0x08019059u, kChaserBlows = 0x0801926Cu;
 constexpr int kChaserFrame = 275, kChaserBehind = 16;
@@ -78,6 +81,11 @@ constexpr std::uint32_t kPlayer = 0x020048A0u;
 constexpr std::uint32_t kRocketOf = 0x28u, kBlastOf = 4u, kLaserIsBig = 0x14u;
 constexpr std::uint32_t kBigShotgun = 7u, kBigRocket = 8u, kBigMachineGun = 10u;
 constexpr int kBigTurn = 32;
+// By the player's clip of 2026-12-22: a puff behind the big rocket every two steps, 16 apart, and the big shotgun's blast leaves the whole screen
+// white on its first step, and its last pictures, from this one on, stay two steps each, past the GBA's actor. The big machine gun's flash at its mouth, white
+// and then orange, is in the soldier's own frames on the GBA too.
+constexpr std::uint32_t kEndDepth = 0xE001u, kBufferToOam = 0x08002B00u, kSpritesBeingBuilt = 0x03000C88u;
+constexpr int kBigTrailEvery = 2, kBlastEnds = 8, kWhiteFrames = 3, kWidest = 640;
 
 msa::Sheet g_sheet;
 bool g_on = true, g_loaded = false;
@@ -88,6 +96,13 @@ void write16(std::uint32_t address, std::uint32_t value) {
 }
 
 bool is_big(std::uint32_t actor, std::uint32_t where, std::uint32_t weapon) { return msa::read8(msa::read32(actor + kData) + where) == weapon; }
+
+bool cel_of(const char* set, int index, bool flipped, msa::Picture* picture) {
+    const msa::SheetCel* const cel = msa::sheet_cel(g_sheet, set, static_cast<std::size_t>(index));
+    if (cel == nullptr) return false;
+    *picture = msa::sheet_picture(*cel, flipped);
+    return true;
+}
 
 // Which of the rocket's nine pictures an actor shows, or -1 if it is not one of them.
 int rocket_picture(std::uint32_t actor) {
@@ -109,12 +124,32 @@ bool rocket_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     return true;
 }
 
+// The step each blast's end began, by its actor.
+std::unordered_map<std::uint32_t, std::uint16_t> g_blasts;
+bool g_white_next = false, g_white = false, g_white_wanted = false;  // The last is the feature white_flash.
+int g_white_frames = 0;
+
+void blast_ends(std::uint32_t actor, const char* set, bool flipped) {
+    const std::uint16_t now = msa::read16(kSteps);
+    const auto [found, added] = g_blasts.try_emplace(actor, now);
+    if (!added && found->second == now) return;
+    found->second = now;
+    const std::uint32_t body = msa::read32(actor + kBody);
+    msa::sheet_effect(g_sheet, set, static_cast<std::int16_t>(msa::read16(body + kBodyX)), static_cast<std::int16_t>(msa::read16(body + kBodyY)), msa::read8(actor + kPriority) & 3, kEndDepth, 1, true, flipped);
+}
+
 // The shotgun's blast: 13 frames to a side and 13 up, which upside down are the shot down.
 bool shotgun_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     const int frame = msa::sheet_frame(actor) - kShotgunFrame;
     if (frame < 0 || frame >= kShotgunFrames) return false;
     const bool down = frame >= kShotgunUp && (msa::read8(actor + kFlip) & kUpsideDown) != 0u;
     const bool big = is_big(actor, kBlastOf, kBigShotgun);
+    if (big) {
+        const int age = frame % kShotgunUp;
+        if (age == 0) g_white_next = true;
+        if (age == kBlastEnds) blast_ends(actor, frame < kShotgunUp ? "bshend" : down ? "bshenddn" : "bshendup", flipped);
+        if (age >= kBlastEnds) return cel_of("blank", 0, false, picture);
+    }
     const msa::SheetCel* const cel = msa::sheet_cel(g_sheet, down ? (big ? "bigshotd" : "shotgdn") : (big ? "bigshot" : "shotgun"), static_cast<std::size_t>(down ? frame - kShotgunUp : frame));
     if (cel == nullptr) return false;
     *picture = msa::sheet_picture(*cel, flipped);
@@ -130,6 +165,15 @@ bool laser_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
         for (int n = kSplashFrame; n < kLaserFrame + kLaserFrames; ++n) numbers[msa::read32(kShots + static_cast<std::uint32_t>(n) * 4u)] = n;
     const auto found = numbers.find(g_cpu.R[0]);
     if (found == numbers.end()) return false;
+    // As it goes out, 12 steps, its list of frames ends and starts again for one more: that one is left out.
+    static std::unordered_map<std::uint32_t, std::uint16_t> fading;
+    const std::uint32_t state = msa::read32(actor + kState);
+    if (state != kLaserFades && state != kLaserFadesUp) {
+        fading.erase(actor);
+    } else if (static_cast<std::uint16_t>(msa::read16(kSteps) - fading.try_emplace(actor, msa::read16(kSteps)).first->second) >= kLaserFadeSteps) {
+        if (!cel_of("blank", 0, false, picture)) return false;
+        return picture->each = true;
+    }
     const int step = msa::read16(kSteps), color = step % kLaserColors;
     const bool vertical = goes_up_or_down(actor), down = (msa::read8(actor + kFlip) & kUpsideDown) != 0u, big = is_big(actor, kLaserIsBig, 1u);
     const char* const splash = big ? (!vertical ? "bigspl" : down ? "bigspldn" : "bigsplup") : (!vertical ? "splash" : down ? "splashdn" : "splashup");
@@ -198,13 +242,6 @@ bool lizard_art(std::uint32_t actor, std::uint32_t state, bool flipped, msa::Pic
         else if (frame == kLizardFalls) cel = msa::sheet_cel(g_sheet, "lizard", 0u);
         else if (frame >= kLizardThrown && frame < kLizardThrown + kLizardThrows) cel = msa::sheet_cel(g_sheet, "lizard", static_cast<std::size_t>(1 + frame - kLizardThrown));
     }
-    if (cel == nullptr) return false;
-    *picture = msa::sheet_picture(*cel, flipped);
-    return true;
-}
-
-bool cel_of(const char* set, int index, bool flipped, msa::Picture* picture) {
-    const msa::SheetCel* const cel = msa::sheet_cel(g_sheet, set, static_cast<std::size_t>(index));
     if (cel == nullptr) return false;
     *picture = msa::sheet_picture(*cel, flipped);
     return true;
@@ -281,12 +318,39 @@ void rocket_flies(std::uint32_t) {
     if (!g_on || !g_loaded || !msa::arcade_enemies() || msa::actor_number(actor) < 0) return;
     const int shown = rocket_picture(actor);
     if (shown < 0 || shown == kRocketFlames) return;
+    if (is_big(actor, kRocketOf, kBigRocket) && (msa::read16(kSteps) + static_cast<std::uint32_t>(msa::actor_number(actor))) % kBigTrailEvery != 0u) return;
     const std::uint32_t body = msa::read32(actor + kBody), flip = msa::read8(actor + kFlip);
     int x = static_cast<std::int16_t>(msa::read16(body + kBodyX)), y = static_cast<std::int16_t>(msa::read16(body + kBodyY));
     // The world's rows count up.
     if (goes_up_or_down(actor)) y += (flip & kUpsideDown) != 0u ? kTrailBehind : -kTrailBehind;
     else x += (flip & kLooksLeft) != 0u ? kTrailBehind : -kTrailBehind;
     msa::sheet_effect(g_sheet, "rktrail", x, y, msa::read8(actor + kPriority) & 3, kTrailDepth, kTrailPace);
+}
+
+// The step's sprites go on screen, and the white with them. It lasts its step and no more: with the game stopped on it, it goes.
+void buffer_to_oam(std::uint32_t) {
+    if (msa::read32(kSpritesBeingBuilt) != 0u) return;
+    g_white = g_white_next && g_on && g_white_wanted;
+    g_white_next = false;
+    g_white_frames = 0;
+}
+
+void frame(const gbarecomp::ExtendedViewFrameInfo&) {
+    if (g_white && ++g_white_frames > kWhiteFrames) g_white = false;
+}
+
+int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;
+
+int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
+    static const std::vector<std::uint16_t> white(static_cast<std::size_t>(kWidest), 0xFFFFu);
+    if (!g_white) return g_next_painter ? g_next_painter(index, y, span) : 0;
+    if (index > 0) return g_next_painter ? g_next_painter(index - 1, y, span) : 0;
+    span->pixels = white.data();
+    span->x = -kWidest / 4;
+    span->width = kWidest;
+    span->key = -1;  // In front of what is painted at 0 too, as the counts of the HUD.
+    span->levels = nullptr;
+    return 1;
 }
 
 // The same behind an enemy chaser, wherever it points: 256 a turn, to the left from flying to the right.
@@ -350,10 +414,11 @@ void item_goes(std::uint32_t) {
 void changed(bool on) { g_on = on; }
 
 void install() {
-    g_loaded = msa::load_sheet("weapon_fx.bin", kAnyPalette, {"hmg", "vulcan", "flyer", "rocket", "rocketup", "rocketdn", "rktrail", "shotgun", "shotgdn", "laser", "laserup", "laserdn", "splash",
+    const std::vector<std::string> sets = {"hmg", "vulcan", "flyer", "rocket", "rocketup", "rocketdn", "rktrail", "shotgun", "shotgdn", "laser", "laserup", "laserdn", "splash",
                                                                 "splashup", "splashdn", "chaser", "lizard", "lizarddn", "drop",
                                                                 "super", "superup", "superdn", "stick", "firebomb", "ring", "bighmg", "bigrkt", "bigrktup", "bigrktdn", "bigshot", "bigshotd",
-                                                                "biglas", "biglasup", "biglasdn", "bigspl", "bigsplup", "bigspldn"}, &g_sheet);
+                                                                "biglas", "biglasup", "biglasdn", "bigspl", "bigsplup", "bigspldn", "bshend", "bshendup", "bshenddn", "blank"};
+    g_loaded = msa::load_sheet("weapon_fx.bin", kAnyPalette, sets, &g_sheet);
     if (!g_loaded) return;
     msa::install_sheets();
     msa::actor_art(art);
@@ -361,6 +426,9 @@ void install() {
     msa::before(kChaserFlies & ~1u, chaser_flies);
     msa::before(kItemTaken, item_taken);
     msa::before(kItemGoes, item_goes);
+    msa::before(kBufferToOam, buffer_to_oam);
+    g_next_painter = gba::g_ws_obj_paint_row;
+    gba::g_ws_obj_paint_row = paint_row;
 }
 
 }  // namespace
@@ -381,4 +449,12 @@ std::uint32_t msa::lit_palette(std::uint32_t actor, std::uint32_t slot) {
     return kFirstLitPalette + who;
 }
 
-MSA_LIVE_FEATURE(weapon_art, "weapon_art", nullptr, install, nullptr, changed);
+void white_install() {}
+
+void white_changed(bool on) {
+    g_white_wanted = on;
+    if (!on) g_white = false;
+}
+
+MSA_LIVE_FEATURE(weapon_art, "weapon_art", nullptr, install, frame, changed);
+MSA_LIVE_FEATURE(white_flash, "white_flash", nullptr, white_install, nullptr, white_changed);

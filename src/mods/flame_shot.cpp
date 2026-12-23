@@ -5,6 +5,7 @@
 // when they are about over, and each lasts nearly twice as long. Here the game's actors go on as they are, with their hits, and nothing they draw shows.
 // In its place go the arcade's nine clouds, whose frames are those of the ROM, each at the place it has in the player's clips of Metal Slug X
 // (2026-12-16, and 2026-12-21 for all that is here now), from the point the shot starts at.
+#include "big_flame.h"
 #include "mods.h"
 
 #include "gba_ppu.h"
@@ -29,9 +30,9 @@ constexpr std::uint32_t kGoes = 0x0801B14Du, kEnding = 0x0801B285u, kEnded = 0x0
 constexpr int kDepth = 0xE000;
 
 // All the frames of each of the ROM's rows. The tongue is of the row that the GBA has for its last cloud to a side, and of the other one up and down.
-// The last five are the big shot's, from the player's sheet: its tongue, with its flash in it, to a side, up and down, and its fire.
-enum Set { kFlash, kTongue, kCloudSet, kTongueUp, kCloudUp, kBigTongue, kBigFire, kBigTongueUp, kBigFireUp, kBigTongueDown, kSetCount };
-constexpr const char* kSetNames[kSetCount] = {"flash", "tongue", "cloud", "tongueup", "cloudup", "bigtong", "bigfire", "bigtongu", "bigfireu", "bigtongd"};
+// The last three are the big shot's, from the player's sheet: its flash and its clouds. Its tongue is the normal one's.
+enum Set { kFlash, kTongue, kCloudSet, kTongueUp, kCloudUp, kBigDisc, kBigCloud, kBigCloudUp, kSetCount };
+constexpr const char* kSetNames[kSetCount] = {"flash", "tongue", "cloud", "tongueup", "cloudup", "bigdisc", "bigcloud", "bigcldup"};
 
 // The arcade's clouds, of a shot ahead, one down and one up: the step of the shot each is born on, if it is mirrored, how many steps it lasts, and on each
 // of them which of the ROM's frames it shows, the later ones going through them quicker, and where it is, with Y up: from the soldier's feet for the shot
@@ -100,9 +101,6 @@ constexpr int kFlashOverItsPoint = 8;  // Its frames are drawn that much over it
 constexpr int kStartsAhead = 24, kArcadeHeight = 9, kLower = 13;
 constexpr int kBehindTheGun = 12;
 constexpr int kUpFromStart = 20;  // Where the first cloud of one up is.
-// The big shot goes as this one, a fifth further, with its own pictures, 38 for the ROM's 26. They are half as large again, so every other cloud is enough. No clip of
-// one has been seen: this is by the sheet and by what the wiki says of it, a little longer and a little larger.
-constexpr int kBigFarther = 120, kBigEvery = 2, kFrames = 26;
 constexpr int kPastTheEnd = 12;  // How far past what stopped the shot its clouds go.
 
 struct Cel {
@@ -170,7 +168,7 @@ void start(std::uint32_t actor, int left) {
     shot.ahead_y = static_cast<int>(std::lround(std::sin(way)));
     if (shot.ahead_y != 0) shot.ahead_x = 0;
     shot.priority = msa::read8(actor + kPriority) & 3;
-    shot.big = msa::read8(data + kDataKind) != 0u && !g_sets[kBigTongue].empty();
+    shot.big = msa::read8(data + kDataKind) != 0u && !g_sets[kBigCloud].empty();
     if (shot.ahead_y < 0) {
         // The GBA's starts down behind the gun, 6 to a side of the soldier, and the arcade's under the soldier.
         const std::uint32_t soldier = msa::read32(actor + kParent);
@@ -191,11 +189,6 @@ void start(std::uint32_t actor, int left) {
 // over the ground.
 Place place_of(const Shot& shot, Place at) {
     const int most = shot.reach + kPastTheEnd;
-    if (shot.big) {
-        // From where the shot starts on: the side's places are from the feet, and the others from the gun.
-        if (shot.ahead_x != 0) at.x = kStartsAhead + (at.x - kStartsAhead) * kBigFarther / 100;
-        else at.y = at.y * kBigFarther / 100;
-    }
     if (shot.ahead_x == 0) return {at.x, shot.stopped != 0 && shot.ahead_y > 0 ? std::min(at.y, most + kUpFromStart) : at.y};
     int ahead = at.x - kStartsAhead;
     if (shot.stopped != 0) ahead = std::min(ahead, most);
@@ -208,6 +201,25 @@ void add(const Shot& shot, const std::vector<Cel>& set, int frame, Place now, Pl
     const Place at = place_of(shot, now), then = place_of(shot, next);
     const int left = mirrored ? -(cel.left + cel.width) : cel.left;
     g_built[g_built_count++] = {&cel, shot.x + at.x - s16(kCameraX) + left, 160 - (shot.y + at.y - s16(kCameraY)) + cel.top, key, then.x - at.x, at.y - then.y, mirrored};
+}
+
+// The big one: the same tongue in front, eight clouds that each go through their whole row, a picture a step, and the flash behind them.
+void add_big(const Shot& shot, int key) {
+    const bool upright = shot.ahead_y != 0, to_the_left = shot.ahead_x < 0;
+    const big_flame::Way& way = shot.ahead_y > 0 ? big_flame::kUp : shot.ahead_y < 0 ? big_flame::kDown : big_flame::kAhead;
+    for (int number = 0; number < big_flame::kPieces; ++number) {
+        const big_flame::Piece& piece = way.pieces[number];
+        const int age = shot.age - piece.born;
+        if (age < 0 || age >= piece.steps || (shot.stopped != 0 && piece.born >= shot.stopped && shot.ahead_y >= 0)) continue;
+        const big_flame::Step& now = piece.at[age];
+        const big_flame::Step& next = piece.at[std::min(age + 1, piece.steps - 1)];
+        const int set = number == 0 ? (upright ? kTongueUp : kTongue) : (upright ? kBigCloudUp : kBigCloud);
+        add(shot, g_sets[set], now.frame, {now.x, now.y}, {next.x, next.y}, piece.mirrored != to_the_left, key);
+    }
+    if (shot.age < big_flame::kDiscSteps && (shot.stopped == 0 || shot.ahead_y < 0)) {
+        const big_flame::Place now = way.disc[shot.age], next = way.disc[std::min(shot.age + 1, big_flame::kDiscSteps - 1)];
+        add(shot, g_sets[kBigDisc], shot.age & 1, {now.x, now.y}, {next.x, next.y}, false, key);
+    }
 }
 
 void sorted_to_oam_buffer(std::uint32_t) {
@@ -232,7 +244,7 @@ void sorted_to_oam_buffer(std::uint32_t) {
             if (shot.left > 0) shot.stopped = shot.age;
             shot.actor = 0u;
         }
-        g_shots.erase(std::remove_if(g_shots.begin(), g_shots.end(), [](const Shot& shot) { return shot.age >= kAllSteps; }), g_shots.end());
+        g_shots.erase(std::remove_if(g_shots.begin(), g_shots.end(), [](const Shot& shot) { return shot.age >= (shot.big ? big_flame::kAllSteps : kAllSteps); }), g_shots.end());
         for (int number = 0; number < msa::actors_made(); ++number) {
             const std::uint32_t actor = msa::actor_at(number);
             if (msa::read32(actor + kState) != kGoes || !of_a_shot(actor)) continue;
@@ -242,23 +254,24 @@ void sorted_to_oam_buffer(std::uint32_t) {
     }
     for (const Shot& shot : g_shots) {
         const bool upright = shot.ahead_y != 0, to_the_left = shot.ahead_x < 0;
-        const Way& way = shot.ahead_y > 0 ? kUp : shot.ahead_y < 0 ? kDown : kAhead;
         const int key = shot.priority * 256 + std::min(msa::sprites_in_front(kDepth), 127);
+        if (shot.big) {
+            add_big(shot, key);
+            continue;
+        }
+        const Way& way = shot.ahead_y > 0 ? kUp : shot.ahead_y < 0 ? kDown : kAhead;
         for (int number = 0; number < kClouds; ++number) {
             const Cloud& cloud = way.clouds[number];
             const bool tongue = number == 0;
-            if (shot.big && number % kBigEvery != 0) continue;
             const int age = shot.age - cloud.born;
-            const int set = shot.big ? (tongue ? (shot.ahead_y > 0 ? kBigTongueUp : upright ? kBigTongueDown : kBigTongue) : (upright ? kBigFireUp : kBigFire))
-                                     : tongue ? (upright ? kTongueUp : kTongue) : (upright ? kCloudUp : kCloudSet);
+            const int set = tongue ? (upright ? kTongueUp : kTongue) : (upright ? kCloudUp : kCloudSet);
             // None is born once the shot is over, but for one down.
             if (age < 0 || age >= cloud.steps || (shot.stopped != 0 && cloud.born >= shot.stopped && shot.ahead_y >= 0)) continue;
             const Step& now = cloud.at[age];
             const Step& next = cloud.at[std::min(age + 1, cloud.steps - 1)];
-            const int frame = shot.big ? now.frame * (static_cast<int>(g_sets[set].size()) - 1) / (kFrames - 1) : now.frame;
-            add(shot, g_sets[set], frame, {now.x, now.y}, {next.x, next.y}, cloud.mirrored != to_the_left, key);
+            add(shot, g_sets[set], now.frame, {now.x, now.y}, {next.x, next.y}, cloud.mirrored != to_the_left, key);
         }
-        if (!shot.big && shot.age < kFlashSteps && (shot.stopped == 0 || shot.ahead_y < 0)) {
+        if (shot.age < kFlashSteps && (shot.stopped == 0 || shot.ahead_y < 0)) {
             const Place now = way.flash[shot.age], next = way.flash[std::min(shot.age + 1, kFlashSteps - 1)];
             add(shot, g_sets[kFlash], shot.age & 1, {now.x, now.y - kFlashOverItsPoint}, {next.x, next.y - kFlashOverItsPoint}, false, key);
         }

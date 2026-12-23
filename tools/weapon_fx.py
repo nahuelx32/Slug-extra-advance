@@ -53,8 +53,9 @@ The big weapons (src/mods/big_weapons.cpp). "bighmg" is the heavy machine gun's,
 them grow, and are not used. "bigrkt", "bigrktup" and "bigrktdn" are the thick rocket, eight pictures that go with the normal one's by their order, and the
 normal one alone as it leaves, as the wiki tells. The sheet calls that row "Nuke 'Em" and the round ones "Big", but its capsule there is the big one's, and
 the wiki says those are the fat soldier's. Its 31 pictures with no flame, turned, are not used. "bigshot" and "bigshotd" are the shotgun's, "SHOTGUN SFX(Big)
-Normal", 13 pictures as the normal one's. "biglas" and "bigspl" and theirs up and down are the laser's: the sheet has its ball, a stretch of its beam and what it
-does to who it hits, and the dots of its end, which are the normal one's. What it lacks, the beam as it fades, is made here, thinner and in the normal one's pattern.
+Normal", 13 pictures as the normal one's, in the sheet's "Original Palette", as the player's clip has it; "bshend", "bshendup" and "bshenddn" are its last
+pictures, from the 8th on, two steps each, played apart as they outlast the GBA's shot, for which "blank" is drawn then. "biglas" and "bigspl" and theirs up and down are the laser's: the sheet has its ball, a stretch of its beam and what it
+does to who it hits, and as it goes out it is the normal one, by the clip.
 
 "ring" is what opens where a capsule was taken, "the SFX that plays after picking up a capsule", which the GBA does not have.
 
@@ -112,6 +113,9 @@ BIG_HMG, BIG_TURN = (52, 97, 90, 390), 32
 BIG_ROCKET, BIG_NOSE = (356, 372, 0, 460, 8), 20
 BIG_SHOTGUN = ((4434, 4501, 4468, ((5, 108), (111, 218), (221, 346), (349, 481))), (4502, 4567, 4533, ((5, 141), (144, 282), (285, 421), (430, 545))),
                (4568, 4641, 4599, ((5, 115), (118, 215), (221, 307), (310, 388), (391, 430))))
+# The palettes' swatches next to the big ones, as for the normal one's: the clip's blast has the original one. And the blast's last pictures, which last two steps each there.
+BIG_SWATCH_LEFT, BIG_SWATCH_RIGHT, BIG_SWATCH_MS5, BIG_SWATCH_ORIGINAL = 447, 479, (4580, 4584), (4591, 4595)
+BLAST_ENDS = (8, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12)
 BIG_BALL, BIG_BEAM = (128, 3188, 151, 3213), (151, 3188, 169, 3213)  # Left, top, right and bottom of what holds each.
 BIG_SPLASH_ROWS, BIG_SPLASH = (3211, 3255), ((248, 288), (289, 330), (331, 366), (367, 401), (402, 441), (442, 482))
 SHOTGUN_FRAMES, SHOTGUN_UP, SHOTGUN_PALETTE = range(208, 234), 13, 0x034
@@ -254,9 +258,20 @@ def contact(picture, steep):
     return middle, line - steep * middle
 
 
+def swatch(image, art, rows, left, right):
+    colors = []
+    for y in rows:
+        for x in range(left, right):
+            color = tuple(int(v) for v in image[y, x, :3])
+            if art[y, x] and (not colors or colors[-1] != color):
+                colors.append(color)
+    return colors
+
+
 def big_ones(cels, codes, image):
     """The big weapons' sets. The normal ones' are in cels already."""
     import sprite_art
+    cels["blank", 0] = (0, 0, np.zeros((1, 1), dtype=np.uint16))
     gray = sprite_art.color_code((192, 192, 192))
 
     def box(left, top, right, bottom):
@@ -285,11 +300,18 @@ def big_ones(cels, codes, image):
     for name, normal in (("bigrkt", "rocket"), ("bigrktup", "rocketup"), ("bigrktdn", "rocketdn")):
         cels[name, 8] = cels[normal, 8]
     i = 0
+    given, wanted = (swatch(image, codes != 0, rows, BIG_SWATCH_LEFT, BIG_SWATCH_RIGHT) for rows in (BIG_SWATCH_MS5, BIG_SWATCH_ORIGINAL))
+    if len(given) != 15 or len(wanted) != 15:
+        sys.exit(f"weapon_fx: the big shotgun's palettes have {len(given)} and {len(wanted)} colors, and not 15 each")
+    becomes = {sprite_art.color_code(a): sprite_art.color_code(b) for a, b in zip(given, wanted)}
     for top, bottom, tip, columns in BIG_SHOTGUN:
         for left, right in columns:
             cell = codes[top:bottom, left:right]
             ys, xs = np.nonzero(cell)
-            picture = cell[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+            cell = cell[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+            picture = np.zeros_like(cell)  # A few loose pixels are the nightmare one's, over this row: left out.
+            for code, color in becomes.items():
+                picture[cell == code] = color
             x, y = cels["shotgun", i][0], top + int(ys.min()) - tip
             cels["bigshot", i] = (x, y, picture)
             up = np.rot90(picture, 1)
@@ -298,30 +320,17 @@ def big_ones(cels, codes, image):
             cels["bigshot", i + SHOTGUN_UP] = (y, above + normal.shape[0] - up.shape[0], up)
             cels["bigshotd", i] = (y, -(above + normal.shape[0]), up[::-1])
             i += 1
-    # The laser, in the sheet's red, and then in each palette.
+    for n, k in enumerate(BLAST_ENDS):
+        cels["bshend", n], cels["bshendup", n], cels["bshenddn", n] = cels["bigshot", k], cels["bigshot", k + SHOTGUN_UP], cels["bigshotd", k]
+    # The laser, in the sheet's red, and then in each palette. As it goes out it is the normal one, by the clip.
     ramps = [[sprite_art.color_code(tuple(int(v) for v in image[y, x, :3])) for x in LASER_SWATCH[0]] for y in LASER_SWATCH[1]]
     ball, beam = box(*BIG_BALL), box(*BIG_BEAM)
-    flat = lambda picture, tall: picture[np.linspace(0, picture.shape[0] - 1, tall).round().astype(int)]
-
-    def faded(picture, normal):
-        """As thin as the normal one's is against its whole, and with its holes."""
-        tall = max(4, picture.shape[0] * normal.shape[0] // 4)
-        thin = flat(picture, tall)
-        rows, columns = np.mgrid[:tall, :picture.shape[1]]
-        return np.where(normal[rows % normal.shape[0], columns * normal.shape[1] // picture.shape[1]] != 0, thin, 0)
-
     for i, number in enumerate(LASER):
         left, top, normal = cels["laser", i]
         if number in (45, 49, 50):
             picture = ball
-        elif number in (46, 51):
-            picture = flat(ball, ball.shape[0] * 3 // 5)
-        elif number in (47, 48, 52, 53):
-            picture = faded(ball, normal)
         elif number in (54, 58, 59):
             picture = beam
-        elif number in (55, 56, 57, 60, 61, 62):
-            picture = faded(beam, normal)
         else:
             picture = None
         for color, ramp in enumerate(ramps):
@@ -417,16 +426,7 @@ def main():
         cels["rktrail", i] = (-((c - a) // 2), b - line + TRAIL_FEET - i // TRAIL_RISES, codes[b:d, a:c])
     import sprite_art
 
-    def swatch(rows):
-        colors = []
-        for y in rows:
-            for x in range(SWATCH_LEFT, SWATCH_RIGHT):
-                color = tuple(int(v) for v in image[y, x, :3])
-                if art[y, x] and (not colors or colors[-1] != color):
-                    colors.append(color)
-        return colors
-
-    new, old = swatch(SWATCH_MS5), swatch(SWATCH_ORIGINAL)
+    new, old = (swatch(image, art, rows, SWATCH_LEFT, SWATCH_RIGHT) for rows in (SWATCH_MS5, SWATCH_ORIGINAL))
     if len(new) != len(old) or len(new) != 15:
         sys.exit(f"weapon_fx: the shotgun's palettes have {len(new)} and {len(old)} colors, and not 15 each")
     # Each entry of the game's palette is one of the first swatch's colors, give or take the GBA's 5 bits, and gets the other swatch's color at its place.
@@ -542,7 +542,8 @@ def main():
                         ("chaser", 2 * TURN), ("lizard", 45), ("lizarddn", 1), ("drop", 4), ("super", 2), ("superup", 2), ("superdn", 2),
                         ("stick", 32), ("firebomb", 16), ("ring", len(RINGS)), ("crate", len(CRATE)),
                         ("bighmg", BIG_TURN), ("bigrkt", 9), ("bigrktup", 9), ("bigrktdn", 9), ("bigshot", 26), ("bigshotd", 13),
-                        ("biglas", laser), ("biglasup", laser), ("biglasdn", laser), ("bigspl", splash), ("bigsplup", splash), ("bigspldn", splash)):
+                        ("biglas", laser), ("biglasup", laser), ("biglasdn", laser), ("bigspl", splash), ("bigsplup", splash), ("bigspldn", splash),
+                        ("bshend", len(BLAST_ENDS)), ("bshendup", len(BLAST_ENDS)), ("bshenddn", len(BLAST_ENDS)), ("blank", 1)):
         sets[name] = list(range(len(used), len(used) + count))
         used += [cels[name, n] for n in range(count)]
     if any(len(name) > 8 for name in sets):

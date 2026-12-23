@@ -962,6 +962,7 @@ Row g_rows[] = {
     {"Melty Honey", "features.meltyhoney_art", Kind::OnOff, When::Now, 0, 1, 1, "The tank with a blade and the man at its cannon with all the arcade's frames, in Metal Slug 2's dark colors."},
     {"Girida-O", "features.girida_art", Kind::OnOff, When::Now, 0, 1, 1, "The green tank drives, starts, recoils, shakes and breaks with all the arcade's frames, and its ball cools."},
     {"Weapon effects", "features.weapon_art", Kind::OnOff, When::Now, 0, 1, 1, "What the soldier's weapons fire and the bombs with the arcade's pictures, and the slugs' blue bullets."},
+    {"Big shotgun flash", "features.white_flash", Kind::OnOff, When::Now, 0, 1, 1, "The screen turns white for an instant as the big shotgun fires. It needs Weapon effects."},
     {"Slug effects", "features.slug_art", Kind::OnOff, When::Now, 0, 1, 1, "The four slugs with the arcade's pictures: bodies, guns, cannons, missiles and smoke."},
     {"Shadows", "features.shadows", Kind::OnOff, When::Now, 0, 1, 1, "A shadow on the ground under soldiers, enemies and vehicles, as the sun at noon, whatever their height."},
     {"Frame rate", kFrameRateKey, Kind::Number, When::Now, 0, 1000, 0, "ORIGINAL as the GBA. Higher: moves drawn between the game's steps, that many a second, up to the screen's."},

@@ -33,6 +33,15 @@ enum class Tank { Normal, Red, Black, Walker };
 constexpr std::uint32_t kKept = 0x0200FB90u, kChance = kKept, kSecondTank = kKept + 4u, kSecondTankIs = kKept + 8u, kStartX = kKept + 0xCu, kStartY = kKept + 0x10u, kWaits = kKept + 0x14u;
 constexpr int kApart = 56, kNearView = 420;
 
+// How the red tank moves, which the player's palettes.txt has in the arcade's yellow: its record at 0x0807FFBC, all in 16.16, how fast it goes ahead and back, how fast it would
+// end up falling, to which its speed goes a 64th of the way each step, and how fast it leaves the ground. The game's is only a bit quicker than the normal one and jumps no higher.
+// The arcade's, measured in the player's clip of 2026-12-22: 4 pixels a step, and 67 up, there and back in 20 steps, where the game's goes 37 in the same. The normal one's is the
+// arcade's already. In the ROM's copy in memory, and not a record of its own, as the tank's code goes by this place to know the red one (0x0801E034, 0x0801E086).
+constexpr std::uint32_t kRomBase = 0x08000000u, kRedMoves = 0x0807FFBCu;
+constexpr std::uint32_t kGameMoves[] = {0x00030000u, 0x00030000u, 0xFFCCCD00u, 0x00089FF8u};
+constexpr std::uint32_t kArcadeMoves[] = {0x00040000u, 0x00040000u, 0xFFA33334u, 0x000F999Au};
+bool g_moves_changed = true;
+
 bool g_on = false;
 
 void write8(std::uint32_t address, std::uint32_t value) {
@@ -193,7 +202,17 @@ void palettes_sent(std::uint32_t) {
     }
 }
 
-void changed(bool on) { g_on = on; }
+void frame(const gbarecomp::ExtendedViewFrameInfo&) {
+    if (!g_moves_changed) return;
+    g_moves_changed = false;
+    std::uint8_t* const at = const_cast<std::uint8_t*>(gbarecomp::active_bus()->rom_ptr()) + (kRedMoves - kRomBase);
+    for (std::uint32_t byte = 0u; byte < 16u; ++byte) at[byte] = static_cast<std::uint8_t>((g_on ? kArcadeMoves : kGameMoves)[byte / 4u] >> (byte % 4u * 8u));
+}
+
+void changed(bool on) {
+    g_on = on;
+    g_moves_changed = true;
+}
 
 void install() {
     msa::replace("one_more_tank", kOneMore, one_more);
@@ -238,4 +257,4 @@ std::uint32_t msa::tinted_palette(std::uint32_t actor, std::uint32_t slot) {
     return msa::kFirstTintPalette + index;
 }
 
-MSA_LIVE_FEATURE(arcade_tanks, "arcade_tanks", nullptr, install, nullptr, changed);
+MSA_LIVE_FEATURE(arcade_tanks, "arcade_tanks", nullptr, install, frame, changed);
