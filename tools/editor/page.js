@@ -4,7 +4,7 @@
 const $ = id => document.getElementById(id), COLORS = ["green", "yellow", "blue", "red"], SWATCH = ["#8b9a3e", "#d9a53a", "#4a66a8", "#b83a5c"];
 const VIEW_W = 320, VIEW_H = 224, MARGIN = 64, MINE = "#57d9ff", THEIRS = "#ff8f6b", GO = "#58c26a";
 
-let data, level = null, part = null, places = [], here = [];  // All the places, and those of this part.
+let data, level = null, part = null, places = [], here = [], swaps = [];  // All the places, those of this part, and what the game's own have in place of theirs here.
 let view = { x: 0, y: 0, zoom: 2 }, armed = null, linking = null, joining = null, chosen = null, theirs = null, drag = null, carried = null, pointer = null;
 let undo = [], redo = [], saving = null, live = { running: false }, starting = false;
 const icons = {}, pictures = {}, kinds = {}, views = {}, flags = {}, faces = [];
@@ -20,8 +20,9 @@ function icon(name) {
   }
   return icons[name];
 }
-const iconOf = place => icon(`${kinds[place.kind].type}_${COLORS.indexOf(place.color)}`);
-const theirIcon = one => one.item !== undefined ? icon(`i${one.item}`) : icon(`${one.type}_${one.color || 0}`) || icon(`${one.type}_0`);
+// A hidden place's go by its size, and the rest's by the color.
+const iconOf = place => icon(`${kinds[place.kind].type}_${place.size ? kinds[place.kind].sizes.indexOf(place.size) : COLORS.indexOf(place.color)}`);
+const theirIcon = one => icon(`${one.type}_${one.color || 0}`) || icon(`${one.type}_0`);
 function frameOf(one, moves) {
   if (!moves) return one.how.still;
   let step = Math.floor(performance.now() / 33.3) % one.all, i = 0;
@@ -37,6 +38,28 @@ function drawThing(c, one, x, y, scale, flip, moves) {
   c.drawImage(one.image, frameOf(one, moves) * w, 0, w, h, -ox, -oy, w, h);
   c.restore();
 }
+// ----- What is in the prisoners, the hidden places and the crates. A number of the game's is an item or, from 34 on, a card, which does nothing in the modes.
+const CARD = 34, itemNamed = name => data.items.find(i => i.name === name), itemNumbered = number => data.items.find(i => i.number === number);
+const swapOf = one => swaps.find(s => s.type === one.type && s.x === one.x && s.y === one.y);
+const inside = one => { const swap = swapOf(one); return swap ? itemNamed(swap.gives).number : one.gives; };
+function itemTitle(number) {
+  const item = itemNumbered(number);
+  return item ? item[LANG] : number >= CARD && data.cards[number - CARD] ? T.card(data.cards[number - CARD]) : T.other;
+}
+// What one has, over it: a small sign with its picture, or an empty one for a card.
+function drawInside(number, x, y, back, ratio, shown) {
+  const one = icon(`i${number}`), side = 24 * ratio, top = y - side - 5 * ratio;
+  ctx.fillStyle = back; ctx.beginPath(); ctx.roundRect(x - side / 2, top, side, side, 5 * ratio); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x - 5 * ratio, top + side - 1); ctx.lineTo(x + 5 * ratio, top + side - 1); ctx.lineTo(x, y); ctx.fill();
+  if (one) {
+    const { x: ox, y: oy, face: [l, t, r, b] } = one.how, scale = Math.min(20 * ratio / (r - l), 20 * ratio / (b - t));
+    drawThing(ctx, one, x + (ox - (l + r) / 2) * scale, top + side / 2 + (oy - (t + b) / 2) * scale, scale, false, false);
+  } else {
+    ctx.strokeStyle = shown ? "#fff" : "#8fa0ac"; ctx.lineWidth = 1.5 * ratio; ctx.setLineDash([3 * ratio, 2 * ratio]);
+    ctx.strokeRect(x - 5 * ratio, top + 5 * ratio, 10 * ratio, 14 * ratio); ctx.setLineDash([]);
+  }
+}
+
 // The box of a thing around its feet, with Y down.
 function boxOf(one, flip) {
   if (!one) return { l: -8, r: 8, t: -16, b: 0 };
@@ -81,8 +104,13 @@ function remember(before) {
   if (undo.length > 200) undo.shift();
   redo = [];
 }
+function ofPart() {
+  const all = places.filter(p => p.mission === part.mission && p.part === part.part);
+  here = all.filter(p => p.kind !== "contents");
+  swaps = all.filter(p => p.kind === "contents");
+}
 function changed() {
-  here = places.filter(p => p.mission === part.mission && p.part === part.part);
+  ofPart();
   if (chosen && !here.includes(chosen)) chosen = null;
   showParts(); showSide(); showButtons(); showHint();
   clearTimeout(saving);
@@ -120,6 +148,10 @@ function say(text, bad) {
 function add(kind, at, more) {
   if (here.length >= data.most) return say(T.full(data.most), true);
   const place = { mission: part.mission, part: part.part, kind, color: "green", look: "left", start: "stand", from: "place", times: 1, wait: 2, after: 0, fight: 0, wave: 1, crew: "any", ...joining, ...more, ...at, id: 0 };
+  if (kinds[kind].gives) {
+    for (const [name, usual] of [["gives", kinds[kind].gives], ["size", kinds[kind].sizes.length && "medium"], ["tough", kinds[kind].toughs.length && "normal"], ["rope", kinds[kind].ropes.length && "short"]]) if (usual) place[name] ||= usual;
+    Object.assign(place, { fight: 0, wave: 1, after: 0 });
+  }
   if (place.fight && stays(place)) place.times = 1;
   change(() => { places.push(place); chosen = place; theirs = null; });
 }
@@ -198,6 +230,7 @@ function outline(one, place, flip, color, ratio) {
 }
 function drawTheirs(ratio) {
   const z = view.zoom;
+  const signs = [];
   for (const one of level.originals) {
     if (one.what === "lock") {
       if (!$("showfights").checked || !one.box) continue;
@@ -214,15 +247,18 @@ function drawTheirs(ratio) {
     else circle(ctx, toX(one.x), toY(one.y) - 6 * ratio, 5 * ratio, one.what === "way" ? GO : "#cbd5dc");
     ctx.globalAlpha = 1;
     if (one.what === "enemy") { ctx.fillStyle = THEIRS; ctx.fillRect(toX(one.x) - 5 * ratio, toY(one.y) + 2, 10 * ratio, 3 * ratio); }
+    if (one.gives) signs.push([one, toY(one.y) + boxOf(found).t * z]);
     if (one === theirs) outline(found, one, false, THEIRS, ratio);
   }
+  for (const [one, top] of signs) drawInside(inside(one), toX(one.x), top, swapOf(one) ? MINE : "#22323f", ratio, one === theirs);
 }
 function drawMine(ratio) {
   const z = view.zoom;
   for (const place of here) {
     const one = iconOf(place), flip = place.look === "right", x = toX(place.x), y = toY(place.y);
     if (one) drawThing(ctx, one, x, y, z, flip, place === chosen || (pointer && pointer.over === place));
-    ctx.fillStyle = MINE; ctx.fillRect(x - 7 * ratio, y + 2, 14 * ratio, 4 * ratio);
+    ctx.fillStyle = MINE; ctx.fillRect(x - 7 * ratio, y + Math.max(0, kinds[place.kind].sizes.length ? boxOf(one).b * z : 0) + 2, 14 * ratio, 4 * ratio);
+    if (place.gives) drawInside(itemNamed(place.gives).number, x, y + boxOf(one, flip).t * z, MINE, ratio);
     const way = place.fight && stays(place) ? "" : place.from === "left" ? "→" : place.from === "right" ? "←" : place.from === "sky" || kinds[place.kind].falls ? "↓" : "";
     const note = [way, place.times === 0 ? "∞" : place.times > 1 ? `×${place.times}` : "", place.fight ? T.waveof(place.wave) : ""].filter(Boolean).join(" ");
     if (note) tag(note, x, y + boxOf(one, flip).t * z - 6 * ratio, MINE, "#04222c", ratio);
@@ -276,7 +312,7 @@ function paint() {
   drawMine(ratio);
   drawFlag(ratio);
   if (armed && pointer && pointer.inside) {
-    const at = settle(armed, fromX(pointer.x), fromY(pointer.y), pointer.free), one = icon(`${kinds[armed].type}_0`);
+    const at = settle(armed, fromX(pointer.x), fromY(pointer.y), pointer.free), one = icon(`${kinds[armed].type}_${kinds[armed].sizes.length ? 1 : 0}`);
     ctx.globalAlpha = .75;
     if (one) drawThing(ctx, one, toX(at.x), toY(at.y), z, false, true);
     ctx.globalAlpha = 1;
@@ -330,7 +366,7 @@ async function openPart(next) {
   if (part && level) views[partKey()] = { ...view };
   part = next;
   level = chosen = theirs = linking = joining = null;
-  here = places.filter(p => p.mission === part.mission && p.part === part.part);
+  ofPart();
   showParts(); showSide();
   try { localStorage.part = partKey(); } catch { }
   const found = await ask(`/level/${next.level}.json`);
@@ -384,7 +420,7 @@ canvas.addEventListener("pointerdown", event => {
     linking = null;
     if (first && first !== place) {
       change(() => {
-        if (!first.id) first.id = Math.max(0, ...places.map(p => p.id)) + 1;
+        if (!first.id) first.id = Math.max(0, ...places.map(p => p.id || 0)) + 1;
         place.after = first.id;
         place.fight = 0;
         if (first.after === place.id) first.after = 0;
@@ -500,7 +536,7 @@ function showHint() {
   $("hint").hidden = !text;
 }
 function showList() {
-  for (const group of ["soldiers", "vehicles", "others"]) {
+  for (const group of ["soldiers", "vehicles", "others", "givers"]) {
     const grid = make("div", { className: "grid" });
     for (const kind of data.kinds.filter(k => k.group === group)) {
       const face = make("canvas", { width: 96, height: 66 }), button = make("button", { className: "kind", "aria-pressed": "false" }, face, make("span", {}, kind[LANG]));
@@ -512,7 +548,7 @@ function showList() {
       });
       button.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); arm(armed === kind.name ? null : kind.name); } });
       grid.append(button);
-      faces.push({ face, button, name: `${kind.type}_0`, drawn: false, moving: false });
+      faces.push({ face, button, name: `${kind.type}_${kind.sizes.length ? 1 : 0}`, drawn: false, moving: false });
     }
     $("list").append(make("h2", {}, T[group]), grid);
   }
@@ -550,6 +586,7 @@ const row = (label, ...inside) => make("div", { className: "row" }, make("b", {}
 function showMine(side) {
   const place = chosen, kind = kinds[place.kind], set = name => value => change(() => { place[name] = value; });
   side.append(make("h2", {}, kind[LANG]), make("p", {}, `${place.x}, ${place.y}`));
+  if (kind.gives) return showGiver(side, place, kind, set);
   if (kind.crews.length) side.append(row(T.crew, segment(kind.crews.map(c => [c, T.crews[c]]), place.crew, set("crew"))));
   if (kind.colors && place.crew !== "nobody") side.append(row(kind.crews.length ? T.crewcolor : T.color, segment(COLORS.map((c, i) => [c, "", { className: "dot", title: T.colors[i], "aria-label": T.colors[i], style: `background:${SWATCH[i]}` }]), place.color, set("color"))));
   side.append(row(T.look, segment([["left", T.left], ["right", T.right]], place.look, set("look"))));
@@ -589,18 +626,45 @@ function showMine(side) {
     side.append(row(T.wave, segment([...Array(fight.waves).keys()].map(i => [i + 1, String(i + 1)]), place.wave, set("wave"))), whoComes(place.fight, place.wave));
     if (!still) side.append(make("p", {}, place.times === 0 ? T.unending : T.waits));
   }
-  side.append(make("div", { className: "two" }, make("button", { className: "wide", on: twin }, T.copy), make("button", { className: "wide bad", on: () => erase(place) }, T.remove)));
+  side.append(buttonsOf(place));
+}
+const buttonsOf = place => make("div", { className: "two" }, make("button", { className: "wide", on: twin }, T.copy), make("button", { className: "wide bad", on: () => erase(place) }, T.remove));
+function showGiver(side, place, kind, set) {
+  if (kind.sizes.length) {
+    side.append(make("p", {}, T.unseen), row(T.size, segment(kind.sizes.map(s => [s, T.sizes[s]]), place.size, set("size"))), row(T.tough, segment(kind.toughs.map(s => [s, T.toughs[s]]), place.tough, set("tough"))));
+  }
+  if (kind.looks) side.append(row(T.look, segment([["left", T.left], ["right", T.right]], place.look, set("look"))));
+  if (kind.ropes.length) side.append(row(T.rope, segment(kind.ropes.map(r => [r, T.ropes[r]]), place.rope, set("rope"))));
+  side.append(row(T.gives, itemsToChoose(place.gives, set("gives"))), buttonsOf(place));
+}
+// All that can be in one, each a button with its picture.
+function itemsToChoose(now, set) {
+  return make("div", { className: "items" }, ...data.items.map(item => {
+    const found = icon(`i${item.number}`), button = face(found, 1, null, item[LANG], () => set(item.name));
+    button.setAttribute("aria-pressed", item.name === now);
+    return button;
+  }));
+}
+// What one of the game's own has, and what to put in its place.
+function showInside(side, one) {
+  const swap = swapOf(one), put = name => change(() => {
+    if (swap) places.splice(places.indexOf(swap), 1);
+    if (name) places.push({ mission: part.mission, part: part.part, x: one.x, y: one.y, kind: "contents", type: one.type, gives: name });
+  });
+  side.append(make("p", {}, `${T.has}: ${itemTitle(one.gives)}. ${one.gives >= CARD ? T.nothing : ""}`));
+  if (swap) side.append(make("p", { className: "now" }, `${T.now}: ${itemTitle(inside(one))}.`));
+  side.append(row(T.instead, itemsToChoose(swap ? swap.gives : null, put)));
+  if (swap) side.append(make("button", { className: "wide", on: () => put(null) }, T.asitwas));
 }
 // Who comes in a wave: the game's, all alike together, and the player's, each a button to it.
-function face(one, how_many, place) {
+function face(one, how_many, place, name = place ? nameOf(place.kind) : "", press = () => { chosen = place; theirs = null; arm(null); showSide(); }) {
   const picture = make("canvas", { width: 52, height: 39 });
   const draw = () => {
     const { x, y, face: [l, t, r, b] } = one.how, scale = Math.min(1, 48 / (r - l), 36 / (b - t)), c = picture.getContext("2d");
     drawThing(c, one, Math.round(26 + (x - (l + r) / 2) * scale), Math.round(38 - (b - y) * scale), scale, false, false);
   };
   if (one) one.image.complete && one.image.naturalWidth ? draw() : one.image.addEventListener("load", draw);
-  const name = place ? nameOf(place.kind) : "";
-  return make(place ? "button" : "div", place ? { className: "one", title: name, "aria-label": name, on: () => { chosen = place; theirs = null; arm(null); showSide(); } } : { className: "one" },
+  return make(name ? "button" : "div", name ? { className: "one", title: name, "aria-label": name, on: press } : { className: "one" },
     picture, how_many === 0 ? make("i", {}, "∞") : how_many > 1 ? make("i", {}, `×${how_many}`) : null);
 }
 function whoComes(fight, wave) {
@@ -625,7 +689,10 @@ function showFight(side) {
 function showTheirs(side) {
   if (theirs.what === "lock") return showFight(side);
   const one = theirs, same = data.kinds.find(k => k.type === one.type) || data.kinds.find(k => k.en === one.en);
-  side.append(make("h2", {}, one[LANG]), make("p", {}, `${one.x}, ${one.y}`), make("p", {}, one.fight ? T.comes(fightName(one.fight), one.wave) : T.alone), make("p", {}, T.original));
+  side.append(make("h2", {}, one[LANG]), make("p", {}, `${one.x}, ${one.y}`));
+  if (one.fight || one.what === "enemy") side.append(make("p", {}, one.fight ? T.comes(fightName(one.fight), one.wave) : T.alone));
+  if (one.gives) showInside(side, one);
+  else side.append(make("p", {}, T.original));
   if (same && one.what === "enemy") {
     side.append(make("button", { className: "wide", on: () => add(same.name, settle(same.name, one.x + 24, one.y), { color: same.colors ? COLORS[one.color || 0] : "green" }) }, T.mineof));
   }

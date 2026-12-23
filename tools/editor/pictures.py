@@ -122,6 +122,10 @@ def joined(placed):
 
 def frames_of(kind, color=0):
     """(steps of the game, left, top, picture) of each frame of what stands for a type."""
+    if kind in (0x62, 0x64, 0x66):
+        return hidden(kind, color)
+    if kind in (0x69, 0x6A):
+        return box(kind)
     if kind in VEHICLES:
         return VEHICLES[kind](kind)
     if kind == PARACHUTIST:  # Under his parachute, which has a palette of its own.
@@ -195,12 +199,58 @@ VEHICLES = {
     0xC7: vehicle([[0x34], [0x35], [0x36], [0x37]], 6), 0xC6: vehicle([[5], [6], [7], [8]], 4),
 }
 
+CRATE_PALETTE, TRUNK_FRAME, CRATE_FRAME = 0x01A, 41, 0
+
+
+def box(kind):
+    """A crate, from the player's sheet, or a trunk, from the ROM."""
+    art, colors = sheet("weapon_fx.bin"), own_colors(CRATE_PALETTE)
+    if kind == 0x69 and art is not None and "crate" in art.sets:
+        return [(8, *art.picture(art.sets["crate"][0], colors))]
+    return [(8, *rom_picture(u32(TYPES + 0x69 * TYPE_SIZE), [TRUNK_FRAME if kind == 0x6A else CRATE_FRAME], colors))]
+
+
+def hidden(kind, size):
+    """Nothing of it is seen in the game: its box, with who is in it."""
+    half = (8, 16, 24)[size % 3]
+    picture = Image.new("RGBA", (half * 2, half * 2), (255, 200, 61, 60))
+    for i in range(half * 2):
+        for x, y in ((i, 0), (i, half * 2 - 1), (0, i), (half * 2 - 1, i)):
+            picture.putpixel((x, y), (255, 200, 61, 255) if i // 3 % 2 == 0 else (58, 39, 0, 255))
+    placed = [(-half, -half, picture)]
+    if kind in SHOWN:
+        _, left, top, who = frames_of(SITS[kind])[0]
+        placed.insert(0, (left, top + 14, who))
+    return [(8, *joined(placed))]
+
+
+SITS = {0x64: 0x5C, 0x66: 0xBF}  # Who is in a hidden place.
+
 # Things that lie there: the kinds of the game's table of items, by the frames of types 0x62 (letters) and 0x69 (food).
-LETTERS = {1: 0, 2: 2, 3: 1, 4: 3, 5: 7, 6: 0x15, 7: 0x16, 8: 0x17, 9: 0x18, 16: 8, 17: 9, 18: 0x0A, 19: 0x0A, 20: 4, 21: 5, 22: 6}
+LETTERS = {10: 0x0B, 11: 0x0F, 12: 0x0D, 13: 0x11, 14: 0x13, 1: 0, 2: 2, 3: 1, 4: 3, 5: 7, 6: 0x15, 7: 0x16, 8: 0x17, 9: 0x18, 16: 8, 17: 9, 18: 0x0A, 19: 0x0A, 20: 5, 21: 4, 22: 6}
 FOOD = {24: 7, 25: 9, 26: 0x0D, 27: 0x21, 28: 0x1B}
 
 
+STONE = 23
+
+
+# The food of foods.cpp: which picture of its sheet the game's own is, by the place of one of its animations, and the sets of the new ones, in order.
+FOOD_ANIMATIONS = {24: 5, 25: 8, 26: 9, 27: 11, 28: 13}
+NEW_FOODS = ("apple", "carrot", "single", "pear", "cabbage", "radish", "melon", "meat", "basket", "dimsum")
+
+
 def item(number):
+    foods = sheet("foods.bin")
+    if number >= 256:
+        return [(8, *foods.picture(foods.sets[NEW_FOODS[(number >> 8) - 1]][0], own_colors(0x050)))] if foods is not None else []
+    if foods is not None and number in FOOD_ANIMATIONS:
+        for places, _, _ in natives.waits(FOOD_ANIMATIONS[number], u32(TYPES + 0x69 * TYPE_SIZE + 4)):
+            for place in places:
+                if place in foods.slots:
+                    return [(8, *foods.picture(foods.slots[place][1][0], own_colors(0x050)))]
+    if number == STONE and sheet("stone.bin") is not None:
+        art = sheet("stone.bin")
+        return [(8, *art.picture(art.sets["capsule"][0], own_colors(0x054)))]
     for base, table in ((0x62, LETTERS), (0x69, FOOD)):
         if number in table:
             record = TYPES + base * TYPE_SIZE

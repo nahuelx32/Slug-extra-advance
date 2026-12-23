@@ -109,7 +109,7 @@ says of the wiki's pages, as it does not let a program read them. The Masknell's
 | Recruits walking, running, with the rifle and saluting | 0x66, 0x67, 0xBF to 0xC4 | `RECRUIT.png`, `prisionero recluta.png` | `recruits` | `recruit_art` |
 
 Other art in place of the game's that is no enemy: explosions (`explosiones.png`, `paleta alternativa explosion.png`, `firebomb.png`), the flame shot's
-clouds, the player's deaths and coming back, the items, the first boat and the ends of Mission 3's train. See `CLAUDE.md`, "Sprites drawn from pictures".
+clouds, the player's deaths and coming back, the items, the food (`items y objetos.png`, `foods`, `food_art`), the first boat and the ends of Mission 3's train. See `CLAUDE.md`, "Sprites drawn from pictures".
 
 ## Left, as the ROM has them
 

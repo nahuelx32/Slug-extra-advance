@@ -17,6 +17,9 @@ const TEXT = {
     addhere: "Agregar uno tuyo", joining: n => `Elegí un enemigo de la lista y hacé clic donde lo querés: sale en la tanda ${n}. Escape para cancelar.`, nobody: "Los que ya estaban en el lugar",
     waits: "La tanda no termina hasta que muera.", nearest: "Por el lado más cerca", staying: "No se mueve: ya está ahí desde antes, y la tanda no termina hasta que muera.", unending: "Siguen saliendo hasta que termina la tanda. La pelea no los espera.", sky: "Baja en paracaídas sobre este lugar.", water: "Solo sirve en el agua.", covered: "Necesita un escalón justo delante, de 16 a 24 de alto.",
     flag: "Empezás acá", failed: "No se pudo: ", full: n => `En una parte entran hasta ${n}.`, lost: "el editor se cerró. Abrí de nuevo editor.cmd.", wrong: "Hay líneas de spawns.txt que no se entienden y se pierden al guardar: ",
+    givers: "Prisioneros y escondites", gives: "Qué da", has: "En el juego tiene", now: "Ahora da", instead: "Poner en su lugar", asitwas: "Dejarlo como en el juego", card: name => `la carta ${name}`, other: "otra cosa", nothing: "En los modos arcade las cartas no hacen nada: es un buen lugar para otra cosa.",
+    unseen: "En el juego no se ve: ponelo sobre algo del dibujo que se pueda romper, a la altura del disparo.", size: "Tamaño", sizes: { small: "Chico", medium: "Mediano", large: "Grande" }, tough: "Cuánto aguanta", toughs: { weak: "Poco", normal: "Normal", strong: "Mucho" },
+    rope: "De qué cuelga", ropes: { none: "Sin cuerda", short: "Cuerda corta", long: "Cuerda larga" },
     count: n => n === 1 ? "1 tuyo" : `${n} tuyos`
   },
   en: {
@@ -35,6 +38,9 @@ const TEXT = {
     addhere: "Add one of yours", joining: n => `Choose an enemy from the list and click where you want it: it comes in wave ${n}. Escape to cancel.`, nobody: "Those already there",
     waits: "The wave is not over until it dies.", nearest: "By the nearest side", staying: "It does not move: it is there from before, and the wave is not over until it dies.", unending: "They keep coming until the wave is over. The fight does not wait for them.", sky: "It comes down on a parachute over this place.", water: "It only works in water.", covered: "It needs a step right ahead, 16 to 24 tall.",
     flag: "You start here", failed: "It did not work: ", full: n => `A part holds up to ${n}.`, lost: "the editor was closed. Open editor.cmd again.", wrong: "Some lines of spawns.txt make no sense and are lost on saving: ",
+    givers: "Prisoners and hidden places", gives: "What it gives", has: "In the game it has", now: "Now it gives", instead: "Put in its place", asitwas: "Leave it as in the game", card: name => `the card ${name}`, other: "something else", nothing: "In the arcade modes cards do nothing: a good place for something else.",
+    unseen: "It is not seen in the game: put it over something drawn that could break, at the height of a shot.", size: "Size", sizes: { small: "Small", medium: "Medium", large: "Large" }, tough: "What it takes", toughs: { weak: "Little", normal: "Normal", strong: "A lot" },
+    rope: "What it hangs from", ropes: { none: "No rope", short: "Short rope", long: "Long rope" },
     count: n => n === 1 ? "1 of yours" : `${n} of yours`
   }
 };

@@ -40,6 +40,30 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-23
 
+### Food, with the arcade's pictures, and ten more to place
+
+The player's wish: from their sheet `art/sprites/items y objetos.png`, for now only the food.
+
+- For whoever plays: the turkey, the canned food, the bread and the fish have all of the arcade's frames, twice what the GBA has, also as the can spills and the bread grows its mushroom, and the bananas turn as they fall. `Food` in VIDEO, `food_art`, has the game's back.
+- Ten that this game does not have: apple, carrot, one banana, pear, cabbage, radish, watermelon, meat, fruit and dim sum. They turn as they fall; the watermelon breaks open on landing, the cabbage sits down, the radish digs into the ground and the dim sum comes down in a pile. The fruit goes bad, with its flies, as the canned food does. **None is in the missions yet**: they are in the editor's list, for the player to say where, and come with the arcade's modes as the rest of what is placed there.
+- Points, by the wiki the player gave: apple, carrot and pear 100, one banana 10, cabbage, radish, watermelon and meat 300, dim sum 500, fruit 1,000, and 10 once bad. By the same table **bread goes from 500 to 200**. The fish is not in it and stays at 500.
+- Life, with the arcade's rules off: as a turkey, and the fruit as canned food. A new one gives no card.
+- Not done, from the same table: an apple or a radish lost on a long fall, and the bananas that scatter. The rest of the sheet, as medals, gems, medicine, animals and the barrel of apples, is for later.
+
+Measured, with no window, in the test room: all fifteen on the floor and taken, each with its points; the can, the bread and the fruit going bad; the watermelon and the dim sum out of hidden places, falling and landing; the five of the game with the option on and off; and in Mission 1, an apple from a hidden place and dim sum from a prisoner. Not played.
+
+### The editor: hidden places, prisoners and crates, and what the game's own give
+
+The player's wish, to choose by hand where the stones and the big weapons come from.
+
+- For whoever edits: a new group, `Prisioneros y escondites`, with a hidden place, one with an old prisoner or a recruit in it, both kinds of prisoner tied, hanging and at a post, the crate and the trunk. Each one gives what is chosen in the panel: any weapon, the big ones, stones, grenades, fire bombs, supplies or food.
+- What the game's own prisoners, hidden places and crates give can be changed too: a click on one, then on the thing, and `Dejarlo como en el juego` puts it back. A sign over each says what it has. A dashed empty one is a card, which gives nothing in the modes with no cards, so those are the best to use.
+- Changes and new ones come with the arcade's modes, as the enemies placed there. The game's own files are not touched.
+- A hidden place is not seen in the game: it goes over something of the picture that looks as if it breaks, at the height of a shot. What is left unopened comes back with the view, and what is opened does not.
+- Fixed with it: taking a card counted as one more prisoner saved, with the wrong name in the list at the mission's end. Prisoners now go by their own number.
+
+Measured, with no window: the six prisoners, the three hidden places and a crate, each giving what was put in it, in the test room; in Mission 1, some of the game's own changed and new ones, prisoners counted once each, one taken out of the file with the game going, with two players, and after loading a state; nothing changed with `arcade_enemies` off. The editor in a browser, on copies: adding, choosing, undoing, saving and starting the game. Not played.
+
 ### The stone, a new bomb
 
 The player's wish, from their clip of Metal Slug 3: a bomb called stone, with as much damage as the common one, that does not blow up.

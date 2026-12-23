@@ -370,6 +370,8 @@ const char* room_status();
 int room_how_many();
 void room_change_how_many(int change);
 void room_clear();
+// foods.cpp. The points of a food that the GBA has not, by the item, or 0 for any other thing.
+std::uint32_t food_points(std::uint32_t item);
 // palette_slots.cpp.
 std::uint32_t palette_failures();
 // A slot is 0 to 15 for the game's, or from 16 for those added, so never cut it to 4 bits.

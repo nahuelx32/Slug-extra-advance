@@ -82,6 +82,10 @@ input[type=range] { width: 100%; accent-color: var(--sun); }
 button.one { border-color: var(--mine); }
 button.one:hover { background: var(--tile-on); }
 .one canvas { width: 52px; height: 39px; display: block; image-rendering: pixelated; }
+.items { display: flex; flex-wrap: wrap; gap: 4px; }
+.items .one { border-color: transparent; }
+.items .one[aria-pressed=true] { background: var(--sun); }
+#side .now { color: var(--mine); font-weight: 600; }
 .one i { position: absolute; right: 3px; top: 1px; font: 700 12px/1.2 "Segoe UI", sans-serif; color: var(--ink); text-shadow: 0 0 3px #000, 0 0 3px #000; }
 #say { position: fixed; left: 50%; bottom: 108px; transform: translateX(-50%); max-width: min(560px, 90vw); padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--deep); font-weight: 600; box-shadow: 0 6px 24px rgba(0, 0, 0, .4); }
 #say.bad { background: var(--bad); color: #2b0500; }
@@ -107,7 +111,7 @@ button.one:hover { background: var(--tile-on); }
   <main id="map"><canvas id="canvas"></canvas><div id="hint" role="status"></div>
     <div id="shows">
       <label class="check"><input type="checkbox" id="showtheirs" checked><span data-t="theirs"></span></label>
-      <label class="check"><input type="checkbox" id="showthings"><span data-t="things"></span></label>
+      <label class="check"><input type="checkbox" id="showthings" checked><span data-t="things"></span></label>
       <label class="check"><input type="checkbox" id="showfights" checked><span data-t="fights"></span></label>
       <label class="check"><input type="checkbox" id="showfloors"><span data-t="floors"></span></label>
     </div>

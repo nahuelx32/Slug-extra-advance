@@ -57,10 +57,8 @@ NAMES = {
     0x3B: who("plane"), 0x3C: who("plane", " (de paso)", " (Fly-by)"), **{kind: who("biker") for kind in range(0x3D, 0x42)},
     0x43: who("tank"), 0x44: who("tank"), 0x45: who("tank2"), 0x4D: who("bomber"), 0x4E: who("tower"), 0x4F: who("graytank"), 0x51: who("graytank"), 0x55: who("helicopter"),
     0x71: who("native"), 0x72: who("axe"), 0x73: (ENEMY, "Nativo", "Native"), 0x74: who("launcher"), 0xC6: who("maggots"), 0xC7: who("maggots"),
-    0x5C: (PERSON, "Prisionero", "Prisoner"), 0x5D: (PERSON, "Prisionero colgado", "Prisoner, hanging"), 0x5E: (PERSON, "Prisionero en un poste", "Prisoner at a post"),
-    0x64: (PERSON, "Prisionero", "Prisoner"), 0x66: (PERSON, "Prisionero en una jaula", "Caged prisoner"), 0xBF: (PERSON, "Prisionero recluta", "Prisoner, a rookie"),
-    0xC0: (PERSON, "Recluta colgado", "Rookie, hanging"), 0xC1: (PERSON, "Recluta en un poste", "Rookie at a post"), 0x60: (PERSON, "Prisionero", "Prisoner"),
-    0x62: (ITEM, "Objeto escondido o rompible", "Hidden or breakable thing"), 0x69: (ITEM, "Objeto", "Item"), 0x6A: (ITEM, "Objeto", "Item"),
+    **{spawns.KINDS[name]["type"]: (what, spawns.KINDS[name]["es"], spawns.KINDS[name]["en"]) for name, what in (("hidden", ITEM), ("hiddenold", PERSON), ("hiddenrookie", PERSON), ("old", PERSON),
+        ("oldhangs", PERSON), ("oldpost", PERSON), ("rookie", PERSON), ("rookiehangs", PERSON), ("rookiepost", PERSON), ("box", ITEM), ("trunk", ITEM))}, 0x60: (PERSON, "Prisionero", "Prisoner"),
     0x6B: (LOCK, "Pelea: la cámara se queda", "Fight: the camera stays"), 0x70: (WAY, "Salida", "Way out"),
 }
 
@@ -73,7 +71,7 @@ def level_of(mission, part):
 
 def originals(level):
     """Everything the game puts in a level, for the page."""
-    listed, waves, found = fights.records(level), {}, []
+    listed, waves, found, big = fights.records(level), {}, [], spawns.big_weapons()
     locks = {fight["at"]: (number, fight) for number, fight in enumerate(fights.fights_of(level, listed), 1)}
     for number, fight in locks.values():
         for which, wave in enumerate(fight["waves"], 1):
@@ -86,8 +84,10 @@ def originals(level):
             one["fight"], one["wave"] = waves[at]
         if 0x0B <= kind <= 0x15 and len(words) > 5:
             one["color"] = words[5] & 3
-        if kind == 0x69 and words:
-            one["item"] = words[0]
+        if kind in spawns.GIVERS and len(words) > spawns.GIVERS[kind]:
+            one["gives"] = big.get(at, words[spawns.GIVERS[kind]] & 0xFF)
+        if kind in (0x62, 0x64, 0x66):
+            one["color"] = words[0] & 3  # Its size, which its pictures go by.
         if at in locks:
             one["fight"], one["box"], one["waves"] = locks[at][0], locks[at][1]["box"], len(locks[at][1]["waves"])
         found.append(one)
@@ -188,18 +188,29 @@ def icon(name):
 
 
 def all_icons():
-    names = {f"{kind}_0" for kind in NAMES} | {f"i{number}" for number in range(1, 34)}
-    names |= {f"{kind['type']}_{color}" for kind in spawns.KINDS.values() for color in (range(4) if kind.get("colors") else (0,))}
+    names = {f"{kind}_0" for kind in NAMES} | {f"i{number}" for number in range(1, 34)} | {f"i{number}" for number, _, _ in spawns.ITEMS.values()}
+    names |= {f"{kind['type']}_{color}" for kind in spawns.KINDS.values() for color in (range(4) if kind.get("colors") else range(3) if kind.get("sizes") else (0,))}
     names |= {f"{kind}_{color}" for kind in range(0x0B, 0x16) for color in range(4)}
     return {name: icon(name)[1] for name in sorted(names) if icon(name)[1]}
+
+
+def cards():
+    """What the 100 cards are called, in the game's English texts."""
+    table, found = levels.u32(0x083CEC54), []
+    for number in range(spawns.CARDS):
+        at = levels.u32(table + (201 + number) * 4)
+        text = bytes(levels.u8(at + i) for i in range(24)).lstrip(b"\x02\x00\x01")
+        found.append(text.split(b"\x00")[0].split(b"\x02")[0].decode("ascii", "replace").strip())
+    return found
 
 
 def page_data():
     places, wrong = spawns.read()
     parts = [{"mission": mission, "part": part, "level": level_of(mission, part)} for mission, count in levels.PARTS.items() for part in range(count)]
     kinds = [{"name": name, "type": kind["type"], "group": kind["group"], "es": kind["es"], "en": kind["en"], "colors": bool(kind.get("colors")), "crews": spawns.CREWS if kind.get("crew") else (), "starts": kind.get("starts", ("stand",)),
+              "gives": kind.get("gives"), "sizes": spawns.SIZES if kind.get("sizes") else (), "toughs": list(spawns.TOUGH) if kind.get("sizes") else (), "ropes": spawns.ROPES if kind.get("ropes") else (), "looks": not kind.get("gives") or bool(kind.get("looks")),
               "moves": bool(kind["flags"] & spawns.MOVES), "flies": bool(kind["flags"] & spawns.FLIES), "falls": bool(kind["flags"] & spawns.FALLS), "rolls": bool(kind["flags"] & spawns.ROLLS)} for name, kind in spawns.KINDS.items()]
-    return {"parts": parts, "kinds": kinds, "icons": all_icons(), "places": places, "wrong": wrong, "most": spawns.MOST}
+    return {"parts": parts, "kinds": kinds, "items": [{"name": name, "number": number, "es": es, "en": en} for name, (number, es, en) in spawns.ITEMS.items()], "cards": cards(), "icons": all_icons(), "places": places, "wrong": wrong, "most": spawns.MOST}
 
 
 # ----- The game: started in a window of its own, with a save of its own, and asked through its debug port.

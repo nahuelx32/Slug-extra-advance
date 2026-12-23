@@ -191,11 +191,18 @@ void keep_things(std::uint32_t step) {
             continue;
         }
         if (word != 0u && static_cast<std::int16_t>(static_cast<std::uint16_t>(step - (word & 0xFFFFu))) < 0) continue;
-        // MSA_ROOM_ITEM=n drops items of kind n of 0x083E0B1C in place of all the weapons, 24 to 28 being the food, or with n+ the kinds from n on.
+        // MSA_ROOM_ITEM=n drops items of kind n of 0x083E0B1C in place of all the weapons, 24 to 28 being the food, or with n+ the kinds from n on, or with n,n,... those, 30 apart from the left.
         static const char* const asked = std::getenv("MSA_ROOM_ITEM");
         std::uint32_t kind = thing.kind;
-        if (asked != nullptr && !thing.vehicle) kind = static_cast<std::uint32_t>(std::atoi(asked)) + (asked[std::strlen(asked) - 1u] == '+' ? thing.kind - 1u : 0u);
-        const std::uint32_t actor = thing.vehicle ? spawn(thing.kind, thing.x, kFloorY) : drop_item(kind, thing.x);
+        int x = thing.x;
+        if (asked != nullptr && !thing.vehicle) {
+            const char* one = asked;
+            std::uint32_t turn = 1u;
+            for (; turn < thing.kind && std::strchr(one, ',') != nullptr; ++turn) one = std::strchr(one, ',') + 1;
+            if (std::strchr(asked, ',') != nullptr) x = 14 + 30 * static_cast<int>(turn - 1u);
+            kind = static_cast<std::uint32_t>(std::atoi(one)) + (asked[std::strlen(asked) - 1u] == '+' ? thing.kind - 1u : 0u);
+        }
+        const std::uint32_t actor = thing.vehicle ? spawn(thing.kind, thing.x, kFloorY) : drop_item(kind, x);
         if (actor != 0u) msa::write32(where, actor);
         if (actor != 0u && thing.vehicle) msa::write32(kVariants + index * 4u, actor);
     }

@@ -18,9 +18,21 @@ of the level, with the feet there, a kind of KINDS, and what is not as usual:
                        With times=0 they keep coming until that wave is over, and it waits for none. One that stays where it is (see STAYS) is there from before
   crew=any|soldier|rocket|nobody   who comes out of a Di-Cokka once it is broken, in the uniform of its color
 
+Prisoners, hidden places and crates come once, where they are put, and have only some of those and:
+
+  gives=ITEM           what is in it, one of ITEMS
+  size=small|medium|large   how large a hidden place is, 16, 32 or 48 pixels a side, around its place. Nothing of it is seen: it goes over something drawn
+  tough=weak|normal|strong  what it takes to break it: 50, 100 or 200, with 10 a bullet
+  rope=none|short|long      what one who hangs is seen hanging from
+
+And what one of the game's own prisoners, hidden places and crates has can be another thing, by where it is and its type in the level's script:
+
+  0:1  1062 117  contents  type=66 gives=stone
+
   python -I tools/spawns.py
 """
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -34,8 +46,29 @@ STAYS = 16  # In a fight, where the view does not move: it does not come in, as 
 COLORS = ("green", "yellow", "blue", "red")
 STARTS = ("stand", "lookout", "cover", "chat", "prone")
 FROMS = ("place", "left", "right", "sky")
+GIVES = 32  # A prisoner, a hidden place or a crate: once, and over once it is freed or broken.
 MOST = 128  # In a part.
 CREWS = ("any", "soldier", "rocket", "nobody")  # Who comes out of a tank as it breaks, as in dicokka.cpp.
+
+
+SIZES, TOUGH, ROPES = ("small", "medium", "large"), {"weak": 50, "normal": 100, "strong": 200}, ("none", "short", "long")
+# What can be in one: its kind in the game's table of items (0x083E0B1C), and what it is called. From 34 on they are the 100 cards, which do nothing in the modes.
+ITEMS = {
+    "hmg": (1, "Heavy Machine Gun", "Heavy Machine Gun"), "shotgun": (2, "Shotgun", "Shotgun"), "rocket": (3, "Rocket Launcher", "Rocket Launcher"), "flame": (4, "Flame Shot", "Flame Shot"),
+    "laser": (5, "Laser", "Laser"), "lizard": (6, "Iron Lizard", "Iron Lizard"), "chaser": (7, "Enemy Chaser", "Enemy Chaser"), "super": (8, "Super Grenade", "Super Grenade"), "drop": (9, "Drop Shot", "Drop Shot"),
+    "bighmg": (10, "Big Heavy Machine Gun", "Big Heavy Machine Gun"), "bigshotgun": (11, "Big Shotgun", "Big Shotgun"), "bigrocket": (12, "Big Rocket Launcher", "Big Rocket Launcher"),
+    "bigflame": (13, "Big Flame Shot", "Big Flame Shot"), "biglaser": (14, "Big Laser", "Big Laser"),
+    "stone": (23, "Piedras", "Stones"), "bombs": (16, "Granadas", "Grenades"), "firebombs": (17, "Bombas de fuego", "Fire Bombs"), "crate": (21, "Caja de granadas", "Box of Grenades"),
+    "ammo": (20, "Balas", "Ammo"), "gas": (22, "Nafta", "Gas"),
+    "banana": (24, "Banana", "Bananas"), "turkey": (25, "Pavo", "Turkey"), "can": (26, "Lata de comida", "Canned Food"), "bread": (27, "Pan", "Bread"), "fish": (28, "Pescado", "Fish"),
+    # Those that the GBA has not, from the arcade's sheet: turkey for the game, or canned food for what goes bad, and in the high byte which, as kFoods in src/mods/foods.cpp has them.
+    **{name: ((26 if name == "basket" else 25) | which << 8, es, en) for which, (name, es, en) in enumerate((("apple", "Manzana", "Apple"), ("carrot", "Zanahoria", "Carrot"), ("single", "Una banana", "Banana, one"), ("pear", "Pera", "Pear"),
+        ("cabbage", "Repollo", "Cabbage"), ("radish", "Rábano", "Radish"), ("melon", "Sandía", "Watermelon"), ("meat", "Carne", "Meat"), ("basket", "Cesta de frutas", "Fruit"), ("dimsum", "Dim sum", "Dim Sum")), 1)},
+}
+FIRST_CARD, CARDS = 34, 100
+# Which word of a type's record has the item, as kGivers in spawns.cpp.
+GIVERS = {**{kind: 3 for kind in (0x5C, 0x5D, 0x5E, 0xBF, 0xC0, 0xC1, 0x62, 0x64, 0x66)}, 0x69: 0, 0x6A: 0}
+LIES_FOR = 900  # Steps, 30 a second.
 
 
 def grunt(name_es, name_en, kind, first=0, every=60, shots=900):
@@ -44,6 +77,10 @@ def grunt(name_es, name_en, kind, first=0, every=60, shots=900):
 
 def kind(group, name_es, name_en, number, words, flags=MOVES, **more):
     return {"type": number, "words": words, "flags": flags, "group": group, "es": name_es, "en": name_en, **more}
+
+
+def giver(name_es, name_en, number, gives, flags=0, **more):
+    return {"type": number, "words": [], "flags": GIVES | flags, "group": "givers", "es": name_es, "en": name_en, "gives": gives, **more}
 
 
 JAPANESE = [0, 0, 0xFFFF, 0, 0, 0, 0, 0]
@@ -79,6 +116,17 @@ KINDS = {
     "helicopter": kind("vehicles", "Masknell", "Masknell", 0x55, [0x96, 1, 0x2328, 2, 0, 0], MOVES | FLIES),
     "bomber": kind("vehicles", "R-Shobu", "R-Shobu", 0x4D, [0, 1, 0x96, 0, 0, 3, 0, 0], MOVES | FLIES),
     "plane": kind("vehicles", "Eaca-B", "Eaca-B", 0x3B, [60, 900, 0x100, 60, 150, 1, 3, 0, 0, 0], MOVES | FLIES),
+    "hidden": giver("Escondite", "Hidden place", 0x62, "hmg", FLIES, sizes=True),
+    "hiddenold": giver("Escondite con prisionero", "Hidden prisoner", 0x64, "hmg", FLIES, sizes=True),
+    "hiddenrookie": giver("Escondite con recluta", "Hidden rookie", 0x66, "hmg", FLIES, sizes=True),
+    "old": giver("Prisionero atado", "Prisoner, tied", 0x5C, "hmg", looks=True),
+    "oldhangs": giver("Prisionero colgado", "Prisoner, hanging", 0x5D, "hmg", FLIES, looks=True, ropes=True),
+    "oldpost": giver("Prisionero en un poste", "Prisoner at a post", 0x5E, "hmg", looks=True),
+    "rookie": giver("Recluta atado", "Rookie, tied", 0xBF, "hmg", looks=True),
+    "rookiehangs": giver("Recluta colgado", "Rookie, hanging", 0xC0, "hmg", FLIES, looks=True, ropes=True),
+    "rookiepost": giver("Recluta en un poste", "Rookie at a post", 0xC1, "hmg", looks=True),
+    "box": giver("Cajón", "Crate", 0x69, "bombs"),
+    "trunk": giver("Baúl", "Trunk", 0x6A, "bombs"),
 }
 
 HEAD = """# Enemies of your own, on top of the game's. The editor, editor.cmd, writes this file, and the game reads it again as it changes.
@@ -107,6 +155,11 @@ def read(path=SOURCE):
 
 def clean(given):
     """A place with all it has to have, and nothing else. ValueError if it makes no sense."""
+    if given.get("kind") == "contents":
+        place = {"mission": int(given["mission"]), "part": int(given["part"]), "x": int(given["x"]), "y": int(given["y"]), "kind": "contents", "type": int(str(given["type"]), 16 if isinstance(given["type"], str) else 10), "gives": given.get("gives")}
+        if place["type"] not in GIVERS or place["gives"] not in ITEMS:
+            raise ValueError(f"type={place['type']:x} gives={place['gives']}")
+        return place
     if given.get("kind") not in KINDS:
         raise ValueError(f"no such kind: {given.get('kind')}")
     place = {"mission": int(given["mission"]), "part": int(given["part"]), "x": int(given["x"]), "y": int(given["y"]), "kind": given["kind"]}
@@ -124,6 +177,16 @@ def clean(given):
         place["color"] = "green"
     if not kind.get("crew"):
         place["crew"] = "any"
+    if kind["flags"] & GIVES:
+        place.update({"start": "stand", "from": "place", "times": 1, "after": 0, "fight": 0, "wave": 1, "color": "green"})
+        if not kind.get("looks"):
+            place["look"] = "left"
+        for name, there_is, allowed, usual in (("gives", True, ITEMS, kind["gives"]), ("size", kind.get("sizes"), SIZES, "medium"), ("tough", kind.get("sizes"), TOUGH, "normal"), ("rope", kind.get("ropes"), ROPES, "short")):
+            if there_is:
+                place[name] = given.get(name) or usual
+                if place[name] not in allowed:
+                    raise ValueError(f"{name}={place[name]}")
+        return place
     if kind["flags"] & ROLLS and place["from"] == "sky":
         place["from"] = "place"
     if place["start"] not in kind.get("starts", ("stand",)):
@@ -159,7 +222,10 @@ def write(places, path=SOURCE):
         if where != last:
             lines.append(f"\n# {'Dungeon' if where[0] == 5 else f'Mission {where[0] + 1}'}, part {where[1]}\n")
             last = where
-        more = [f"{name}={place[name]}" for name, usual in (("start", "stand"), ("look", "left"), ("color", "green"), ("from", "place"), ("times", 1), ("wait", 2), ("id", 0), ("after", 0), ("fight", 0), ("wave", 1), ("crew", "any")) if place[name] != usual]
+        if place["kind"] == "contents":
+            lines.append(f"{place['mission']}:{place['part']}  {place['x']:4d} {place['y']:4d}  {'contents':10s}  type={place['type']:x} gives={place['gives']}\n")
+            continue
+        more = [f"{name}={place[name]}" for name in ("gives", "size", "tough", "rope") if name in place] + [f"{name}={place[name]}" for name, usual in (("start", "stand"), ("look", "left"), ("color", "green"), ("from", "place"), ("times", 1), ("wait", 2), ("id", 0), ("after", 0), ("fight", 0), ("wave", 1), ("crew", "any")) if place[name] != usual]
         lines.append(f"{place['mission']}:{place['part']}  {place['x']:4d} {place['y']:4d}  {place['kind']:10s}  {' '.join(more)}".rstrip() + "\n")
     temporary = path + ".new"
     with open(temporary, "w", encoding="utf-8", newline="\n") as file:
@@ -168,12 +234,36 @@ def write(places, path=SOURCE):
 
 
 def there(place):
-    """Whether its fight and its wave are there, if it is in one."""
+    """Whether its fight and its wave are there, if it is in one, and the one of the game's whose contents these are."""
+    if place["kind"] == "contents":
+        return record_of(place) is not None
     return not place["fight"] or wave_of(place) is not None
 
 
+def record_of(place):
+    """Where the record of one of the game's own is in the ROM."""
+    return next((at for at, _, kind, x, y, _ in fights.records(fights.level_of(place["mission"], place["part"])) if (kind, x, y) == (place["type"], place["x"], place["y"])), None)
+
+
+def big_weapons():
+    """What big_weapons.cpp puts in some of the game's own, by their record."""
+    text = open(os.path.join(ROOT, "src", "mods", "big_weapons.cpp"), encoding="utf-8").read()
+    return {int(at, 16): int(here) for at, here in re.findall(r"\{(0x083D[0-9A-F]{4})u \+ \d+u, \d+, (\d+)\}", text)}
+
+
+def giver_words(place, kind):
+    item = ITEMS[place["gives"]][0]
+    if kind["type"] in (0x69, 0x6A):
+        return [item, LIES_FOR, 0, 0, 0, 0]
+    if kind.get("sizes"):  # Its size, one blow of its explosion, what it takes, what is in it, and then what its prisoner gets, with no number, and no group.
+        return [SIZES.index(place["size"]), 1, TOUGH[place["tough"]], item, LIES_FOR, 0, 0, 0, 0, 0, 0, 0, 0xFFFF]
+    return [0, ROPES.index(place.get("rope", "none")), int(place["look"] == "left"), item, LIES_FOR, 0, 0, 0, 0]
+
+
 def numbers(place, number):
-    """A place's line for the game: see read_file in spawns.cpp."""
+    """A place's line for the game: see take in spawns.cpp."""
+    if place["kind"] == "contents":
+        return f"= {record_of(place)} {ITEMS[place['gives']][0]}"
     kind, right, color = KINDS[place["kind"]], int(place["look"] == "right"), COLORS.index(place["color"])
     words = list(kind["words"])
     if kind["group"] == "soldiers" and "prone" in kind.get("starts", ()):  # The common soldier: how he starts and his color are words of his.
@@ -181,6 +271,8 @@ def numbers(place, number):
         words[5] = color
         if place["from"] == "sky":
             words[4] = 0
+    if kind["flags"] & GIVES:
+        words = giver_words(place, kind)
     if kind.get("crew"):
         words[0], words[2] = CREWS.index(place["crew"]), color
     start = {"lookout": 1, "cover": 2}.get(place["start"], 0)
@@ -192,9 +284,9 @@ def numbers(place, number):
 
 def convert(places, path=TARGET):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    text = "# From spawns.txt, by tools/spawns.py: id mission part x y type flags from start times wait after right color and its words, and if it is in a fight @ and where its wave starts, waits and ends, and its group.\n"
+    text = "# From spawns.txt, by tools/spawns.py: id mission part x y type flags from start times wait after right color and its words, and if it is in a fight @ and where its wave starts, waits and ends, and its group. = is what one of the game's own gives, by its record.\n"
     # One with no id gets a number that none has.
-    text += "".join(numbers(place, place["id"] or 10000 + i) + "\n" for i, place in enumerate(places) if there(place))
+    text += "".join(numbers(place, place.get("id") or 10000 + i) + "\n" for i, place in enumerate(places) if there(place))
     if os.path.exists(path) and open(path, encoding="utf-8").read() == text:
         return
     with open(path + ".new", "w", encoding="utf-8", newline="\n") as file:
@@ -205,12 +297,14 @@ def convert(places, path=TARGET):
 def main():
     places, wrong = read()
     for place in places:
-        if not there(place):
+        if place["kind"] == "contents" and not there(place):
+            wrong.append(f"{place['mission']}:{place['part']} has nothing of type {place['type']:x} at {place['x']} {place['y']}")
+        elif not there(place):
             wrong.append(f"{place['mission']}:{place['part']} has no fight {place['fight']} with a wave {place['wave']}: the {place['kind']} at {place['x']}")
     for problem in wrong:
         print(f"spawns: {problem}, left out")
     convert(places)
-    print(f"spawns: {len(places)} enemies in {len({(p['mission'], p['part']) for p in places})} parts")
+    print(f"spawns: {len(places)} places in {len({(p['mission'], p['part']) for p in places})} parts")
 
 
 if __name__ == "__main__":

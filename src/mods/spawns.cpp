@@ -7,6 +7,9 @@
 // one of its waves and count in the group it waits for. The script of a fight stays at its opcode 5 until that count is down (0x0802EC9C), and the game
 // counts all anew at each step, by the group that each actor has (0x0802E81C), so while there are more of one to come, one more is added right after that.
 //
+// Prisoners, hidden places and crates of the player's own go by the same list, once each: they are over once freed or broken. And what the game's own ones
+// give can be another thing: their record in the level's script is not touched, but the word of it that the actor just made has got (0x0802EF26).
+//
 // MSA_SPAWNS=path reads another file, for tests, and MSA_SPAWNS_LOG=1 prints each one made and gone.
 #include "mods.h"
 
@@ -34,7 +37,8 @@ constexpr std::uint32_t kPlayer = 0x020048A0u, kWorldWidth = 0x03002BB0u + 0x81A
 constexpr std::uint32_t kDataColor = 0x7Cu, kColorMark = 0xA5D0u, kFirstDressed = 0x16u, kLastDressed = 0x31u;  // As in soldier_colors.cpp.
 
 // Kept in memory that states bring. A word for each place of this part: how many it has made, its actor's number and one, and the steps to wait, or for
-// one in a fight, with its actor there, the steps it has been out of the view. And for a fight whether that actor is in its group by now.
+// one in a fight, with its actor there, the steps it has been out of the view. And for a fight whether that actor is in its group by now, or for one
+// that gives something, whether it still has it, as its actor says nothing any more by the time it leaves.
 constexpr std::uint32_t kKept = 0x0200FD40u, kMost = 128u;
 // What the editor asks for, through the debug port: kGo and then where, for the game to go there, with its record of a way in made here.
 constexpr std::uint32_t kAsked = 0x0200FF40u, kAskedPart = kAsked + 4u, kAskedX = kAsked + 8u, kAskedY = kAsked + 0xCu, kWayMade = 0x0200FF50u, kSinceLoad = 0x0200FF60u;
@@ -53,7 +57,21 @@ constexpr int kLostSteps = 180, kGivenUpSteps = 420;  // Out of the view in a fi
 enum From { kFromPlace, kFromLeft, kFromRight, kFromSky };
 enum Start { kAsItIs, kLooksOut, kTakesCover };
 // It can come in by a side, it needs no floor, it always comes from the sky, and it never does. And in a fight, it is at its place from before.
-enum Flags { kMoves = 1, kFlies = 2, kFalls = 4, kRolls = 8, kStays = 16 };
+// And it gives something, once: a prisoner, a hidden place or a crate.
+enum Flags { kMoves = 1, kFlies = 2, kFalls = 4, kRolls = 8, kStays = 16, kGives = 32 };
+
+// What gives something, by its type: the word of its record with the kind of item (the table at 0x083E0B1C), and the one with how long it lies there.
+struct Giver {
+    std::uint32_t type, item, time;
+};
+constexpr Giver kGivers[] = {{0x5Cu, 3u, 4u}, {0x5Du, 3u, 4u}, {0x5Eu, 3u, 4u}, {0xBFu, 3u, 4u}, {0xC0u, 3u, 4u}, {0xC1u, 3u, 4u}, {0x62u, 3u, 4u}, {0x64u, 3u, 4u}, {0x66u, 3u, 4u}, {0x69u, 0u, 1u}, {0x6Au, 0u, 1u}};
+constexpr std::uint32_t kRecordCopied = 0x0802EF26u, kManagerRecord = 0xCu, kRecordType = 8u, kLiesFor = 900u;
+constexpr int kFirstBigItem = 10, kLastBigItem = 14, kSmallerItem = 9;  // The big weapons' items, and how far before them their normal ones are.
+// Tied, on the floor, hanging and at a post, a hidden place, and a crate: as long as it is in one of these it has given nothing.
+constexpr std::uint32_t kNotYet[] = {0x0804F641u, 0x0804F749u, 0x0804F859u, 0x0805AB25u, 0x0805A711u};
+// A prisoner thanks: it sets bit n, its number, in a map of this part's, clears the one of its place in the list of those shown (data + 0x10, 0 to 31), and
+// sets bit n - 1 of the file's prisoners by the last call. One of the player's has no number, so none of the 100 has to count for it.
+constexpr std::uint32_t kPrisonerThanks = 0x0804FBF4u, kPrisonerNumber = 0xEu, kPrisonerShown = 0x10u, kShownMap = 0x03004960u, kMostShown = 32u, kPrisonerSaved = 0x08007CD8u;
 
 struct Wave {
     std::uint32_t starts = 0u, waits = 0u, ends = 0u, group = 0u;  // The first three in its fight's script. All 0 for one in no fight.
@@ -71,6 +89,12 @@ struct Place {
     }
 };
 
+struct Change {
+    std::uint32_t record;
+    int item;
+};
+
+std::vector<Change> g_changes;        // What the game's own give in place of theirs.
 std::vector<Place> g_places, g_here;  // All of them, and those of the part being played, in the order of their words.
 std::vector<bool> g_new;              // Just put there in the editor: it shows at once.
 std::vector<std::uint32_t> g_take_away;
@@ -133,9 +157,16 @@ std::vector<Place> of_part(int mission, int part) {
 void take(const std::string& text) {
     std::istringstream lines(text);
     std::vector<Place> places;
+    g_changes.clear();
     for (std::string line; std::getline(lines, line);) {
         if (line.empty() || line[0] == '#') continue;
         std::istringstream in(line);
+        if (line[0] == '=') {
+            char mark = 0;
+            Change change{};
+            if (in >> mark >> change.record >> change.item) g_changes.push_back(change);
+            continue;
+        }
         Place p;
         if (!(in >> p.id >> p.mission >> p.part >> p.x >> p.y >> p.type >> p.flags >> p.from >> p.start >> p.times >> p.wait >> p.after >> p.right >> p.color)) continue;
         for (int word = 0; in >> word;) p.words.push_back(word);
@@ -145,7 +176,7 @@ void take(const std::string& text) {
         places.push_back(std::move(p));
     }
     g_places = std::move(places);
-    if (g_log) std::fprintf(stderr, "[spawns] read: %zu places\n", g_places.size());
+    if (g_log) std::fprintf(stderr, "[spawns] read: %zu places, %zu changes\n", g_places.size(), g_changes.size());
     if (g_mission < 0) return;
     // With the part being played, those that are the same go on as they were, and one that is not there any more goes away.
     const std::vector<Place> before = std::move(g_here);
@@ -223,12 +254,52 @@ bool over(std::size_t i) {
     return now.made > 0u && now.actor == 0u && (g_here[i].times == 0 || now.made >= static_cast<std::uint32_t>(g_here[i].times));
 }
 
+const Giver* giver_of(std::uint32_t type) {
+    const auto found = std::find_if(std::begin(kGivers), std::end(kGivers), [type](const Giver& one) { return one.type == type; });
+    return found == std::end(kGivers) ? nullptr : found;
+}
+
+// With the big weapons off their items give the pistol, so the normal one's comes.
+void gives(const Giver& giver, std::uint32_t data, int item) {
+    if (item >= kFirstBigItem && item <= kLastBigItem && !msa::feature_on("big_weapons")) item -= kSmallerItem;
+    write16(data + giver.item * 2u, static_cast<std::uint32_t>(item));
+    write16(data + giver.time * 2u, kLiesFor);
+}
+
+// One of the level's own, just made, with its record's words in its data and none of its steps run.
+void made_by_script(std::uint32_t) {
+    if (g_changes.empty() || !on()) return;
+    const std::uint32_t record = msa::read32(g_cpu.R[7] + kManagerRecord);
+    const auto change = std::find_if(g_changes.begin(), g_changes.end(), [record](const Change& one) { return one.record == record; });
+    if (change == g_changes.end()) return;
+    const Giver* const giver = giver_of(msa::read16(record + kRecordType));
+    if (giver == nullptr) return;
+    gives(*giver, msa::read32(g_cpu.R[5] + kData), change->item);
+    if (g_log) std::fprintf(stderr, "[spawns] step %u: the game's at %08X gives %d\n", msa::read16(kSteps), record, change->item);
+}
+
+void prisoner_thanks(std::uint32_t) {
+    const std::uint32_t data = msa::read32(g_cpu.R[0] + kData);
+    if (msa::read16(data + kPrisonerNumber) != 0u) return;
+    for (std::uint32_t place = 0u; place < kMostShown; ++place) {
+        if ((msa::read8(kShownMap + place / 4u) >> (place % 4u) & 1u) != 0u) continue;
+        return write16(data + kPrisonerShown, place);  // One that nobody has: clearing it changes nothing.
+    }
+}
+
+bool prisoner_saved(std::uint32_t, ArmCpuState* cpu) {
+    if ((cpu->R[0] & 0xFFFFu) != 0xFFFFu) return false;
+    msa::guest_return(cpu);  // No number: the game would set a bit far past its list.
+    return true;
+}
+
 void make(std::size_t i, int x, int y, Kept now) {
     const Place& place = g_here[i];
     const std::uint32_t actor = msa::spawn_enemy(static_cast<std::uint32_t>(place.type), x, y);
     if (actor == 0u) return;
     const std::uint32_t data = msa::read32(actor + kData);
     for (std::size_t word = 0; word < place.words.size(); ++word) write16(data + static_cast<std::uint32_t>(word) * 2u, static_cast<std::uint32_t>(place.words[word]));
+    if (const Giver* const giver = (place.flags & kGives) != 0 ? giver_of(static_cast<std::uint32_t>(place.type)) : nullptr; giver != nullptr) gives(*giver, data, place.words[giver->item]);
     const bool right = place.right != 0;
     write8(actor + kFlip, (msa::read8(actor + kFlip) & ~kLooksRight) | (right ? kLooksRight : 0u));
     if (place.color != 0 && place.type >= static_cast<int>(kFirstDressed) && place.type <= static_cast<int>(kLastDressed)) write16(data + kDataColor, kColorMark | static_cast<std::uint32_t>(place.color));
@@ -355,7 +426,13 @@ void consider(std::size_t i, bool just_loaded) {
     const Place& place = g_here[i];
     if (place.in_fight()) return consider_in_fight(i, just_loaded);
     Kept now = kept(i);
-    if (now.actor != 0u) return;
+    if (now.actor != 0u) {
+        if ((place.flags & kGives) == 0) return;
+        const std::uint32_t state = msa::read32(msa::actor_at(static_cast<int>(now.actor) - 1) + kState);
+        const bool not_yet = std::find(std::begin(kNotYet), std::end(kNotYet), state) != std::end(kNotYet);
+        if (not_yet != now.counted) now.counted = not_yet, keep(i, now);
+        return;
+    }
     if (place.times != 0 && now.made >= static_cast<std::uint32_t>(place.times)) return;
     if (place.after != 0) {
         const auto first = std::find_if(g_here.begin(), g_here.end(), [&place](const Place& one) { return one.id == place.after; });
@@ -409,13 +486,14 @@ void actor_leaves(std::uint32_t) {
         const std::uint32_t body = msa::read32(actor + kBody);
         const bool dead = (msa::read8(actor + kDeadByte) & kIsDead) != 0u;
         const bool away = std::abs(s16(body + kBodyX) - s16(kCameraX) - 120) > kShownX || std::abs(s16(body + kBodyY) - s16(kCameraY) - 80) > kShownY;
+        const bool gives_once = (g_here[i].flags & kGives) != 0, not_yet = gives_once && now.counted;
         now.actor = 0u;
         now.counted = false;
         now.wait = std::min(static_cast<std::uint32_t>(std::max(g_here[i].wait, 0) * kStepsOfASecond), kMostWait);
         // In a fight, one that went is done with, as the game's own.
-        if (!dead && away && now.made > 0u && !g_here[i].in_fight()) --now.made, now.wait = kStepsOfASecond;
+        if (gives_once ? not_yet && now.made > 0u : !dead && away && now.made > 0u && !g_here[i].in_fight()) --now.made, now.wait = kStepsOfASecond;
         keep(i, now);
-        if (g_log) std::fprintf(stderr, "[spawns] step %u: %d is gone%s\n", msa::read16(kSteps), g_here[i].id, dead ? ", beaten" : away ? " with the view" : "");
+        if (g_log) std::fprintf(stderr, "[spawns] step %u: %d is gone%s\n", msa::read16(kSteps), g_here[i].id, gives_once ? not_yet ? ", with what it had" : ", done with" : dead ? ", beaten" : away ? " with the view" : "");
     }
 }
 
@@ -463,6 +541,9 @@ void install() {
     msa::before(kUpdateButtons, step);
     msa::before(kLevelLoads, level_loads);
     msa::before(kActorLeaves, actor_leaves);
+    msa::before(kRecordCopied, made_by_script);
+    msa::before(kPrisonerThanks, prisoner_thanks);
+    msa::replace("spawns.prisoner_saved", kPrisonerSaved, prisoner_saved);
     msa::before(kCounted, counted);
     msa::before(kScriptWaits, script_waits);
     if (g_editor) msa::before(kWaysKnown, ways_known);

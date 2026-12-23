@@ -27,7 +27,7 @@ constexpr std::uint32_t kMissionCleared = 0x08009404u;  // Once, when the missio
 // What a boss calls as it dies, 2 frames after the hit that kills it (measured in Mission 1): it takes the controls and walks the soldiers out of what they
 // ride (0x080097E4, 0x08012780), and the mission is won. 0x08009A50 is the same for some levels' own steps. MISSION COMPLETE comes seconds later, on foot.
 constexpr std::uint32_t kBossEnds = 0x08009884u, kLevelEnds = 0x08009A50u, kLevelLoads = 0x08009090u;
-constexpr std::uint32_t kMakeHit = 0x0805D948u, kDamage = 0x0805DB08u, kPrisonerSaved = 0x08007BFCu, kNewMission = 0x080125B8u, kMakeActor = 0x080041E0u, kActorReset = 0x080040C0u;
+constexpr std::uint32_t kMakeHit = 0x0805D948u, kDamage = 0x0805DB08u, kNewMission = 0x080125B8u, kMakeActor = 0x080041E0u, kActorReset = 0x080040C0u;
 constexpr std::uint32_t kFreeList = 0x02004890u;
 // A hit's record: its class, 2 for a knife, but the player's own knife has records of classes 2, 3 and 6 by the attack and the card on (0x08017230, as
 // soldier_deaths.cpp goes by), so those are the knife's by where they are: 0x0807F1B0 to 0x0807F2D0, 0x18 bytes each.
@@ -37,13 +37,13 @@ constexpr std::uint32_t kPlayersRecords = 0x0807F000u, kPlayersRecordsEnd = 0x08
 // the food, the only ones with life to give (+0xC), which under the arcade's rules is worth nothing: banana, turkey, canned food, bread and fish, by the cards they
 // give, with the arcade's points for each, from the player's notes. And 29 to 32 the stones of the arcade, which do nothing in the game and were not found in its levels.
 constexpr std::uint32_t kItemGiven = 0x080592CCu, kFoodFirst = 24u, kBody = 0xA4u, kBodyX = 0x16u, kBodyY = 0x1Au;
-constexpr std::uint32_t kPointsFood[] = {100u, 1000u, 1000u, 500u, 500u, 100u, 100u, 100u, 100u};
+constexpr std::uint32_t kPointsFood[] = {100u, 1000u, 1000u, 200u, 500u, 100u, 100u, 100u, 100u};
 constexpr const char kFoodSound[] = "food";  // Each one cuts the one before. These are the names of [events] in sounds.ini.
 // Canned food and bread left on the floor for 120 steps go bad (0x08059A09, then 0x08059A75): the can spills, kind 135, and the bread grows a mushroom, 136.
 // They take 8 and 5 of life in the game, and its table has 10 for both where it has the arcade's points.
 constexpr std::uint32_t kSpoiledFirst = 135u, kSpoiledLast = 136u, kPointsSpoiled = 10u;
 constexpr std::uint32_t kThanks = 0x0804FBF4u, kThankedWho = 0x2Du;
-constexpr std::uint32_t kPrisonerType = 0xBFu, kPrisonerCodeFirst = 0x0804F000u, kPrisonerCodeEnd = 0x08051000u, kPrisonerNumber = 6u, kFirstNumber = 0x22u, kNumbers = 100u;
+constexpr std::uint32_t kPrisonerType = 0xBFu, kPrisonerCodeFirst = 0x0804F000u, kPrisonerCodeEnd = 0x08051000u, kPrisonerNumber = 0xEu, kNumbers = 100u;
 constexpr std::uint32_t kFailedMenu = 0x020047C0u, kFailedMenuState = 0x080058E5u;
 constexpr std::uint32_t kStepCounter = 0x03002B00u, kFade = 0x030020B0u;
 constexpr std::uint32_t kTexts = 0x083CEC50u, kLanguage = 0x0200CCE0u, kEnglish = 1u, kFirstName = 301u;
@@ -238,10 +238,9 @@ void thanked(std::uint32_t) {
     write8(kCounted + static_cast<std::uint32_t>(number), kIsFreed);
     const std::uint32_t data = msa::read32(prisoner + kData);
     const int who = msa::second_soldier() != 0u && msa::read8(data + kThankedWho) == 1u ? 1 : 0;
-    // One of the game's 100 has its number there, which the game clears later if it was saved before (0x0804FD2A).
-    const std::uint32_t mark = msa::read16(data + kPrisonerNumber);
-    std::uint32_t name = mark - kFirstNumber;
-    if (mark < kFirstNumber || name >= kNumbers) {
+    // Each of the game's 100 has its number there, from 1. One of the player's own (spawns.cpp) has none.
+    std::uint32_t name = msa::read16(data + kPrisonerNumber) - 1u;
+    if (name >= kNumbers) {
         name = kGeneric + msa::read32(kGenerics) % kRookieCount;
         msa::write32(kGenerics, msa::read32(kGenerics) + 1u);
     }
@@ -317,7 +316,7 @@ std::uint32_t points_of(std::uint32_t kind) {
 }
 
 void item_given(std::uint32_t) {
-    const std::uint32_t kind = g_cpu.R[1] & 0xFFFFu, item = g_cpu.R[4], points = points_of(kind);
+    const std::uint32_t kind = g_cpu.R[1] & 0xFFFFu, item = g_cpu.R[4], food = msa::actor_number(item) < 0 ? 0u : msa::food_points(item), points = food != 0u ? food : points_of(kind);
     if (!g_on || points == 0u || msa::actor_number(item) < 0) return;
     const int who = msa::second_is_the_player() ? 1 : 0;
     const std::uint32_t item_body = msa::read32(item + kBody), body = msa::read32(soldier(who) + kBody);
@@ -370,13 +369,6 @@ void palettes_sent(std::uint32_t) {
         g_faded = g_faded || added != 0;
         for (int level = 0; level < 32; ++level) g_fade_levels[channel][level] = static_cast<std::uint16_t>(std::clamp(level + added, 0, 31) << (channel * 5u));
     }
-}
-
-// The game marks one of its 100 as saved, as when the item a prisoner leaves is taken, in the step of whoever took it.
-void prisoner_saved(std::uint32_t) {
-    if (!g_on) return;
-    const std::uint32_t number = g_cpu.R[0] & 0xFFFFu;
-    if (number < kNumbers) freed(msa::second_is_the_player() ? 1 : 0, number);
 }
 
 void actor_made(std::uint32_t) {
@@ -1031,7 +1023,6 @@ void install() {
     msa::before(kSendPalettes, palettes_sent);
     msa::before(kDamage, damage);
     msa::before(kThanks, thanked);
-    msa::before(kPrisonerSaved, prisoner_saved);
     msa::before(kMakeActor, actor_made);
     msa::before(kActorReset, actor_leaves);
     msa::before(kNewMission, mission_starts);
