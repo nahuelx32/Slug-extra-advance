@@ -62,11 +62,14 @@ constexpr std::uint32_t kTankRams[] = {0x08080088u, 0x08080058u, 0x08080EFCu};  
 // The player's knife: 0x08017230 gives 0x0807F198, or 0x0807F1E0 with card 2, and the hits are the records after those, 0x18 each, all
 // with the same box, of classes 2, 3 and 6 and damages 30, 36 and 60 (read from the ROM). The class alone does not say it: 0x0807F2D0 is 6.
 constexpr std::uint32_t kKnifeFirst = 0x0807F1B0u, kKnifeLast = 0x0807F2D0u, kRecordSize = 0x18u;
+// Each soldier has two blows up close, which their animations call (0A 06 and 0A 07) and which share some of those records, so it goes by which of the two
+// functions ran. Tyra's second is with the butt of her gun, animations 0x28, 0x6B and 0x6D: no blood, and nobody bursts (the player's word of 2026-12-23).
+constexpr std::uint32_t kFirstBlow = 0x0801660Cu, kSecondBlow = 0x08016660u, kActorData = 0xCCu;
 
-enum Set { kShot0, kShot1, kShot2, kShot3, kShot4, kKnifeAny, kKnifeGround, kBlownAir, kBlownGround, kThrown, kBurnRun, kBurnEnd, kBloodShot, kBloodKnife1,
+enum Set { kShot0, kShot1, kShot2, kShot3, kShot4, kKnifeAny, kKnifeGround, kBlownAir, kBlownGround, kThrown, kBurnRun, kBurnEnd, kButtFront, kButtBack, kBloodShot, kBloodKnife1,
            kBloodKnife2, kBloodBig, kSetCount };
 constexpr const char* kSetNames[kSetCount] = {"shot0", "shot1", "shot2", "shot3", "shot4", "knifeany", "knifegnd", "blownair", "blowngnd", "thrown", "burnrun",
-                                              "burnend", "bloodsht", "bloodkn1", "bloodkn2", "bloodbig"};
+                                              "burnend", "buttfrnt", "buttback", "bloodsht", "bloodkn1", "bloodkn2", "bloodbig"};
 
 using Kind = msa::DeathKind;
 
@@ -118,6 +121,7 @@ std::vector<Death> g_deaths;
 
 struct Hit {
     std::uint32_t record = 0u, klass = 0u, step = 0u;
+    bool butt = false, from_behind = false;
 };
 Hit g_hits[256];
 
@@ -131,6 +135,7 @@ constexpr int kMostShown = kMostDeaths * 2;
 Shown g_built[kMostShown], g_shown[kMostShown];
 int g_built_count = 0, g_shown_count = 0;
 
+bool g_with_the_butt = false;  // The last blow up close.
 bool g_on = false, g_loaded = false, g_log = false, g_faded = false;
 std::uint32_t g_manager = 0u;
 std::uint16_t g_levels[3][32];
@@ -211,6 +216,7 @@ bool fly(Death& death) {
 }
 
 Kind kind_of(const Hit& hit, std::uint32_t state) {
+    if (hit.butt) return Kind::Clubbed;
     if (hit.record == kShellBlast) return Kind::Vanish;
     if (in(kShellHits, std::size(kShellHits), hit.record)) return Kind::Pierced;
     if (in(kTankRams, std::size(kTankRams), hit.record)) return Kind::Thrown;
@@ -264,6 +270,10 @@ void start(std::uint32_t actor) {
         case Kind::Knife:
             death.set = kKnifeAny;
             start_blood(death, kBloodKnife1, kChest);
+            break;
+        case Kind::Clubbed:
+            death.set = hit.from_behind ? kButtBack : kButtFront;
+            if (g_sets[death.set][0].empty()) death.set = kShot0;
             break;
         case Kind::Pierced:
             death.set = death.airborne ? kKnifeAny : kKnifeGround;
@@ -321,7 +331,7 @@ void step(Death& death) {
         if (death.set == kKnifeAny) death.set = -1;
     };
     switch (death.kind) {
-        case Kind::Shot: case Kind::Knife: case Kind::Pierced: case Kind::Blasted:
+        case Kind::Shot: case Kind::Knife: case Kind::Pierced: case Kind::Blasted: case Kind::Clubbed:
             if (death.airborne && fly(death)) death.airborne = false;
             if (death.frame < last) death.frame += turn ? 1 : 0;
             else ended();
@@ -530,7 +540,12 @@ void damage(std::uint32_t) {
     if (target == kPlayer || msa::read16(g_cpu.R[13] + 4u) == 0u) return;
     const int number = msa::actor_number(target);
     if (number < 0) return;
-    if (number < 256) g_hits[number] = {record, msa::read16(record + kRecordClass), msa::read16(kSteps)};
+    if (number < 256) {
+        const bool butt = g_with_the_butt && (attacker == kPlayer || attacker == msa::second_soldier()) && record >= kKnifeFirst && record <= kKnifeLast;
+        const int side = s16(msa::read32(attacker + kBody) + kBodyX + 2u) - s16(msa::read32(target + kBody) + kBodyX + 2u);
+        const bool looks_right = (msa::read8(target + kFlip) & kLooksRight) != 0u;
+        g_hits[number] = {record, msa::read16(record + kRecordClass), msa::read16(kSteps), butt, butt && (side >= 0) != looks_right};
+    }
     if (!g_log) return;
     const std::uint32_t attacker_state = msa::actor_number(attacker) >= 0 || attacker == kPlayer ? msa::read32(attacker + kState) : 0u;
     std::fprintf(stderr, "[death] %u step %u hit target %08X type %02X state %08X pal %03X life %d by %08X type %02X state %08X record %08X class %u kind %u flags %02X damage %u r3 %08X stack %u\n",
@@ -588,7 +603,7 @@ bool load() {
         }
     }
     for (int index = 0; index < kSetCount; ++index) {
-        if (g_sets[index][0].empty()) {
+        if (g_sets[index][0].empty() && index != kButtFront && index != kButtBack) {
             std::fprintf(stderr, "[msa] soldier_deaths: no set %s in soldier_deaths.bin, left off\n", kSetNames[index]);
             return false;
         }
@@ -638,6 +653,8 @@ void install() {
     g_loaded = load();
     if (g_loaded) std::fprintf(stderr, "[msa] soldier_deaths: %d sets\n", kSetCount);
     msa::before(kDamage, damage);
+    msa::before(kFirstBlow, [](std::uint32_t) { g_with_the_butt = false; });
+    msa::before(kSecondBlow, [](std::uint32_t) { g_with_the_butt = msa::read8(msa::read32(g_cpu.R[0] + kActorData)) == 1u; });  // Tyra.
     if (!g_loaded) return;
     msa::replace("soldier_deaths_draw", kDrawFrame, drawing);
     msa::replace("soldier_deaths_voice", kStartSong, song_asked, true);  // Ahead of game_sounds.cpp's.
@@ -674,7 +691,7 @@ bool msa::death_drawn_by_sheet(std::uint32_t actor) {
 bool msa::new_deaths() { return g_on; }
 
 void msa::splash_blood(std::uint32_t actor, DeathKind kind, int nearer, int lower) {
-    if (!g_on || !g_loaded || static_cast<int>(g_deaths.size()) >= kMostDeaths) return;
+    if (kind == DeathKind::Clubbed || !g_on || !g_loaded || static_cast<int>(g_deaths.size()) >= kMostDeaths) return;
     const std::uint32_t body = msa::read32(actor + kBody);
     Death death;
     death.kind = Kind::Vanish;  // Which is only its blood.

@@ -38,7 +38,7 @@ void dies(std::uint32_t) {
     if (!g_on || !g_loaded || !msa::new_deaths() || msa::actor_number(actor) < 0) return;
     const msa::DeathKind kind = msa::death_kind(actor);
     if (g_log) std::fprintf(stderr, "[bats] step %u actor %08X dies, kind %d\n", msa::read16(kSteps), actor, static_cast<int>(kind));
-    if (kind == msa::DeathKind::Shot || kind == msa::DeathKind::Burn) return;
+    if (kind == msa::DeathKind::Shot || kind == msa::DeathKind::Clubbed || kind == msa::DeathKind::Burn) return;
     msa::SheetDeath death{"burst", nullptr, false, false};
     death.floats = true;
     msa::sheet_death(g_sheet, actor, death);

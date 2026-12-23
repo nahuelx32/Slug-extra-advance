@@ -957,7 +957,7 @@ Row g_rows[] = {
     {"Allen Jr.", "features.allen_art", Kind::OnOff, When::Now, 0, 1, 1, "Allen, in Mission 5, with all his frames and the arcade's colors."},
     {"Maggots", "features.maggot_art", Kind::OnOff, When::Now, 0, 1, 1, "The maggots of Mission 3 with the arcade's frames, on slopes too."},
     {"Recruits", "features.recruit_art", Kind::OnOff, When::Now, 0, 1, 1, "The young prisoners of Mission 1 with more frames to walk and run."},
-    {"Tyra", "features.tyra_art", Kind::OnOff, When::Now, 0, 1, 1, "Tyra with all the arcade's frames. So far on foot, with the pistol."},
+    {"Tyra", "features.tyra_art", Kind::OnOff, When::Now, 0, 1, 1, "Tyra with all the arcade's frames. With any weapon, and what she does by herself."},
     {"Soldiers", "features.soldier_art", Kind::OnOff, When::Now, 0, 1, 1, "The common soldier with the arcade's animations: how he moves, his knife, what he throws and how it blows up."},
     {"Divers", "features.diver_art", Kind::OnOff, When::Now, 0, 1, 1, "The diver who throws a rocket, his fall and the rocket, with the arcade's animations."},
     {"Floaters", "features.floater_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldier with a bazooka on a tube in the water, with the arcade's animations."},

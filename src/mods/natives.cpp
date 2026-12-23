@@ -86,6 +86,7 @@ void dies(std::uint32_t) {
     switch (kind) {
         // Falling back has no blood of its own in the sheet, so it gets the soldiers'.
         case msa::DeathKind::Shot: death = fall, bleeds = true; break;
+        case msa::DeathKind::Clubbed: death = fall; break;  // With no blood.
         case msa::DeathKind::Knife:
             bleeds = one;
             death = one ? fall : msa::SheetDeath{"burst", nullptr, false, false};

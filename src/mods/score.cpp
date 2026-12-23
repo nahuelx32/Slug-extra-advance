@@ -82,11 +82,13 @@ enum : std::uint32_t { kIconTank = 1u, kIconRedTank = 2u, kIconBlackTank = 3u, k
 constexpr int kMostIcons = 14;
 
 // The tally's phases.
-enum : std::uint32_t { kIdle = 0u, kDimming = 1u, kCounting = 2u, kBonus = 3u, kDone = 5u };
+enum : std::uint32_t { kIdle = 0u, kDimming = 1u, kCounting = 2u, kBonus = 3u, kCheer = 4u, kDone = 5u };
 // Its times, in steps of 30 a second, measured in the player's video of the arcade: a prisoner every 0.52 seconds, each with its sound. Half a second after
 // the last one the "x10000" goes, and the vehicle's jingle plays. 2.4 seconds later its bonus comes, with GREAT! and its voice, and 3.1 seconds after that
 // the prisoners' bonus, with GREAT! and its sound. It holds for 2 seconds more. Fire held counts faster.
 constexpr std::uint32_t kDimSteps = 12u, kStepsEach = 16u, kStepsEachFast = 2u, kAfterCount = 15u, kJingleToBonus = 72u, kBonusToBonus = 93u, kHoldSteps = 60u;
+// Then the window goes and the light comes back, and the soldiers cheer a second later until the fade out, as in the player's clip of 2026-12-23.
+constexpr std::uint32_t kCheerAt = 30u, kCheerSteps = kCheerAt + 72u;
 constexpr std::uint32_t kGreatBlink = 10u;
 constexpr const char* kPrisonerSound = "prisoner counted";
 constexpr const char* kVehicleSound = "vehicle counted";
@@ -501,10 +503,14 @@ void end_letters(std::uint32_t) {
         }
         msa::write32(kTallyGiven, given);
         if (steps >= last + kHoldSteps) {
-            phase = kDone;
-            for (int who = 0; who < 2; ++who) forget_prisoners(who);
-            write16(timer, 1u);  // It runs out on this step, as it would have.
+            phase = kCheer;
+            steps = 0u;
+            dim(0, kDimSteps);
         }
+    } else if (phase == kCheer && steps >= kCheerSteps) {
+        phase = kDone;
+        for (int who = 0; who < 2; ++who) forget_prisoners(who);
+        write16(timer, 1u);  // It runs out on this step, as it would have.
     }
     msa::write32(kTally, phase);
     msa::write32(kTally + 4u, steps);
@@ -975,7 +981,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         }
     }
     const std::uint32_t phase = msa::read32(kTally);
-    if (phase >= kCounting && phase < kDone) {
+    if (phase >= kCounting && phase < kCheer) {
         text("tall", "RECAPTURED PRISONER", kWidth / 2 - 76, kTitleY);
         if (second_in_tally()) {
             draw_window(0, 28, 130);
@@ -1057,6 +1063,8 @@ void msa::score_points(int who, std::uint32_t points) {
 void msa::show_number(std::uint32_t number, bool times, int x, int y) {
     if (g_on) show_points(number, x, y, times);
 }
+
+bool msa::soldiers_cheer() { return g_on && msa::read32(kTally) == kCheer && msa::read32(kTally + 4u) >= kCheerAt; }
 
 bool msa::run_result(int who, RunResult* result) {
     if (!g_on || who < 0 || who > 1) return false;

@@ -124,6 +124,7 @@ void start_death(std::uint32_t actor, msa::DeathKind kind) {
     msa::SheetDeath death{"burst", nullptr, false, false, false, msa::Scream::Blast};
     switch (kind) {
         case msa::DeathKind::Shot: case msa::DeathKind::Knife: death = one && !in_the_air ? msa::SheetDeath{"shot"} : back; break;
+        case msa::DeathKind::Clubbed: death = back; break;  // With no blood.
         case msa::DeathKind::Thrown: death = back, death.thrown = true, death.scream = msa::Scream::Any; break;
         // It runs about and falls, or burns where it stands down to ashes.
         case msa::DeathKind::Burn: death = one ? msa::SheetDeath{"burnrun", "burnfall", true, true, false, msa::Scream::Fire} : msa::SheetDeath{"blaze", "char", false, false, false, msa::Scream::Fire}; break;
@@ -142,7 +143,7 @@ void dies(std::uint32_t) {
     const std::uint32_t data = msa::read32(actor + kData);
     const bool killed = (msa::read8(actor + kDead) & kIsDead) != 0u, ours = msa::read16(data + kDataMark) == kMark;
     const msa::DeathKind kind = killed ? msa::death_kind(actor) : msa::DeathKind::Shot;
-    const bool at_once = g_more && killed && kind != msa::DeathKind::Shot && kind != msa::DeathKind::Knife;
+    const bool at_once = g_more && killed && kind != msa::DeathKind::Shot && kind != msa::DeathKind::Knife && kind != msa::DeathKind::Clubbed;
     if (!ours && !at_once) {
         if (g_log) std::fprintf(stderr, "[japanese] step %u actor %08X lights its fuse, kind %d\n", msa::read16(kSteps), actor, static_cast<int>(kind));
         return;

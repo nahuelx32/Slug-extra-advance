@@ -1,6 +1,6 @@
 """Enemy soldiers' deaths and blood, from the player's sheets, for src/mods/soldier_deaths.cpp: build/soldier_deaths.bin.
 
-The sheets are art/sprites/muertes soldado/*.png, by what their names say, and art/sprites/sangre.png. Each is rows of frames on an empty background,
+The sheets are art/sprites/muertes soldado/*.png, by what their names say, art/sprites/soldados/culatazo.png and art/sprites/sangre.png. Each is rows of frames on an empty background,
 a soldier facing left, in the green soldier's colors (palette 006, as palettes.txt has it). A row's frames are cut at the empty columns between
 them: pieces at most 3 apart are one frame, and pieces 6 wide or less go with the nearer frame, as loose pixels do. Each frame then goes where it looks
 most like the one before it, and the first one sits on the soldier's place: its middle on the soldier's x, its bottom on the row's line of feet.
@@ -46,6 +46,9 @@ SETS = [
     ("thrown", "al chocarlo con cualquier vehiculo", [0], "feet"),
     ("burnrun", "solo flameshot", [0], "feet", 8),
     ("burnend", "solo flameshot", [1], "feet"),
+    # A blow with the butt of Tyra's gun, from the front and from behind, where his helmet flies off. No blood.
+    ("buttfrnt", "../soldados/culatazo", [0], "feet"),
+    ("buttback", "../soldados/culatazo", [1], "feet"),
     ("bloodsht", None, [0], "middle"),
     ("bloodkn1", None, [1], "middle"),
     ("bloodkn2", None, [2], "middle"),
@@ -61,9 +64,11 @@ REACH = 10         # How far a frame may move from the last one, looking for the
 
 
 def find_sheet(start):
-    for name in sorted(os.listdir(DEATHS)):
+    folder = os.path.normpath(os.path.join(DEATHS, os.path.dirname(start)))
+    start = os.path.basename(start)
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         if name.lower().startswith(start.lower()) and name.lower().endswith(".png"):
-            return os.path.join(DEATHS, name)
+            return os.path.join(folder, name)
     return None
 
 

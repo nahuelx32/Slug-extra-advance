@@ -508,6 +508,28 @@ def text_cel(text, scale):
 PLAYER_SHEETS = {"shot": "muerte por proyectiles.png", "sky": "animacion de reaparicion.png"}
 TYRA_SHEETS = {"shot": "tyra muerte.png", "sky": "tyra animacion de reaparicion.png"}
 WALTER, TYRA = 0x000, 0x003
+# Tyra's other deaths, the block DEATHS of her full sheet, looking to the right, for src/mods/arcade.cpp. Each row by the columns between its frames, which are
+# fixed places: the sheet painted again over the same frames goes in by itself. Rows: top, bottom, the columns, how each frame is placed, and the row of the
+# sheet that is the floor, or one for each frame. Placed by where the soldier stood falls in the sheet for each frame, as measured in the player's clip of the
+# arcade of 2026-12-23, or what is not in the clip "feet", by the likeness of the lowest rows to the frame before, or "likeness", by all of it.
+TYRA_FULL = "aliados/tyra full.png"
+TYRA_DEATHS = {
+    "knife_t": [(2644, 2687, [942, 974, 1009, 1046, 1078, 1108, 1140, 1174, 1208, 1245, 1284, 1323, 1362, 1405, 1448, 1492, 1536, 1580, 1626, 1671, 1722, 1764],
+                 [955, 989, 1024, 1061, 1093, 1124, 1158, 1193, 1229, 1268, 1308, 1349, 1390, 1432, 1475, 1519, 1563, 1608, 1653, 1698, 1753], 2685)],
+    "tumble_t": [(2688, 2736, [942, 974, 1008, 1045, 1089, 1134, 1179, 1224, 1263, 1302, 1337, 1371, 1401, 1428, 1457, 1494, 1531, 1569, 1615], "likeness")],
+    "sword_t": [(2796, 2849, [942, 982, 1022, 1062, 1100, 1139, 1177, 1215, 1251, 1288, 1325, 1364, 1404, 1443, 1482, 1524, 1567, 1610, 1654, 1700, 1745], "feet", 2841)],
+    "burn_t": [(2849, 2915, [942, 988, 1038, 1092, 1143, 1197, 1249, 1302, 1354], [968, 1020, 1073, 1127, 1180, 1234, 1287, 1339], 2912)],
+    "blaze_t": [(2916, 2982, [942, 995, 1048, 1101, 1153], [981, 1033, 1086, 1138], 2980)],
+    # On the ground, and last the charred body by itself, which is in a row of its own.
+    "char_t": [(2983, 3043, [942, 995, 1047, 1100, 1155, 1212, 1271, 1328, 1386, 1446, 1506, 1567, 1627, 1682, 1734, 1787, 1841],
+                [971, 1022, 1074, 1128, 1184, 1242, 1298, 1356, 1416, 1471, 1529, 1589, 1647, 1698, 1752, 1805], 3041),
+               (3044, 3062, [942, 990], [954], 3058)],
+    # The fifth is Metal Slug 5's, and not in the clip.
+    "shock_t": [(3062, 3112, [942, 987, 1033, 1079, 1125, 1173], [978, 1022, 1071, 1116, 1162], 3107), (3062, 3107, [1173, 1205], [1202], 3107)],
+    "smoke_t": [(3062, 3112, [1205, 1241, 1281, 1321, 1361, 1401, 1441, 1481, 1519, 1557, 1592], [1242, 1282, 1321, 1361, 1401, 1441, 1481, 1520, 1558, 1596],
+                 [3104, 3105, 3106, 3107, 3109, 3110, 3111, 3112, 3113, 3115])],
+}
+FEET_ROWS = 14
 # From the player's picture of the arcade's continue, where it has the game behind: white to blue, with the black that touches them. The title keeps the place it has there, from the middle of that screen, 304 by 224.
 CONTINUE_PICTURE = "hud continue.png"
 PICTURE_MIDDLE = (152, 112)
@@ -547,6 +569,46 @@ def cut_player_sheet(path, recolor=None):
                     codes[y - y0, x - x0] = color_code(recolor[color] if recolor else color)
         cels.append((-(x1 - x0) // 2, y0 - feet, x1 - x0, y1 - y0, codes))
     return cels
+
+
+def tyra_deaths(path):
+    """TYRA_DEATHS' sets, each frame around the soldier's place with the feet of its row at 0."""
+    image = np.array(Image.open(path).convert("RGBA"))
+    sets = {}
+    for name, rows in TYRA_DEATHS.items():
+        cels = []
+        for top, bottom, columns, placing, *line in rows:
+            back = image[top, columns[0], :3].astype(int)
+            block = image[top:bottom, columns[0]:columns[-1]]
+            art = (block[:, :, 3] >= 128) & (np.abs(block[:, :, :3].astype(int) - back).sum(axis=2) > 0)
+            if not art.any():
+                continue
+            feet = line[0] if line else top + int(np.nonzero(art.any(axis=1))[0][-1]) + 1
+            colors = block[:, :, :3].astype(np.uint16) >> 3
+            codes = np.where(art, 0x8000 | colors[:, :, 0] | colors[:, :, 1] << 5 | colors[:, :, 2] << 10, 0).astype(np.uint16)
+            for number, (x0, x1) in enumerate(zip(columns, columns[1:])):
+                cell = codes[:, x0 - columns[0]:x1 - columns[0]]
+                ys, xs = np.nonzero(cell)
+                if not len(ys):
+                    continue
+                cell = cell[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+                height, width = cell.shape
+                left = -width // 2
+                if isinstance(placing, list):
+                    left = x0 + int(xs.min()) - placing[number]
+                elif placing == "feet" and not cels:
+                    under = np.nonzero(cell[-FEET_ROWS:])[1]
+                    left = -int(under.min() + under.max() + 1) // 2
+                elif cels:
+                    before = cels[-1]
+                    # On the same rows, from the feet up: the lowest ones only, or all.
+                    rows_used = FEET_ROWS if placing == "feet" else max(height, before[3])
+                    a, b = (np.pad(c, ((max(rows_used - c.shape[0], 0), 0), (0, 0)))[-rows_used:] for c in (before[4], cell))
+                    left = before[0] + best_offset(a, b, 24, 0)[0]
+                floor = feet[number] if isinstance(feet, list) else feet
+                cels.append((left, top + int(ys.min()) - floor, width, height, cell))
+        sets[name] = cels
+    return sets
 
 
 def walter_to_tyra(path):
@@ -606,6 +668,9 @@ def write_arcade_art():
             sets[name + "_t"] = cut_player_sheet(own)
         elif os.path.exists(path):
             sets[name + "_t"] = cut_player_sheet(path, walter_to_tyra(path))
+    path = os.path.join(ART, TYRA_FULL)
+    if os.path.exists(path):
+        sets.update(tyra_deaths(path))
     with open(ARCADE_TARGET, "wb") as f:
         f.write(b"MSAA" + struct.pack("<I", len(sets)))
         for name, cels in sets.items():

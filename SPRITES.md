@@ -151,12 +151,12 @@ Tyra, from `aliados/tyra full.png`, in batches (`tools/tyra.py`, `src/mods/tyra.
 | Batch | What | State |
 |---|---|---|
 | 1 | Her legs, and the pistol, the grenades, the knife and the reloading, on foot, in the air and crouched: sheet rows 77 to 2226 | Done, 2026-12-23 |
-| 2 | The two-handed weapons, to the front, up, down, turning and crouched: rows 2822 to 5531 | Left |
-| 3 | What she does by herself after a while, waving, the way out of a level and the parachute: rows 108, 234, 557, 2490, 2531 and the right side's | Left |
-| 4 | Getting on and off the slugs, and her deaths, most of which `arcade.cpp` draws already | Left |
+| 2 | The two-handed weapons, to the front, up, down, turning and crouched: rows 2822 to 5531 | Done, 2026-12-23 |
+| 3 | What she does by herself after a while and the end of a mission: rows 108, 234, 2490, 2531, 2853 and 2896. The parachute has the jump's pictures, in both games. Not used: leaning out and kneeling, rows 557, 610, 3049 and 3102, and the cheer with no weapon, 6199, as no clip says when they go. Fio's picnic of the arcade is in neither sheet | Done, 2026-12-23 |
+| 4 | Getting on and off the slugs: row 6116, and 28 and 88 of the right side; those with a helmet, 147 and 207, are not used. Her deaths are in `arcade.cpp` and `TYRA_DEATHS` of `tools/sprite_art.py` | Done, 2026-12-23 |
 | 5 | What the game has no place for yet: fat, under water, the Slug Mariner, the mummy | With the content to be brought back, below |
 
-Walter's, `aliados/walter full.png`, goes the same way after hers. The player's clip of Fio in the arcade, of 2026-12-23, has where the pictures go and how long each lasts: see `MEASURED` in `tools/tyra.py`. What it does not say, the pictures between the GBA's go by likeness, which was up to 3 pixels off.
+Walter's, `aliados/walter full.png`, goes the same way after hers, and has its clips of Marco since 2026-12-23: `unknown_2026.12.23-13.44.mp4` on foot, with the ten deaths, and `13.48.mp4` with the slugs. Both soldiers' animations have the same numbers. The player's clip of Fio in the arcade, of 2026-12-23, has where the pictures go and how long each lasts: see `MEASURED` in `tools/tyra.py`. What it does not say, the pictures between the GBA's go by likeness, which was up to 3 pixels off.
 
 To be brought back, on the player's word of 2026-12-23, which takes the place of that of 2026-12-16: what the game has and never uses. The level under water,
 Mission 3 part 6 and Mission 4 part 5, with the floating mine with an eye (CD) and the squid (CC), the yellow submarine (07), which no level asks for, and the

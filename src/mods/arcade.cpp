@@ -2,6 +2,7 @@
 // a continue counts down over the stopped game. The game's own Mission Failed comes when the player lets it run out. A vehicle keeps its own life, as it has in the game,
 // and signs show on a free one and on one with no life. The HUD says 1UP=n in place of LIFE. The pictures are in arcade_art.bin, next to the exe, which tools/sprite_art.py makes from art/sprites. See CLAUDE.md, "Arcade rules".
 #include "mods.h"
+#include "player_deaths.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -108,6 +109,7 @@ constexpr int kOutHigher = 8;  // The sign with no life is as tall, with its let
 constexpr int kPlayerHeight = 38;
 // The level manager, while the mission's end plays, with its big letters (0x08009404 on). No signs then.
 constexpr std::uint32_t kLevelManager = 0x02000100u, kManagerPlays = 0x08009319u;
+constexpr std::uint32_t kPartLeaves[] = {0x0800915Du, 0x08009185u};  // On to another part, and its 16 steps of going dark, with this one's actors still running.
 constexpr std::uint32_t kMissionOverStates[] = {0x08009461u, 0x08009499u, 0x08009501u, 0x08009545u};
 constexpr int kStepsForASignFrame = 2;
 constexpr int kStepsOfP1 = 75;
@@ -127,9 +129,25 @@ constexpr std::uint32_t kDrawFrame = 0x080026DCu, kAfterActorDrawn = 0x0801191Fu
 constexpr std::uint32_t kActorPriority = 0x2Fu;
 constexpr std::uint32_t kSpriteList = 0x03000D90u, kSpriteListSize = 12u, kSpriteListDepth = 8u, kSpriteCount = 0x03000C80u;
 
-// The fall when shot on the ground: a frame of the sheet for this many steps, staying on the last one until the game's own time of it ends (48 steps, 0x08016D55). A knife and a death in the air have the game's own.
+// Tyra's other deaths, from the block DEATHS of the player's sheet (TYRA_DEATHS in tools/sprite_art.py), which says what each is for (2026-12-23): the first for a
+// knife on the ground, the second for any hit in the air and as another common one, the sword's for the Japanese soldiers', fire for what explodes or burns,
+// on her way and once she is on the floor, and the electric one for the bosses of Mission 3 and the end. How each goes is the arcade's, in player_deaths.h, and
+// so is how long: coming back waits for it.
+enum class Cause { Common, Knife, Sword, Fire, Shock };
+constexpr std::uint32_t kSwordHits = 0x083CBD60u;  // Read from the ROM, by the code that uses each: 0x0863E61C + 0xC, the Japanese soldiers'.
+// Mission 3's beam, and the final boss's rays, those that bounce and sweep (0x0806FC66, 0x0806FFAA) and the wide one (0x0806F2C6).
+constexpr std::uint32_t kShockHits[] = {0x083CB8E4u, 0x083CB9C4u, 0x083CBA10u};
+// The classes of what explodes or burns, but for those that are something running into her: the first tank's dash and landing, the motorbike, the bridge's plane,
+// and dicokka.cpp's.
+constexpr std::uint32_t kFireClasses[] = {5u, 7u, 9u, 12u, 13u};
+constexpr std::uint32_t kRamHits[] = {0x083CB7E8u, 0x083CB854u, 0x080A05ACu, 0x080A05C4u, 0x080A0CD4u, 0x087D8070u};
+// Of a flight that lasts longer than the arcade's, in the air: the fire's last steps go round, and the rest stay on their last picture.
+constexpr int kFireRound = 16;
+constexpr int kRowsOfAFall = 46;  // How tall what flies is, to keep it in the view.
+constexpr int kMostHeldSteps = 300;
+// Walter's fall when shot on the ground, until there is a clip of it: a frame of his sheet for this many steps, staying on the last one until the game's own time of it
+// ends (48 steps, 0x08016D55), and how far back he goes on arriving at each, by eye. A knife and a death in the air have the game's own.
 constexpr int kStepsForADeathFrame = 2;
-// How far back the player goes on arriving at each frame of the sheet, by eye. The game's own death stays in place.
 constexpr int kDeathSlide[] = {0, 0, 1, 3, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 2, 1, 0, 0, 0};
 constexpr int kFeetCanClimb = 4, kFeetCanDrop = 6;
 // The drop from the sky: a frame of the sheet each step, then stays on the last, crouched, until this many have passed.
@@ -165,6 +183,9 @@ constexpr int kKeyWorld = 256;  // In front of the world's sprites, behind the H
 // The player's animations: by character, Walter and then Tyra, and looking right and then left.
 struct PlayerArt {
     Cels shot[2], sky[2];
+    // The other deaths, which only Tyra has: all of them, or none.
+    Cels knife[2], tumble[2], sword[2], burn[2], blaze[2], charred[2], shock[2], smoke[2];
+    bool more = false;
 };
 
 Cels g_in, g_out, g_p1, g_p2, g_digits, g_title, g_press;
@@ -190,8 +211,13 @@ bool g_on = false;
 // The fall of each soldier when shot on the ground, from the sheets. A knife, or a death in the air, has the game's own frames.
 struct Fall {
     bool on = false, by_knife = false, in_air = false;
+    Cause cause = Cause::Common;
+    bool tumbles = false;  // The second of her common deaths.
+    bool landed = false, over = false;
+    int step = 0, look = 0, held = 0;
     std::size_t frame = 0u;
-    int steps = 0, x = 0, y = 0, look = 0;
+    int steps = 0, x = 0, y = 0;  // Walter's.
+    int highest = 0, room = 0;  // How high it goes in the arcade, and what there is here up to the top of the view.
 };
 Fall g_falls[2];
 // The drop from the sky of each soldier, and how long they blink after it.
@@ -307,8 +333,15 @@ void damage_coming(std::uint32_t) {
     }
     write16(target + kActorLife, 1u);
     const std::uint32_t attack_class = msa::read16(g_cpu.R[2] + kAttackClass);
-    g_falls[target == kPlayer ? 0 : 1].by_knife = attack_class == kClassKnife;
-    std::fprintf(stderr, "[msa] arcade: %s hit by class %u\n", target == kPlayer ? "the first one" : "the second one", attack_class);
+    Fall& fall = g_falls[target == kPlayer ? 0 : 1];
+    fall = Fall{};
+    fall.by_knife = attack_class == kClassKnife;
+    const auto among = [](const auto& list, std::uint32_t value) { return std::find(std::begin(list), std::end(list), value) != std::end(list); };
+    if (g_cpu.R[2] == kSwordHits) fall.cause = Cause::Sword;
+    else if (fall.by_knife) fall.cause = Cause::Knife;
+    else if (among(kShockHits, g_cpu.R[2])) fall.cause = Cause::Shock;
+    else if (among(kFireClasses, attack_class) && !among(kRamHits, g_cpu.R[2])) fall.cause = Cause::Fire;
+    std::fprintf(stderr, "[msa] arcade: %s hit by class %u, record %08X, cause %d\n", target == kPlayer ? "the first one" : "the second one", attack_class, g_cpu.R[2], static_cast<int>(fall.cause));
 }
 
 // 0x08008C48(x): how low the player can go at x, from pairs of an x and a y.
@@ -738,7 +771,7 @@ bool revive(ArmCpuState* cpu) {
     int x = 0, y = 0;
     const std::uint32_t data = player_data();
     const std::uint32_t flags = msa::read16(kLevelFlags);
-    g_falls[0].by_knife = g_falls[0].in_air = false;
+    g_falls[0] = Fall{};
     const bool on_foot = (flags & 0x48u) == 0u;
     msa::gun_step(kKeptFirstGun);
     const std::uint32_t left = msa::read32(kKeptFirstGun);
@@ -801,6 +834,23 @@ void open_continue() {
     std::fprintf(stderr, "[msa] arcade: continue? %d left\n", g_continues_left);
 }
 
+// A death that ends as the part goes dark for another one, as after Go to in the test menu, or with the other player on its way out: nothing to come back to
+// here, and no time for a continue, so it comes in with the next part, at the cost of a life if there is one. It used to drop from the sky in the old part,
+// and since the new one took it in the middle of that, it went on being drawn with the drop's first pictures, stretched (the player's bug mark of 2026-12-23).
+bool comes_with_the_next_part(ArmCpuState* cpu) {
+    if (g_spare > 0) --g_spare;
+    const std::uint32_t data = player_data();
+    write16(kPlayer + kActorLife, msa::read16(data + 0x0Eu));
+    write8(data + kDataEnded, 0u);
+    g_falls[0] = Fall{};
+    g_comes_on_gun = false;
+    write8(kPlayer + kActorFlags, (msa::read8(kPlayer + kActorFlags) & ~kFlagDead) | kFlagSafe);
+    msa::write32(kPlayer + kActorState, kDoesNothing);
+    std::fprintf(stderr, "[msa] arcade: dead as the part ends, in with the next one; %d left\n", g_spare);
+    msa::guest_return(cpu);
+    return true;
+}
+
 // The moment the game would end the mission.
 bool death_over(ArmCpuState* cpu) {
     if (g_game_over) return false;
@@ -814,6 +864,8 @@ bool death_over(ArmCpuState* cpu) {
         msa::guest_return(cpu);
         return true;
     }
+    const std::uint32_t manager = msa::read32(kLevelManager + kActorState);
+    if ((manager == kPartLeaves[0] || manager == kPartLeaves[1]) && (g_spare > 0 || !msa::second_plays())) return comes_with_the_next_part(cpu);
     if (g_spare > 0) {
         --g_spare;
         return revive(cpu);
@@ -834,8 +886,20 @@ bool death_over(ArmCpuState* cpu) {
     return false;
 }
 
+// Whether a soldier's death is still being shown past the game's time for it, which then waits on its last step.
+bool still_dying(int who, std::uint32_t soldier) {
+    Fall& fall = g_falls[who];
+    if (!g_on || !fall.on || fall.over || msa::read32(msa::read32(soldier + kActorData) + kDataTimer) != 1u) return false;
+    const std::uint32_t manager = msa::read32(kLevelManager + kActorState);
+    return manager != kPartLeaves[0] && manager != kPartLeaves[1] && ++fall.held < kMostHeldSteps;
+}
+
 bool dying_on_ground(std::uint32_t, ArmCpuState* cpu) {
     if (cpu->R[0] != kPlayer) {
+        if (!g_entering[1] && cpu->R[0] == msa::second_soldier() && still_dying(1, cpu->R[0])) {
+            msa::guest_return(cpu);
+            return true;
+        }
         // The second one's drop from the sky. Its death is as the game has it: two_players.cpp looks at its end.
         if (!g_entering[1] || cpu->R[0] != msa::second_soldier()) return false;
         if (++g_enter_steps[1] >= kStepsOfTheDrop) return stand_up(cpu, cpu->R[0]);
@@ -848,6 +912,10 @@ bool dying_on_ground(std::uint32_t, ArmCpuState* cpu) {
         return true;
     }
     if (g_revive_now) return death_over(cpu);
+    if (still_dying(0, kPlayer)) {
+        msa::guest_return(cpu);
+        return true;
+    }
     if (!g_on || msa::read32(msa::read32(cpu->R[0] + kActorData) + kDataTimer) != 1u) return false;
     return death_over(cpu);
 }
@@ -950,7 +1018,17 @@ void level_loading(std::uint32_t) {
 void first_out_step(std::uint32_t) {
     msa::gun_step(kKeptFirstGun);
     msa::gun_step(kKeptFirstLanding);
-    if (!first_out()) return;
+    if (!first_out()) {
+        // A new part took it before its death was over: the life that cost, and its life bar, which the game does not give back.
+        const std::uint32_t starts = msa::read32(kPlayer + kActorState);
+        if (g_on && (starts == kPlayerStarts || starts == kPlayerWaits) && msa::read16(kPlayer + kActorLife) == 0u) {
+            write16(kPlayer + kActorLife, msa::read16(player_data() + 0x0Eu));
+            g_falls[0] = Fall{};
+            if (g_spare > 0) --g_spare;
+            std::fprintf(stderr, "[msa] arcade: the next part took it as it died; %d left\n", g_spare);
+        }
+        return;
+    }
     if (msa::read32(kKeptFirstWaits) != 0u) {
         const std::uint32_t now = msa::read32(kPlayer + kActorState);
         // A part's way in: it comes in with it, as at any start.
@@ -1054,15 +1132,22 @@ bool soldier_falling(int who, std::uint32_t soldier) {
     if (!g_on || (msa::read8(soldier + kActorFlags) & kFlagDead) == 0u) return false;
     const std::uint32_t state = msa::read32(soldier + kActorState);
     if (state == kDyingInAirState) g_falls[who].in_air = true;
+    if (art_of(soldier).more) return state == kDyingOnGroundState || state == kDyingInAirState;
     return state == kDyingOnGroundState && !g_falls[who].by_knife && !g_falls[who].in_air && !art_of(soldier).shot[0].empty();
+}
+
+// Whether a soldier is dropping from the sky. Only in the state for it: a change of part, or a state loaded, takes it out of that in the middle.
+bool entering(int who, std::uint32_t soldier) {
+    if (g_entering[who] && msa::read32(soldier + kActorState) != kDyingOnGroundState) g_entering[who] = false;
+    return g_entering[who];
 }
 
 // The game's own frames of a soldier give way to the sheet's, and a first one that is out, on its way in to a new part, is not seen.
 bool drawing(std::uint32_t, ArmCpuState* cpu) {
     if (cpu->R[14] != kAfterActorDrawn && cpu->R[14] != kAfterActorDrawnFromSet) return false;
     if (cpu->R[8] == kPlayer) {
-        if (!g_entering[0] && !soldier_falling(0, kPlayer) && !first_out()) return false;
-    } else if (cpu->R[8] != msa::second_soldier() || (!g_entering[1] && !soldier_falling(1, cpu->R[8]))) {
+        if (!entering(0, kPlayer) && !soldier_falling(0, kPlayer) && !first_out()) return false;
+    } else if (cpu->R[8] != msa::second_soldier() || (!entering(1, cpu->R[8]) && !soldier_falling(1, cpu->R[8]))) {
         return false;
     }
     cpu->R[0] = 0u;  // No tiles of a frame to load.
@@ -1097,17 +1182,7 @@ void add_soldier_cel(std::uint32_t soldier, const Cel& cel, int x, int y) {
     g_built[g_built_count++] = {&cel, x + cel.left, y + cel.top, (msa::read8(soldier + kActorPriority) & 3) * 256 + std::min(in_front, 127), soldier};
 }
 
-void add_fall(Fall& fall, std::uint32_t soldier, int camera_x, int camera_y) {
-    const std::uint32_t body = msa::read32(soldier + kActorBody);
-    if (body < 0x02000000u || body >= 0x02040000u) return;
-    const int x = s16(body + kBodyX), y = s16(body + kBodyY);
-    if (!fall.on) {
-        fall.on = true;
-        fall.frame = 0u;
-        fall.steps = 0;
-        fall.x = fall.y = 0;
-        fall.look = msa::read8(soldier + kActorFlip) & 1u;
-    }
+void add_walters_fall(Fall& fall, std::uint32_t soldier, int x, int y, int camera_x, int camera_y) {
     const Cels& cels = art_of(soldier).shot[fall.look];
     if (++fall.steps >= kStepsForADeathFrame && fall.frame + 1u < cels.size()) {
         fall.steps = 0;
@@ -1115,6 +1190,92 @@ void add_fall(Fall& fall, std::uint32_t soldier, int camera_x, int camera_y) {
         if (fall.frame < std::size(kDeathSlide)) slide_back(fall, kDeathSlide[fall.frame], x, y);
     }
     add_soldier_cel(soldier, cels[fall.frame], x + fall.x - camera_x, 160 - (y + fall.y - camera_y));
+}
+
+struct Way {
+    const msa::deaths::Step* steps;
+    int count, lands;
+};
+
+Way way_of(const Fall& fall, const PlayerArt& art) {
+    using namespace msa::deaths;
+    const auto way = [](const auto& steps, int lands) { return Way{steps, static_cast<int>(std::size(steps)), lands}; };
+    if (fall.cause == Cause::Fire) return way(kFireWay, kFireLands);
+    if (fall.cause == Cause::Shock) return way(kShockWay, kShockLands);
+    if (fall.in_air) return way(kTumbleWay, kTumbleLands);
+    if (fall.cause == Cause::Sword) return way(kSwordWay, kSwordLands);
+    if (fall.cause == Cause::Knife) return way(kKnifeWay, kKnifeLands);
+    if (fall.tumbles || art.shot[0].empty()) return way(kTumbleWay, kTumbleLands);
+    return way(kShotWay, kShotLands);
+}
+
+const Cels& cels_of(const PlayerArt& art, msa::deaths::Set set, int look) {
+    using msa::deaths::Set;
+    switch (set) {
+    case Set::Tumble: return art.tumble[look];
+    case Set::Knife: return art.knife[look];
+    case Set::Sword: return art.sword[look];
+    case Set::Burn: return art.burn[look];
+    case Set::Blaze: return art.blaze[look];
+    case Set::Charred: return art.charred[look];
+    case Set::Shock: return art.shock[look];
+    default: return art.shot[look];
+    }
+}
+
+// A step of a soldier's death. On the ground the flight is of the picture alone, and the soldier stays where they stood. In the air it is the game that
+// moves them, and the way goes on from where it lands once they do.
+void add_fall(Fall& fall, std::uint32_t soldier, int camera_x, int camera_y) {
+    const std::uint32_t body = msa::read32(soldier + kActorBody);
+    if (body < 0x02000000u || body >= 0x02040000u) return;
+    const int x = s16(body + kBodyX), y = s16(body + kBodyY);
+    const PlayerArt& art = art_of(soldier);
+    if (!fall.on) {
+        fall.tumbles = ((msa::read16(kStep) * 0x9E37u >> 8) & 1u) != 0u;
+        // For tests: 0 and 1 the two common ones, 2 the knife, 3 the sword, 4 fire, 5 electric.
+        if (const char* asked = std::getenv("MSA_DEATH")) {
+            const int number = std::atoi(asked);
+            fall.tumbles = number == 1;
+            fall.cause = number < 2 ? Cause::Common : static_cast<Cause>(std::min(number - 1, 4));
+        }
+    }
+    const Way way = way_of(fall, art);
+    if (!fall.on) {
+        fall.on = true;
+        fall.look = msa::read8(soldier + kActorFlip) & 1u;
+        for (int i = 0; i < way.count; ++i) fall.highest = std::max(fall.highest, static_cast<int>(way.steps[i].up));
+        fall.room = std::max(camera_y + 160 + gba::g_ws_native_view_top - y - kRowsOfAFall, 0);
+    }
+    if (!art.more) {
+        fall.over = true;  // The game's time for it.
+        add_walters_fall(fall, soldier, x, y, camera_x, camera_y);
+        return;
+    }
+    const bool air = msa::read32(soldier + kActorState) == kDyingInAirState;
+    if (fall.in_air) {
+        if (!air && !fall.landed) {
+            fall.landed = true;
+            fall.step = way.lands;
+        } else if (air && fall.step >= way.lands) {
+            fall.step = fall.cause == Cause::Fire ? way.lands - kFireRound : way.lands - 1;
+        }
+    }
+    const int step = fall.step++;
+    const auto shows = [&](const Cels& cels, int frame, int ahead, int up) {
+        if (cels.empty()) return;
+        const Cel& cel = cels[static_cast<std::size_t>(std::clamp(frame, 0, static_cast<int>(cels.size()) - 1))];
+        add_soldier_cel(soldier, cel, x + (fall.look != 0 ? -ahead : ahead) - camera_x, 160 - (y + up - camera_y));
+    };
+    const int lying = step - way.count;
+    fall.over = lying >= msa::deaths::kLiesFor;
+    if (fall.over || (lying >= 0 && lying % 2 == 0)) return;
+    const msa::deaths::Step& now = way.steps[std::min(step, way.count - 1)];
+    const int ahead = !fall.in_air ? now.ahead : air ? 0 : now.ahead - way.steps[way.lands].ahead;
+    const int up = fall.in_air ? 0 : fall.highest > fall.room ? now.up * fall.room / fall.highest : now.up;
+    // The smoke first, as the first one in stays in front.
+    const int puff = step - msa::deaths::kSmokeStarts;
+    if (fall.cause == Cause::Shock && art.more && puff >= 0 && puff < static_cast<int>(art.smoke[0].size()) && step < way.lands) shows(art.smoke[fall.look], puff, ahead, up);
+    shows(cels_of(art, now.set, fall.look), now.frame, ahead, up);
 }
 
 // As sprite_art.cpp: when the sprites of a step are done, and shown with them.
@@ -1157,11 +1318,11 @@ void sorted_to_oam_buffer(std::uint32_t) {
         // The second one's actor goes when its death is over, and what it died of with it.
         if (soldier == 0u) g_falls[who] = Fall{};
         else if (soldier_falling(who, soldier)) add_fall(g_falls[who], soldier, camera_x, camera_y);
-        else g_falls[who].on = false;
+        else g_falls[who].on = g_falls[who].over = false;
     }
     for (int who = 0; who < 2; ++who) {
         const std::uint32_t soldier = who == 0 ? kPlayer : msa::second_soldier();
-        if (!g_entering[who] || soldier == 0u || !on_screen(soldier, &x, &y)) continue;
+        if (soldier == 0u || !entering(who, soldier) || !on_screen(soldier, &x, &y)) continue;
         const Cels& cels = art_of(soldier).sky[msa::read8(soldier + kActorFlip) & 1u];
         add_soldier_cel(soldier, cels[std::min(static_cast<std::size_t>(g_enter_steps[who]), cels.size() - 1u)], x, y);
     }
@@ -1286,6 +1447,14 @@ Cels* set_named(const std::string& name) {
     if (name == "shot_t") return &g_art[1].shot[0];
     if (name == "sky") return &g_art[0].sky[0];
     if (name == "sky_t") return &g_art[1].sky[0];
+    if (name == "knife_t") return &g_art[1].knife[0];
+    if (name == "tumble_t") return &g_art[1].tumble[0];
+    if (name == "sword_t") return &g_art[1].sword[0];
+    if (name == "burn_t") return &g_art[1].burn[0];
+    if (name == "blaze_t") return &g_art[1].blaze[0];
+    if (name == "char_t") return &g_art[1].charred[0];
+    if (name == "shock_t") return &g_art[1].shock[0];
+    if (name == "smoke_t") return &g_art[1].smoke[0];
     return nullptr;
 }
 
@@ -1316,6 +1485,11 @@ bool load_art() {
     for (PlayerArt& art : g_art) {
         art.shot[1] = mirrored(art.shot[0]);
         art.sky[1] = mirrored(art.sky[0]);
+        art.more = art.shock[0].size() >= 6u;
+        for (Cels(*set)[2] : {&art.knife, &art.tumble, &art.sword, &art.burn, &art.blaze, &art.charred, &art.shock, &art.smoke}) {
+            (*set)[1] = mirrored((*set)[0]);
+            art.more = art.more && !(*set)[0].empty();
+        }
     }
     return static_cast<bool>(file);
 }

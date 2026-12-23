@@ -141,7 +141,8 @@ struct DeathPicture {
 int death_pictures(DeathPicture* pictures, int most);
 bool death_drawn_by_sheet(std::uint32_t actor);
 // What killed an actor, by the last hit it took, if it was just now, or else Shot. From soldier_deaths.cpp.
-enum class DeathKind { Shot, Knife, Pierced, Thrown, Blown, Burn, Vanish, Blasted };
+// Clubbed is Tyra's blow with the butt of her gun, which draws no blood.
+enum class DeathKind { Shot, Knife, Pierced, Thrown, Blown, Burn, Vanish, Blasted, Clubbed };
 DeathKind death_kind(std::uint32_t actor);
 // The same two for those drawn from other sheets (enemy_sheets.h), which soldier_deaths.cpp's give too.
 int sheet_death_pictures(DeathPicture* pictures, int most);
@@ -188,6 +189,8 @@ bool allen_hits(std::uint32_t actor);
 bool soldier_sign(int who, Picture* picture);
 // From two_players.cpp. Its actor, or 0.
 std::uint32_t second_soldier();
+// After the tally of a mission won, when the soldiers cheer (score.cpp).
+bool soldiers_cheer();
 // If an actor is the second one's: itself, what it rides and its gun, and what those made. From two_players.cpp.
 bool is_seconds(std::uint32_t actor);
 // If "the player" of the game's code is the second one just now, as in its step or when it took an item.
