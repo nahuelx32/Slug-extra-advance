@@ -8,7 +8,8 @@ the arcade's colors: the GBA has only that one and turns it by itself. The set "
 game counts a bullet's angle, each with the middle of its box where the GBA's frame has it.
 
 The slugs' gun fires that very bullet on the GBA. In the arcade its own are blue: art/sprites/vehiculos/Metal Slug.png, The Huntress's sheet, has them
-near its end, "PROJECTILES", "MS2", the same 17 shapes in other colors. The set "vulcan" is those, or without that sheet the machine gun's.
+near its end, "PROJECTILES", "MS2", the same 17 shapes in other colors. The set "vulcan" is those, or without that sheet the machine gun's. Under
+them, "UNUSED", are the Slug Flyer's, small and oval, which turn as they fly: "flyer".
 
 The rocket launcher's rocket. The sheet's "ROCKET LAUNCHER SFX Normal" has 8 pictures of it: four poses, level and three with its nose up, each with a
 long and a short flame. The GBA's frames 175 to 182 of the shots' table, 0x086F4D54, are those with the flame cut short, and 196 the rocket alone, with
@@ -68,6 +69,11 @@ TARGET = os.path.join(ROOT, "build", "weapon_fx.bin")
 SLUG = os.path.join(ROOT, "art", "sprites", "vehiculos", "Metal Slug.png")
 HMG = (0, 38, 0, 396, 17)  # Its row: top, bottom, left, right, and how many.
 VULCAN, SLUG_BACK = (18347, 18379, 0, 460, 17), (153, 217, 234)
+FLYER, FLYER_BACK, FLYER_APART, FLYER_CELL = (10, 18396), (112, 146, 190), 18, 16  # The Slug Flyer's: five angles, the largest row, in boxes.
+# That sheet has them in orange, from a version of the game that did not use them, and in the player's clip of Metal Slug 3 they are blue, as its other bullets.
+FLYER_BLUE = {(224, 128, 48): (56, 160, 248), (240, 168, 72): (80, 184, 248), (240, 200, 120): (104, 208, 248), (248, 224, 152): (136, 232, 248), (248, 240, 184): (176, 240, 248),
+              (248, 240, 224): (216, 240, 248)}
+FLYER_TURNS = 8
 TURN = 64  # Pictures in a turn.
 ROCKET, ROCKET_FRAMES, ROCKET_ALONE, SHOTS = (249, 263, 0, 396, 8), range(175, 183), 196, 0x086F4D54
 ROCKET_NOSE, ROCKET_BODY = 16, 24  # Where the GBA's frames end to the right of the point, and how long the rocket is without its flame.
@@ -123,6 +129,20 @@ def turned(cels, name, drawn):
         picture = np.rot90(drawn[quarter * turns - n], turns)
         # Around the middle of the GBA's frame, whose 30 by 5 are at -15, -3 from the point it is drawn at.
         cels[name, n] = (-(picture.shape[1] // 2), -((picture.shape[0] + 1) // 2), picture)
+
+
+def flyer(cels, image):
+    """The Slug Flyer's bullets, half a turn in eight, to the left from lying: the sheet's five and three of them in a mirror."""
+    for n in range(5):
+        left, top = FLYER[0] + n * FLYER_APART, FLYER[1]
+        box = image[top:top + FLYER_CELL, left:left + FLYER_CELL].copy()
+        drawn = ~(box[:, :, :3] == FLYER_BACK).all(axis=2)
+        for color, blue in FLYER_BLUE.items():
+            box[(image[top:top + FLYER_CELL, left:left + FLYER_CELL, :3] == color).all(axis=2), :3] = blue
+        codes = japanese.codes_of(box, drawn)
+        cels["flyer", n] = (-FLYER_CELL // 2, -FLYER_CELL // 2, codes)
+        if 0 < n < 4:
+            cels["flyer", FLYER_TURNS - n] = (-FLYER_CELL // 2, -FLYER_CELL // 2, codes[:, ::-1])
 
 
 def turned_up(cels, name, i):
@@ -251,10 +271,13 @@ def main():
         art = (image[:, :, 3] >= 128) & ~(image[:, :, :3] == SLUG_BACK).all(axis=2)
         codes = japanese.codes_of(image, art)
         turned(cels, "vulcan", [codes[b:d, a:c] for a, b, c, d in cut(art, *VULCAN, "the slugs' row")])
+        flyer(cels, image)
     else:
         print("weapon_fx: no sheet of the Metal Slug, so its gun has the machine gun's bullets")
         for n in range(TURN):
             cels["vulcan", n] = cels["hmg", n]
+        for n in range(FLYER_TURNS):
+            cels["flyer", n] = cels["hmg", n * TURN // FLYER_TURNS]
     image = np.array(Image.open(SHEET).convert("RGBA"))
     codes = japanese.codes_of(image, (image[:, :, 3] >= 128) & ~back)
     art = codes != 0
@@ -401,7 +424,7 @@ def main():
         cels["crate", i] = (left, CRATE_ROWS[0] - CRATE_ROWS[1], codes[CRATE_ROWS[0]:CRATE_ROWS[1], a:b])
     used, sets = [], {}
     laser, splash = 4 * len(LASER), 4 * len(SPLASH)
-    for name, count in (("hmg", TURN), ("vulcan", TURN), ("rocket", 9), ("rocketup", 9), ("rocketdn", 9), ("rktrail", len(puffs)), ("shotgun", 26), ("shotgdn", 13),
+    for name, count in (("hmg", TURN), ("vulcan", TURN), ("flyer", FLYER_TURNS), ("rocket", 9), ("rocketup", 9), ("rocketdn", 9), ("rktrail", len(puffs)), ("shotgun", 26), ("shotgdn", 13),
                         ("laser", laser), ("laserup", laser), ("laserdn", laser), ("splash", splash), ("splashup", splash), ("splashdn", splash),
                         ("chaser", 2 * TURN), ("lizard", 45), ("lizarddn", 1), ("drop", 4), ("super", 2), ("superup", 2), ("superdn", 2),
                         ("stick", 32), ("firebomb", 16), ("ring", len(RINGS)), ("crate", len(CRATE))):

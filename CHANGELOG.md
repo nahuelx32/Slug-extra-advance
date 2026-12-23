@@ -38,6 +38,17 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-22
 
+### The Slug Flyer's shots and smoke, as in Metal Slug 3
+
+From the player's clip of the arcade's, who said the plane's bullets were not those. They were not: this corrects the entry below.
+
+- Its bullets are small blue ovals that turn as they fly. They are in the Metal Slug's sheet, under "UNUSED" and in orange, and the game's own small balls are the same ones, smaller.
+- The fire of its gun is blue. Its sheet has it in orange, which is what the plane had since this morning.
+- Its missile drops with its nose down, comes up and levels out, with its flame from the start, and leaves puffs of gray smoke, the player's `estela de humo.png`. The streaks of smoke that it left are of the launch, and now stay under the plane and go with it.
+- On throwing the plane at the enemy a cloud comes out of the cockpit, and the canopy flies up and back with light edges. These and the smoke go with `Arcade enemies`, as the game shows none of them.
+- Only pictures. The game's missile lights in half the arcade's time, so its tilts go at twice the speed.
+- How it was checked, with no window. Measured in the clip, picture by picture: the ovals and their turn, 67.5 degrees a step, the missile's tilts, 0.89 to 0.98 of their pixels, and the places of the launch's smoke, up to all of them. The cloud's and the canopy's places are the ROM's and by eye over the clip. In pictures next to the clip's: firing, a missile, and leaving the plane. The same two tests with the option on and off have every actor alike on each step. Not done: the seat that the arcade's soldier leaves on, which is in no sheet. Not played.
+
 ### The Slug Flyer, with the arcade's pictures
 
 - The plane of Mission 5 is the Slug Flyer, and is now drawn from the player's sheet of it, `art/sprites/vehiculos/Slug Flyer.png`. The game's pictures of its body are the sheet's, but with the two darkest colors in one black: they are two again, so its shadows are back.

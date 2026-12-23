@@ -2,12 +2,13 @@
 build/flyer_fx.bin, its missile, its canopy and the parachute.
 
 art/sprites/vehiculos/Slug Flyer.png is Gussprint's. The GBA's 40 pictures of the body are the sheet's, pixel for pixel, but for their two darkest colors, which
-the GBA draws in one black. The gun is the plane's own in the arcade, a ball with a barrel, where the GBA has the tank's, and with orange fire, where the GBA's is
-blue as the plane's palette has no orange. The sheet has the gun at 32 angles, clockwise from up and to the left, and its fire at the first 8 of them, which
+the GBA draws in one black. The gun is the plane's own in the arcade, a ball with a barrel, where the GBA has the tank's, and with fire of its own. The sheet
+has that in orange, and in the player's clip of Metal Slug 3 it is blue, as on the GBA. The sheet has the gun at 32 angles, clockwise from up and to the left, and its fire at the first 8 of them, which
 turned by quarters are all: "ball", "leaf", "thin" and "streak", with the barrel's end drawn in to say where it goes.
 
-The missile has six tilts, nose down to nose up, of which the GBA has the level one, four flames, of which it has two, and the smoke it leaves, eight pictures.
-The ROM has four of those, and the canopy flying off, in animations that no code was seen asking for: their places come from there.
+The missile has six tilts, nose down to nose up, of which the GBA has the level one, four flames, of which it has two. As it is let go there is
+smoke under the plane, eight pictures, and as one leaves the plane a cloud over its cockpit, ten, and the canopy flies off. The ROM has some of all that in animations
+that no code was seen asking for. When and where each one goes is from the clip.
 
 The parachute's 21 pictures are the GBA's too, 0x63 to 0x77 of the bazooka soldier's table, and only their colors differ.
 
@@ -48,6 +49,9 @@ FIRES = ((603, 632), (638, 676), (676, 719), (720, 769))
 FIRE_ANGLES, FIRES_APART, FIRE_RIGHT = 8, (3, 5, 5), 236
 LAST_FIRES = (0, 42, 74, 102, 127, 150, 171, 196, 236)  # The last row's are loose pixels, so their columns are written here.
 TIP = ((64, 64, 32), (24, 24, 0), (144, 144, 112), (192, 192, 160), (104, 104, 72), (248, 248, 248))  # The barrel's end in the fire's pictures.
+# The sheet has it in orange, and in the player's clip of Metal Slug 3 it is blue.
+FIRE_BLUE = {(224, 128, 48): (56, 160, 248), (240, 168, 72): (80, 184, 248), (240, 200, 120): (104, 208, 248), (248, 224, 152): (136, 232, 248), (248, 240, 184): (176, 240, 248),
+             (248, 240, 224): (216, 240, 248)}
 LOST, LOST_FRAMES, GUN_FRAMES = (557, 601), range(4, 15), 0x08588368  # As it flies off, which is the GBA's frame for frame.
 # The entry of the plane's palette for each of the gun's colors, for its blink.
 GUN_ENTRIES = {(248, 248, 248): 1, (208, 208, 176): 2, (160, 160, 128): 2, (120, 120, 88): 3, (80, 80, 48): 4, (40, 40, 8): 6, (0, 0, 0): 6, (248, 216, 144): 7, (216, 168, 104): 8, (176, 128, 64): 8}
@@ -55,10 +59,25 @@ GUN_ENTRIES = {(248, 248, 248): 1, (208, 208, 176): 2, (160, 160, 128): 2, (120,
 MISSILES = ((4, 968, 31, 18), (38, 969, 31, 17), (72, 969, 31, 16), (106, 970, 31, 15), (140, 969, 31, 16), (174, 968, 31, 18))
 MISSILE_LEFT, TAIL = -16, -16
 FLAMES = ((208, 974, 16, 9), (227, 975, 15, 7), (245, 973, 31, 11), (279, 975, 21, 7))
-TRAIL = (((303, 972, 31, 13), -23, -6), ((337, 972, 31, 12), -23, -6), ((371, 972, 35, 12), -22, -6), ((409, 972, 39, 12), -26, -6), ((451, 973, 41, 11), -30, -5), ((4, 989, 41, 11), -30, -5),
-         ((48, 989, 37, 10), -28, -5), ((98, 989, 23, 10), -23, -5))
+LEVEL = 3
+# The rest is from the player's clip of Metal Slug 3, found in it picture by picture. The smoke of a launch, under the plane and going with it: each picture with its
+# place from the plane's, and which one on each step from when the missile shows.
+LAUNCH = (((303, 972, 31, 13), -15, -14), ((337, 972, 31, 12), -18, -14), ((371, 972, 35, 12), -22, -14), ((409, 972, 39, 12), -30, -15), ((451, 973, 41, 11), -38, -14),
+          ((4, 989, 41, 11), -46, -14), ((48, 989, 37, 10), -52, -14), ((98, 989, 23, 10), -50, -14))
+LAUNCH_STEPS = (0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7)
+# What the missile leaves: the player's puff of smoke, a frame a step. In the air battle the sky goes by, and the puffs with it.
+SMOKE = os.path.join(ROOT, "art", "sprites", "estela de humo.png")
+PUFF_BEHIND, PUFF_LINE, PUFF_FEET, PUFF_RISES, AIR_SPEED = -26, 25, 9, 3, (-6, -1.5, -16)  # How fast at first, how much more each step, and the most.
+# The cloud that comes out of the cockpit as one leaves, two steps each: columns of the sheet, and what takes a picture's place in it to its place from the plane's. The
+# ROM has every other one, and so their places.
+CLOUD_ROWS = (1001, 1036)
+CLOUD = ((4, 30, 2, -1054), (31, 60, -27, -1054), (62, 87, -56, -1054), (88, 114, -79, -1052), (115, 133, -103, -1050), (134, 160, -128, -1050), (161, 182, -154, -1049),
+         (183, 206, -177, -1048), (207, 230, -201, -1047), (231, 252, -225, -1046))
 CANOPY = ((4, 944, 24, 21), (31, 941, 21, 20), (55, 936, 21, 22), (79, 933, 21, 26), (103, 932, 20, 26), (126, 932, 20, 26), (149, 934, 19, 24), (171, 935, 20, 23))
-CANOPY_AT, CANOPY_SPEED, CANOPY_FALL, CANOPY_STEPS = (17, -35), (-3.0, -7.0), 0.6, 34  # From the plane's place, by eye.
+CANOPY_AT, CANOPY_SPEED, CANOPY_STEPS = (-2, -44), (-8.3, -3.9), 36  # From the plane's place.
+# In flight it has other colors in the clip, light at its edges.
+CANOPY_COLORS = {(16, 8, 0): (152, 144, 112), (48, 40, 0): (184, 176, 152), (64, 56, 16): (224, 224, 200), (96, 88, 48): (80, 104, 224), (136, 128, 88): (168, 160, 136),
+                 (184, 176, 136): (192, 216, 248)}
 PARACHUTE_FRAMES, PARACHUTE = 0x0862968C, {0x77: (202, 1248), 0x76: (179, 1249), 0x75: (151, 1250), 0x74: (126, 1245), 0x73: (90, 1249), 0x72: (51, 1243), 0x71: (4, 1243), 0x70: (473, 1213), 0x6F: (408, 1214),
                                            0x6E: (349, 1205), 0x6D: (292, 1194), 0x6C: (236, 1187), 0x6B: (178, 1182), 0x6A: (119, 1178), 0x69: (62, 1174), 0x68: (4, 1172), 0x67: (223, 1126),
                                            0x66: (168, 1126), 0x65: (113, 1126), 0x64: (59, 1126), 0x63: (4, 1126)}
@@ -127,6 +146,7 @@ def gun(image, art, colors, checks):
         for y, x in zip(*np.nonzero(art[top:top + height, left:left + width])):
             color = tuple(int(v) for v in image[top + y, left + x])
             if color not in but:
+                color = color if entries else FIRE_BLUE.get(color, color)
                 picture[y, x] = colors.of(color, None, entries.get(color, 0) if entries else 0)
         return picture
 
@@ -184,7 +204,9 @@ def gun(image, art, colors, checks):
     return rows
 
 
-def effects(codes):
+def effects(whole, art):
+    codes = japanese.codes_of(whole, art)
+
     def box(left, top, width, height):
         return codes[top:top + height, left:left + width]
 
@@ -194,16 +216,55 @@ def effects(codes):
         sets[name] = list(range(len(cels), len(cels) + len(pictures)))
         cels.extend(pictures)
 
-    add("missile", [(MISSILE_LEFT, -(b[3] // 2), box(*b)) for b in MISSILES])
-    add("flame", [(TAIL - b[2], -(b[3] // 2), box(*b)) for b in FLAMES])
-    add("trail", [(x, y, box(*b)) for b, x, y in TRAIL])
-    sets["trail"].insert(0, sets["trail"][0])  # msa::sheet_effect goes on to the second as it shows the first time.
-    x, y, dy, flight = *CANOPY_AT, CANOPY_SPEED[1], []
+    def played(name):
+        sets[name].insert(0, sets[name][0])  # msa::sheet_effect goes on to the second as it shows the first time.
+
+    # The missile at each tilt with no flame and with each of the four.
+    missiles = []
+    for tilt, body in enumerate(MISSILES):
+        for flame in (None, *FLAMES):
+            square = np.zeros((40, 80), np.uint16)
+            if flame is not None:
+                y = 20 - flame[3] // 2 + tilt - LEVEL
+                square[y:y + flame[3], 60 + TAIL - flame[2]:60 + TAIL] = box(*flame)
+            y, picture = 20 - body[3] // 2, box(*body)
+            place = square[y:y + body[3], 60 + MISSILE_LEFT:60 + MISSILE_LEFT + body[2]]
+            place[picture != 0] = picture[picture != 0]
+            x, y, picture = slugs.trimmed(square)
+            missiles.append((x - 60, y - 20, picture))
+    add("missile", missiles)
+    add("launch", [(x, y, box(*b)) for b, x, y in LAUNCH])
+    sets["launch"] = [sets["launch"][n] for n in LAUNCH_STEPS]
+    played("launch")
+    puffs = []
+    if os.path.exists(SMOKE):
+        strip = np.array(Image.open(SMOKE).convert("RGBA"))
+        smoke = np.abs(strip[:, :, :3].astype(int) - (0, 248, 0)).sum(axis=2) >= 12  # Some of its green is a shade off.
+        shades = japanese.codes_of(strip, smoke)
+        for left, top, width, height in pieces(smoke, 0, strip.shape[0], strip.shape[1], 2):
+            puffs.append((PUFF_BEHIND - width // 2, top - PUFF_LINE + PUFF_FEET - len(puffs) // PUFF_RISES, shades[top:top + height, left:left + width]))
+    if not puffs:
+        puffs = [(0, 0, np.zeros((1, 1), np.uint16))]
+    for name, speed in (("trail", (0, 0, 0)), ("trailair", AIR_SPEED)):
+        gone = [round(sum(max(speed[2], speed[0] + speed[1] * step) for step in range(n))) for n in range(len(puffs))]
+        add(name, [(x + gone[n], y, picture) for n, (x, y, picture) in enumerate(puffs)])
+        played(name)
+    top, bottom = CLOUD_ROWS
+    clouds = []
+    for left, right, dx, dy in CLOUD:
+        x, y, picture = slugs.trimmed(codes[top:bottom, left:right])
+        clouds.append((left + x + dx, top + y + dy, picture))
+    add("cloud", clouds)
+    light = whole.copy()
+    for color, other in CANOPY_COLORS.items():
+        light[(whole[:, :, :3] == color).all(axis=2), :3] = other
+    codes, flight = japanese.codes_of(light, art), []
     for step in range(CANOPY_STEPS):
         b = CANOPY[step // 2 % len(CANOPY)]
-        flight.append((round(x - b[2] / 2), round(y - b[3] / 2), box(*b)))
-        x, y, dy = x + CANOPY_SPEED[0], y + dy, dy + CANOPY_FALL
+        flight.append((round(CANOPY_AT[0] + CANOPY_SPEED[0] * step - b[2] / 2), round(CANOPY_AT[1] + CANOPY_SPEED[1] * step - b[3] / 2), box(*b)))
+    codes = japanese.codes_of(whole, art)
     add("canopy", flight)
+    played("canopy")
     shutes = []
     for frame in sorted(PARACHUTE):
         x, y, rom = natives.rom_frame(frame, table=PARACHUTE_FRAMES)
@@ -220,7 +281,7 @@ def main():
                 os.remove(target)
         print("slug_flyer: no sheet, nothing written")
         return
-    sources, targets = (SHEET, __file__, natives.__file__, slug_bodies.__file__, slugs.__file__, japanese.__file__), (TARGET, GUN_TARGET, FX_TARGET)
+    sources, targets = (SHEET, *([SMOKE] if os.path.exists(SMOKE) else []), __file__, natives.__file__, slug_bodies.__file__, slugs.__file__, japanese.__file__), (TARGET, GUN_TARGET, FX_TARGET)
     if len(sys.argv) == 1 and all(os.path.exists(target) and os.path.getmtime(target) >= max(map(os.path.getmtime, sources)) for target in targets):
         return
     whole = np.array(Image.open(SHEET).convert("RGBA"))
@@ -235,7 +296,7 @@ def main():
     rows = gun(image, art, colors, checks)
     guns = [cel for row in rows for cel in row]
     slug_bodies.write(GUN_TARGET, FRAMES, range(ANGLES), np.arange(len(guns)).reshape(len(rows), ANGLES), guns, colors.own)
-    fx, sets = effects(japanese.codes_of(whole, art))
+    fx, sets = effects(whole, art)
     japanese.write(FX_TARGET, fx, {}, sets)
     print(f"slug_flyer: {len(cels)} frames, a gun of {len(rows)} rows, " + ", ".join(f"{name} {len(frames)}" for name, frames in sets.items()))
     if "--check" in sys.argv:

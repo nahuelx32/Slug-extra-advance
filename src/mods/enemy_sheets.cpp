@@ -35,7 +35,7 @@ struct Death {
     int frame = 0, steps = 0, held = 0, lies = 0, pace = kStepsAFrame, x = 0, y = 0, vx = 0, vy = 0;
     bool mirrored = false, airborne = false, runs = false, stays = true, smoke = false, silent = false, shades = true, floats = false, done = false;
     int priority = 1;
-    std::uint32_t depth = 0u;
+    std::uint32_t depth = 0u, follows = 0u;  // Follows: whose place an effect stays on.
 };
 std::vector<Death> g_deaths;
 std::vector<std::uint32_t> g_over;  // Actors of the game whose death here is over, while they are still there.
@@ -174,6 +174,12 @@ void sorted_to_oam_buffer(std::uint32_t) {
     for (Death& death : g_deaths) {
         if (death.actor != 0u && gone(death.actor)) death.actor = 0u;
         if (new_step) step(death);
+        if (death.follows != 0u && msa::read32(death.follows + kState) == kFreeActor) death.follows = 0u;
+        if (death.follows != 0u) {
+            const std::uint32_t body = msa::read32(death.follows + kBody);
+            death.x = s16(body + kBodyX) * kUnit;
+            death.y = s16(body + kBodyY) * kUnit;
+        }
         if (death.done && death.actor != 0u) g_over.push_back(death.actor);
     }
     g_deaths.erase(std::remove_if(g_deaths.begin(), g_deaths.end(), [](const Death& death) { return death.done; }), g_deaths.end());
@@ -419,7 +425,7 @@ void msa::sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& how) 
     g_deaths.push_back(death);
 }
 
-void msa::sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority, std::uint32_t depth, int steps_a_frame, bool over, bool flipped) {
+void msa::sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority, std::uint32_t depth, int steps_a_frame, bool over, bool flipped, std::uint32_t follows) {
     if (static_cast<int>(g_deaths.size()) >= kMostEffects) return;
     color(sheet);
     Death effect;
@@ -431,6 +437,7 @@ void msa::sheet_effect(Sheet& sheet, const char* set, int x, int y, int priority
     effect.depth = depth;
     effect.pace = steps_a_frame;
     effect.mirrored = flipped;
+    effect.follows = follows;
     effect.smoke = !over;  // Behind what else is drawn from pictures with as many sprites in front.
     effect.stays = effect.shades = false;
     g_deaths.push_back(effect);

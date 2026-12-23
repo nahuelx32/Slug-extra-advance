@@ -62,9 +62,10 @@ constexpr int kWalkerFrameCount = 269, kFirstInTheAir = 0x46, kLastInTheAir = 0x
 // actor as the tank's, of another kind in its data.
 constexpr std::uint32_t kPlaneFrames = 0x08531DE8u, kGunKind = 4u, kPlaneGun = 1u;
 constexpr int kPlaneBody = 0x28, kNoCanopy = 0x23, kMissile = 0x29, kFlame = 0x2A, kFlames = 2;
-// The missile's tilts, a step each from when it is let go, nose down to nose up, and then level; and its flames, two small ones as it lights. By eye.
-constexpr int kTilts[] = {0, 0, 1, 2, 3, 4, 5, 4}, kLevel = 3, kLights = 4, kFlies = 7, kTrailEvery = 3;
-constexpr std::uint32_t kTrailDepth = 0x8000u, kCanopyDepth = 0xE000u;
+// The missile's tilts, a step each from when it is let go, 0 nose down to 5 nose up, and then level, and with each its flame, 0 for none: small ones as it
+// lights and then the two of its flight by turns. It leaves a puff each step where they go by, and every other one where they stay, or they would be a lump. As in the player's clip of Metal Slug 3, in half its time, as the GBA's drops for as long.
+constexpr int kTilts[] = {2, 1, 0, 0, 1, 2, 3, 4, 5, 5, 4, 4, 4, 4}, kLevel = 3, kWithFlames = 5, kFlamesAsItLights[] = {2, 1, 2, 1, 2, 4, 3, 4}, kTrailEvery = 2;
+constexpr std::uint32_t kCanopyDepth = 0xE000u, kLevelManagerData = 0x020001CCu, kAirBattle = 48u;  // The level whose sky goes by.
 // The player's parachute, with the bazooka soldier's frames: the code it is in, and its first frame and how many.
 constexpr std::uint32_t kChuteFrames = 0x0862968Cu, kSoldierCode = 0x08012000u, kSoldierCodeEnds = 0x0801BC00u;
 constexpr int kChute = 0x63, kChutes = 21;
@@ -327,6 +328,20 @@ int number_drawn(std::uint32_t table, int count) {
     return found == numbers.end() ? -1 : found->second;
 }
 
+// Whose missile it is, as it does not say: of the planes being drawn the nearest, or 0.
+std::uint32_t plane_near(int x, int y) {
+    const std::uint16_t now = msa::read16(kSteps);
+    std::uint32_t nearest = 0u;
+    int least = 0;
+    for (const auto& [plane, seen_at] : g_planes) {
+        if (static_cast<std::uint16_t>(now - seen_at.last) > kGone) continue;
+        const std::uint32_t body = msa::read32(plane + kBody);
+        const int away = std::abs(s16(body + kBodyX) - x) + std::abs(s16(body + kBodyY) - y);
+        if (nearest == 0u || away < least) nearest = plane, least = away;
+    }
+    return nearest;
+}
+
 // The plane's body, its missile or that one's flame. With no canopy left, it goes off by itself, and the missile leaves smoke: the ROM has both and shows neither.
 bool plane_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     const int frame = number_drawn(kPlaneFrames, kFlame + kFlames);
@@ -335,22 +350,32 @@ bool plane_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     const int x = s16(body + kBodyX), y = s16(body + kBodyY), priority = msa::read8(actor + kPriority) & 3;
     if (frame < kPlaneBody) {
         const auto [plane, fresh] = seen(g_planes, actor);
-        if (!fresh && frame >= kNoCanopy && plane->shot < kNoCanopy && msa::arcade_enemies()) msa::sheet_effect(g_plane_effects, "canopy", x, y, priority, kCanopyDepth, 1, false, flipped);
+        if (!fresh && frame >= kNoCanopy && plane->shot < kNoCanopy && msa::arcade_enemies()) {
+            msa::sheet_effect(g_plane_effects, "canopy", x, y, priority, kCanopyDepth, 1, false, flipped);
+            msa::sheet_effect(g_plane_effects, "cloud", x, y, priority, depth, 2, true, flipped, actor);
+        }
         plane->shot = frame;
         if (!dressed(g_plane, frame, 0, actor, flipped, picture)) return false;
         picture->in_order = true;
         return true;
     }
+    if (g_plane_effects.cels.empty()) return false;
+    if (frame != kMissile) return true;  // Its flame is in the missile's picture.
     const auto [missile, fresh] = seen(g_missiles, actor);
     const int age = static_cast<std::uint16_t>(missile->last - missile->first);
     if (fresh) missile->shot = -1;
-    if (frame == kMissile) {
-        if (age >= kLights && age % kTrailEvery == kLights % kTrailEvery && age != missile->shot && msa::arcade_enemies()) msa::sheet_effect(g_plane_effects, "trail", x, y, priority, kTrailDepth, 1, false, flipped);
-        missile->shot = age;
-        if (!shows(g_plane_effects, "missile", age < static_cast<int>(std::size(kTilts)) ? kTilts[age] : kLevel, flipped, picture)) return false;
-    } else if (!shows(g_plane_effects, "flame", age < kFlies ? (age - kLights) / 2 & 1 : 2 + frame - kFlame, flipped, picture)) {
-        return false;
+    if (age != missile->shot && msa::arcade_enemies()) {
+        if (const std::uint32_t plane = age == 0 ? plane_near(x, y) : 0u; plane != 0u) {
+            const std::uint32_t from = msa::read32(plane + kBody);
+            msa::sheet_effect(g_plane_effects, "launch", s16(from + kBodyX), s16(from + kBodyY), priority, depth, 1, false, flipped, plane);
+        }
+        const bool air = msa::read16(msa::read32(msa::read32(kLevelManagerData)) + 2u) == kAirBattle;
+        if (air || age % kTrailEvery == 0) msa::sheet_effect(g_plane_effects, air ? "trailair" : "trail", x, y, priority, depth, 1, true, flipped);
     }
+    missile->shot = age;
+    const int tilt = age < static_cast<int>(std::size(kTilts)) ? kTilts[age] : kLevel;
+    const int flame = age < static_cast<int>(std::size(kFlamesAsItLights)) ? kFlamesAsItLights[age] : 3 + (age & 1);
+    if (!shows(g_plane_effects, "missile", tilt * kWithFlames + flame, flipped, picture)) return false;
     picture->in_order = true;
     picture->each = true;
     return true;
@@ -444,7 +469,7 @@ void install() {
     msa::load_sheet("gunner_fx.bin", 0x120u, {"gcann"}, &g_walker_smoke);
     load_bodies("slug_flyer.bin", kPlaneFrames, 1u, &g_plane);
     load_bodies("flyer_gun.bin", kPlaneFrames, kAngles, &g_plane_gun);
-    msa::load_sheet("flyer_fx.bin", 0x120u, {"missile", "flame", "trail", "canopy", "chute"}, &g_plane_effects);
+    msa::load_sheet("flyer_fx.bin", 0x120u, {"missile", "launch", "trail", "trailair", "cloud", "canopy", "chute"}, &g_plane_effects);
     g_effects = g_sheet;
     msa::install_sheets();
     msa::actor_art(art);

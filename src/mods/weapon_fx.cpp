@@ -29,6 +29,7 @@ constexpr std::uint32_t kState = 8u, kAnimation = 0x78u, kData = 0xCCu, kRecordS
 constexpr std::uint32_t kBulletOf = 0xEu, kOfVehicles = 0x13u, kOfTheWalker = 0x17u;
 // A bullet's states, from its first to where it ends, and the animation that the heavy machine gun's plays: one frame, 0x086EF3AE. The pistol's is another.
 constexpr std::uint32_t kBulletFirst = 0x08018540u, kBulletLast = 0x080189E8u, kHeavyBullet = 0x086BD074u, kPlaneBullet = 0x086BE0D4u;
+constexpr int kPlaneBulletLeaves = 0x107;
 // The rocket: from where it is made to where it blows up, which is the game's explosion. Its frames are 175 to 182 of its table, with a flame, and 196,
 // alone.
 constexpr std::uint32_t kRocketFirst = 0x08018B70u, kRocketFlies = 0x08018C7Du, kRocketBlows = 0x08018F0Cu;
@@ -206,6 +207,15 @@ bool super_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
 // One of so many pictures of a turn to the right, from how it stands.
 int turned_right(std::uint32_t actor, int pictures) { return ((256 - angle_of(actor)) * pictures + 128) / 256 % pictures; }
 
+// The plane's bullets, small ovals, turn as they fly, 67.5 degrees a step to the left from lying, whichever way they go: the eight pictures are half a turn.
+int bullet_turns(std::uint32_t actor) {
+    static std::unordered_map<std::uint32_t, std::uint16_t> left;  // The step each one left on, which has the first frame of the GBA's.
+    const std::uint16_t now = msa::read16(kSteps);
+    const auto [found, added] = left.try_emplace(actor, now);
+    if (added || msa::sheet_frame(actor) == kPlaneBulletLeaves) found->second = now;
+    return static_cast<std::uint16_t>(now - found->second) * 3 % 8;
+}
+
 bool picture_of(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return false;
     const std::uint32_t state = msa::read32(actor + kState);
@@ -233,7 +243,8 @@ bool picture_of(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (state < kBulletFirst || state >= kBulletLast) return false;
     const std::uint32_t record = msa::read32(actor + kAnimation);
     const std::uint32_t starts = msa::read32(record + kRecordStart);
-    if (starts != kHeavyBullet && starts != kPlaneBullet) return false;  // The plane's are small balls on the GBA.
+    if (starts != kHeavyBullet && starts != kPlaneBullet) return false;
+    if (starts == kPlaneBullet) return cel_of("flyer", bullet_turns(actor), false, picture);
     const int angle = msa::read8(record + kRecordAngle);
     const std::uint32_t of = msa::read8(msa::read32(actor + kData) + kBulletOf);
     const bool slug = of >= kOfVehicles && of != kOfTheWalker;  // The walker's sheet has the machine gun's own, orange.
@@ -325,7 +336,7 @@ void item_goes(std::uint32_t) {
 void changed(bool on) { g_on = on; }
 
 void install() {
-    g_loaded = msa::load_sheet("weapon_fx.bin", kAnyPalette, {"hmg", "vulcan", "rocket", "rocketup", "rocketdn", "rktrail", "shotgun", "shotgdn", "laser", "laserup", "laserdn", "splash",
+    g_loaded = msa::load_sheet("weapon_fx.bin", kAnyPalette, {"hmg", "vulcan", "flyer", "rocket", "rocketup", "rocketdn", "rktrail", "shotgun", "shotgdn", "laser", "laserup", "laserdn", "splash",
                                                                 "splashup", "splashdn", "chaser", "lizard", "lizarddn", "drop",
                                                                 "super", "superup", "superdn", "stick", "firebomb", "ring"}, &g_sheet);
     if (!g_loaded) return;
