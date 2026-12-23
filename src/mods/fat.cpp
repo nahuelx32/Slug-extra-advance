@@ -1,9 +1,9 @@
 // The hidden count of what each soldier has eaten, and what comes of it: past some of it they get fat, as in Metal Slug 2 to 5. Feature fat_mode, a rule of the game's modes.
 //
-// Every food adds to the count, by its size, and the count goes down with time. Nothing on the screen shows it. Past the limit the soldier swells, on the ground: 18
+// Every food adds the same to the count, and it only goes down once they are fat. Nothing on the screen shows it. At the limit the soldier swells, on the ground: 18
 // steps in which their buttons do nothing, and nothing can hurt them then or for three seconds after. Fat, they are slower and wider to be hit, have a fork and a belt for a
 // knife, one gun for every weapon, burp when they eat, and any death is the same one. More food only makes it last, and with the count at nothing they are thin again.
-// The values, the limit and how fast it goes are this file's: no page that was read has the arcade's.
+// The numbers are Metal Slug X's, measured in it by the player's other project on 2026-12-23: see ARCADE_NOTES.md, which has Metal Slug 3's too.
 //
 // The pictures are tools/fat.py's, one file for each soldier, by the same animations as the GBA's own. The GBA's frames are of other bodies, so nothing here goes by their
 // places: each picture goes where the soldier stands. See CLAUDE.md, "The fat soldiers".
@@ -33,11 +33,11 @@ constexpr std::uint32_t kWalterFrames = 0x0842F458u, kTyraFrames = 0x08456C64u;
 constexpr std::uint32_t kKept = 0x0200FBB0u, kKeptSize = 12u, kEaten = 0u, kForm = 2u, kSince = 3u, kBurps = 4u, kWaits = 5u, kDiedAt = 6u;
 enum Form : std::uint32_t { kThin, kFattens, kFat, kThins, kBursts };
 
-// The count goes down one each step while thin, 30 a second, and two while fat: a bunch of bananas is forgotten in 75 seconds. Three turkeys in a row are enough to swell,
-// or four breads within a minute. With nothing else eaten, fat lasts from two minutes and a half on, and five at most.
-constexpr std::uint32_t kBite = 750u, kSmall = 750u * 3u, kMedium = 900u * 3u, kLarge = 1350u * 3u, kLimit = 9000u, kMostEaten = 18000u, kBurnsFat = 2u;
+// A step is one of the arcade's ticks, two pictures. The eighth food in a life makes them fat, however long that takes, and with no more they are so for 2048 steps, 69 seconds.
+// Each food then gives 8.5 seconds more, with no end to it. What has gone bad adds nothing, which is this port's: it was not measured.
+constexpr std::uint32_t kMeal = 0x100u, kLimit = 0x780u, kMostEaten = 0xFF00u;
 constexpr std::uint32_t kFoodFirst = 24u, kFoodLast = 28u, kSpoiledFirst = 135u, kSpoiledLast = 136u;
-constexpr std::uint32_t kFoodSizes[] = {kSmall, kLarge, kMedium, kMedium, kMedium};  // Bananas, turkey, canned food, bread, fish.
+constexpr const char* kSwells = "swells";  // Of sounds.ini.
 constexpr int kChangeSteps = 18, kSafeAfter = 90, kWaitsAtMost = 45;
 
 // The speeds of a soldier, a table that both go by: along a floor, the same while firing, the most in the air, and how fast the legs go, on a floor and up a slope. In the clip a
@@ -128,20 +128,16 @@ void anew(int who) {
 
 bool rides(int who) { return who == 0 ? msa::read16(kRidden) != 0u : msa::second_vehicle() != 0u; }
 
-// Food, by what the game gives for it or by its points for those of foods.cpp. What has gone bad adds nothing.
+// Food: the game's, by its kind, or one of foods.cpp's, which has points.
 void item_given(std::uint32_t) {
     const std::uint32_t kind = g_cpu.R[1] & 0xFFFFu, item = g_cpu.R[4];
     if (!g_on || msa::actor_number(item) < 0) return;
-    const std::uint32_t points = msa::food_points(item);
-    std::uint32_t size = 0u;
     if (kind >= kSpoiledFirst && kind <= kSpoiledLast) return;
-    if (points != 0u) size = points < 100u ? kBite : points <= 100u ? kSmall : points <= 300u ? kMedium : kLarge;
-    else if (kind >= kFoodFirst && kind <= kFoodLast) size = kFoodSizes[kind - kFoodFirst];
-    if (size == 0u) return;
+    if (msa::food_points(item) == 0u && (kind < kFoodFirst || kind > kFoodLast)) return;
     const int who = msa::second_is_the_player() ? 1 : 0;
-    write16(kept(who, kEaten), std::min(msa::read16(kept(who, kEaten)) + size, kMostEaten));
+    write16(kept(who, kEaten), std::min(msa::read16(kept(who, kEaten)) + kMeal, kMostEaten));
     if (form(who) == kFat) write8(kept(who, kBurps), 22u);
-    if (g_log) std::fprintf(stderr, "[fat] step %u: player %d eats %u, count %u\n", msa::read16(kStep), who + 1, size, msa::read16(kept(who, kEaten)));
+    if (g_log) std::fprintf(stderr, "[fat] step %u: player %d eats, count %u\n", msa::read16(kStep), who + 1, msa::read16(kept(who, kEaten)));
 }
 
 // Whether they can change now: on foot, on a floor and with nothing else walking them.
@@ -170,8 +166,7 @@ void soldier_step(int who, std::uint32_t actor) {
     if (dead) return;
     if (msa::read32(kManagerState) != kManagerPlays) return;
     if (g_always) write16(kept(who, kEaten), kMostEaten);
-    const std::uint32_t burns = now == kFat ? kBurnsFat : 1u;
-    if (now != kFattens && eaten != 0u) write16(kept(who, kEaten), eaten - std::min(eaten, burns));
+    if (now == kFat && eaten != 0u) write16(kept(who, kEaten), eaten - 1u);
     if (const std::uint32_t burps = msa::read8(kept(who, kBurps))) write8(kept(who, kBurps), burps - 1u);
     if (now == kThin && eaten >= kLimit && can_change(who, actor)) set_form(who, kFattens);
     if (now == kFat && eaten == 0u && can_change(who, actor)) set_form(who, kThins);
@@ -184,6 +179,7 @@ void soldier_step(int who, std::uint32_t actor) {
         if (waits > static_cast<std::uint32_t>(kWaitsAtMost) || !can_change(who, actor)) set_form(who, now == kFattens ? kThin : kFat);
         return;
     }
+    if (since == 0u && now == kFattens) msa::play_sound(kSwells, true);  // On its first picture, as in the clip. Going back has none.
     write16(data + kBlink, kSafeAfter);
     write8(data + kBlinkOn, msa::read8(data + kBlinkOn) | 4u);
     write8(actor + kFlags, msa::read8(actor + kFlags) | kIsSafe);

@@ -21,6 +21,22 @@ pills 1000. Some break or are lost on a long fall. Those that this game has, wit
 
 - Every food has a value that adds to a count. Past some count the soldier gets fat. It goes down with time, and at zero they are thin again. More food while fat only
   makes it last longer. A jar of diet pills makes it zero at once, and thin it is only points. The values and the limit are not in the wiki.
+- **The count, measured in the arcade** by the player's other project on 2026-12-23, by scripts, a tick being two pictures, 1/29.6 s:
+
+  | | Metal Slug X (the one this port goes by) | Metal Slug 3 |
+  |---|---|---|
+  | Each food adds, all of those tried alike | 256 | 496 |
+  | Fat as one eats and gets to | 1920 | 1920 |
+  | Thin, the count | stays | down 1 a tick |
+  | Fat, the count | down 1 a tick, thin at 0 | the same |
+  | Foods it takes | 8, however long | 4 in 2 s, 5 in 19 s, 6 in 36 s, 7 in 52 s |
+  | Lasts with no more | 2048 ticks, 69 s | 65 to 82 s |
+  | Each food while fat | 8.7 s more | 16.8 s more |
+  | The most | none found | none found |
+  | A death, or a mission's end | thin, and 0 | the same |
+
+  Where it is not let: in X, missions 1 and 2; in 3, mission 2, most of 3 and 5, and the start of 1. On Metal Slug 3's robot the count goes on down. Not measured there: spoiled food, the
+  diet pills, and how much slower a fat one goes, which here is from the player's clip.
 - The change plays only on the ground: eaten in the air, it comes on landing. There are a few seconds with no harm during it and after it.
 - Fat: a bit slower, lower jumps (not so in the player's clip of Fio: 57 pixels, as thin) and a larger box to be hit. The same damage. Rides slugs, with pictures of its own to get in and out, and comes out of them still fat.
 - Little things: burps on eating, dust on landing, the belly shakes on shooting, out of breath after a long run, a donut and a handkerchief when left alone.
