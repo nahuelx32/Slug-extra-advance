@@ -154,7 +154,8 @@ Tyra, from `aliados/tyra full.png`, in batches (`tools/tyra.py`, `src/mods/playe
 | 2 | The two-handed weapons, to the front, up, down, turning and crouched: rows 2822 to 5531 | Done, 2026-12-23 |
 | 3 | What she does by herself after a while and the end of a mission: rows 108, 234, 2490, 2531, 2853 and 2896. The parachute has the jump's pictures, in both games. Not used: leaning out and kneeling, rows 557, 610, 3049 and 3102, and the cheer with no weapon, 6199, as no clip says when they go. Fio's picnic of the arcade is in neither sheet | Done, 2026-12-23 |
 | 4 | Getting on and off the slugs: row 6116, and 28 and 88 of the right side; those with a helmet, 147 and 207, are not used. Her deaths are in `arcade.cpp` and `TYRA_DEATHS` of `tools/sprite_art.py` | Done, 2026-12-23 |
-| 5 | What the game has no place for yet: fat, under water, the Slug Mariner, the mummy | With the content to be brought back, below |
+| 5 | Fat, on foot, from `aliados/tyra gorda.png` (`tools/fat.py`, `src/mods/fat.cpp`) | Done, 2026-12-23 |
+| 6 | What the game has no place for yet: under water, the Slug Mariner, the mummy | With the content to be brought back, below |
 
 Walter, from `aliados/walter full.png` (`tools/walter.py`, the same `player_art.cpp`, feature `walter_art`), with the player's clips of Marco of 2026-12-23: `unknown_2026.12.23-13.44.mp4` on foot, with the ten deaths, and `13.48.mp4` with the slugs. The tool's rows have the names of Tyra's.
 
@@ -163,15 +164,16 @@ Walter, from `aliados/walter full.png` (`tools/walter.py`, the same `player_art.
 | 1 | All he does alive on foot, with every weapon, by himself, at a mission's end and in and out of a slug: the left side, rows 264 to 4870, and row 833 of the right one | Done, 2026-12-23 |
 | 2 | His other deaths: rows 6835 to 7145 of the left side, in `arcade.cpp` and `WALTER_DEATHS` of `tools/sprite_art.py`. Row 6835 is `muerte por proyectiles.png`. The katana's is the knife's, for Tyra too | Done, 2026-12-23 |
 | 3 | On the slugs: rows 7 to 880 of the right side, the camel, the plane and the walker | Not looked into |
-| 4 | Fat, the right side from about row 3060 on, and the mummy | With the content to be brought back, below. The player is recording it |
+| 4 | Fat, on foot, the right side from about row 3060 on (`tools/fat.py`, `src/mods/fat.cpp`) | Done, 2026-12-23 |
+| 5 | The mummy | With the content to be brought back, below. The player recorded it |
 
 Not used: the coming in from above, row 0, whose place `animacion de reaparicion.png` has; the ends of a crouched shot and of a crouched grenade, rows 1593, 1669 and 4041, for which the GBA leaves no time; lying down, rows 1863, 1895 and 4218 to 4355; and the cheer with no weapon, 7221.
 
 The player's clip of Fio in the arcade, of 2026-12-23, has where the pictures go and how long each lasts: see `MEASURED` in `tools/tyra.py`. What it does not say, the pictures between the GBA's go by likeness, which was up to 3 pixels off.
 
 To be brought back, on the player's word of 2026-12-23, which takes the place of that of 2026-12-16: what the game has and never uses. The level under water,
-Mission 3 part 6 and Mission 4 part 5, with the floating mine with an eye (CD) and the squid (CC), the yellow submarine (07), which no level asks for, and the
-soldiers when fat. The pictures for the soldiers are in the full sheets of Walter and Tyra, which go in by batches, above. See `ROADMAP.md`.
+Mission 3 part 6 and Mission 4 part 5, with the floating mine with an eye (CD) and the squid (CC), and the yellow submarine (07), which no level asks for. The
+soldiers when fat are done. The pictures for the soldiers are in the full sheets of Walter and Tyra, which go in by batches, above. See `ROADMAP.md`.
 
 Not found in any level's script, so they may be unused, or made by something else: a hut with soldiers (CA), a hanging lamp or camera (C8), and frames
 among Allen's of a man with a red shirt, who is the officer of the first scene's boat, there in khaki by his palette, `026`, and done with Allen.

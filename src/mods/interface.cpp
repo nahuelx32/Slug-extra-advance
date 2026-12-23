@@ -852,6 +852,8 @@ constexpr Preset kPresets[] = {
     {"features.big_weapons", 1, 0, 1},
     {"features.big_damage", 0, 0, 1},
     {"features.more_japanese", 1, 0, 1},
+    // Metal Slug 2 to 5 have it, and 6 and 7 do not.
+    {"features.fat_mode", 1, 0, 0},
     {"features.arcade_enemies", 1, 0, 1},
     {"features.soldier_deaths", 1, 0, 1},
     {"features.open_paths", 1, 0, 1},
@@ -936,6 +938,7 @@ Row g_rows[] = {
     {"Arcade enemies", "features.arcade_enemies", Kind::OnOff, When::Now, 0, 1, 1, "Shields follow your jumps and fire up and down. Mortar shells smoke. Riflemen take cover. They laugh at you."},
     {"Arcade deaths", "features.soldier_deaths", Kind::OnOff, When::Now, 0, 1, 1, "Soldiers, natives and bats die by what killed them, with the arcade's blood and deaths."},
     {"Soldier abilities", "features.soldier_abilities", Kind::OnOff, When::Now, 0, 1, 1, "Walter takes a hit and has strong grenades. Tyra has fire bombs, and hits harder up close."},
+    {"Getting fat", "features.fat_mode", Kind::OnOff, When::Now, 0, 1, 1, "Eat too much and they swell: slower, wider, with a fork and a belt. It goes away with time."},
     {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
     {"Game fixes", "features.game_fixes", Kind::OnOff, When::Now, 0, 1, 1, "Mission 5's stairs, the Dungeon's holes, and the final boss's balls reach the floor."},
     {"Two players (test)", "features.two_players", Kind::OnOff, When::Now, 0, 1, 0, "A second soldier joins with Start on another control. With one pad, player one has the keys."},
@@ -1759,10 +1762,10 @@ constexpr RuleShown kRulesShown[] = {
     {"Tanks by mission", "features.arcade_tanks"},   {"Two weapons", "features.weapon_slots"},    {"Rush Blaster", "features.rush_blaster"},
     {"Abilities", "features.soldier_abilities"},     {"More Japanese", "features.more_japanese"},
     {"Arcade enemies", "features.arcade_enemies"},     {"Arcade deaths", "features.soldier_deaths"},   {"Big weapons", "features.big_weapons"},
-    {"Open paths", "features.open_paths"},
+    {"Open paths", "features.open_paths"},           {"Getting fat", "features.fat_mode"},
 };
-constexpr int kModesTitleY = 8, kModesTop = 27, kModesHeight = 153, kModesLeft = 10, kModesWidth = 106, kRulesLeft = 122, kRulesWidth = 188;
-constexpr int kModesFirst = 50, kModesApart = 26, kRulesFirst = 39, kRulesApart = 9, kModesHelpY = 184;
+constexpr int kModesTitleY = 5, kModesTop = 23, kModesHeight = 157, kModesLeft = 10, kModesWidth = 106, kRulesLeft = 122, kRulesWidth = 188;
+constexpr int kModesFirst = 50, kModesApart = 26, kRulesFirst = 32, kRulesApart = 9, kModesHelpY = 184;
 bool g_modes_open = false;
 int g_mode_cursor = 0;
 

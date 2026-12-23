@@ -202,9 +202,8 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
         if (one.frames == frames && one.on && one.loaded) soldier = &one;
     }
     if (soldier == nullptr) return false;
-    // In the palette of this frame, as the blinks are others.
-    const std::uint32_t id = msa::palette_id(msa::read32(g_cpu.R[13] + kStackPalette) & 0xFFu), now = static_cast<std::uint32_t>(msa::lit_soldier(actor));
-    msa::Sheet& sheet = now == 0u ? msa::sheet_worn(soldier->sheet, id) : msa::sheet_worn(soldier->sheet, id | now << kLitShift, lit);
+    if (msa::drawn_fat(actor)) return false;
+    msa::Sheet& sheet = msa::soldier_worn(soldier->sheet, actor);
     const msa::SheetCel* cel = by_themselves(*soldier, sheet, actor);
     if (cel == nullptr) cel = msa::sheet_cel_of(sheet, g_cpu.R[6]);
     if (cel == nullptr) return false;
@@ -228,6 +227,12 @@ void install() {
 }
 
 }  // namespace
+
+// In the palette of the frame being drawn, as the blinks are others.
+msa::Sheet& msa::soldier_worn(const Sheet& sheet, std::uint32_t actor) {
+    const std::uint32_t id = palette_id(read32(g_cpu.R[13] + kStackPalette) & 0xFFu), now = static_cast<std::uint32_t>(lit_soldier(actor));
+    return now == 0u ? sheet_worn(sheet, id) : sheet_worn(sheet, id | now << kLitShift, lit);
+}
 
 MSA_LIVE_FEATURE(walter_art, "walter_art", nullptr, install<0>, frame, changed<0>);
 MSA_LIVE_FEATURE(tyra_art, "tyra_art", nullptr, install<1>, frame, changed<1>);

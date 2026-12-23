@@ -118,6 +118,7 @@ def install_settings():
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "recruits.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "foods.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "tyra.py"))
+    run(sys.executable, "-I", os.path.join(ROOT, "tools", "fat.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "walter.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "shields.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "mortar.py"))

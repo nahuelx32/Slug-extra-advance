@@ -140,6 +140,10 @@ struct DeathPicture {
 };
 int death_pictures(DeathPicture* pictures, int most);
 bool death_drawn_by_sheet(std::uint32_t actor);
+// A player's soldier with nothing eaten, as with a new life: 0 the first one's, 1 the second one's. From fat.cpp.
+void fat_anew(int who);
+// The same for the players' soldiers drawn fat, as they are in this step: once for each step. From fat.cpp.
+int fat_pictures(DeathPicture* pictures, int most);
 // What killed an actor, by the last hit it took, if it was just now, or else Shot. From soldier_deaths.cpp.
 // Clubbed is Tyra's blow with the butt of her gun, which draws no blood.
 enum class DeathKind { Shot, Knife, Pierced, Thrown, Blown, Burn, Vanish, Blasted, Clubbed };
@@ -370,6 +374,8 @@ const char* room_status();
 int room_how_many();
 void room_change_how_many(int change);
 void room_clear();
+// Whether a soldier of the players' is drawn fat just now, also as it swells and as it dies so. From fat.cpp.
+bool drawn_fat(std::uint32_t actor);
 // foods.cpp. The points of a food that the GBA has not, by the item, or 0 for any other thing.
 std::uint32_t food_points(std::uint32_t item);
 // palette_slots.cpp.

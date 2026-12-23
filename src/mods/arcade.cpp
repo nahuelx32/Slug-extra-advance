@@ -653,6 +653,7 @@ bool stand_up(ArmCpuState* cpu, std::uint32_t soldier) {
     if (!g_keeps_what_it_has[who]) {
         write8(data + kDataBombType, kNormalBomb);
         write8(data + kDataBombs, kBombsAfterDying);
+        msa::fat_anew(who);
     }
     g_keeps_what_it_has[who] = false;
     g_sign_until[who] = msa::read16(kStep) + kStepsOfP1;
@@ -1132,6 +1133,7 @@ void add_sign(const Cels& set, int step, int x, int bottom, std::uint32_t actor)
 // Only for what is shot at a soldier on the ground. One who dies in the air lands in the same state, with the game's own frames.
 bool soldier_falling(int who, std::uint32_t soldier) {
     if (!g_on || (msa::read8(soldier + kActorFlags) & kFlagDead) == 0u) return false;
+    if (msa::drawn_fat(soldier)) return false;  // A fat one has a single death, which fat.cpp shows.
     const std::uint32_t state = msa::read32(soldier + kActorState);
     if (state == kDyingInAirState) g_falls[who].in_air = true;
     if (art_of(soldier).more) return state == kDyingOnGroundState || state == kDyingInAirState;

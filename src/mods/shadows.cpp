@@ -82,7 +82,7 @@ bool an_actor(std::uint32_t actor) {
 
 // Whether an actor's frames cast a shadow: what can be hit, the soldiers, and the pieces a vehicle that can be hit has on it.
 bool casts(std::uint32_t actor) {
-    if (actor == kPlayer || (actor != 0u && actor == msa::second_soldier())) return true;
+    if (actor == kPlayer || (actor != 0u && actor == msa::second_soldier())) return !msa::drawn_fat(actor);
     if (msa::actor_number(actor) < 0 || msa::death_drawn_by_sheet(actor)) return false;
     if (msa::read32(actor + kActorBox) != 0u) return true;
     const std::uint32_t state = msa::read32(actor + kActorState), parent = msa::read32(actor + kActorParent);
@@ -377,7 +377,7 @@ void sorted_to_oam_buffer(std::uint32_t) {
         first = last;
     }
     msa::DeathPicture pictures[48];
-    const int deaths = msa::death_pictures(pictures, 48);
+    const int fat = msa::fat_pictures(pictures, 2), deaths = fat + msa::death_pictures(pictures + fat, 48 - fat);
     for (int i = 0; i < deaths; ++i) {
         const msa::DeathPicture& picture = pictures[i];
         const int view_left = -gba::g_ws_native_view_left, view_top = -gba::g_ws_native_view_top;

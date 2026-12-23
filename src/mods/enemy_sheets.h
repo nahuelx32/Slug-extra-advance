@@ -36,6 +36,9 @@ bool load_sheet(const char* file, std::uint32_t palette, const std::vector<std::
 // drawn from its copies, never from itself. With made, what else changes in a new copy.
 Sheet& sheet_worn(const Sheet& sheet, std::uint32_t palette, void (*made)(Sheet&) = nullptr);
 
+// The copy for the frame that a soldier of the players' is drawing: in its palette, or lit in light blue as they take a weapon. From player_art.cpp.
+Sheet& soldier_worn(const Sheet& sheet, std::uint32_t actor);
+
 // What goes in place of what an actor is drawing, by its animation's record, or null if the sheet has nothing for it.
 const SheetCel* sheet_cel(Sheet& sheet, std::uint32_t actor);
 // The same by an animation's record, for an actor with more than one, as a soldier's legs and what is over them.

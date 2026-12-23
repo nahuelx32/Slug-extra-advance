@@ -13,6 +13,8 @@ game. What was measured in a clip wins over this, and what is done says so.
 
 ## Food, and getting fat
 
+In the game since 2026-12-23 (`src/mods/fat.cpp`), but for the weapons and bombs of the fat, the pictures on the slugs, the diet pills and the dust.
+
 Points, by the wiki: apple 100, barrel of apples 1000, banana 10 each or 100 a bunch, mushroom 1000, watermelon 300, set of fruit 1000 (10 once rotten), canned food 1000
 (10 once spilt), carrot 100, cabbage 300, radish 300, dim sum 500, pear 100, meat 300, bread 200 (10 with mushrooms), whole chicken 1000, egg 10, spotted egg 0, diet
 pills 1000. Some break or are lost on a long fall. Those that this game has, with their points, are in `CLAUDE.md`, "Food and its points".
@@ -20,7 +22,7 @@ pills 1000. Some break or are lost on a long fall. Those that this game has, wit
 - Every food has a value that adds to a count. Past some count the soldier gets fat. It goes down with time, and at zero they are thin again. More food while fat only
   makes it last longer. A jar of diet pills makes it zero at once, and thin it is only points. The values and the limit are not in the wiki.
 - The change plays only on the ground: eaten in the air, it comes on landing. There are a few seconds with no harm during it and after it.
-- Fat: a bit slower, lower jumps and a larger box to be hit. The same damage. Rides slugs, with pictures of its own to get in and out, and comes out of them still fat.
+- Fat: a bit slower, lower jumps (not so in the player's clip of Fio: 57 pixels, as thin) and a larger box to be hit. The same damage. Rides slugs, with pictures of its own to get in and out, and comes out of them still fat.
 - Little things: burps on eating, dust on landing, the belly shakes on shooting, out of breath after a long run, a donut and a handkerchief when left alone.
 - Any death is the same one, the belly bursting.
 - Close up it is a fork, and crouched a belt, the slowest of all. Bombs: a round one with a fuse; the fire bomb is a large lamp that burns the floor for some seconds;
