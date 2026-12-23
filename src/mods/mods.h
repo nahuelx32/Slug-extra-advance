@@ -255,6 +255,8 @@ std::uint32_t lit_palette(std::uint32_t actor, std::uint32_t slot);
 bool card_helps(std::uint32_t card, bool owned);
 // What each soldier does better, to a hit about to take life, in 0x0805DB08's registers. Once a hit, whoever asks first.
 void adjust_hit();
+// If a hit's record is one of the big weapons' that big_weapons.cpp adds to the game's own, which are all in one stretch of the ROM.
+bool of_big_weapon(std::uint32_t record);
 // Under the arcade's rules: whether a soldier still has a hit to take in this life, and taking it, true if it does not die of this one.
 bool hit_to_spare(int who);
 // Whose kills with the knife fill the gauge of points as a grenade does.

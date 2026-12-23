@@ -847,6 +847,8 @@ constexpr Preset kPresets[] = {
     {"features.no_cards", 1, 0, 1},
     {"features.arcade_tanks", 1, 0, 1},
     {"features.soldier_abilities", 0, 0, 1},
+    {"features.big_weapons", 1, 0, 1},
+    {"features.big_damage", 0, 0, 1},
     {"features.more_japanese", 1, 0, 1},
     {"features.arcade_enemies", 1, 0, 1},
     {"features.soldier_deaths", 1, 0, 1},
@@ -920,6 +922,8 @@ Row g_rows[] = {
     {"Soldier Select", "arcade.soldier_select", Kind::OnOff, When::Now, 0, 1, 1, "With arcade rules, choose Walter or Tyra each time before the map of the missions."},
     {"Two weapons", "features.weapon_slots", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: carry two, change with Switch weapon, and Throw the one in hand."},
     {"Rush Blaster", "features.rush_blaster", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: quick hits fill a gauge, kills give up to 16 times, and coins at MAX."},
+    {"Big weapons", "features.big_weapons", Kind::OnOff, When::Now, 0, 1, 1, "The large H, S, R, F and L in six places of the missions: larger shots that reach further."},
+    {"Big weapon power", "features.big_damage", Kind::OnOff, When::Now, 0, 1, 1, "Big weapons hurt half as much again, as in Metal Slug 6. OFF: as the normal ones, as in the arcade."},
     {"Without cards", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "The cards give no ammo, power, armor or other tanks, as the arcade has none. They are still kept."},
     {"Tanks by mission", "features.arcade_tanks", Kind::OnOff, When::Now, 0, 1, 1, "Red in Mission 2, walker in 3, black in 4, either in 5. With two players, two of them."},
     {"More Japanese", "features.more_japanese", Kind::OnOff, When::Now, 0, 1, 1, "One more by each in Mission 2 and the Dungeon, that does not blow up. Strong weapons and fire stop the fuse."},
@@ -1732,10 +1736,10 @@ constexpr RuleShown kRulesShown[] = {
     {"Harder bosses", "features.arcade_difficulty"}, {"Soldier Select", "arcade.soldier_select"}, {"Without cards", "features.no_cards"},
     {"Tanks by mission", "features.arcade_tanks"},   {"Two weapons", "features.weapon_slots"},    {"Rush Blaster", "features.rush_blaster"},
     {"Abilities", "features.soldier_abilities"},     {"More Japanese", "features.more_japanese"},
-    {"Arcade enemies", "features.arcade_enemies"},     {"Arcade deaths", "features.soldier_deaths"},
+    {"Arcade enemies", "features.arcade_enemies"},     {"Arcade deaths", "features.soldier_deaths"},   {"Big weapons", "features.big_weapons"},
 };
-constexpr int kModesTitleY = 10, kModesTop = 34, kModesHeight = 132, kModesLeft = 10, kModesWidth = 106, kRulesLeft = 122, kRulesWidth = 188;
-constexpr int kModesFirst = 50, kModesApart = 26, kRulesFirst = 44, kRulesApart = 9, kModesHelpY = 172;
+constexpr int kModesTitleY = 10, kModesTop = 32, kModesHeight = 142, kModesLeft = 10, kModesWidth = 106, kRulesLeft = 122, kRulesWidth = 188;
+constexpr int kModesFirst = 50, kModesApart = 26, kRulesFirst = 41, kRulesApart = 9, kModesHelpY = 178;
 bool g_modes_open = false;
 int g_mode_cursor = 0;
 
@@ -1796,6 +1800,8 @@ void draw_modes() {
         const bool number = key == "arcade.lives" || key == "arcade.continues";
         // Lives and credits are of the arcade's rules: with the game's own there are none.
         std::string words = number ? (!one_hit ? "-" : value < 0 ? "FREE" : std::to_string(value)) : value != 0 ? "ON" : "OFF";
+        // There is no room for a line of its own.
+        if (key == "features.big_weapons" && value != 0 && rule_in_mode("features.big_damage", shown.mode) != 0) words = "X1.5";
         const bool off = words == "OFF" || words == "-";
         write(*g_white, kRulesLeft + 12, y, rule.label, off ? &g_gray : nullptr);
         write(*g_white, kRulesLeft + kRulesWidth - 12 - static_cast<int>(words.size()) * 8, y, words, off ? &g_gray : &g_white_yellow);

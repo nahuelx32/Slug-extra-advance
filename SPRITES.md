@@ -123,21 +123,21 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 | CE | Gas out of the ground | 22 | 1B8 | Mission 3 |
 | C9 | Balor, what hangs in Mission 2's swamp | 52 | 1AC | Mission 2 part 1 |
 | CB | Cannon's shots | 7 | 1B3 | Mission 2 part 0 |
-| 75 | Allen Jr. | 107 | 025 | Mission 5 part 15 |
-| 76 to 7A | The bosses of Missions 1 to 5. The last three are also layers of the map | 69, 50, 83, 68, 127 | 13D, 141, 143, 148, 14B | Each one's |
-| 5C, 66 | Prisoners, the old ones and the recruits | 95, 80 | 139, 1A9 | Everywhere |
+| 75 | Allen Jr.: waits for a full sheet, which the player may find | 107 | 025 | Mission 5 part 15 |
+| 76 to 7A | The bosses of Missions 1 to 5: they stay, as they are only of this game and there is no arcade version (the player, 2026-12-22). The last three are also layers of the map | 69, 50, 83, 68, 127 | 13D, 141, 143, 148, 14B | Each one's |
+| 5C, 66 | Prisoners, the old ones and the recruits: `prisionero viejo.png` and `prisionero recluta.png` are in `art/sprites`, used only for the tally so far | 95, 80 | 139, 1A9 | Everywhere |
 
 The weapons' effects: the player's `art/sprites/fx.png`, 605 by 6950, Gussprint's sheet of every weapon's effects of the series, on green with titles, brought on
 2026-12-21 to start replacing the game's with the arcade's, a weapon at a time (`tools/weapon_fx.py`, `src/mods/weapon_fx.cpp`, feature `weapon_art`). Done: the heavy
 machine gun's bullet, at its 64 angles, and the slugs' gun's, blue, from `vehiculos/Metal Slug.png`; the rocket launcher's rocket, with its long flame and its trail of smoke; the shotgun's blast, the game's own frames in the sheet's "Original Palette"; the laser, in its four
 colors; the enemy chaser's missile, whose other angles are made from the sheet's one; the iron lizard; the drop shot, the super grenade, the grenade and
 the fire bomb at their angles, the ring of a capsule taken, the BOMB capsule and the crate that capsules come out of (not the blue
-trunk, type 0x6A, which the sheet lacks). That is all of the soldier's: the tank's shell goes with the slugs, and the big weapons later. From its top: heavy machine gun, normal and big (the other angles are
+trunk, type 0x6A, which the sheet lacks). That is all of the soldier's: the tank's shell goes with the slugs, and the big weapons are in too (`big_weapons`, 2026-12-22). From its top: heavy machine gun, normal and big (the other angles are
 those turned), rocket launcher, normal, big and "Nuke 'Em", the rockets' trail of smoke and their flames, flame shot (Metal Slug 1's, its pieces, the big one
 and the "Hellish" one), laser, normal and big, and the X-ray and thunder ones, enemy chaser, iron lizard, drop shot and super grenade, each normal and big, the
 Zantetsu sword, shotgun (a prototype, normal, big and "Nightmare"), dual machine gun, thunder cloud, mobile satellite, the bombs (stick grenade, fire bomb,
-under water), armor piercer, and the capsules, normal and pulsing, with the crates and what plays on taking one. The big weapons are not in the game: what
-the ROM has left of them is in `CLAUDE.md`, "The big weapons".
+under water), armor piercer, and the capsules, normal and pulsing, with the crates and what plays on taking one. How the big weapons work, and
+what the ROM had of them, is in `CLAUDE.md`, "The big weapons".
 
 The player's slugs, one at a time, from `vehiculos` (`tools/slugs.py`, `src/mods/slugs.cpp`, feature `slug_art`): `Metal Slug.png`, the SV-001, `SVIII Black Hound.png`, the black tank,
 `SVW001 Slug Gunner.png`, the walker, and `Slug Flyer.png`, the plane. Done, 2026-12-22: the SV-001, whole: its gun with its flash, the ends of its bullets, the cannon's flash, smoke and

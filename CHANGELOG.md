@@ -28,6 +28,8 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Soldiers with a shield: their shadow is that of the standing one, also with the shield up or low. The one of Mission 3 part 9 that comes walking by itself (type 0x2F) has only the pictures, not the new moves.
 - The Girida-O: what its hull and turret are doing is kept out of saved states, so right after loading one or a rewind its tracks may skip a picture, and one loaded as it breaks shows broken at once.
 - The Bradley: its missiles stop every shot of the soldier's, also grenades and rockets, which blow up on one, and whether the enemy chaser goes after them or the knife comes out next to one was not tried. On a ground that moves, with two players, and with the soldier on another floor than its own, it was not tried: it fires as if he were on its floor. It does not go up or down a step of more than 14 rows. The fire and the smoke it makes are not in saved states, so they are gone after loading one or a rewind.
+- The big flame shot: the sheet has its pictures and not where each goes, so it goes as the normal one, a fifth further, with fewer clouds. The laser's beam as it goes out is made from
+  the normal one's, as the sheet lacks it.
 - The slugs: the smoke of the cannon, the dust and the bursts of the bullets are not in saved states, so they are gone after loading one or a rewind, and a shell in the air then starts white again.
 - The Di-Cokka: on a ground that moves, as a platform, and with two players, it was not tried. It does not go up or down a step of more than 14 rows: it stops and fires from there.
 - Natives: the torch in the air is the GBA's, as the sheet's has no more than that one. Their deaths have the same limits as the soldiers', below, and the blood of some, as of the Japanese soldiers', goes with `Soldier deaths` on.
@@ -37,6 +39,17 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
 ## 2026-12-22
+
+- The big weapons, at the player's word: the heavy machine gun, the shotgun, the rocket launcher, the flame shot and the laser of the large letters. The game had them half made:
+  their ammo, their voices and their capsules were there, but the capsules gave the pistol. Now each fires what its normal one does, larger: the shotgun reaches 120
+  pixels for 88, the laser's hit is twice as tall and the flame shot goes a little further. By the player's word they hurt as the normal ones in the mode ARCADE, and half as much again
+  in MS6-MS7, as in Metal Slug 6 (the Namu wiki): the shotgun 300 for 200, a rocket 45 for 30, a bullet 15 for 10 and the laser 12 for 8, and the flame shot the same in both, as there. The pictures are the player's sheet's, `fx.png`. The shotgun's, the rocket's
+  and the laser's hits were in the ROM, made for them and never used. Six places of the missions give one in place of what they had: H near the top of Mission 1's climb and in
+  Mission 5 part 11, R from a prisoner of Mission 2 part 0, F in the crate of Mission 3 part 1, which had a drop shot, and S and L in Mission 4 part 1. The test menu gives them too,
+  and they work with two weapons, thrown, and for the second player. `Big weapons` in the options, a new rule of the modes: ARCADE and MS6-MS7 have it, ORIGINAL has not. `Big weapon power`, another, is the damage, for CUSTOM to choose, and is on there as it comes.
+  Measured: each one's damage on a tank with that on and off, and the machine gun's in ARCADE and MS6-MS7, each capsule taken, both players firing at once, five of the six places seen with theirs (not Mission 2's, whose prisoner did
+  not come out by just moving the soldier there), the five normal weapons the same step by step with it on and off, and eleven random games of 5,000 to 7,000 frames that ended well. Not played yet. How the flame's clouds
+  go was made from the normal one's, with no clip of the big one to measure.
 
 ### The Slug Flyer's shots and smoke, as in Metal Slug 3
 

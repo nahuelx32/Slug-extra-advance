@@ -17,6 +17,8 @@
 //
 // The drop shot and the super grenade, the same shapes with the arcade's colors and flame, and the two bombs, the grenade and the fire bomb, which the GBA
 // turns by itself, drawn at each angle. And a ring that opens where a capsule was taken, which the GBA does not have, with msa::arcade_enemies.
+//
+// And the big weapons' (big_weapons.cpp): the machine gun's bullet, the thick rocket, and the shotgun's and the laser's, by what each shot says it is of.
 #include <cmath>
 #include <map>
 
@@ -59,7 +61,7 @@ constexpr int kGrenadeFrame = 315, kGrenades = 32, kFireBombFrame = 235, kFireBo
 // An item as it is taken, its steps after that, 3 of them by a count, and its kind in its data: the capsules of weapons, bombs and ammo are the first ones,
 // and food and the rest come after.
 constexpr std::uint32_t kItemTaken = 0x0805A580u, kItemGoes = 0x0805A59Cu, kItemSteps = 0x2Eu, kItemKind = 0x14u, kRingDepth = 0x8839u;
-constexpr int kLastCapsule = 23, kLastWeapon = 9, kRingPace = 1, kUnderItem = 3;  // An item's picture ends this many rows under its place.
+constexpr int kLastCapsule = 23, kLastWeapon = 14, kRingPace = 1, kUnderItem = 3;  // An item's picture ends this many rows under its place.
 // The crate that capsules come out of, whole and as it breaks: an object of this type, by its animation's place, which the file has pictures for.
 constexpr std::uint32_t kType = 4u, kCrate = 0x69u;
 constexpr int kProbe = 8, kProbeRows = 14;  // The ground is felt this far to each side of it, up to so many rows over and under.
@@ -72,6 +74,11 @@ constexpr int kTurn = 64;  // Pictures in a turn. The game counts 256, to the le
 
 constexpr std::uint32_t kPlayer = 0x020048A0u;
 
+// The big weapons, by the number of each in what its shot keeps: a bullet's at kBulletOf, a rocket's at +0x28, a shotgun's blast's at +4, and 1 at +0x14 for the laser.
+constexpr std::uint32_t kRocketOf = 0x28u, kBlastOf = 4u, kLaserIsBig = 0x14u;
+constexpr std::uint32_t kBigShotgun = 7u, kBigRocket = 8u, kBigMachineGun = 10u;
+constexpr int kBigTurn = 32;
+
 msa::Sheet g_sheet;
 bool g_on = true, g_loaded = false;
 
@@ -79,6 +86,8 @@ void write16(std::uint32_t address, std::uint32_t value) {
     const std::uint32_t shift = (address & 2u) * 8u;
     msa::write32(address & ~3u, (msa::read32(address & ~3u) & ~(0xFFFFu << shift)) | (value & 0xFFFFu) << shift);
 }
+
+bool is_big(std::uint32_t actor, std::uint32_t where, std::uint32_t weapon) { return msa::read8(msa::read32(actor + kData) + where) == weapon; }
 
 // Which of the rocket's nine pictures an actor shows, or -1 if it is not one of them.
 int rocket_picture(std::uint32_t actor) {
@@ -92,7 +101,8 @@ bool goes_up_or_down(std::uint32_t actor) { return msa::read8(msa::read32(actor 
 bool rocket_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     const int shown = rocket_picture(actor);
     if (shown < 0) return false;
-    const char* const set = !goes_up_or_down(actor) ? "rocket" : (msa::read8(actor + kFlip) & kUpsideDown) != 0u ? "rocketdn" : "rocketup";
+    const bool big = is_big(actor, kRocketOf, kBigRocket), down = (msa::read8(actor + kFlip) & kUpsideDown) != 0u;
+    const char* const set = !goes_up_or_down(actor) ? (big ? "bigrkt" : "rocket") : down ? (big ? "bigrktdn" : "rocketdn") : (big ? "bigrktup" : "rocketup");
     const msa::SheetCel* const cel = msa::sheet_cel(g_sheet, set, static_cast<std::size_t>(shown));
     if (cel == nullptr) return false;
     *picture = msa::sheet_picture(*cel, flipped);
@@ -104,7 +114,8 @@ bool shotgun_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     const int frame = msa::sheet_frame(actor) - kShotgunFrame;
     if (frame < 0 || frame >= kShotgunFrames) return false;
     const bool down = frame >= kShotgunUp && (msa::read8(actor + kFlip) & kUpsideDown) != 0u;
-    const msa::SheetCel* const cel = msa::sheet_cel(g_sheet, down ? "shotgdn" : "shotgun", static_cast<std::size_t>(down ? frame - kShotgunUp : frame));
+    const bool big = is_big(actor, kBlastOf, kBigShotgun);
+    const msa::SheetCel* const cel = msa::sheet_cel(g_sheet, down ? (big ? "bigshotd" : "shotgdn") : (big ? "bigshot" : "shotgun"), static_cast<std::size_t>(down ? frame - kShotgunUp : frame));
     if (cel == nullptr) return false;
     *picture = msa::sheet_picture(*cel, flipped);
     return true;
@@ -120,11 +131,13 @@ bool laser_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     const auto found = numbers.find(g_cpu.R[0]);
     if (found == numbers.end()) return false;
     const int step = msa::read16(kSteps), color = step % kLaserColors;
-    const bool vertical = goes_up_or_down(actor), down = (msa::read8(actor + kFlip) & kUpsideDown) != 0u;
+    const bool vertical = goes_up_or_down(actor), down = (msa::read8(actor + kFlip) & kUpsideDown) != 0u, big = is_big(actor, kLaserIsBig, 1u);
+    const char* const splash = big ? (!vertical ? "bigspl" : down ? "bigspldn" : "bigsplup") : (!vertical ? "splash" : down ? "splashdn" : "splashup");
+    const char* const laser = big ? (!vertical ? "biglas" : down ? "biglasdn" : "biglasup") : (!vertical ? "laser" : down ? "laserdn" : "laserup");
     const msa::SheetCel* const cel =
         found->second < kLaserFrame
-            ? msa::sheet_cel(g_sheet, !vertical ? "splash" : down ? "splashdn" : "splashup", static_cast<std::size_t>(color * kSplashes + step % kSplashes))
-            : msa::sheet_cel(g_sheet, !vertical ? "laser" : down ? "laserdn" : "laserup", static_cast<std::size_t>(color * kLaserFrames + found->second - kLaserFrame));
+            ? msa::sheet_cel(g_sheet, splash, static_cast<std::size_t>(color * kSplashes + step % kSplashes))
+            : msa::sheet_cel(g_sheet, laser, static_cast<std::size_t>(color * kLaserFrames + found->second - kLaserFrame));
     if (cel == nullptr) return false;
     *picture = msa::sheet_picture(*cel, flipped);
     picture->each = true;
@@ -248,6 +261,7 @@ bool picture_of(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     const int angle = msa::read8(record + kRecordAngle);
     const std::uint32_t of = msa::read8(msa::read32(actor + kData) + kBulletOf);
     const bool slug = of >= kOfVehicles && of != kOfTheWalker;  // The walker's sheet has the machine gun's own, orange.
+    if (of == kBigMachineGun) return cel_of("bighmg", ((angle + 4) >> 3) % kBigTurn, false, picture);
     const msa::SheetCel* const cel = msa::sheet_cel(g_sheet, slug ? "vulcan" : "hmg", static_cast<std::size_t>(((angle + 2) >> 2) % kTurn));
     if (cel == nullptr) return false;
     *picture = msa::sheet_picture(*cel, false);
@@ -338,7 +352,8 @@ void changed(bool on) { g_on = on; }
 void install() {
     g_loaded = msa::load_sheet("weapon_fx.bin", kAnyPalette, {"hmg", "vulcan", "flyer", "rocket", "rocketup", "rocketdn", "rktrail", "shotgun", "shotgdn", "laser", "laserup", "laserdn", "splash",
                                                                 "splashup", "splashdn", "chaser", "lizard", "lizarddn", "drop",
-                                                                "super", "superup", "superdn", "stick", "firebomb", "ring"}, &g_sheet);
+                                                                "super", "superup", "superdn", "stick", "firebomb", "ring", "bighmg", "bigrkt", "bigrktup", "bigrktdn", "bigshot", "bigshotd",
+                                                                "biglas", "biglasup", "biglasdn", "bigspl", "bigsplup", "bigspldn"}, &g_sheet);
     if (!g_loaded) return;
     msa::install_sheets();
     msa::actor_art(art);

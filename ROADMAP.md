@@ -272,7 +272,7 @@ Asked for by the player on 2026-12-15, as a game mode beside ARCADE, with a vide
   - To settle: grenade boxes giving 5 and 10, the count of food kept on dying, two places beside the lives that fill, food for points only with the hit ready, and a second safe after it.
   - Known: fire bombs are bomb type 2 (`+0x5E` of the soldier's data) and the game has them. The food read in the levels' scripts, which may not be all: Mission 1 five (three of bread in part 0, two turkeys in part 5), Mission 2 none, Mission 3 one, Mission 4 six, Mission 5 two, the Dungeon none. So two before each boss needs food added.
 - The gauge that multiplies points, Rush Blaster, and its coins: done the same day, not played yet.
-- The rest of what the player gave, not asked for yet: the big weapons' 1.5 times the damage, and a hit with the weapon by fire and grenade together.
+- The rest of what the player gave, not asked for yet: a hit with the weapon by fire and grenade together. The big weapons' 1.5 times the damage is in, in MS6-MS7 only (`big_damage`, 2026-12-22).
 
 ### 19. More kinds of soldiers in more places
 

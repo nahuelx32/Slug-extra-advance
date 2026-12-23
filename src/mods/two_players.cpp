@@ -125,7 +125,7 @@ constexpr std::uint32_t kBankRecordSize = 12u;
 constexpr std::uint32_t kLizardTurn = 0x030025D0u, kLizardPlaces = 0x030025D8u, kLizardCodeFirst = 0x08019374u, kLizardCodeEnd = 0x08019B0Cu, kLizardTilesFirst = 0xC0u, kLizardTilesEnd = 0x120u;
 constexpr std::uint32_t kKeptLizardTurn = kKept + 0x240u, kKeptLizardPlaces = kKept + 0x244u;
 constexpr std::uint32_t kFlameTilesFirst = 0xA0u, kFlameTilesEnd = 0x120u, kFlameCodeFirst = 0x0801B100u, kFlameCodeEnd = 0x0801B6ACu;
-constexpr std::uint32_t kBankSmallTile = 0x75u, kBankBigTile = 0x190u, kWeaponRocket = 3u, kWeaponLaser = 6u;
+constexpr std::uint32_t kBankSmallTile = 0x75u, kBankBigTile = 0x190u, kWeaponRocket = 3u, kWeaponLaser = 6u, kWeaponBigRocket = 8u, kWeaponBigLaser = 11u;
 
 bool g_on = false, g_second_runs = false, g_item_looks_at_second = false, g_way_placing = false, g_bank_second = false, g_bullets_just_loaded = false;
 std::uint32_t g_second_now = 0u, g_way_walk_at = 0u, g_way_walk = 0u;
@@ -365,7 +365,7 @@ void weapon_asks(std::uint32_t) {
     if (!g_second_runs) return;
     msa::write32(kKeptBankShared, 0u);
     if (msa::past_the_hardware()) g_cpu.R[0] = msa::kSecondBulletsTile;
-    else g_cpu.R[0] = g_cpu.R[1] == kWeaponRocket || g_cpu.R[1] == kWeaponLaser ? kBankBigTile : kBankSmallTile;
+    else g_cpu.R[0] = g_cpu.R[1] == kWeaponRocket || g_cpu.R[1] == kWeaponLaser || g_cpu.R[1] == kWeaponBigRocket || g_cpu.R[1] == kWeaponBigLaser ? kBankBigTile : kBankSmallTile;
 }
 
 // What the second one rides. A plane's take 0x82 tiles, which in the GBA's memory are nowhere to be had, so there it shares the first one's.

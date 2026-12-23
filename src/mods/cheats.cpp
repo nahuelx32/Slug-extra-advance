@@ -61,7 +61,7 @@ constexpr std::uint32_t kPartSize = 0x24u;
 constexpr int kMissionCount = 6;
 constexpr int kDungeon = 5;
 
-// What the game's items give (0x080590EC on), in that order. The rest of its table of 19 fire plain bullets, and no item gives them.
+// What the game's items give (0x080590EC on), in that order, and the big ones, from big_weapons.cpp. The rest of its table of 19 fire plain bullets, and no item gives them.
 struct Weapon {
     int id;
     const char* name;
@@ -77,6 +77,11 @@ constexpr Weapon kWeapons[] = {
     {12, "ENEMY CHASER"},
     {15, "SUPER GRENADE"},
     {14, "DROP SHOT"},
+    {10, "BIG MACHINE GUN"},
+    {7, "BIG SHOTGUN"},
+    {8, "BIG ROCKET LAUNCHER"},
+    {9, "BIG FLAME SHOT"},
+    {11, "BIG LASER SHOT"},
 };
 constexpr int kWeaponCount = static_cast<int>(sizeof(kWeapons) / sizeof(kWeapons[0]));
 

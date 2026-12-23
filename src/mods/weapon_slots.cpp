@@ -38,10 +38,10 @@ constexpr std::uint32_t kSoldierStep = 0x08015358u, kNewMission = 0x080125B8u;
 constexpr std::uint32_t kGrenadeLeaves = 0x080168DCu, kCommandSize = 6u;
 
 // An item, as arcade.cpp's drop_gun makes one: the first words of its data say its kind, for how long, its flags and how it moves, 0 being to fall, which keeps the speed its body
-// has. Its state 0x0805878D reads them once. data+0x1F bit 4 says that data+0x1E, the steps until anyone can take it, is written already. The kinds 1 to 9 of 0x083E0B1C are weapons.
+// has. Its state 0x0805878D reads them once. data+0x1F bit 4 says that data+0x1E, the steps until anyone can take it, is written already. The kinds 1 to 14 of 0x083E0B1C are weapons, the last five the big ones (big_weapons.cpp).
 constexpr std::uint32_t kNewActor = 0x080041E0u, kItemsParent = 0x020001D0u, kItemStarts = 0x0805878Du, kNoActor = 0x020004E0u, kItemGiven = 0x080592CCu;
 constexpr std::uint32_t kItemWait = 0x1Eu, kItemFlags = 0x1Fu, kItemWaitWritten = 4u;
-constexpr std::uint8_t kWeaponOfKind[] = {0, 5, 2, 3, 4, 6, 13, 12, 15, 14};
+constexpr std::uint8_t kWeaponOfKind[] = {0, 5, 2, 3, 4, 6, 13, 12, 15, 14, 10, 7, 8, 9, 11};
 // The ammo of one thrown, in its data past what an item uses (up to +0x36 read), which goes with the actor: cleared when it leaves.
 constexpr std::uint32_t kThrownMark = 0x78u, kThrownAmmo = 0x7Au, kThrown = 0xA5C6u;
 // The arc: from the hand, this fast forward and up, in pixels a step, falling by the item's own 0.75 more each step (0x083E13AC). And nobody takes it until it is well away.
@@ -410,10 +410,10 @@ std::uint16_t g_fade_levels[3][32];
 bool g_faded = false;
 int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;
 
-// The cells in the sheet: H R F L S C I D G, then 2H, Z and T, which this game has nothing for, then the large H R F L S, here for a weapon with the card that gives it twice the ammo.
+// The cells in the sheet: H R F L S C I D G, then 2H, Z and T, which this game has nothing for, then the large H R F L S, here for the big weapons, and for a weapon with the card that gives it twice the ammo.
 int cell_of(int weapon) {
     constexpr int kLarge = 12;
-    const bool large = has_card(weapon);
+    const bool large = has_card(weapon) || (weapon >= 7 && weapon <= 11);
     switch (family_of(weapon)) {
         case 5: return large ? kLarge : 0;
         case 3: return large ? kLarge + 1 : 1;
