@@ -112,6 +112,8 @@ def install_settings():
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "japanese.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "natives.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "bats.py"))
+    run(sys.executable, "-I", os.path.join(ROOT, "tools", "prisoners.py"))
+    run(sys.executable, "-I", os.path.join(ROOT, "tools", "allen.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "shields.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "mortar.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "rifles.py"))

@@ -7,6 +7,8 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
 
 - **Yossho** edited, from SNK's sprites, the expanded natives of Mission 3 and the Dungeon (`nativos expandido.png`), and, by the player's word, Allen's
   knife attack (`allen ataque cuerpo a cuerpo.png`). The sheet asks for credit: it goes wherever those are used or shown.
+- **Yossho** also made the sheet of Allen Jr. (`ALLEN JR.png`), which asks for credit: it goes wherever it is used or shown.
+- **Gussprint** also ripped the arcade's old prisoners, Hyakutaro and Rumi (`REHENES.png`), with thanks in it to Kawaks' Shot Factory and c2000mc. The sheet requires credit: it goes wherever it is used or shown.
 - **Gussprint** ripped the arcade's soldiers with a shield (`soldados/soldado escudo.png`), whose sheet says that credit is not required, as that of those with a bazooka
   (`soldados/soldado bazooka.png`), and with a rifle
   (`soldados/soldado con rifle.png`), whose sheet asks for it: it goes wherever those are used or shown.

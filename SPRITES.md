@@ -103,7 +103,8 @@ says of the wiki's pages, as it does not let a program read them. The Masknell's
 | Eaca-B, its propeller and its missiles | 0x3B, 0x3C | `vehiculos/Flying Tara & Eaca-B.png` | `eacab` | `eacab_art` |
 | Masknell, the flames of its gun and its bullets | 0x55 to 0x58 | `vehiculos/MH-6J Masknell.png` | `masknell` | `masknell_art` |
 | R-Shobu, its rotor, bombs and their smoke | 0x4D | `vehiculos/R-Shobu.png` | `rshobu` | `rshobu_art` |
-| Allen, his knife hit with the gun in hand | 0x75 | `allen ataque cuerpo a cuerpo.png` | `arcade_difficulty`, `sprite_art.py` | `arcade_difficulty` |
+| Old prisoners, Hyakutaro and Rumi, with their ropes, the trunk and his shot | 0x5C to 0x61, 0x64, 0x65 | `REHENES.png` | `prisoners` | `prisoner_art` |
+| Allen Jr., all of him, and the officer of the first scene's boat | 0x75 | `ALLEN JR.png`, and `allen ataque cuerpo a cuerpo.png` for his hit with the gun in hand | `allen`, and `arcade_difficulty` for that hit | `allen_art`, and `arcade_difficulty` |
 
 Other art in place of the game's that is no enemy: explosions (`explosiones.png`, `paleta alternativa explosion.png`, `firebomb.png`), the flame shot's
 clouds, the player's deaths and coming back, the items, the first boat and the ends of Mission 3's train. See `CLAUDE.md`, "Sprites drawn from pictures".
@@ -119,13 +120,12 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 | 2C | Bazooka soldier at a window: frames 00 to 1B of 1A, only of this game (the player's word, 2026-12-17). Only his death is done | 28 | 00A | Missions 4, 5 |
 | 4D | R-Shobu: its launcher and missile, frames 0 to 2, only of types 59 to 5B, which no level has. The sheet has both, and the smoke of the shot | 3 | 01D | None |
 | 74 | Rocket Turret, the missile launcher | 4 | 022 | Missions 4, 5, Dungeon |
-| C6 | Poison Maggots and their gas | 66 | 1AA | Mission 3, Dungeon |
+| C6 | Poison Maggots and their gas. The sheet is `29137.png` (Goemar, metalslugsprites), 2026-12-23: 56 of the 66 frames are in it, and the 10 left are the gas, pink here and fire in the sheet | 66 | 1AA | Mission 3, Dungeon |
 | CE | Gas out of the ground | 22 | 1B8 | Mission 3 |
 | C9 | Balor, what hangs in Mission 2's swamp | 52 | 1AC | Mission 2 part 1 |
 | CB | Cannon's shots | 7 | 1B3 | Mission 2 part 0 |
-| 75 | Allen Jr.: waits for a full sheet, which the player may find | 107 | 025 | Mission 5 part 15 |
 | 76 to 7A | The bosses of Missions 1 to 5: they stay, as they are only of this game and there is no arcade version (the player, 2026-12-22). The last three are also layers of the map | 69, 50, 83, 68, 127 | 13D, 141, 143, 148, 14B | Each one's |
-| 5C, 66 | Prisoners, the old ones and the recruits: `prisionero viejo.png` and `prisionero recluta.png` are in `art/sprites`, used only for the tally so far | 95, 80 | 139, 1A9 | Everywhere |
+| 66 | The recruits. `RECRUIT.png` (Zollock), 2026-12-23, has 28 of the 80 frames: walking, running, turning, standing and with the rifle, with more in between, and `prisionero recluta.png` the salute. In neither: tied in all its ways, let go, the cage and the sack | 80 | 1A9 | Mission 1 |
 
 The weapons' effects: the player's `art/sprites/fx.png`, 605 by 6950, Gussprint's sheet of every weapon's effects of the series, on green with titles, brought on
 2026-12-21 to start replacing the game's with the arcade's, a weapon at a time (`tools/weapon_fx.py`, `src/mods/weapon_fx.cpp`, feature `weapon_art`). Done: the heavy
@@ -144,12 +144,12 @@ The player's slugs, one at a time, from `vehiculos` (`tools/slugs.py`, `src/mods
 shell, its dust, and its body on 19 lies of the ground (`tools/slug_bodies.py`); and the Black Hound, its body and its launcher
 (`tools/black_hound.py`). Not used of its sheet: its gun, as the GBA's has only the launcher, the mortar's shells and their smoke, the cannon's three discs and its explosion, and the laser. And the Slug Gunner (`tools/slug_gunner.py`), whose pictures the game already had: its colors, its jump and its cannon's smoke. Not used of its sheet: the casings, a round smoke, a blue flash, a burst of sparks and a blast with a white arrow, as no clip says where they go. And the Slug Flyer (`tools/slug_flyer.py`), with its gun, its missile, its canopy and the parachute. Its bullets are the ovals under "UNUSED" in the Metal Slug's sheet, blue as in Metal Slug 3. Not used of its sheet: the gun thrown into the water and on the ground, and a spark. No sheet has the ejection seat. All four are done.
 
-Not to be done: what is only in the level under water, Mission 3 part 6 and Mission 4 part 5, as the game does not use it (the player's word,
-2026-12-16). That is the floating mine with an eye (CD) and the squid (CC), and the yellow submarine (07), which no level asks for. The diver and the
-soldier in the water are not among them: they come in Mission 3 part 9, Mission 4 part 0 and others.
+To be brought back, on the player's word of 2026-12-23, which takes the place of that of 2026-12-16: what the game has and never uses. The level under water,
+Mission 3 part 6 and Mission 4 part 5, with the floating mine with an eye (CD) and the squid (CC), the yellow submarine (07), which no level asks for, and the
+soldiers when fat. The pictures for the soldiers are in the full sheets of Walter and Tyra, which come after the maggots and the recruits. See `ROADMAP.md`.
 
 Not found in any level's script, so they may be unused, or made by something else: a hut with soldiers (CA), a hanging lamp or camera (C8), and frames
-among Allen's of a man with a red shirt.
+among Allen's of a man with a red shirt, who is the officer of the first scene's boat, there in khaki by his palette, `026`, and done with Allen.
 
 ## How it is done
 

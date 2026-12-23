@@ -87,7 +87,7 @@ def commands(at):
         elif op == 4:
             break
         else:
-            size = {0x0B: 3, 0x0C: 4, 0x0D: 6}.get(op, 2)  # 0B, 0C and 0D set a word of the game's, by its number, to 1, 2 or 4 bytes.
+            size = 3 if op == 0x0A and value == 0x2E else {0x0B: 3, 0x0C: 4, 0x0D: 6}.get(op, 2)  # 0B, 0C and 0D set a word of the game's, by its number, to 1, 2 or 4 bytes.
             out.append(f"{op:02X}:{sprites.ROM[p + 1:p + size].hex().upper()}")
             at += size
     return " ".join(out).replace(" x", "x")

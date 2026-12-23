@@ -40,6 +40,16 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-23
 
+### The old prisoners and Allen Jr. with the arcade's pictures
+
+The old prisoners, with Hyakutaro and Rumi among them, and Allen Jr., the boss of Mission 5 part 15, are drawn from the sheets that the player brought, `REHENES.png` and `ALLEN JR.png`.
+
+- For whoever plays: the same moves with the arcade's colors and more pictures between the GBA's: tied, hanging and on the trunk, let go, walking, giving what they have, saluting and running off, with the ropes, the trunk and Hyakutaro's shot. That one is blue and larger than the GBA's, 26 by 18 against 12 by 6, and takes the sheet's two sizes by turns, one a step (that rhythm is a guess, as the sheet has the two and no clip was at hand). What it hits is the same as before. Allen has all of his: the laugh, the gun, the jumps, losing it, the knife and the death.
+- The officer of the first scene's boat is in Allen's sheet too, with his khaki shirt, so he goes with `Allen Jr.`.
+- The young prisoners of Mission 1 have pictures of their own and stay as they were, for now.
+- Only pictures. Two rows in the options' VIDEO, `Old prisoners` and `Allen Jr.`, on as they come (`prisoner_art` and `allen_art` in `settings.ini`).
+- Checked, measured and not played: from the player's saved states, 12 stretches of 2 to 7 seconds, the boat's among them, new and old side by side at the same frames; one prisoner made to play 20 of the 34 animations, and Allen 20 of his 36, all in the GBA's place; the ball at three angles; Allen losing his gun and dying; his hit with the gun in his hands, which goes on with its own sheet; and three random games of 5,000 frames, in Mission 5 parts 15 and 16 and Mission 2 part 0, which ended well. No picture was missing in any of them. The arrival of Rumi in her own part was not reached: hers was seen by making another prisoner play it.
+
 - ARCADE is always in Hard, and MS6-MS7 too, as it is ARCADE with more, at the player's word. So enemies attack more often, and the bosses have the lives that `arcade_difficulty.ini` gives for Hard. In
   CUSTOM and ORIGINAL it is still chosen, and what was chosen there comes back on leaving ARCADE. In those two modes a new file's Difficulty stays on HARD and says so, and the row of the options says it is the mode's.
 - The other ways of the missions are open from the start, without the six cards that open them, at the player's word: in Mission 1 the door to the training camp, in Mission 3 the ruins' steps, the false wall in them

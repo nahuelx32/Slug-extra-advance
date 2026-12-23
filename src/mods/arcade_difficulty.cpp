@@ -1527,6 +1527,11 @@ void allen_laugh_goes_on(std::uint32_t) {
 }
 
 // His pictures from the sheets: the hit, in place of the knife's frames while he has the gun, and the gun he left, in place of the item's box.
+bool swings_the_gun(std::uint32_t actor) {
+    return msa::read32(actor + kActorState) == kAllenKnifeOn && (msa::read16(msa::read32(actor + kActorData) + kAllenFlags) & kAllenHasMore) != 0u &&
+           allen_hits_with_gun();
+}
+
 bool allen_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on) return false;
     if (actor == msa::read32(kKeptAllenGun)) {
@@ -1536,12 +1541,12 @@ bool allen_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
         return true;
     }
     if (actor != msa::read32(kKeptAllen) || !allen_is(actor)) return false;
-    const std::uint32_t state = msa::read32(actor + kActorState), hit = msa::read32(kKeptAllenHit);
+    const std::uint32_t hit = msa::read32(kKeptAllenHit);
     int frame = g_allen_art_test;
     if (frame == -2) return true;  // Nothing of him, for a picture of what is behind.
     if (frame < 0) {
         // He draws before his step ends, in the knife's state from its first step: the count is of the steps before this one.
-        if (state != kAllenKnifeOn || (msa::read16(msa::read32(actor + kActorData) + kAllenFlags) & kAllenHasMore) == 0u || !allen_hits_with_gun()) return false;
+        if (!swings_the_gun(actor)) return false;
         frame = static_cast<int>(hit);
     } else if (!allen_hits_with_gun()) {
         return false;
@@ -1619,6 +1624,10 @@ void changed(bool on) {
 }
 
 }  // namespace
+
+bool msa::allen_hits(std::uint32_t actor) {
+    return g_on && actor == msa::read32(kKeptAllen) && allen_is(actor) && (g_allen_art_test != -1 || swings_the_gun(actor));
+}
 
 // A number of the game's code that this changes, for view.cpp, which has the hook: the train's left end where it is twice the place, and its right end
 // where it is a half of it.

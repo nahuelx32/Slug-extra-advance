@@ -953,6 +953,8 @@ Row g_rows[] = {
     {"Japanese soldiers", "features.japanese_art", Kind::OnOff, When::Now, 0, 1, 1, "The swordsmen of Mission 2 and the Dungeon with all of the arcade's animations, from the picture in art/sprites."},
     {"Natives", "features.native_art", Kind::OnOff, When::Now, 0, 1, 1, "The natives of Mission 3 and the Dungeon with more frames, from Yossho's sprites."},
     {"Bats", "features.bat_art", Kind::OnOff, When::Now, 0, 1, 1, "The bats of Mission 3 with smoother wings."},
+    {"Old prisoners", "features.prisoner_art", Kind::OnOff, When::Now, 0, 1, 1, "The old prisoners, Hyakutaro and Rumi with all the arcade's frames."},
+    {"Allen Jr.", "features.allen_art", Kind::OnOff, When::Now, 0, 1, 1, "Allen, in Mission 5, with all his frames and the arcade's colors."},
     {"Soldiers", "features.soldier_art", Kind::OnOff, When::Now, 0, 1, 1, "The common soldier with the arcade's animations: how he moves, his knife, what he throws and how it blows up."},
     {"Divers", "features.diver_art", Kind::OnOff, When::Now, 0, 1, 1, "The diver who throws a rocket, his fall and the rocket, with the arcade's animations."},
     {"Floaters", "features.floater_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldier with a bazooka on a tube in the water, with the arcade's animations."},

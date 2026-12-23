@@ -182,6 +182,8 @@ struct Picture {
 // is, once a step. From sprite_art.cpp, and only with it on.
 using ActorArt = bool (*)(std::uint32_t actor, bool flipped, Picture* picture);
 void actor_art(ActorArt provider);
+// If an actor is Allen as he hits with the gun in his hands, which arcade_difficulty.cpp draws.
+bool allen_hits(std::uint32_t actor);
 // The sign that goes over a soldier's head, as it is this step, from the middle of its bottom. who is 0 or 1.
 bool soldier_sign(int who, Picture* picture);
 // From two_players.cpp. Its actor, or 0.
