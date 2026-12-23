@@ -1,8 +1,10 @@
-// Two features. no_cards: the game's cards give nothing, as the arcade has none: not the ammo, the power, the armor nor the other vehicles. And soldier_abilities, for the game
+// Three features. no_cards: the game's cards give nothing, as the arcade has none: not the ammo, the power, the armor nor the other vehicles. And soldier_abilities, for the game
 // mode MS6-MS7: what Walter and Tyra each do better, as each soldier of Metal Slug 6 has something of its own. What each has is the player's, of 2026-12-15, and not final.
 //   Walter: takes one hit each life, which puts the pistol in his hand; 5 grenades, of twice the damage, or fire bombs once he takes FIRE.
 //   Tyra: 10 fire bombs, until she takes grenades; her knife hurts vehicles; her pistol, close, and her knife do half as much again; a tank she leaves to blow up, twice; she runs faster; and a kill with
 //   the knife fills the gauge of points as a grenade does (rush_blaster.cpp).
+// And open_paths: the other ways that the game opens with six of its cards are open without them, the player's word of 2026-12-23. In Mission 1 part 1 a door to the training camp, in Mission 3
+// the ruins' steps, a door to the hidden stage in them, the poison gas and two doors in the cave, and in Base Camp the Dungeon, after Mission 5 as always.
 // See CLAUDE.md, "Cards and abilities".
 #include "mods.h"
 
@@ -85,9 +87,15 @@ int card_answer(std::uint32_t card) {
 // What the levels' scripts ask goes by the cards: 0x080300BC, for them alone.
 constexpr std::uint32_t kAfterScriptAsks = 0x080300C7u;
 
+// Where those that keep a way closed get their answer, each about its own card, 0x31 to 0x36: the steps, the gas, the camp's door, the cave's two, the ruins' and the Dungeon in the
+// list of missions. By the place and not by the card, so that the list of cards still says which ones the player has.
+constexpr std::uint32_t kAfterPathAsks[] = {0x08030387u, 0x08071057u, 0x080300F5u, 0x0803019Du, 0x08030241u, 0x080302E3u, 0x08007D15u};
+bool g_open_paths = false;
+
 bool card_asked(std::uint32_t, ArmCpuState* cpu) {
     if (cpu->R[14] == kAfterScriptAsks) return false;
-    const int answer = card_answer(cpu->R[0] & 0xFFFFu);
+    const bool path = g_open_paths && std::find(std::begin(kAfterPathAsks), std::end(kAfterPathAsks), cpu->R[14]) != std::end(kAfterPathAsks);
+    const int answer = path ? 1 : card_answer(cpu->R[0] & 0xFFFFu);
     if (answer < 0) return false;
     cpu->R[0] = static_cast<std::uint32_t>(answer);
     msa::guest_return(cpu);
@@ -154,6 +162,11 @@ void goes_in_air(std::uint32_t) { g_cpu.R[2] = faster(g_cpu.R[5], g_cpu.R[2]); }
 void damage(std::uint32_t) { msa::adjust_hit(); }
 
 void cards_changed(bool on) { g_no_cards = on; }
+
+void paths_changed(bool on) { g_open_paths = on; }
+
+// It answers from the hook that no_cards puts.
+void paths_install() {}
 
 void cards_install() {
     msa::replace("card_owned", kCardOwned, card_asked);
@@ -229,4 +242,5 @@ bool msa::hit_to_spare(int who) {
 }
 
 MSA_LIVE_FEATURE(no_cards, "no_cards", nullptr, cards_install, nullptr, cards_changed);
+MSA_LIVE_FEATURE(open_paths, "open_paths", nullptr, paths_install, nullptr, paths_changed);
 MSA_LIVE_FEATURE(soldier_abilities, "soldier_abilities", nullptr, install, nullptr, changed);

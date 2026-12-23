@@ -836,6 +836,8 @@ struct Preset {
     const char* key;
     int arcade, original, six_seven;
 };
+// A rule that a mode leaves to the player: it changes there as in CUSTOM.
+constexpr int kLeftToThePlayer = -1000;
 constexpr Preset kPresets[] = {
     {"features.arcade_life", 1, 0, 1},
     {"features.arcade_difficulty", 1, 0, 1},
@@ -852,13 +854,16 @@ constexpr Preset kPresets[] = {
     {"features.more_japanese", 1, 0, 1},
     {"features.arcade_enemies", 1, 0, 1},
     {"features.soldier_deaths", 1, 0, 1},
+    {"features.open_paths", 1, 0, 1},
+    // The arcade's modes are always in Hard, the player's word of 2026-12-23.
+    {"game.difficulty", 1, kLeftToThePlayer, 1},
 };
 // The game's difficulty: a byte of the file in play, 0 for Normal, which File Select's Difficulty writes (0x08007A5C) and the game saves and loads with the file. At each
 // mission's start 0x08007A04 makes the rank from it, 3 or 8, which is all that enemies and bosses read. The player wants it chosen once and kept until it is changed, so it
 // is a setting: once it has a line, the byte is kept as that says, whatever file is loaded, and this row and a new file's question write the line. The row also writes the
 // rank at once. With no line yet, each file has its own, as the game has it.
 constexpr const char* kDifficultyKey = "game.difficulty";
-constexpr std::uint32_t kDifficultyByte = 0x0200CD6Au, kRank = 0x030047C0u, kRankNormal = 3u, kRankHard = 8u, kDifficultyWritten = 0x08007A5Cu;
+constexpr std::uint32_t kDifficultyByte = 0x0200CD6Au, kRank = 0x030047C0u, kRankNormal = 3u, kRankHard = 8u, kDifficultyWritten = 0x08007A5Cu, kDifficultyAsked = 0x08026A78u;
 
 // The frame rate, the player's wish of 2026-12-14, in place of smooth motion's ON and OFF. ORIGINAL is the game as it comes, each of its 30 steps
 // a second shown twice, which is smooth motion off. A number is smooth motion with that many pictures a second at most: 60 draws the frame the game
@@ -925,6 +930,7 @@ Row g_rows[] = {
     {"Big weapons", "features.big_weapons", Kind::OnOff, When::Now, 0, 1, 1, "The large H, S, R, F and L in six places of the missions: larger shots that reach further."},
     {"Big weapon power", "features.big_damage", Kind::OnOff, When::Now, 0, 1, 1, "Big weapons hurt half as much again, as in Metal Slug 6. OFF: as the normal ones, as in the arcade."},
     {"Without cards", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "The cards give no ammo, power, armor or other tanks, as the arcade has none. They are still kept."},
+    {"Open paths", "features.open_paths", Kind::OnOff, When::Now, 0, 1, 1, "The other ways that cards open, open without them: in Missions 1 and 3, and the Dungeon after Mission 5."},
     {"Tanks by mission", "features.arcade_tanks", Kind::OnOff, When::Now, 0, 1, 1, "Red in Mission 2, walker in 3, black in 4, either in 5. With two players, two of them."},
     {"More Japanese", "features.more_japanese", Kind::OnOff, When::Now, 0, 1, 1, "One more by each in Mission 2 and the Dungeon, that does not blow up. Strong weapons and fire stop the fuse."},
     {"Arcade enemies", "features.arcade_enemies", Kind::OnOff, When::Now, 0, 1, 1, "Shields follow your jumps and fire up and down. Mortar shells smoke. Riflemen take cover. They laugh at you."},
@@ -1075,9 +1081,15 @@ const Preset* preset_of(const Row& row) {
     return nullptr;
 }
 
-// A rule the game's mode sets: it changes only in CUSTOM.
+// What a mode has for a rule, or kLeftToThePlayer, as all of them in CUSTOM.
+int value_in(const Preset& preset, int mode) {
+    return mode == kModeArcade ? preset.arcade : mode == kModeSixSeven ? preset.six_seven : mode == kModeOriginal ? preset.original : kLeftToThePlayer;
+}
+
+// A rule the game's mode sets: it changes only in CUSTOM, or where the mode leaves it to the player.
 bool set_by_mode(const Row& row) {
-    return game_mode() != kModeCustom && preset_of(row) != nullptr;
+    const Preset* const preset = preset_of(row);
+    return preset != nullptr && value_in(*preset, game_mode()) != kLeftToThePlayer;
 }
 
 // Where a rule's own value waits while the mode is not CUSTOM: [custom], by its key with the dot as an underscore.
@@ -1089,16 +1101,16 @@ std::string custom_key(const char* key) {
 
 void store_row(Row& row);
 
-// The rules as a mode has them, written as their rows would: in settings.ini, and a feature at once.
-void put_mode(int mode) {
+// The rules as a mode has them, written as their rows would: in settings.ini, and a feature at once. Those it leaves to the player get what the player had, only as the mode is chosen.
+void put_mode(int mode, bool chosen) {
     for (const Preset& preset : kPresets) {
         Row* row = row_of(preset.key);
         if (!row) continue;
-        int value = mode == kModeArcade ? preset.arcade : mode == kModeSixSeven ? preset.six_seven : preset.original;
-        if (mode == kModeCustom) {
+        int value = value_in(preset, mode);
+        if (value == kLeftToThePlayer) {
             const std::string kept = msa::setting(custom_key(preset.key).c_str());
-            if (kept.empty()) continue;
-            value = std::clamp(std::atoi(kept.c_str()), row->low, row->high);
+            if (!chosen || (kept.empty() && mode == kModeCustom)) continue;
+            value = kept.empty() ? row->otherwise : std::clamp(std::atoi(kept.c_str()), row->low, row->high);
         }
         if (row->value == value) continue;
         row->value = value;
@@ -1108,7 +1120,7 @@ void put_mode(int mode) {
 
 // A file whose mode says ARCADE or ORIGINAL but whose rules say other, as by a hand, gets the mode's.
 void keep_mode() {
-    if (game_mode() != kModeCustom) put_mode(game_mode());
+    if (game_mode() != kModeCustom) put_mode(game_mode(), false);
 }
 
 void change_row(Row& row, int by) {
@@ -1134,14 +1146,13 @@ void change_row(Row& row, int by) {
 void choose_mode(int mode) {
     Row* const row = row_of(kModeKey);
     if (row == nullptr || row->value == mode) return;
-    if (row->value == kModeCustom) {
-        for (const Preset& preset : kPresets) {
-            if (const Row* rule = row_of(preset.key)) msa::save_setting(custom_key(preset.key).c_str(), std::to_string(rule->value));
-        }
+    for (const Preset& preset : kPresets) {
+        const Row* const rule = row_of(preset.key);
+        if (rule != nullptr && value_in(preset, row->value) == kLeftToThePlayer) msa::save_setting(custom_key(preset.key).c_str(), std::to_string(rule->value));
     }
     row->value = mode;
     msa::save_setting(kModeKey, std::to_string(mode));
-    put_mode(mode);
+    put_mode(mode, true);
 }
 
 void store_row(Row& row) {
@@ -1423,7 +1434,7 @@ bool pause_window(std::uint32_t, ArmCpuState* cpu) {
     return true;
 }
 
-constexpr int kHintsY = 206;  // On the screens with nothing else there.
+constexpr int kAlwaysHardY = 171, kHintsY = 206;  // On the screens with nothing else there.
 
 // ----- File Select.
 
@@ -1516,6 +1527,8 @@ void draw_file_select(std::uint32_t state, std::uint32_t data) {
         }
     }
     if (options_rows != 0) write_centered(*g_white, kWidth / 2, options_y / options_rows, "Sound, picture, controls and more");
+    const Row* const hard = row_of(kDifficultyKey);
+    if (state == kDifficulty && hard != nullptr && set_by_mode(*hard)) write_centered(*g_white, kWidth / 2, kAlwaysHardY, std::string("Always ") + kDifficulties[hard->value] + " in " + kModes[game_mode()]);
     // In the list of files and in Difficulty, B does nothing.
     if (!on_a.empty()) draw_hints(kWidth / 2, kHintsY, {{kBitA, on_a.c_str()}, {kBitB, on_b.c_str()}});
     else if (state == kFileList || state == kDifficulty || state == kMenuLeaves) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
@@ -1733,14 +1746,16 @@ struct RuleShown {
     const char* key;
 };
 constexpr RuleShown kRulesShown[] = {
-    {"One hit kills", "features.arcade_life"},       {"Lives", "arcade.lives"},                   {"Credits", "arcade.continues"},
+    {"One hit kills", "features.arcade_life"},       {"Lives, credits", "arcade.lives"},
+    {"Difficulty", kDifficultyKey},
     {"Harder bosses", "features.arcade_difficulty"}, {"Soldier Select", "arcade.soldier_select"}, {"Without cards", "features.no_cards"},
     {"Tanks by mission", "features.arcade_tanks"},   {"Two weapons", "features.weapon_slots"},    {"Rush Blaster", "features.rush_blaster"},
     {"Abilities", "features.soldier_abilities"},     {"More Japanese", "features.more_japanese"},
     {"Arcade enemies", "features.arcade_enemies"},     {"Arcade deaths", "features.soldier_deaths"},   {"Big weapons", "features.big_weapons"},
+    {"Open paths", "features.open_paths"},
 };
-constexpr int kModesTitleY = 10, kModesTop = 32, kModesHeight = 142, kModesLeft = 10, kModesWidth = 106, kRulesLeft = 122, kRulesWidth = 188;
-constexpr int kModesFirst = 50, kModesApart = 26, kRulesFirst = 41, kRulesApart = 9, kModesHelpY = 178;
+constexpr int kModesTitleY = 8, kModesTop = 27, kModesHeight = 153, kModesLeft = 10, kModesWidth = 106, kRulesLeft = 122, kRulesWidth = 188;
+constexpr int kModesFirst = 50, kModesApart = 26, kRulesFirst = 39, kRulesApart = 9, kModesHelpY = 184;
 bool g_modes_open = false;
 int g_mode_cursor = 0;
 
@@ -1768,10 +1783,8 @@ int rule_in_mode(const char* key, int mode) {
     const Row* const row = row_of(key);
     const Preset* const preset = row != nullptr ? preset_of(*row) : nullptr;
     if (preset == nullptr) return 0;
-    if (mode == kModeArcade) return preset->arcade;
-    if (mode == kModeSixSeven) return preset->six_seven;
-    if (mode == kModeOriginal) return preset->original;
-    if (game_mode() == kModeCustom) return row->value;
+    if (const int value = value_in(*preset, mode); value != kLeftToThePlayer) return value;
+    if (!set_by_mode(*row)) return row->value;
     const std::string kept = msa::setting(custom_key(key).c_str());
     return kept.empty() ? row->otherwise : std::atoi(kept.c_str());
 }
@@ -1798,11 +1811,13 @@ void draw_modes() {
     for (const RuleShown& rule : kRulesShown) {
         const int y = kRulesFirst + line++ * kRulesApart, value = rule_in_mode(rule.key, shown.mode);
         const std::string key(rule.key);
-        const bool number = key == "arcade.lives" || key == "arcade.continues";
+        const bool number = key == "arcade.lives";
+        const int credits = number ? rule_in_mode("arcade.continues", shown.mode) : 0;
         // Lives and credits are of the arcade's rules: with the game's own there are none.
-        std::string words = number ? (!one_hit ? "-" : value < 0 ? "FREE" : std::to_string(value)) : value != 0 ? "ON" : "OFF";
+        std::string words = number ? (!one_hit ? "-" : std::to_string(value) + "/" + (credits < 0 ? "FREE" : std::to_string(credits))) : value != 0 ? "ON" : "OFF";
         // There is no room for a line of its own.
         if (key == "features.big_weapons" && value != 0 && rule_in_mode("features.big_damage", shown.mode) != 0) words = "X1.5";
+        if (key == kDifficultyKey) words = kDifficulties[value != 0 ? 1 : 0];
         const bool off = words == "OFF" || words == "-";
         write(*g_white, kRulesLeft + 12, y, rule.label, off ? &g_gray : nullptr);
         write(*g_white, kRulesLeft + kRulesWidth - 12 - static_cast<int>(words.size()) * 8, y, words, off ? &g_gray : &g_white_yellow);
@@ -2491,7 +2506,19 @@ void keep_difficulty() {
 
 // The game writes what was chosen in a new file's question: that is the difficulty from now on.
 void difficulty_written(std::uint32_t) {
+    if (const Row* row = row_of(kDifficultyKey); row != nullptr && set_by_mode(*row)) {
+        g_cpu.R[0] = static_cast<std::uint32_t>(row->value);
+        return;
+    }
     msa::save_setting(kDifficultyKey, (g_cpu.R[0] & 0xFFu) != 0u ? "1" : "0");
+}
+
+// That question's step, with its data in r4: where the mode says the difficulty, it is on that and does not move.
+void difficulty_asked(std::uint32_t) {
+    const Row* const row = row_of(kDifficultyKey);
+    if (row == nullptr || !set_by_mode(*row)) return;
+    write_byte(g_cpu.R[4] + kDifficultyCursor, static_cast<std::uint32_t>(row->value));
+    for (const std::uint32_t buttons : {kNewButtons, kHeldButtons, kRepeatedButtons}) msa::write32(buttons, msa::read32(buttons) & ~static_cast<std::uint32_t>(kDirections));
 }
 
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
@@ -2668,6 +2695,7 @@ void install() {
     msa::replace("interface_ending", kEndingStarts, ending_starts);
     msa::before(kFailedMenuStep, failed_menu);
     msa::before(kDifficultyWritten, difficulty_written);
+    msa::before(kDifficultyAsked, difficulty_asked);
     g_next_painter = gba::g_ws_obj_paint_row;
     gba::g_ws_obj_paint_row = paint_row;
 }

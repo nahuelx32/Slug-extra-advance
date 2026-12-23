@@ -38,6 +38,17 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Smooth motion above 60 Hz: the pictures between the game's frames move by whole pixels of the 320x224 picture, so a soldier walking at 3 pixels a step goes half a pixel a refresh at 180 Hz, which shows as a pixel every second refresh. Moving by less than a game pixel would need the picture put together on the GPU at the window's size (`ROADMAP.md`, item 12). About one frame in a hundred is not ready for its refresh, as the game took longer than usual, and shows a refresh late (measured with no window); and with the screen's own clock read from Windows' compositor, a full screen that is exclusive (mode 2) goes by the rate alone, which was not tried.
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
+## 2026-12-23
+
+- ARCADE is always in Hard, and MS6-MS7 too, as it is ARCADE with more, at the player's word. So enemies attack more often, and the bosses have the lives that `arcade_difficulty.ini` gives for Hard. In
+  CUSTOM and ORIGINAL it is still chosen, and what was chosen there comes back on leaving ARCADE. In those two modes a new file's Difficulty stays on HARD and says so, and the row of the options says it is the mode's.
+- The other ways of the missions are open from the start, without the six cards that open them, at the player's word: in Mission 1 the door to the training camp, in Mission 3 the ruins' steps, the false wall in them
+  that hides a passage, the cave's two doors and its poison gas, which is gone, and in Base Camp the Dungeon, which still waits for Mission 5 to be won. `Open paths` in GAMEPLAY, a new rule: on in ARCADE and MS6-MS7, off in
+  ORIGINAL, and CUSTOM chooses, on as it comes. The cards themselves are still found and kept, and the list of cards does not change.
+- Base Camp's MODES shows both, with lives and credits in one line for the room.
+  Measured with no window: the four modes one after another, with the difficulty in the game's memory and in the settings each time; a new file in ARCADE with NORMAL asked for; and each way with the rule on and off: the
+  three doors taken to their rooms, the passage walked from both sides, the steps, the gas, and the Dungeon entered from Base Camp's list. Not played yet.
+
 ## 2026-12-22
 
 - The big weapons as in the player's clip of the arcade, one by one. The flame shot is another one: a dark red disc, a tongue of fire and eight clouds that grow, rise and go out, 39 steps in all, with each picture and
