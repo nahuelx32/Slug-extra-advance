@@ -1,4 +1,4 @@
-"""Tyra as in the arcade, from the player's sheet, for src/mods/tyra.cpp: build/tyra.bin.
+"""Tyra as in the arcade, from the player's sheet, for src/mods/player_art.cpp: build/tyra.bin.
 
 art/sprites/aliados/tyra full.png is all of the arcade's animations of Fio, drawn anew as Tyra in the colors of the game's palette for her, 003, so every
 pixel is kept as its entry and follows palettes.txt, as do her blinks. A soldier is two actors' worth of frames, the legs and what is over them, or a
@@ -239,7 +239,7 @@ def steps(name, *shown):
     return [(name, i) for i, count in shown for _ in range(count)]
 
 
-# What the GBA has no animation for, or another one, which src/mods/tyra.cpp plays by itself, a step for each entry. The sneeze and the sitting are the
+# What the GBA has no animation for, or another one, which src/mods/player_art.cpp plays by itself, a step for each entry. The sneeze and the sitting are the
 # arcade's step by step; the sweat and the tap of the arm are not in the clips, and go by eye.
 SETS = {
     "sneeze": steps("sneeze", (0, 4), (1, 3), (2, 3), (3, 3), (4, 4), (5, 3), (6, 3), (7, 9), (8, 4), (9, 1), (10, 3), (11, 5), (12, 4), (13, 10), (14, 5), (15, 5)),

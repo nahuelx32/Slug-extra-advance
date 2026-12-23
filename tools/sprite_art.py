@@ -511,13 +511,14 @@ WALTER, TYRA = 0x000, 0x003
 # Tyra's other deaths, the block DEATHS of her full sheet, looking to the right, for src/mods/arcade.cpp. Each row by the columns between its frames, which are
 # fixed places: the sheet painted again over the same frames goes in by itself. Rows: top, bottom, the columns, how each frame is placed, and the row of the
 # sheet that is the floor, or one for each frame. Placed by where the soldier stood falls in the sheet for each frame, as measured in the player's clip of the
-# arcade of 2026-12-23, or what is not in the clip "feet", by the likeness of the lowest rows to the frame before, or "likeness", by all of it.
+# arcade of 2026-12-23. The tumble is not in it: its places are by the likeness of each of Fio's own frames to the one before, so that what is drawn over them does not
+# move them. The sheet's row with a sword is not used: the Japanese soldiers never let go of theirs, so theirs is the knife's. A new row can go so by itself, with "likeness" or "feet".
 TYRA_FULL = "aliados/tyra full.png"
 TYRA_DEATHS = {
     "knife_t": [(2644, 2687, [942, 974, 1009, 1046, 1078, 1108, 1140, 1174, 1208, 1245, 1284, 1323, 1362, 1405, 1448, 1492, 1536, 1580, 1626, 1671, 1722, 1764],
                  [955, 989, 1024, 1061, 1093, 1124, 1158, 1193, 1229, 1268, 1308, 1349, 1390, 1432, 1475, 1519, 1563, 1608, 1653, 1698, 1753], 2685)],
-    "tumble_t": [(2688, 2736, [942, 974, 1008, 1045, 1089, 1134, 1179, 1224, 1263, 1302, 1337, 1371, 1401, 1428, 1457, 1494, 1531, 1569, 1615], "likeness")],
-    "sword_t": [(2796, 2849, [942, 982, 1022, 1062, 1100, 1139, 1177, 1215, 1251, 1288, 1325, 1364, 1404, 1443, 1482, 1524, 1567, 1610, 1654, 1700, 1745], "feet", 2841)],
+    "tumble_t": [(2688, 2736, [942, 974, 1008, 1045, 1089, 1134, 1179, 1224, 1263, 1302, 1337, 1371, 1401, 1428, 1457, 1494, 1531, 1569, 1615],
+                  [958, 991, 1027, 1064, 1106, 1151, 1194, 1238, 1277, 1316, 1353, 1385, 1414, 1443, 1478, 1515, 1556, 1599])],
     "burn_t": [(2849, 2915, [942, 988, 1038, 1092, 1143, 1197, 1249, 1302, 1354], [968, 1020, 1073, 1127, 1180, 1234, 1287, 1339], 2912)],
     "blaze_t": [(2916, 2982, [942, 995, 1048, 1101, 1153], [981, 1033, 1086, 1138], 2980)],
     # On the ground, and last the charred body by itself, which is in a row of its own.
@@ -529,6 +530,27 @@ TYRA_DEATHS = {
     "smoke_t": [(3062, 3112, [1205, 1241, 1281, 1321, 1361, 1401, 1441, 1481, 1519, 1557, 1592], [1242, 1282, 1321, 1361, 1401, 1441, 1481, 1520, 1558, 1596],
                  [3104, 3105, 3106, 3107, 3109, 3110, 3111, 3112, 3113, 3115])],
 }
+# Walter's, from his full sheet: the rows under his salutes, with no title. The common one is his own sheet's, above, and "tumble" the GBA's death in the air with more
+# pictures. It has none of the smoke, which is no one's, so Tyra's sheet gives it.
+WALTER_FULL = "aliados/walter full.png"
+WALTER_DEATHS = {
+    "knife": [(6941, 6982, [30, 63, 104, 144, 185, 226, 267, 303, 337, 370, 401, 433, 468, 505, 543, 583],
+                [44, 84, 124, 164, 205, 246, 285, 320, 353, 385, 417, 451, 487, 524, 564], 6982)],
+    "tumble": [(6890, 6934, [29, 63, 103, 148, 196, 245, 294, 341, 389, 438],
+                [45, 84, 125, 172, 220, 270, 317, 365, 415], 6934)],
+    "burn": [(7064, 7124, [27, 73, 123, 180, 237, 290, 350, 412, 475, 533, 594, 657, 720, 787, 845, 902],
+                [49, 98, 151, 208, 264, 319, 381, 444, 504, 564, 625, 687, 755, 816, 875], 7124)],
+    "char": [(7145, 7206, [22, 81, 143, 206, 266, 331, 395, 458, 528, 599, 670, 738, 807, 875, 928],
+                [51, 112, 175, 236, 298, 363, 425, 493, 564, 634, 703, 773, 841, 905], 7206)],
+    "shock": [(6997, 7043, [30, 71, 115, 157, 197, 238, 272],
+                [64, 109, 152, 192, 233, 269], 7040)],
+}
+# The jet of blood out of the neck with a knife, the third row of the soldiers' blood, looking to the right: from column to column of the sheet, and where
+# its left side and the top of the row go from the soldier's place. In the player's clips of the arcade it is that row in gray, for Fio and Marco alike, in the same places.
+BLOOD = "sangre.png"
+JET_ROWS = (108, 150)
+JET = [(65, 82, 6, -61), (89, 118, 5, -63), (125, 155, 5, -65), (161, 195, 4, -66), (204, 241, 3, -68), (250, 287, 1, -68), (294, 331, 3, -71), (340, 373, 7, -70),
+       (382, 412, 9, -71), (424, 458, 12, -72)]
 FEET_ROWS = 14
 # From the player's picture of the arcade's continue, where it has the game behind: white to blue, with the black that touches them. The title keeps the place it has there, from the middle of that screen, 304 by 224.
 CONTINUE_PICTURE = "hud continue.png"
@@ -571,11 +593,11 @@ def cut_player_sheet(path, recolor=None):
     return cels
 
 
-def tyra_deaths(path):
-    """TYRA_DEATHS' sets, each frame around the soldier's place with the feet of its row at 0."""
+def soldier_deaths(path, deaths):
+    """The sets of TYRA_DEATHS or WALTER_DEATHS, each frame around the soldier's place with the feet of its row at 0."""
     image = np.array(Image.open(path).convert("RGBA"))
     sets = {}
-    for name, rows in TYRA_DEATHS.items():
+    for name, rows in deaths.items():
         cels = []
         for top, bottom, columns, placing, *line in rows:
             back = image[top, columns[0], :3].astype(int)
@@ -609,6 +631,13 @@ def tyra_deaths(path):
                 cels.append((left, top + int(ys.min()) - floor, width, height, cell))
         sets[name] = cels
     return sets
+
+
+def blood_jet(path):
+    image = np.array(Image.open(path).convert("RGBA"))[JET_ROWS[0]:JET_ROWS[1]]
+    colors = image[:, :, :3].astype(np.uint16) >> 3
+    codes = np.where(image[:, :, 3] >= 128, 0x8000 | colors[:, :, 0] | colors[:, :, 1] << 5 | colors[:, :, 2] << 10, 0).astype(np.uint16)
+    return [(left, top, x1 - x0, codes.shape[0], codes[:, x0:x1]) for x0, x1, left, top in JET]
 
 
 def walter_to_tyra(path):
@@ -668,9 +697,13 @@ def write_arcade_art():
             sets[name + "_t"] = cut_player_sheet(own)
         elif os.path.exists(path):
             sets[name + "_t"] = cut_player_sheet(path, walter_to_tyra(path))
-    path = os.path.join(ART, TYRA_FULL)
+    for full, deaths in ((WALTER_FULL, WALTER_DEATHS), (TYRA_FULL, TYRA_DEATHS)):
+        path = os.path.join(ART, full)
+        if os.path.exists(path):
+            sets.update(soldier_deaths(path, deaths))
+    path = os.path.join(ART, BLOOD)
     if os.path.exists(path):
-        sets.update(tyra_deaths(path))
+        sets["jet"] = blood_jet(path)
     with open(ARCADE_TARGET, "wb") as f:
         f.write(b"MSAA" + struct.pack("<I", len(sets)))
         for name, cels in sets.items():

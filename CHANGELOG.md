@@ -40,6 +40,62 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-23
 
+### The stone, a new bomb
+
+The player's wish, from their clip of Metal Slug 3: a bomb called stone, with as much damage as the common one, that does not blow up.
+
+- For whoever plays: its item is a rock with an S, and from then on the grenade button throws stones, as many as a box of grenades gives, until another box of bombs is taken or the soldier dies. It flies as the grenade, and hits one enemy for as much. On the first floor it touches it raises dust, hurts nobody any more, blinks, and bounces three times, lower each time, as in the clip. The panel still says BOMB, as in the arcade. Soldiers it kills fall as from a blow, with no fire or blood. Inside a vehicle the item gives grenades, and its cannon stays as it was.
+- **Nothing in the missions gives it yet**: where it goes is for the player to say. For now it is in the test room of vehicles, at the left.
+- The pictures of the stone and its dust are taken from the clip, as no sheet has them: `art/sprites/piedra.png`, which can be painted over. The capsule is `fx.png`'s, and the sound the player's `stone.wav`, on who it hits or on the first floor it touches.
+- Not in the clip, so this port's choice: that it bounces back, harmless, off whoever it hits and off walls, and when the sound plays. Its first two or three bounces last a step longer than the arcade's.
+- With it, a soldier's death that the game takes longer over than the picture does no longer starts again where the game had thrown him.
+
+Measured, with no window: thrown standing, running, jumping and crouched, both ways, on flat ground, on slopes and against walls; on soldiers, one of whom died twice before the fix above; the item with both soldiers; the tank's cannon with stones in hand; the second player's; the same flight, number by number, after loading a state in the middle of it; and three random games of 4,500 frames in the test room, which ended well, with only three stones between them. Not tried: taking the item inside a vehicle (by reading the code it is the game's own box of grenades), over a pit, on a moving platform, or with the card that makes grenades stronger. Not played yet.
+
+### The knife's jet of blood on Walter and Tyra, and the katana kills as the knife
+
+- For whoever plays: cut down by a knife, the jet the soldiers have comes out of Walter's and Tyra's neck too. It is the arcade's: in the clips it is there in white, censored, and it is the third row of `sangre.png`, picture by picture, at the same place and pace for both. It goes with `Soldier deaths` on.
+- Tyra's death with the katana through her neck is out, as the Japanese soldiers do not throw theirs. Their sword now kills either soldier as the knife does, with the jet. Its pictures stay in `tyra full.png`.
+
+Measured: the jet beside the clip; the knife's death of each, from both sides; and a Japanese soldier's real katana on Walter. On Tyra the katana was not tried, by reading the code it is the same path. Not played yet.
+
+### Walter's deaths by what kills him, and both soldiers thrown back as far as in the arcade
+
+The second batch of Walter, from the last rows of `aliados/walter full.png`, measured picture by picture in the player's clip of Marco. Until now he slid back along the floor when shot, and had the GBA's few pictures for the rest.
+
+- For whoever plays: shot on the ground, he flies back over 50 pixels, falls on his neck and rolls over; a knife has him kneel and fall forward, with 15 pictures; what explodes or burns wraps him in fire, throws him back and burns down on the floor; the beam of Mission 3's boss and the final boss's rays show his bones, lift him 120 pixels and let him fall smoking; and any hit in the air has him fall on his back, which is the GBA's own death with more pictures. The body then lies blinking and the next one drops, so he takes 3 to 4.5 seconds to come back, as Tyra.
+- **Tyra too**: shot or burned she now goes 35 pixels further back, and 73 electrocuted. In the clips the camera goes along with whoever dies, which was not seen when hers were measured, so she went nearly straight up.
+- A wall, a ledge or the side of the view stops them, for either soldier.
+- The Japanese soldiers' sword kills him as the knife. His sheet has no smoke for the electric one, so that is the one of Tyra's sheet, which is no one's. His cries are the game's.
+- By eye: only how long each picture of his death in the air lasts until he lands, which goes by the GBA's own times. The rest is the clip's.
+
+Measured: the four deaths of the clip beside the game's, step by step, in the same place and picture. With no window: each death on the ground and in the air; shot from the other side, and electrocuted next to the edge of the view; as the second player, Walter shot and Tyra burned; Tyra's three that changed; the real hits of a knife, a bazooka's rocket and the train's beam; the last life, whose Continue waits for the body; the part changed while he lies dead; and six random games of 3,000 to 5,200 frames. Not tried: next to a wall in a level, a ledge, the final boss's rays on Walter, and on a moving platform, where he should stay in his place, by reading the code. Not played yet.
+
+### Walter with all of the arcade's frames
+
+After Tyra, the player asked for Walter the same way, from their sheet of him, `aliados/walter full.png`, which has all of Marco's animations of the arcade, by batches. As the sheet has the same rows as hers and the GBA's own pictures in it, this first one has all he does alive. His other deaths came next, above.
+
+- For whoever plays: Walter runs, jumps, crouches, crawls, shoots every weapon in every direction, reloads, throws grenades and uses the knife with about twice the pictures, in the order and at the pace of Marco's.
+- Standing still for a while he drinks from his canteen, dozes off with a bubble at his nose, wipes his forehead or bites something, and with a gun in both hands he also uses the radio, which the GBA never shows. Any button ends it. Neither he nor Tyra does the same one twice in a row now.
+- With a mission won he has his thumb up from the start until the picture fades, as Marco, or his gun upright at his side if he holds it with both hands. The GBA's Walter salutes.
+- Getting into a slug he goes down in a burst of fire, and out of it he tumbles in 12 pictures, where the GBA turns one.
+- The fire of his pistol and of his machine gun has the arcade's orange and white, as hers. In his sheet it is in the brown of his skin, and the burst of the slugs in the blue of his vest: those colors were measured in the player's clip.
+- `Walter` in VIDEO of the options, `walter_art` in `settings.ini`, turns it off as it plays. Only pictures: nothing he does or takes changes. His death cries are the game's.
+
+By eye, as the clip has no such thing: how long he takes to wipe his forehead and to bite, how often he does any of it, and where some of the pictures between the GBA's go, which is by their likeness to the ones at their sides. What lights up in light blue as he takes a weapon is his gun only in the pictures that the GBA has, as the sheet draws the gun in the colors of his clothes.
+
+Measured: all the GBA's frames that are in the sheet, some 250, fit it at 0.86 or more by their shape. With no window, step by step beside the same run with the GBA's pictures: walking, both jumps, shots to the front, up, down and crouched with the pistol, the machine gun, the shotgun and the rocket launcher, grenades, the knife from ahead and behind, getting in and out of a tank, 800 steps standing with the pistol and with the machine gun, the end of a mission with each, and Walter and Tyra together. Four random games of 3,500 frames, in the test room, Mission 1, Mission 3 and Mission 5, ended well. Not played yet.
+
+### Tyra's trousers are whole, with no mark of Fio's shorts or knee pads
+
+The player still saw Fio's shorts and knee pads in many pictures, as if she wore long trousers over them, and in the tumble her head at the wrong end. It is `aliados/tyra full.png` again, so whatever is made from it changes too.
+
+- For whoever plays: plain trousers from the waist to the boots, with the light going along the leg and no dark line where the shorts ended or around the knee, as the GBA's own Tyra has them. Where she has those very legs on the GBA, they are those. 517 pictures, the deaths' and the water's among them, one of which still had Fio's bare legs. The outline, the line between the legs and the boots are as they were.
+- The tumble ends with her head at the right again, where Fio's hair is.
+- The tumble and the sword's death hold their place as they play. What was drawn on their pictures moved them, 8 pixels to the left at the fifth of the tumble and 3 or 4 from the 13th of the sword's, as the game's tool placed them by their likeness. They go at fixed places of the sheet now, worked out from Fio's own (`TYRA_DEATHS` in `tools/sprite_art.py`), so painting on them no longer moves them.
+- Three pictures of the crouched knife and one of the crouched blow with a two-handed weapon are a pixel over, where Fio's go.
+- Checked, measured and not played: nothing else changed in the sheet, and no picture of a death leaves its cell. Where Fio's leg is the same from one picture to the next so is hers, but in 209 places of 14,571, where it was 260, so the new trousers do not tremble. In the game with no window, in pictures step by step: the six deaths on the ground, standing, running, crouched, crawling, aiming up and jumping with the pistol and with the machine gun, and firing the pistol, standing and crouched.
+
 ### Tyra sneezes, sits down when she wins, and tumbles out of the slugs
 
 Batches 3 and 4 of her sheet, the last ones for the game as it is, from the player's three clips of that day. The one of Fio has all of this but two gestures.
@@ -74,7 +130,7 @@ The player saw her move and did not like four animations: standing with the mach
 - **Her deaths**, from the block DEATHS of the player's sheet, each for what they said: a knife on the ground; any hit in the air, which is also a second common death on the ground, by chance; the Japanese soldiers' sword; fire, for what explodes or burns, going up in it and burning down on the floor to a charred body; and electricity, for the beam of Mission 3's boss and the final boss's rays, with the smoke after it. In the air the GBA's own frames were shown before. For the first and the second player, with the arcade's lives on. Walter's are as they were.
   - They go as in the arcade, step by step, measured in the player's clip of Fio's ten deaths of 2026-12-23 (`src/mods/player_deaths.h`): shot, she flies 60 pixels up and falls on her neck, where she slid back along the floor before; fire lifts her 48 and burns on for 28 steps on the floor; electrocuted she goes up 120, comes down smoking and falls as from a knife. Then the body lies blinking for 32 steps, and only then the next one drops.
   - So Tyra takes longer to come back, as in the arcade: 3 to 4.5 seconds from the hit, where it was 1.6. Under a low top of the view she goes up less. The drop from the sky was right as it was, 14 steps.
-  - Not in the clip, so by eye: the pace of the sword's, and the second common death, which goes along the first one's path. Walter's falls are other pictures and wait for a clip of Marco.
+  - Not in the clip, so by eye: the pace of the sword's, and the second common death, which goes along the first one's path. Walter's falls were other pictures and waited for a clip of Marco: above.
   - The sheet is cut at fixed places (`TYRA_DEATHS` in `tools/sprite_art.py`), so painting it again over the same frames is all it takes.
 - **The blow with the butt of her gun** draws no blood and bursts nobody: the soldier falls as in the player's `culatazo.png`, one way hit from the front and another, with his helmet flying off, hit from behind. She has two blows, which take turns, and the one with the shovel still bleeds. The natives and the Japanese soldiers fall with no blood either, with the falls they had, and the bats as from a shot.
 - **The weapons of both hands**, the second batch of her sheet: standing, running, jumping, up, down, crouched, the shots of each weapon, the grenade and the two blows. Until now they were the GBA's, with its red fire, which is why the sheet's yellow one was not seen but with the pistol. Where each picture goes and in what order are the arcade's, from another clip of the player's of the same day: the recoil of the shotgun and the rocket launcher, and the shovel's and the butt's blows, also with the pistol, whose last picture was out of its place. The butt's takes the same 20 steps in both games. What she does by herself after a while, on a parachute and getting on the slugs is still the GBA's.

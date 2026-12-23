@@ -146,7 +146,7 @@ The player's slugs, one at a time, from `vehiculos` (`tools/slugs.py`, `src/mods
 shell, its dust, and its body on 19 lies of the ground (`tools/slug_bodies.py`); and the Black Hound, its body and its launcher
 (`tools/black_hound.py`). Not used of its sheet: its gun, as the GBA's has only the launcher, the mortar's shells and their smoke, the cannon's three discs and its explosion, and the laser. And the Slug Gunner (`tools/slug_gunner.py`), whose pictures the game already had: its colors, its jump and its cannon's smoke. Not used of its sheet: the casings, a round smoke, a blue flash, a burst of sparks and a blast with a white arrow, as no clip says where they go. And the Slug Flyer (`tools/slug_flyer.py`), with its gun, its missile, its canopy and the parachute. Its bullets are the ovals under "UNUSED" in the Metal Slug's sheet, blue as in Metal Slug 3. Not used of its sheet: the gun thrown into the water and on the ground, and a spark. No sheet has the ejection seat. All four are done.
 
-Tyra, from `aliados/tyra full.png`, in batches (`tools/tyra.py`, `src/mods/tyra.cpp`, feature `tyra_art`). Which row is which GBA frame is in `logs/hard/tymatch.json`, made from `logs/tyra/completa`.
+Tyra, from `aliados/tyra full.png`, in batches (`tools/tyra.py`, `src/mods/player_art.cpp`, feature `tyra_art`). Which row is which GBA frame is in `logs/hard/tymatch.json`, made from `logs/tyra/completa`.
 
 | Batch | What | State |
 |---|---|---|
@@ -156,7 +156,18 @@ Tyra, from `aliados/tyra full.png`, in batches (`tools/tyra.py`, `src/mods/tyra.
 | 4 | Getting on and off the slugs: row 6116, and 28 and 88 of the right side; those with a helmet, 147 and 207, are not used. Her deaths are in `arcade.cpp` and `TYRA_DEATHS` of `tools/sprite_art.py` | Done, 2026-12-23 |
 | 5 | What the game has no place for yet: fat, under water, the Slug Mariner, the mummy | With the content to be brought back, below |
 
-Walter's, `aliados/walter full.png`, goes the same way after hers, and has its clips of Marco since 2026-12-23: `unknown_2026.12.23-13.44.mp4` on foot, with the ten deaths, and `13.48.mp4` with the slugs. Both soldiers' animations have the same numbers. The player's clip of Fio in the arcade, of 2026-12-23, has where the pictures go and how long each lasts: see `MEASURED` in `tools/tyra.py`. What it does not say, the pictures between the GBA's go by likeness, which was up to 3 pixels off.
+Walter, from `aliados/walter full.png` (`tools/walter.py`, the same `player_art.cpp`, feature `walter_art`), with the player's clips of Marco of 2026-12-23: `unknown_2026.12.23-13.44.mp4` on foot, with the ten deaths, and `13.48.mp4` with the slugs. The tool's rows have the names of Tyra's.
+
+| Batch | What | State |
+|---|---|---|
+| 1 | All he does alive on foot, with every weapon, by himself, at a mission's end and in and out of a slug: the left side, rows 264 to 4870, and row 833 of the right one | Done, 2026-12-23 |
+| 2 | His other deaths: rows 6835 to 7145 of the left side, in `arcade.cpp` and `WALTER_DEATHS` of `tools/sprite_art.py`. Row 6835 is `muerte por proyectiles.png`. The katana's is the knife's, for Tyra too | Done, 2026-12-23 |
+| 3 | On the slugs: rows 7 to 880 of the right side, the camel, the plane and the walker | Not looked into |
+| 4 | Fat, the right side from about row 3060 on, and the mummy | With the content to be brought back, below. The player is recording it |
+
+Not used: the coming in from above, row 0, whose place `animacion de reaparicion.png` has; the ends of a crouched shot and of a crouched grenade, rows 1593, 1669 and 4041, for which the GBA leaves no time; lying down, rows 1863, 1895 and 4218 to 4355; and the cheer with no weapon, 7221.
+
+The player's clip of Fio in the arcade, of 2026-12-23, has where the pictures go and how long each lasts: see `MEASURED` in `tools/tyra.py`. What it does not say, the pictures between the GBA's go by likeness, which was up to 3 pixels off.
 
 To be brought back, on the player's word of 2026-12-23, which takes the place of that of 2026-12-16: what the game has and never uses. The level under water,
 Mission 3 part 6 and Mission 4 part 5, with the floating mine with an eye (CD) and the squid (CC), the yellow submarine (07), which no level asks for, and the

@@ -27,7 +27,7 @@ constexpr std::uint32_t kCardOwned = 0x08007BB4u, kCardOn = 0x08007BD8u, kCards 
 
 // The bombs of each, at a life's start and for each box of them, and which: 1 the grenade, 2 the fire bomb.
 constexpr int kWalterBombs = 5, kTyraBombs = 10, kMostBombs = 99;
-constexpr std::uint32_t kGrenade = 1u, kFireBomb = 2u;
+constexpr std::uint32_t kGrenade = 1u, kFireBomb = 2u, kStone = 3u;
 
 // What gives an item, with its kind in r1. BOMB, kind 16, and FIRE, 17, make what one carries of their own type, as many as there were and theirs. The crate, 21, adds to whatever type
 // that is, and for Tyra it is hers, fire bombs: so only BOMB leaves her with grenades, until FIRE, a crate or her next life. Walter has fire bombs from FIRE, until BOMB or his next life.
@@ -132,7 +132,7 @@ void step(std::uint32_t) {
         if (bombs != static_cast<std::int8_t>(msa::read8(data + kBombs))) write8(data + kBombs, static_cast<std::uint32_t>(bombs));
         // A life starts with one's own type, and from there on it is what the items make it.
         const std::uint32_t type = msa::read8(data + kBombType), own = tyra ? kFireBomb : kGrenade;
-        const bool by_items = msa::read8(at(who, kAnew)) == 0u && msa::read8(at(who, kKnown)) != 0u && (type == kGrenade || type == kFireBomb);
+        const bool by_items = msa::read8(at(who, kAnew)) == 0u && msa::read8(at(who, kKnown)) != 0u && (type == kGrenade || type == kFireBomb || type == kStone);
         if (!by_items && type != own) write8(data + kBombType, own);
         msa::write32(at(who, 0u), msa::read8(at(who, kUsed)) | static_cast<std::uint32_t>(bombs & 0xFF) << 8u | 1u << 16u);
     }

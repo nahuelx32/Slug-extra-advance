@@ -285,6 +285,7 @@ bool picture_of(std::uint32_t actor, bool flipped, msa::Picture* picture) {
         return true;
     }
     if (state >= kSuperFirst && state < kSuperEnd) return super_art(actor, flipped, picture);
+    if (msa::is_stone(actor)) return false;
     if (state >= kGrenadeFirst && state < kGrenadeBlows) return msa::sheet_frame(actor) == kGrenadeFrame && cel_of("stick", turned_right(actor, kGrenades), flipped, picture);
     if (state >= kFireBombFirst && state < kFireBombEnd) {
         const int shown = msa::sheet_frame(actor) - kFireBombFrame;

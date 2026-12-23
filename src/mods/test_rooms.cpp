@@ -47,6 +47,7 @@ constexpr Thing kThings[] = {
     {true, 0u, 110, kNoCard}, {true, 0u, 170, kTankRed}, {true, 0u, 230, kTankBlue}, {true, 0u, 305, kThirdVehicle}, {true, 6u, 370, kNoCard},
     {false, 1u, 412, kNoCard},  {false, 2u, 420, kNoCard},  {false, 3u, 428, kNoCard},  {false, 4u, 436, kNoCard},  {false, 5u, 444, kNoCard},  {false, 6u, 452, kNoCard},  {false, 7u, 460, kNoCard},
     {false, 8u, 468, kNoCard},  {false, 9u, 476, kNoCard},  {false, 10u, 14, kNoCard}, {false, 11u, 28, kNoCard}, {false, 12u, 42, kNoCard}, {false, 13u, 56, kNoCard}, {false, 14u, 70, kNoCard},
+    {false, 23u, 86, kNoCard},  // Stones.
 };
 constexpr std::uint32_t kThingCount = sizeof(kThings) / sizeof(kThings[0]);
 

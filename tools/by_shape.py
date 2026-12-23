@@ -67,7 +67,7 @@ def entry_place(rom, picture, reach=8, left_out=()):
 class Cut:
     def __init__(self, sheet, back, rows, frames, table, erased=(), given=None, shades=None, place=shape_place, measured=None):
         """back is a color, or a list of them. given: left and top of pictures that no frame of the GBA is, by row and number. shades: the colors of the
-        entries of the actor's palette, from 1 on, to keep its pixels as those. place: how the place of a frame of the GBA is found.
+        entries of the actor's palette, from 1 on, to keep its pixels as those, or a list of them for one. place: how the place of a frame of the GBA is found.
         measured: as given, for pictures seen in the arcade itself, which go there also if the GBA has them somewhere else."""
         image = np.array(Image.open(sheet).convert("RGBA"))
         art = image[:, :, 3] >= 128
@@ -77,7 +77,8 @@ class Cut:
             art[y0:y1, x0:x1] = False
         codes = japanese.codes_of(image, art)
         for entry, shade in enumerate(shades or [], 1):
-            codes[art & (image[:, :, :3] == shade).all(axis=2)] = 0x4000 | entry
+            for color in shade if isinstance(shade, list) else [shade]:
+                codes[art & (image[:, :, :3] == color).all(axis=2)] = 0x4000 | entry
         self.cels, self.scores, self.moves, self.rows = {}, {}, {}, rows
         for name, (top, bottom, starts, mirrored) in rows.items():
             pictures, tops = [], []

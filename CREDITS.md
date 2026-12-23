@@ -11,6 +11,7 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
 - **Gussprint** also ripped the arcade's old prisoners, Hyakutaro and Rumi (`REHENES.png`), with thanks in it to Kawaks' Shot Factory and c2000mc. The sheet requires credit: it goes wherever it is used or shown.
 - **Goemar** ripped the arcade's poison maggots (`29137.png`), as its banner says, from metalslugsprites: name them wherever it is used or shown.
 - **Zollock** made the sheet of the recruit with more frames (`RECRUIT.png`), with the help of Spriterminator and Division, over a rip by Random Rebel Soldier and Mastermindjarlino: name them wherever it is used or shown.
+- Walter's full sheet (`aliados/walter full.png`), the player's, has SNK's animations of Marco in the arcade drawn as Walter, with the GBA's own frames of him among them. It has no name on it.
 - Tyra's full sheet (`aliados/tyra full.png`) was made for this port, at the player's asking, from SNK's sprites of Fio in the arcade and of Tyra on the GBA.
 - **Gussprint** ripped the arcade's soldiers with a shield (`soldados/soldado escudo.png`), whose sheet says that credit is not required, as that of those with a bazooka
   (`soldados/soldado bazooka.png`), and with a rifle

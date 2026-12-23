@@ -447,11 +447,16 @@ void sorted_to_oam_buffer(std::uint32_t) {
     }
     for (int number = 0; number < msa::actors_made() && number < 256; ++number) bleeds_apart(number, msa::actor_at(number));
     if (new_step) {
-        for (Death& death : g_deaths) step(death);
-        g_deaths.erase(std::remove_if(g_deaths.begin(), g_deaths.end(), [](const Death& death) { return death.done; }), g_deaths.end());
+        for (Death& death : g_deaths) {
+            if (!death.done) step(death);
+        }
+        // One that is over stays, with nothing drawn, while the game's actor goes on with its own: a stone lays a soldier down, and the game throws it
+        // far for longer than that, and it died again where it was.
+        g_deaths.erase(std::remove_if(g_deaths.begin(), g_deaths.end(), [](const Death& death) { return death.done && death.actor == 0u; }), g_deaths.end());
     }
     const int camera_x = s16(kCameraX), camera_y = s16(kCameraY);
     for (const Death& death : g_deaths) {
+        if (death.done) continue;
         const int key = key_of(death);
         const bool blink_off = death.phase == 1 && death.phase_steps > kHoldSteps && (death.phase_steps & 1) != 0;
         const int mirror = death.mirrored ? 1 : 0;
@@ -544,7 +549,9 @@ void damage(std::uint32_t) {
         const bool butt = g_with_the_butt && (attacker == kPlayer || attacker == msa::second_soldier()) && record >= kKnifeFirst && record <= kKnifeLast;
         const int side = s16(msa::read32(attacker + kBody) + kBodyX + 2u) - s16(msa::read32(target + kBody) + kBodyX + 2u);
         const bool looks_right = (msa::read8(target + kFlip) & kLooksRight) != 0u;
-        g_hits[number] = {record, msa::read16(record + kRecordClass), msa::read16(kSteps), butt, butt && (side >= 0) != looks_right};
+        // A stone lays them down as a blow does, with no fire or blood.
+        const bool blow = butt || msa::of_stone(record);
+        g_hits[number] = {record, msa::read16(record + kRecordClass), msa::read16(kSteps), blow, blow && (side >= 0) != looks_right};
     }
     if (!g_log) return;
     const std::uint32_t attacker_state = msa::actor_number(attacker) >= 0 || attacker == kPlayer ? msa::read32(attacker + kState) : 0u;
@@ -674,7 +681,7 @@ int msa::death_pictures(DeathPicture* pictures, int most) {
     for (const Death& death : g_deaths) {
         if (count == most) break;
         const bool blink_off = death.phase == 1 && death.phase_steps > kHoldSteps && (death.phase_steps & 1) != 0;
-        if (death.set < 0 || blink_off) continue;
+        if (death.done || death.set < 0 || blink_off) continue;
         const Cels& cels = g_sets[death.set][death.mirrored ? 1 : 0];
         if (death.frame < 0 || death.frame >= static_cast<int>(cels.size())) continue;
         const Cel& cel = cels[static_cast<std::size_t>(death.frame)];

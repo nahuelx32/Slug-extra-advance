@@ -129,11 +129,11 @@ constexpr std::uint32_t kDrawFrame = 0x080026DCu, kAfterActorDrawn = 0x0801191Fu
 constexpr std::uint32_t kActorPriority = 0x2Fu;
 constexpr std::uint32_t kSpriteList = 0x03000D90u, kSpriteListSize = 12u, kSpriteListDepth = 8u, kSpriteCount = 0x03000C80u;
 
-// Tyra's other deaths, from the block DEATHS of the player's sheet (TYRA_DEATHS in tools/sprite_art.py), which says what each is for (2026-12-23): the first for a
-// knife on the ground, the second for any hit in the air and as another common one, the sword's for the Japanese soldiers', fire for what explodes or burns,
+// The soldiers' other deaths, from the full sheets (TYRA_DEATHS and WALTER_DEATHS in tools/sprite_art.py). The block DEATHS of Tyra's says what each is for (2026-12-23): the first for a
+// knife on the ground, the second for any hit in the air and as another common one, fire for what explodes or burns,
 // on her way and once she is on the floor, and the electric one for the bosses of Mission 3 and the end. How each goes is the arcade's, in player_deaths.h, and
 // so is how long: coming back waits for it.
-enum class Cause { Common, Knife, Sword, Fire, Shock };
+enum class Cause { Common, Knife, Fire, Shock };
 constexpr std::uint32_t kSwordHits = 0x083CBD60u;  // Read from the ROM, by the code that uses each: 0x0863E61C + 0xC, the Japanese soldiers'.
 // Mission 3's beam, and the final boss's rays, those that bounce and sweep (0x0806FC66, 0x0806FFAA) and the wide one (0x0806F2C6).
 constexpr std::uint32_t kShockHits[] = {0x083CB8E4u, 0x083CB9C4u, 0x083CBA10u};
@@ -144,9 +144,10 @@ constexpr std::uint32_t kRamHits[] = {0x083CB7E8u, 0x083CB854u, 0x080A05ACu, 0x0
 // Of a flight that lasts longer than the arcade's, in the air: the fire's last steps go round, and the rest stay on their last picture.
 constexpr int kFireRound = 16;
 constexpr int kRowsOfAFall = 46;  // How tall what flies is, to keep it in the view.
+constexpr int kSidesOfAFall = 24;  // How near the sides of the view it goes.
 constexpr int kMostHeldSteps = 300;
-// Walter's fall when shot on the ground, until there is a clip of it: a frame of his sheet for this many steps, staying on the last one until the game's own time of it
-// ends (48 steps, 0x08016D55), and how far back he goes on arriving at each, by eye. A knife and a death in the air have the game's own.
+// The fall of who has no full sheet, when shot on the ground: a frame of the sheet for this many steps, staying on the last one until the game's own time of it ends
+// (48 steps, 0x08016D55), and how far back it goes on arriving at each, by eye. A knife and a death in the air have the game's own.
 constexpr int kStepsForADeathFrame = 2;
 constexpr int kDeathSlide[] = {0, 0, 1, 3, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 2, 1, 0, 0, 0};
 constexpr int kFeetCanClimb = 4, kFeetCanDrop = 6;
@@ -183,13 +184,14 @@ constexpr int kKeyWorld = 256;  // In front of the world's sprites, behind the H
 // The player's animations: by character, Walter and then Tyra, and looking right and then left.
 struct PlayerArt {
     Cels shot[2], sky[2];
-    // The other deaths, which only Tyra has: all of them, or none.
-    Cels knife[2], tumble[2], sword[2], burn[2], blaze[2], charred[2], shock[2], smoke[2];
+    // The other deaths, from the full sheets: all of them, or none. Walter's has no blaze, as his burning is one row, and no smoke.
+    Cels knife[2], tumble[2], burn[2], blaze[2], charred[2], shock[2], smoke[2];
     bool more = false;
 };
 
 Cels g_in, g_out, g_p1, g_p2, g_digits, g_title, g_press;
 PlayerArt g_art[2];
+Cels g_jet[2];  // Of blood, out of the neck, for either soldier.
 Cel g_turning;  // The number, as wide as it is now.
 Shown g_built[kMostShown], g_shown[kMostShown], g_screen[4];
 int g_built_count = 0, g_shown_count = 0, g_screen_count = 0;
@@ -216,7 +218,8 @@ struct Fall {
     bool landed = false, over = false;
     int step = 0, look = 0, held = 0;
     std::size_t frame = 0u;
-    int steps = 0, x = 0, y = 0;  // Walter's.
+    int steps = 0, x = 0, y = 0;  // With no full sheet.
+    int left_end = 0, right_end = 0;  // What the view had to each side as it started.
     int highest = 0, room = 0;  // How high it goes in the arcade, and what there is here up to the top of the view.
 };
 Fall g_falls[2];
@@ -337,8 +340,7 @@ void damage_coming(std::uint32_t) {
     fall = Fall{};
     fall.by_knife = attack_class == kClassKnife;
     const auto among = [](const auto& list, std::uint32_t value) { return std::find(std::begin(list), std::end(list), value) != std::end(list); };
-    if (g_cpu.R[2] == kSwordHits) fall.cause = Cause::Sword;
-    else if (fall.by_knife) fall.cause = Cause::Knife;
+    if (fall.by_knife || g_cpu.R[2] == kSwordHits) fall.cause = Cause::Knife;
     else if (among(kShockHits, g_cpu.R[2])) fall.cause = Cause::Shock;
     else if (among(kFireClasses, attack_class) && !among(kRamHits, g_cpu.R[2])) fall.cause = Cause::Fire;
     std::fprintf(stderr, "[msa] arcade: %s hit by class %u, record %08X, cause %d\n", target == kPlayer ? "the first one" : "the second one", attack_class, g_cpu.R[2], static_cast<int>(fall.cause));
@@ -1155,18 +1157,20 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
     return true;
 }
 
-// Back along the floor, as far as the map lets the soldier go, on what the body has as its place.
+// A pixel along the floor from what the body has as its place, if the map lets the soldier go there.
+bool step_along(int way, int x, int y, int* along, int* floor_of_it) {
+    const int next = x + *along + way, from = y + *floor_of_it;
+    if (msa::map_flags_at(next, from + kFeetCanClimb) != 0u) return false;
+    int floor = from + kFeetCanClimb;
+    while (floor > from - kFeetCanDrop && msa::map_flags_at(next, floor - 1) == 0u) --floor;
+    if (floor <= from - kFeetCanDrop) return false;
+    *along += way;
+    *floor_of_it = floor - y;
+    return true;
+}
+
 void slide_back(Fall& fall, int pixels, int x, int y) {
-    const int way = fall.look != 0 ? 1 : -1;
-    for (int i = 0; i < pixels; ++i) {
-        const int next = x + fall.x + way;
-        const int from = y + fall.y;
-        if (msa::map_flags_at(next, from + kFeetCanClimb) != 0u) return;
-        int floor = from + kFeetCanClimb;
-        while (floor > from - kFeetCanDrop && msa::map_flags_at(next, floor - 1) == 0u) --floor;
-        if (floor <= from - kFeetCanDrop) return;
-        fall.x += way;
-        fall.y = floor - y;
+    for (int i = 0; i < pixels && step_along(fall.look != 0 ? 1 : -1, x, y, &fall.x, &fall.y); ++i) {
     }
 }
 
@@ -1182,7 +1186,7 @@ void add_soldier_cel(std::uint32_t soldier, const Cel& cel, int x, int y) {
     g_built[g_built_count++] = {&cel, x + cel.left, y + cel.top, (msa::read8(soldier + kActorPriority) & 3) * 256 + std::min(in_front, 127), soldier};
 }
 
-void add_walters_fall(Fall& fall, std::uint32_t soldier, int x, int y, int camera_x, int camera_y) {
+void add_plain_fall(Fall& fall, std::uint32_t soldier, int x, int y, int camera_x, int camera_y) {
     const Cels& cels = art_of(soldier).shot[fall.look];
     if (++fall.steps >= kStepsForADeathFrame && fall.frame + 1u < cels.size()) {
         fall.steps = 0;
@@ -1200,10 +1204,16 @@ struct Way {
 Way way_of(const Fall& fall, const PlayerArt& art) {
     using namespace msa::deaths;
     const auto way = [](const auto& steps, int lands) { return Way{steps, static_cast<int>(std::size(steps)), lands}; };
+    if (&art == &g_art[0]) {
+        if (fall.cause == Cause::Fire) return way(kWalterFireWay, kWalterFireLands);
+        if (fall.cause == Cause::Shock) return way(kWalterShockWay, kWalterShockLands);
+        if (fall.in_air || fall.tumbles || art.shot[0].empty()) return way(kWalterTumbleWay, kWalterTumbleLands);
+        if (fall.cause == Cause::Common) return way(kWalterShotWay, kWalterShotLands);
+        return way(kWalterKnifeWay, kWalterKnifeLands);
+    }
     if (fall.cause == Cause::Fire) return way(kFireWay, kFireLands);
     if (fall.cause == Cause::Shock) return way(kShockWay, kShockLands);
     if (fall.in_air) return way(kTumbleWay, kTumbleLands);
-    if (fall.cause == Cause::Sword) return way(kSwordWay, kSwordLands);
     if (fall.cause == Cause::Knife) return way(kKnifeWay, kKnifeLands);
     if (fall.tumbles || art.shot[0].empty()) return way(kTumbleWay, kTumbleLands);
     return way(kShotWay, kShotLands);
@@ -1214,7 +1224,6 @@ const Cels& cels_of(const PlayerArt& art, msa::deaths::Set set, int look) {
     switch (set) {
     case Set::Tumble: return art.tumble[look];
     case Set::Knife: return art.knife[look];
-    case Set::Sword: return art.sword[look];
     case Set::Burn: return art.burn[look];
     case Set::Blaze: return art.blaze[look];
     case Set::Charred: return art.charred[look];
@@ -1231,12 +1240,12 @@ void add_fall(Fall& fall, std::uint32_t soldier, int camera_x, int camera_y) {
     const int x = s16(body + kBodyX), y = s16(body + kBodyY);
     const PlayerArt& art = art_of(soldier);
     if (!fall.on) {
-        fall.tumbles = ((msa::read16(kStep) * 0x9E37u >> 8) & 1u) != 0u;
-        // For tests: 0 and 1 the two common ones, 2 the knife, 3 the sword, 4 fire, 5 electric.
+        fall.tumbles = &art != &g_art[0] && ((msa::read16(kStep) * 0x9E37u >> 8) & 1u) != 0u;
+        // For tests: 0 and 1 the two common ones, 2 the knife, 3 fire, 4 electric.
         if (const char* asked = std::getenv("MSA_DEATH")) {
             const int number = std::atoi(asked);
             fall.tumbles = number == 1;
-            fall.cause = number < 2 ? Cause::Common : static_cast<Cause>(std::min(number - 1, 4));
+            fall.cause = number < 2 ? Cause::Common : static_cast<Cause>(std::min(number - 1, 3));
         }
     }
     const Way way = way_of(fall, art);
@@ -1244,11 +1253,13 @@ void add_fall(Fall& fall, std::uint32_t soldier, int camera_x, int camera_y) {
         fall.on = true;
         fall.look = msa::read8(soldier + kActorFlip) & 1u;
         for (int i = 0; i < way.count; ++i) fall.highest = std::max(fall.highest, static_cast<int>(way.steps[i].up));
+        fall.left_end = camera_x - gba::g_ws_native_view_left + kSidesOfAFall;
+        fall.right_end = camera_x - gba::g_ws_native_view_left + (msa::feature_on("view") ? 320 : 240) - kSidesOfAFall;
         fall.room = std::max(camera_y + 160 + gba::g_ws_native_view_top - y - kRowsOfAFall, 0);
     }
     if (!art.more) {
         fall.over = true;  // The game's time for it.
-        add_walters_fall(fall, soldier, x, y, camera_x, camera_y);
+        add_plain_fall(fall, soldier, x, y, camera_x, camera_y);
         return;
     }
     const bool air = msa::read32(soldier + kActorState) == kDyingInAirState;
@@ -1261,21 +1272,33 @@ void add_fall(Fall& fall, std::uint32_t soldier, int camera_x, int camera_y) {
         }
     }
     const int step = fall.step++;
-    const auto shows = [&](const Cels& cels, int frame, int ahead, int up) {
+    int along = 0, floor = 0;
+    const auto shows = [&](const Cels& cels, int frame, int up) {
         if (cels.empty()) return;
         const Cel& cel = cels[static_cast<std::size_t>(std::clamp(frame, 0, static_cast<int>(cels.size()) - 1))];
-        add_soldier_cel(soldier, cel, x + (fall.look != 0 ? -ahead : ahead) - camera_x, 160 - (y + up - camera_y));
+        add_soldier_cel(soldier, cel, x + along - camera_x, 160 - (y + floor + up - camera_y));
     };
     const int lying = step - way.count;
     fall.over = lying >= msa::deaths::kLiesFor;
     if (fall.over || (lying >= 0 && lying % 2 == 0)) return;
     const msa::deaths::Step& now = way.steps[std::min(step, way.count - 1)];
     const int ahead = !fall.in_air ? now.ahead : air ? 0 : now.ahead - way.steps[way.lands].ahead;
-    const int up = fall.in_air ? 0 : fall.highest > fall.room ? now.up * fall.room / fall.highest : now.up;
-    // The smoke first, as the first one in stays in front.
-    const int puff = step - msa::deaths::kSmokeStarts;
-    if (fall.cause == Cause::Shock && art.more && puff >= 0 && puff < static_cast<int>(art.smoke[0].size()) && step < way.lands) shows(art.smoke[fall.look], puff, ahead, up);
-    shows(cels_of(art, now.set, fall.look), now.frame, ahead, up);
+    const int up = fall.in_air ? (air ? 0 : now.up) : fall.highest > fall.room ? now.up * fall.room / fall.highest : now.up;
+    // As far as the floor lets it, and the view: a wall or a ledge ends it there.
+    const int side = (fall.look != 0) == (ahead < 0) ? 1 : -1;
+    for (int i = std::abs(ahead); i > 0; --i) {
+        const int next = x + along + side;
+        if (side < 0 ? next < fall.left_end : next > fall.right_end) break;
+        if (!step_along(side, x, y, &along, &floor)) break;
+    }
+    // The jet of blood and the smoke first, as the first one in stays in front. The jet goes with the enemies' blood, for the same option.
+    if (fall.cause == Cause::Knife && !fall.in_air && !fall.tumbles && msa::new_deaths() && step < static_cast<int>(std::size(msa::deaths::kJetWay))) {
+        shows(g_jet[fall.look], msa::deaths::kJetWay[step], up);
+    }
+    const int puff = step - (&art == &g_art[0] ? msa::deaths::kWalterSmokeStarts : msa::deaths::kSmokeStarts);
+    const Cels& smoke = g_art[1].smoke[fall.look];
+    if (fall.cause == Cause::Shock && puff >= 0 && puff < static_cast<int>(smoke.size()) && step < way.lands) shows(smoke, puff, up);
+    shows(cels_of(art, now.set, fall.look), now.frame, up);
 }
 
 // As sprite_art.cpp: when the sprites of a step are done, and shown with them.
@@ -1447,9 +1470,14 @@ Cels* set_named(const std::string& name) {
     if (name == "shot_t") return &g_art[1].shot[0];
     if (name == "sky") return &g_art[0].sky[0];
     if (name == "sky_t") return &g_art[1].sky[0];
+    if (name == "jet") return &g_jet[0];
+    if (name == "knife") return &g_art[0].knife[0];
+    if (name == "tumble") return &g_art[0].tumble[0];
+    if (name == "burn") return &g_art[0].burn[0];
+    if (name == "char") return &g_art[0].charred[0];
+    if (name == "shock") return &g_art[0].shock[0];
     if (name == "knife_t") return &g_art[1].knife[0];
     if (name == "tumble_t") return &g_art[1].tumble[0];
-    if (name == "sword_t") return &g_art[1].sword[0];
     if (name == "burn_t") return &g_art[1].burn[0];
     if (name == "blaze_t") return &g_art[1].blaze[0];
     if (name == "char_t") return &g_art[1].charred[0];
@@ -1482,14 +1510,15 @@ bool load_art() {
         }
         if (Cels* set = set_named(name)) *set = std::move(cels);
     }
+    g_jet[1] = mirrored(g_jet[0]);
     for (PlayerArt& art : g_art) {
         art.shot[1] = mirrored(art.shot[0]);
         art.sky[1] = mirrored(art.sky[0]);
         art.more = art.shock[0].size() >= 6u;
-        for (Cels(*set)[2] : {&art.knife, &art.tumble, &art.sword, &art.burn, &art.blaze, &art.charred, &art.shock, &art.smoke}) {
+        for (Cels(*set)[2] : {&art.knife, &art.tumble, &art.burn, &art.blaze, &art.charred, &art.shock, &art.smoke}) {
             (*set)[1] = mirrored((*set)[0]);
-            art.more = art.more && !(*set)[0].empty();
         }
+        art.more = art.more && !art.knife[0].empty() && !art.tumble[0].empty() && !art.burn[0].empty() && !art.charred[0].empty();
     }
     return static_cast<bool>(file);
 }

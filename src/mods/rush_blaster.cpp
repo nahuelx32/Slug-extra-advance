@@ -82,7 +82,7 @@ int times(int who) {
 
 int worth(std::uint32_t record) {
     if (record >= kFireFirst && record <= kFireLast) return kHeavy;
-    if (record >= kGrenadeFirst && record <= kGrenadeLast) return kGreat;
+    if ((record >= kGrenadeFirst && record <= kGrenadeLast) || msa::of_stone(record)) return kGreat;
     const std::uint32_t kind = msa::read16(record + kRecordClass);
     const bool vehicle = record >= kVehicleRecords && record < kVehicleRecordsEnd;
     switch (kind) {

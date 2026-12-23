@@ -25,6 +25,7 @@ if exist art\scenery (%PY% -I tools\scenery.py) else if exist build\scenery rmdi
 %PY% -I tools\maggots.py
 %PY% -I tools\recruits.py
 %PY% -I tools\tyra.py
+%PY% -I tools\walter.py
 %PY% -I tools\shields.py
 %PY% -I tools\mortar.py
 %PY% -I tools\rifles.py
@@ -36,6 +37,7 @@ if exist art\scenery (%PY% -I tools\scenery.py) else if exist build\scenery rmdi
 %PY% -I tools\dicokka.py
 %PY% -I tools\bradley.py
 %PY% -I tools\weapon_fx.py
+%PY% -I tools\stone.py
 %PY% -I tools\slugs.py
 %PY% -I tools\slug_bodies.py
 %PY% -I tools\black_hound.py
