@@ -433,18 +433,26 @@ void install() {
 
 }  // namespace
 
-std::uint32_t msa::lit_palette(std::uint32_t actor, std::uint32_t slot) {
-    if (!g_on || actor == 0u || (actor != kPlayer && actor != msa::second_soldier())) return slot;
+msa::Lit msa::lit_soldier(std::uint32_t actor) {
+    if (!g_on || actor == 0u || (actor != kPlayer && actor != msa::second_soldier())) return Lit::No;
     const std::uint32_t who = actor == kPlayer ? 0u : 1u;
-    if (!g_flashes[who].on) return slot;
+    if (!g_flashes[who].on) return Lit::No;
     const std::uint16_t age = static_cast<std::uint16_t>(msa::read16(kSteps) - g_flashes[who].step);
     if (age > kGunLit) g_flashes[who].on = false;
-    if (age > kGunLit || age % 2u != 0u) return slot;
+    return age > kGunLit || age % 2u != 0u ? Lit::No : age == kGunLit ? Lit::Gun : Lit::All;
+}
+
+std::uint32_t msa::lit_color(std::uint32_t color) { return light_blue(color); }
+
+std::uint32_t msa::lit_palette(std::uint32_t actor, std::uint32_t slot) {
+    const Lit lit = lit_soldier(actor);
+    if (lit == Lit::No) return slot;
+    const std::uint32_t who = actor == kPlayer ? 0u : 1u;
     const std::uint32_t from = msa::palette_colors(slot), to = msa::palette_colors(kFirstLitPalette + who);
     for (std::uint32_t entry = 0u; entry < 16u; ++entry) {
         const std::uint32_t color = msa::read16(from + entry * 2u) & 0x7FFFu;
         // The gun is entries 2 and 3 of either soldier's.
-        write16(to + entry * 2u, static_cast<std::uint32_t>(age != kGunLit || entry == 2u || entry == 3u ? light_blue(color) : color));
+        write16(to + entry * 2u, static_cast<std::uint32_t>(lit == Lit::All || entry == 2u || entry == 3u ? light_blue(color) : color));
     }
     return kFirstLitPalette + who;
 }

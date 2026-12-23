@@ -43,15 +43,41 @@ def shape_place(rom, picture, reach=6):
     return best[0], left + best[1], top + best[2]
 
 
+def entry_place(rom, picture, reach=8, left_out=()):
+    """As shape_place, by the pixels that are of the same entry of the palette, for pictures with their pixels kept so, less the entries left out."""
+    left, top, image = rom
+    known = (picture & 0xC000) == 0x4000
+    entries = np.where(known & ~np.isin(picture & 15, left_out), picture & 15, 0)
+    a = np.where(np.isin(image & 15, left_out), 0, image & 15)
+    best = (-1.0, 0, 0)
+    for base_y in {0, a.shape[0] - entries.shape[0]}:
+        for base_x in {0, a.shape[1] - entries.shape[1]}:
+            for dy in range(base_y - reach, base_y + reach + 1):
+                for dx in range(base_x - reach, base_x + reach + 1):
+                    y0, x0, y1, x1 = max(dy, 0), max(dx, 0), min(dy + entries.shape[0], a.shape[0]), min(dx + entries.shape[1], a.shape[1])
+                    if y1 <= y0 or x1 <= x0:
+                        continue
+                    one, other = a[y0:y1, x0:x1], entries[y0 - dy:y1 - dy, x0 - dx:x1 - dx]
+                    score = int(((one == other) & (one != 0)).sum()) / max(1, min(int((a != 0).sum()), int((entries != 0).sum())))
+                    if score > best[0]:
+                        best = (score, dx, dy)
+    return best[0], left + best[1], top + best[2]
+
+
 class Cut:
-    def __init__(self, sheet, back, rows, frames, table, erased=()):
+    def __init__(self, sheet, back, rows, frames, table, erased=(), given=None, shades=None, place=shape_place, measured=None):
+        """back is a color, or a list of them. given: left and top of pictures that no frame of the GBA is, by row and number. shades: the colors of the
+        entries of the actor's palette, from 1 on, to keep its pixels as those. place: how the place of a frame of the GBA is found.
+        measured: as given, for pictures seen in the arcade itself, which go there also if the GBA has them somewhere else."""
         image = np.array(Image.open(sheet).convert("RGBA"))
         art = image[:, :, 3] >= 128
-        if back is not None:
-            art &= ~(image[:, :, :3] == back).all(axis=2)
+        for color in [] if back is None else back if isinstance(back, list) else [back]:
+            art &= ~(image[:, :, :3] == color).all(axis=2)
         for x0, y0, x1, y1 in erased:
             art[y0:y1, x0:x1] = False
         codes = japanese.codes_of(image, art)
+        for entry, shade in enumerate(shades or [], 1):
+            codes[art & (image[:, :, :3] == shade).all(axis=2)] = 0x4000 | entry
         self.cels, self.scores, self.moves, self.rows = {}, {}, {}, rows
         for name, (top, bottom, starts, mirrored) in rows.items():
             pictures, tops = [], []
@@ -64,12 +90,14 @@ class Cut:
             for number, (row, i) in frames.items():
                 if row != name:
                     continue
-                score, left, y = shape_place(natives.rom_frame(number, table=table), pictures[i])
+                score, left, y = place(natives.rom_frame(number, table=table), pictures[i])
                 self.scores[number] = score
                 if i not in places:
                     places[i] = (left, y)
                 # The same picture for two frames of the GBA, one of them moved.
                 self.moves[number] = (left - places[i][0], y - places[i][1])
+            places.update({i: place for (row, i), place in (given or {}).items() if row == name and i not in places})
+            places.update({i: place for (row, i), place in (measured or {}).items() if row == name})
             if not places:
                 places = {0: (-(pictures[0].shape[1] // 2), tops[0] - bottom)}
             grounds = {i: tops[i] - y for i, (_, y) in places.items()}
@@ -121,6 +149,11 @@ class Cut:
         poor = {f"{n:X}": round(s, 2) for n, s in self.scores.items() if s < 0.9}
         print(f"{tag}: {len(used)} pictures, {len(slots)} places in the game's animations" + (f", less alike {poor}" if poor else ""))
 
+    colors = None  # For the previews of a sheet kept as entries, the colors of those.
+
+    def color(self, c):
+        return self.colors[c & 15] if (c & 0xC000) == 0x4000 else [(c & 31) << 3, (c >> 5 & 31) << 3, (c >> 10 & 31) << 3]
+
     def strips(self, out, numbers=None, box=(-50, -62, 50, 14)):
         """Every animation in a row, a picture for each one it goes through."""
         numbers = numbers or [n for n in self.shown if self.shown[n]]
@@ -137,13 +170,13 @@ class Cut:
                 for y, x in zip(*np.nonzero(picture)):
                     py, px, c = oy + top - my + y, ox + left + mx + x, int(picture[y, x])
                     if 0 <= py < sheet.shape[0] and 0 <= px < sheet.shape[1]:
-                        sheet[py, px] = [(c & 31) << 3, (c >> 5 & 31) << 3, (c >> 10 & 31) << 3]
+                        sheet[py, px] = self.color(c)
         Image.fromarray(sheet).save(out)
         print("rows:", " ".join(f"{n:X}" for n in numbers))
 
-    def animated(self, out, box=(-70, -70, 70, 30), columns=8, zoom=2, back=(60, 80, 160)):
+    def animated(self, out, box=(-70, -70, 70, 30), columns=8, zoom=2, numbers=None, back=(60, 80, 160)):
         """Every animation as it plays, a step a picture, in one GIF."""
-        numbers = [n for n in self.shown if self.shown[n]]
+        numbers = numbers or [n for n in self.shown if self.shown[n]]
         w, h = box[2] - box[0], box[3] - box[1]
         pictures = []
         for step in range(48):
@@ -158,7 +191,7 @@ class Cut:
                 for y, x in zip(*np.nonzero(picture)):
                     py, px, c = oy + top - my + y, ox + left + mx + x, int(picture[y, x])
                     if oy + box[1] <= py < oy + box[3] and ox + box[0] <= px < ox + box[2]:
-                        sheet[py, px] = [(c & 31) << 3, (c >> 5 & 31) << 3, (c >> 10 & 31) << 3]
+                        sheet[py, px] = self.color(c)
             pictures.append(Image.fromarray(sheet).resize((sheet.shape[1] * zoom, sheet.shape[0] * zoom), 0))
         pictures[0].save(out, save_all=True, append_images=pictures[1:], duration=67, loop=0)
         print("animations, in rows of", columns, ":", " ".join(f"{n:X}" for n in numbers))

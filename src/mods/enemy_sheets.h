@@ -38,6 +38,8 @@ Sheet& sheet_worn(const Sheet& sheet, std::uint32_t palette, void (*made)(Sheet&
 
 // What goes in place of what an actor is drawing, by its animation's record, or null if the sheet has nothing for it.
 const SheetCel* sheet_cel(Sheet& sheet, std::uint32_t actor);
+// The same by an animation's record, for an actor with more than one, as a soldier's legs and what is over them.
+const SheetCel* sheet_cel_of(Sheet& sheet, std::uint32_t record);
 const SheetCel* sheet_cel(Sheet& sheet, const char* set, std::size_t index);
 // The number, in its table, of the frame that an actor's animation shows as it is drawn, or -1. While a frame is shown its record keeps where that frame's
 // commands start, which may be a sound or the like before it, or the loop's end that leads to it: 01 is a frame, with its number after a byte, big end

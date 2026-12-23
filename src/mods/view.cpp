@@ -1866,6 +1866,33 @@ void set_canvas_open(bool open) {
 
 int msa::sprites_listed() { return g_listed_count; }
 
+void msa::list_unseen_part(std::uint32_t depth, std::uint32_t kind) {
+    // As 0x08002A80 does, with a part turned off (bit 9 of its first word) and off the picture besides.
+    constexpr std::uint32_t kUnseen = 0x01F002A0u, kFirstKind = 0x03001510u, kFirstKindCount = 0x03000C81u, kOtherKind = 0x03001490u, kOtherKindCount = 0x03000C83u;
+    constexpr int kUnseenY = -200;
+    const std::uint32_t entry = msa::read8(kSpriteCount), at = kSpriteList + entry * kSpriteListSize;
+    if (g_listed_count >= kMostObjs) return;
+    g_listed_actor[g_listed_count] = 0u;
+    ListedObj& listed = g_listed_objs[g_listed_count++];
+    listed = {};
+    listed.word0 = kUnseen;
+    listed.y = kUnseenY;
+    listed.depth = static_cast<std::uint16_t>(depth);
+    if (entry > kLastInList) return;
+    const auto byte_written = [](std::uint32_t address, std::uint32_t value) {
+        const std::uint32_t shift = (address & 3u) * 8u;
+        msa::write32(address & ~3u, (msa::read32(address & ~3u) & ~(0xFFu << shift)) | (value & 0xFFu) << shift);
+    };
+    g_listed_y[entry] = kUnseenY;
+    msa::write32(at, kUnseen);
+    msa::write32(at + 4u, 0u);
+    msa::write32(at + 8u, (msa::read32(at + 8u) & 0xFFFF0000u) | (depth & 0xFFFFu));
+    const std::uint32_t order = (kind & 0xFFu) == 0u ? kFirstKind : kOtherKind, count = (kind & 0xFFu) == 0u ? kFirstKindCount : kOtherKindCount;
+    byte_written(order + msa::read8(count), entry);
+    byte_written(count, msa::read8(count) + 1u);
+    byte_written(kSpriteCount, entry + 1u);
+}
+
 int msa::sprites_in_front(int depth, int listed) {
     int in_front = 0;
     for (int index = 0; index < g_listed_count; ++index) {

@@ -253,6 +253,10 @@ std::uint32_t tinted_palette(std::uint32_t actor, std::uint32_t slot);
 std::uint32_t second_tank_color(std::uint32_t color);  // What that does to a color.
 // The same for a soldier who has just taken a weapon, light blue for a moment. From weapon_fx.cpp.
 std::uint32_t lit_palette(std::uint32_t actor, std::uint32_t slot);
+// The same for a soldier drawn from pictures: how much of them is lit in this step, all or the gun alone, entries 2 and 3, and what a color is then.
+enum class Lit { No, All, Gun };
+Lit lit_soldier(std::uint32_t actor);
+std::uint32_t lit_color(std::uint32_t color);
 // If a card of the game helps now, by having it (owned) or having it on: not with no_cards, and some for a soldier of their own. From abilities.cpp.
 bool card_helps(std::uint32_t card, bool owned);
 // What each soldier does better, to a hit about to take life, in 0x0805DB08's registers. Once a hit, whoever asks first.
@@ -371,6 +375,9 @@ std::uint32_t extra_palettes_in_use();
 // With listed, what sprites_listed said as something was drawn, also those of that same depth that came after it.
 int sprites_in_front(int depth, int listed = -1);
 int sprites_listed();
+// Lists a sprite of a depth that shows nothing, for a picture that goes in place of a frame of the game's: what is behind it, the game's or painted by
+// another feature, as the blood of a soldier behind the player, counts it as in front. kind is what the drawer's stack has at +0x2C.
+void list_unseen_part(std::uint32_t depth, std::uint32_t kind);
 int sprites_in_step();
 std::uint32_t sprites_left_out();
 // video_blocks.cpp.

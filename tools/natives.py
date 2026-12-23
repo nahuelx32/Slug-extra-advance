@@ -164,8 +164,8 @@ def waits(number, table=ANIMATIONS):
             return found
         else:
             # A sound or a box has a byte after it, and what sets a word of the game's the word's number and 1, 2 or 4 more.
-            # A call, 0A, has none but for the one of what Rumi weighs.
-            at += 3 if op == 0x0A and rom[p + 1] == 0x2E else {0x0B: 3, 0x0C: 4, 0x0D: 6}.get(op, 2)
+            # A call, 0A, has none but for the one of what Rumi weighs, and a soldier's shots and grenades, 3 to 5, with their place, x and y, and one word more.
+            at += {0x2E: 3, 0x02: 4, 0x03: 8, 0x04: 8, 0x05: 8}.get(rom[p + 1], 2) if op == 0x0A else {0x0B: 3, 0x0C: 4, 0x0D: 6}.get(op, 2)
             starts.append(at)
     return found
 

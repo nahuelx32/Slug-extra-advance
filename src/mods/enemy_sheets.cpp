@@ -67,13 +67,28 @@ std::unordered_map<std::uint32_t, Played> g_played;
 
 void animation_starts(std::uint32_t) { g_played.erase(g_cpu.R[0]); }
 
+// How long the command at a place is. A call, 0A, has none after its number but for these: what Rumi weighs, and a soldier's steps, shots and grenades.
+std::uint32_t length_at(std::uint32_t at) {
+    switch (msa::read8(at)) {
+        case 0x01u: return 8u;
+        case 0x0Au: {
+            const std::uint32_t called = msa::read8(at + 1u);
+            return called == 0x2Eu ? 3u : called == 2u ? 4u : called >= 3u && called <= 5u ? 8u : 2u;
+        }
+        case 0x0Bu: return 3u;
+        case 0x0Cu: return 4u;
+        case 0x0Du: return 6u;
+        default: return 2u;
+    }
+}
+
 // Whether the wait at a place is an animation's last one, and it does not go round by itself.
 bool is_the_last(std::uint32_t at) {
     for (int i = 0; i < 64; ++i) {
         const std::uint32_t command = msa::read8(at);
         if (command == 0u) return msa::read8(at + 2u) == 4u;
         if (command == 2u || command == 3u || command == 4u) return false;
-        at += command == 1u ? 8u : command == 0x0Bu ? 3u : command == 0x0Cu ? 4u : command == 0x0Du ? 6u : 2u;
+        at += length_at(at);
     }
     return false;
 }
@@ -297,8 +312,6 @@ bool read_sheet(std::ifstream& file, msa::Sheet* sheet) {
 // word of the game's 3, 4 and 6, and the rest 2.
 constexpr std::uint32_t kRomFirst = 0x08000000u, kRomEnd = 0x08800000u, kCommandFrame = 2u;
 constexpr std::uint32_t kWaits = 0u, kShows = 1u, kLoopsFrom = 2u, kLoops = 3u, kEnds = 4u;
-constexpr std::uint32_t length_of(std::uint32_t command) { return command == 1u ? 8u : command == 0x0Bu ? 3u : command == 0x0Cu ? 4u : command == 0x0Du ? 6u : 2u; }
-
 }  // namespace
 
 bool msa::load_sheet(const char* name, std::uint32_t palette, const std::vector<std::string>& sets, Sheet* sheet) {
@@ -337,8 +350,9 @@ const msa::SheetCel* msa::sheet_lit(Sheet& sheet, std::uint32_t actor, const She
     return &blinking.cels[static_cast<std::size_t>(cel - sheet.cels.data())];
 }
 
-const msa::SheetCel* msa::sheet_cel(Sheet& sheet, std::uint32_t actor) {
-    const std::uint32_t record = read32(actor + kAnimation);
+const msa::SheetCel* msa::sheet_cel(Sheet& sheet, std::uint32_t actor) { return sheet_cel_of(sheet, read32(actor + kAnimation)); }
+
+const msa::SheetCel* msa::sheet_cel_of(Sheet& sheet, std::uint32_t record) {
     const auto found = sheet.slots.find(read32(record));
     if (found == sheet.slots.end()) return nullptr;
     color(sheet);
@@ -374,13 +388,13 @@ int msa::sheet_frame(std::uint32_t actor) {
             std::uint32_t back = start;
             for (std::uint32_t walk = start; walk >= kRomFirst && walk < at;) {
                 const std::uint32_t passed = read8(walk);
-                walk += length_of(passed);
+                walk += length_at(walk);
                 if (passed == kLoopsFrom) back = walk;
             }
             if (back == at) return -1;
             at = back;
         } else {
-            at += length_of(command);
+            at += length_at(at);
         }
     }
     return -1;

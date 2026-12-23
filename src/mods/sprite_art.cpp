@@ -193,6 +193,7 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
             if (!provider(cpu->R[8], msa::read32(sp + 0xCu) != 0u, &picture)) continue;
             const bool already = !picture.each && std::any_of(g_direct.begin(), g_direct.end(), [&](const Direct& direct) { return direct.actor == cpu->R[8]; });
             if (picture.pixels != nullptr && !already && static_cast<int>(g_direct.size()) < kMostDirect) {
+                if (picture.in_order) msa::list_unseen_part(msa::read32(sp + 0x28u) & 0xFFFFu, msa::read32(sp + 0x2Cu));
                 g_direct.push_back({cpu->R[8], picture, static_cast<std::int16_t>(cpu->R[1]), static_cast<std::int16_t>(cpu->R[2]),
                                     static_cast<int>(msa::read32(sp + 0x20u) & 3u), static_cast<int>(msa::read32(sp + 0x28u) & 0xFFFFu), g_drawn,
                                     picture.in_order ? msa::sprites_listed() : -1});

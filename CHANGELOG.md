@@ -40,6 +40,26 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-23
 
+### Tyra with all of the arcade's frames, first batch: her legs, the pistol, the grenades and the knife
+
+Tyra is drawn from the player's full sheet, `aliados/tyra full.png`, Fio's arcade animations made into hers. It goes in batches, so that each one can be looked at. This one has 101 of the 288 frames that her animations show on the GBA, and 196 pictures in their place.
+
+- For whoever plays: running has 12 pictures in place of 6, the arms go up and down again in a jump, the pistol comes back down after each shot, to the front, up and crouched, and the grenade, the reloading, the knife and going about crouched have the ones in between too. The fire of the pistol is orange and white as in the arcade, where the GBA has it red.
+- Not yet: the big weapons in her hands, vehicles, the parachute, deaths, and what she does by herself after a while. Those are the GBA's as before, in the same colors, so they go together with the new ones, as the machine gun with the new legs.
+- The player saw the shot move a little, and recorded Fio in the arcade to compare. The third picture of the shot to the front was 3 pixels too far back, and the fourth of the crouched one 3 too far ahead, as those the GBA has no frame for were placed by how much they look like the ones next to them. Each of Fio's pictures was found in that clip and hers go where those go: those two, the last one of the shot upwards, one of the run's legs, all of aiming and firing down in the air, and most of the jump ahead, by 1 to 5 pixels.
+- The shot's pictures go at the arcade's pace, the first three a step each and then two, as far as the GBA's shot lasts, 13 steps against the arcade's 18, with its end quicker.
+- In a jump straight up her arms rise as she goes up, are up at the top and come down with her. It was the other way round, a guess, as the sheet has them in the opposite order. The jump ahead and stopping after a run or a fall go by the clip too.
+- Only pictures: what she does, how fast and what she hits are the same. `Tyra` in the options' VIDEO, on as it comes (`tyra_art` in `settings.ini`). For the first and the second player.
+- What an enemy leaves as it dies stays behind the player's soldier, as it was. The same goes now for the slugs' pictures, whose place among the sprites was not kept either, by reading the code: a test room with tanks looks right, and blood over one was not looked for.
+- Checked, measured and not played: the same buttons with it on and off, 360 steps of standing, running, firing, looking up, crouching, throwing and three jumps, with the player in the same places all along and each picture on the GBA's; the two knife attacks, on foot and crouched, the reloading and others, made to play one by one; taking a weapon, whose light blue is the same; Tyra as the second player; boarding a tank; and four random games of 5,000 frames as her, in Mission 1 part 0, Mission 3 parts 0 and 1 and a test room, which ended well. After the clip: each picture on screen was found again in the game, step by step, in shots to the front, up, down in the air and crouched, a jump straight up and one ahead, and the soldier's place is the same through each shot, where the third picture was 3 pixels off before. Three random games of 3,000 frames ended well. The knife, the reloading, the standing grenade and drawing the pistol are not in the part of the clip looked at, its first 23 seconds, so those between the GBA's frames are still placed by likeness.
+
+### The poison maggots and the recruits with the arcade's pictures
+
+- The maggots of Mission 3 and the Dungeon, from `29137.png`: crawling, falling, rolling, in a pile, rising, burst and stepped on, with the frames between the GBA's, and pictures of their own for a slope and for each eighth of a turn as they roll, where the GBA turns one. Their gas is still the GBA's, until the player brings it. A pile in front of a native is now drawn in front of them, as in the game's own order.
+- The young prisoners of Mission 1, from `RECRUIT.png` and `prisionero recluta.png`: walking, running, with the rifle and saluting. The sheets have no more, and what is only of this game, tied, let go, caged and in the sack, stays the GBA's, at the player's word.
+- `Maggots` and `Recruits` in the options' VIDEO, on as they come (`maggot_art` and `recruit_art`). Only pictures.
+- Checked, measured and not played: from the player's saved states, the same frames with them on and off, for each thing they do, the slopes and the rolling both ways among them; and in the random games above.
+
 ### The old prisoners and Allen Jr. with the arcade's pictures
 
 The old prisoners, with Hyakutaro and Rumi among them, and Allen Jr., the boss of Mission 5 part 15, are drawn from the sheets that the player brought, `REHENES.png` and `ALLEN JR.png`.
