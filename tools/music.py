@@ -3,7 +3,7 @@
 
 Usage: python -I tools/music.py [--force]
 
-music.ini says which file is which of the game's songs, 0 to 17. Each file is decoded with ffmpeg, which is not part of this
+music.ini says which file is which of the game's songs, 0 to 17, and 18 the one of the levels under water, where the game plays 17. Each file is decoded with ffmpeg, which is not part of this
 project: FFMPEG in the environment, one in the PATH, or Stremio's. With no ffmpeg, no music.ini or no files, nothing is made
 and the game plays its own music. A file is made again only when it is older than its source or its lines of music.ini changed
 (build/music/made.txt has those it was made from). [volumes], how loud each plays, goes to build/music/volumes.txt.
@@ -39,6 +39,8 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG = os.path.join(ROOT, "music.ini")
 TARGET = os.path.join(ROOT, "build", "music")
+GAME_SONGS = 18     # 0 to 17. Past them, this port's own: 18, the levels under water.
+SONGS = GAME_SONGS + 1
 RATE = 65536
 READ_RATE = 44100   # What the round is looked for at: a soundtrack's own rate, so its samples are as they were made.
 COARSE = 20         # One sample in this many for the first look.
@@ -120,7 +122,9 @@ def same_stretch(x, lag):
 
 
 def goes_round(song):
-    """Whether the game's song goes round: a track of it with a jump (B2 and an address) back into itself. True with no ROM to read."""
+    """Whether the game's song goes round: a track of it with a jump (B2 and an address) back into itself. True with no ROM to read, and for this port's own."""
+    if song >= GAME_SONGS:
+        return True
     try:
         with open(ROM, "rb") as f:
             rom = f.read()
@@ -232,7 +236,7 @@ def main():
     folder = os.path.join(ROOT, config.get("files", "folder", fallback="Metal Slug Advance OST"))
     wanted = {}
     for key, value in config.items("songs"):
-        if key.isdigit() and 0 <= int(key) <= 17 and value.strip():
+        if key.isdigit() and 0 <= int(key) < SONGS and value.strip():
             wanted[int(key)] = os.path.join(folder, value.strip())
     os.makedirs(TARGET, exist_ok=True)
     # What is no longer asked for goes: the game plays any file it finds.

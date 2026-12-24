@@ -43,6 +43,13 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-24
 
+### Marine Diver plays in the two levels under water
+
+- The player's file, `04. Marine Diver.mp3`, Metal Slug 3's music for its own way under the sea, plays in the two levels under water, Mission 3 part 6 and Mission 4 part 5. The game has there the song of its caves, which goes on playing in the caves, and at the shore of Mission 4.
+- That shore and the water have the same song of the game's, which goes on from one to the other, so there the caves' music goes out in half a second as the picture goes dark, and Marine Diver starts as the water comes in.
+- It goes round by itself, every 70.7 seconds, at a place where the file is the same sample for sample, and plays at 42%, as nearly all the others. It is song 18 of `music.ini`: with no file there, the caves' plays, as before.
+- Measured, with no window: going into the water of both missions and out of it, a pause, and a state saved and loaded in the water. In the sound that comes out, what plays is the file, at its 42%, with no jump as one goes out and the other comes in. Not played yet.
+
 ### Enemies come in from outside of the view, also on the way back
 
 - The player saw some of the game's own enemies come out of nowhere in the view, more so when going back over a part. Flying a soldier over the 43 parts of the five missions that have anything in them, right and back and up and down, and noting how much of each one is in the view

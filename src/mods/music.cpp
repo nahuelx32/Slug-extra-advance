@@ -4,6 +4,9 @@
 // the game's music player says of that song each frame: playing, paused, fading, or another song. So the pause, the fades between scenes and a saved
 // state need nothing of their own. A song with no file is the game's, as it was. See CLAUDE.md, "Music from files".
 //
+// The two levels under water have the song of the caves, 17, and a file of their own, 18, which is no song of the game's: which of the two is played goes by the level.
+// The game goes on with a song from a part to the next one that has it too, so there the file goes out as the picture does and the other one starts.
+//
 // Song 0 is the title's and File Select's, one track of drums going round. A song of the game's that gets to its end by itself, as Mission Failed's,
 // leaves a file that plays once playing to its end.
 //
@@ -16,6 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -25,6 +29,13 @@ namespace {
 
 constexpr std::uint32_t kSongTable = 0x080A3798u, kSongs = 18u;  // 0 to 17 are the music, 0 the title's drums, all on player 0.
 constexpr int kNoSong = -1;
+// The files: one for each song, and the one of the levels under water, in place of the caves'.
+constexpr std::uint32_t kFiles = kSongs + 1u;
+constexpr int kCaves = 17, kUnderWater = 18;
+constexpr int kWaterLevels[] = {16, 25};
+// The level manager: its state, and in its data the entry of the part it is in or going to, from when the picture starts to go dark, with the level's number.
+constexpr std::uint32_t kManagerState = 0x02000108u, kManagerData = 0x020001CCu, kFree = 0x080040A9u, kPartLevel = 2u;
+constexpr int kLeavesIn = 30;  // Frames a file takes to go out for the other one of the same song: the picture takes 32.
 // The music's player, the first of the table at 0x080A3750, and its 9 tracks.
 constexpr std::uint32_t kMusicPlayer = 0x0200E150u;
 // In a player: its song's header, its tracks alive in the low half of the status with the top bit for stopped (as the pause does, and a later
@@ -34,7 +45,7 @@ constexpr std::uint32_t kStopped = 0x80000000u, kTracksAlive = 0xFFFFu;
 constexpr std::uint32_t kStartSong = 0x08072694u;  // (player, song's header)
 
 // What a saved state brings, in memory the game does not use (zero in 201 recorded states from 0x0200E2B0 up): the song the file is playing for, as
-// its number and one, with a bit for a fade seen on its last frame alive and one for the game having ended it by that fade, which the player's own
+// its number and one, 19 the one under water, with a bit for a fade seen on its last frame alive and one for the game having ended it by that fade, which the player's own
 // words do not tell from a song that ended by itself; and for how many frames of the game it has played. Frames, and not the file's own place, so
 // that what is kept depends on nothing of the host, as fast
 // forward, which leaves the sound out: a recording has to replay bit by bit. The file's place follows from them, a frame being 1097.25 samples, and is
@@ -54,14 +65,15 @@ constexpr std::size_t kBufferFrames = 16384u;  // A quarter of a second.
 // How fast the level follows what is asked, per sample: about 20 ms to get most of the way, so a pause and the engine's fade steps make no click.
 constexpr float kLevelStep = 1.0f / 1300.0f, kSilent = 0.0005f;
 
-Track g_tracks[kSongs];
+Track g_tracks[kFiles];
 bool g_any = false, g_on = true, g_log = false;
 int g_forced = 0;
 unsigned g_frames = 0u;
 
 // The file being played. All of it is touched on the emulation thread only: the frame, the hooks, and the framework's mixing, which asks for samples.
 std::FILE* g_file = nullptr;
-int g_song = kNoSong;
+int g_song = kNoSong;           // Which file, by its number.
+int g_leaving = 0;              // Frames left of it before the other one.
 std::uint32_t g_position = 0u;  // The next frame of the file.
 bool g_running = false;         // Going on through the file, or holding its place.
 bool g_ended = false;           // A file that plays once got to its end.
@@ -85,8 +97,19 @@ int song_of(std::uint32_t header) {
 }
 
 bool has_file(int song) {
-    return song >= 0 && song < static_cast<int>(kSongs) && !g_tracks[song].path.empty();
+    return song >= 0 && song < static_cast<int>(kFiles) && !g_tracks[song].path.empty();
 }
+
+// Which file plays for a song of the game's, here.
+int file_for(int song) {
+    if (song != kCaves || !has_file(kUnderWater) || msa::read32(kManagerState) == kFree) return song;
+    const std::uint32_t part = msa::read32(msa::read32(kManagerData));
+    if (part < 0x08000000u || part >= 0x0A000000u) return song;
+    const int level = msa::read16(part + kPartLevel);
+    return std::find(std::begin(kWaterLevels), std::end(kWaterLevels), level) != std::end(kWaterLevels) ? kUnderWater : song;
+}
+
+int song_of_file(int file) { return file == kUnderWater ? kCaves : file; }
 
 // Whether the game's song goes round for as long as it is left to: a track of it with a jump (B2 and an address) back into itself, as tools/music.py
 // looks for. Those that do not are 10, Mission Complete, 14, Mission Failed, 15 and 16, the staff roll.
@@ -119,6 +142,7 @@ void close_file() {
     g_file = nullptr;
     g_song = kNoSong;
     g_running = false;
+    g_leaving = 0;
     g_level = g_level_asked = 0.0f;
     g_buffer_at = g_buffer_frames = 0u;
 }
@@ -208,8 +232,9 @@ void song_starts(std::uint32_t) {
     if (g_forced > 0 && song > 0) g_cpu.R[1] = msa::read32(kSongTable + static_cast<std::uint32_t>(g_forced) * 8u);
     if (g_log) std::fprintf(stderr, "[msa] music: song %d at frame %u, scene %08X\n", song, g_frames, msa::read32(0x020047C8u));
     // From its start, whatever the file was doing: the frame that comes next sets its level.
-    const int starts = g_forced > 0 && song > 0 ? g_forced : song;
+    const int starts = file_for(g_forced > 0 && song > 0 ? g_forced : song);
     if (g_on && has_file(starts) && open_file(starts, 0u)) {
+        g_leaving = 0;
         g_running = true;
         g_level = g_level_asked = volume(starts);
         g_started = true;
@@ -248,17 +273,32 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     // A state loaded or a rewind: the file goes to where it was then.
     const std::uint32_t kept_song = msa::read32(kKeptSong), kept_frames = msa::read32(kKeptFrames);
     const bool restored = kept_song != g_written_song || kept_frames != g_written_frames;
-    const bool same = (kept_song & kKeptNumber) == static_cast<std::uint32_t>(song + 1) && !g_started;
+    const int kept_file = static_cast<int>(kept_song & kKeptNumber) - 1;
+    int file = file_for(song);
+    const bool other_file = file != kept_file && song_of_file(kept_file) == song && !g_started;
+    if (other_file && (fading || !alive)) file = kept_file;  // The game is ending that song, for the next part's.
+    const bool same = kept_file == file && !g_started;
     std::uint32_t frames = same ? kept_frames : 0u;
     bool was_fading = same && (kept_song & kKeptFading) != 0u, faded = same && (kept_song & kKeptFaded) != 0u;
-    if (!has_file(song)) {
+    if (g_log && kept_file != file) std::fprintf(stderr, "[msa] music: file %d for song %d at frame %u, after %d\n", file, song, g_frames, kept_file);
+    if (other_file && !same && !restored && g_file && g_song == kept_file && has_file(file)) g_leaving = kLeavesIn;
+    if (g_leaving > 0 && (restored || g_started || !alive || !has_file(file))) g_leaving = 0;
+    if (g_leaving > 0) {
+        // Still the other one's, going out. Not as the pause holds it.
+        g_running = !stopped;
+        if (!stopped) {
+            ++frames;
+            g_level_asked = volume(g_song) * static_cast<float>(--g_leaving) / static_cast<float>(kLeavesIn);
+            if (g_leaving == 0 && open_file(file, 0u)) g_level = 0.0f;
+        }
+    } else if (!has_file(file)) {
         if (g_song != kNoSong) close_file();
         frames = 0u;
         was_fading = faded = false;
     } else {
-        if (!g_started && (g_song != song || restored)) {
+        if (!g_started && (g_song != file || restored)) {
             bool ended = false;
-            if (!open_file(song, place_after(song, frames, alive, &ended))) return;
+            if (!open_file(file, place_after(file, frames, alive, &ended))) return;
             g_running = false;
             g_ended = ended;
         }
@@ -270,23 +310,23 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
             // Failed's: that file may be the shorter of the two.
             if (g_ended && goes_round(song)) seek(0u);
             g_running = true;
-            g_level_asked = volume(song) * fade;
+            g_level_asked = volume(file) * fade;
             ++frames;
         } else if (alive) {
             g_running = false;  // Held, as in the pause.
-        } else if (was_fading || faded || g_tracks[song].loop_end != 0u) {
+        } else if (was_fading || faded || g_tracks[file].loop_end != 0u) {
             faded = was_fading || faded;
             g_running = false;  // The game ended it.
         } else {
             // The game's song got to its end by itself: a file that plays once plays out.
             if (!g_ended) g_running = true;
-            g_level_asked = volume(song);
+            g_level_asked = volume(file);
             ++frames;
         }
         was_fading = fading && alive;
     }
     g_started = false;
-    g_written_song = has_file(song) ? static_cast<std::uint32_t>(song + 1) | (was_fading ? kKeptFading : 0u) | (faded ? kKeptFaded : 0u) : 0u;
+    g_written_song = has_file(file) ? static_cast<std::uint32_t>(file + 1) | (was_fading ? kKeptFading : 0u) | (faded ? kKeptFaded : 0u) : 0u;
     g_written_frames = frames;
     if (kept_song != g_written_song) msa::write32(kKeptSong, g_written_song);
     if (kept_frames != g_written_frames) msa::write32(kKeptFrames, g_written_frames);
@@ -300,7 +340,7 @@ void changed(bool on) {
 void install() {
     g_log = std::getenv("MSA_MUSIC_LOG") != nullptr;
     if (const char* forced = std::getenv("MSA_SONG")) g_forced = std::atoi(forced);
-    for (std::uint32_t song = 0u; song < kSongs; ++song) {
+    for (std::uint32_t song = 0u; song < kFiles; ++song) {
         char name[32];
         std::snprintf(name, sizeof(name), "music/song%02u.msm", song);
         const std::string path = msa::next_to_exe(name);
@@ -321,7 +361,7 @@ void install() {
     if (std::FILE* volumes = std::fopen(msa::next_to_exe("music/volumes.txt").c_str(), "r")) {
         unsigned song = 0u, percent = 0u;
         while (std::fscanf(volumes, "%u %u", &song, &percent) == 2) {
-            if (song >= kSongs || percent > 100u) continue;
+            if (song >= kFiles || percent > 100u) continue;
             g_tracks[song].volume = static_cast<float>(percent) / 100.0f;
             std::fprintf(stderr, "[msa] music: song %u at %u%%\n", song, percent);
         }
@@ -344,7 +384,7 @@ bool music_heard() {
 }
 
 bool music_file_plays() {
-    return g_on && g_any && has_file(song_of(msa::read32(kMusicPlayer + kPlayerSong)));
+    return g_on && g_any && has_file(file_for(song_of(msa::read32(kMusicPlayer + kPlayerSong))));
 }
 
 }  // namespace msa
