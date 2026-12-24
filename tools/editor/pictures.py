@@ -35,7 +35,7 @@ SHOWN = {
     0x36: ("japanese.bin", 0), 0x37: ("japanese.bin", 0x15), 0x38: ("japanese.bin", 0), 0x39: ("japanese.bin", 0x15), 0x3A: ("japanese.bin", 0),
     **{kind: ("bikers.bin", "wheelie") for kind in range(0x3D, 0x42)},
     0x08: ("divers.bin", "wait"), 0x09: ("floaters.bin", 0), 0x0A: ("floaters.bin", 0),
-    0x71: ("natives.bin", 0), 0x72: ("natives.bin", 6), 0x73: ("natives.bin", 0x10), 0xCC: ("squid.bin", 0), 0xCD: ("mine.bin", 0), 0xB7: (None, 98),
+    0x71: ("natives.bin", 0), 0x72: ("natives.bin", 6), 0x73: ("natives.bin", 0x10), 0xCC: ("squid.bin", 0), 0xCD: ("mine.bin", 0), 0xB7: (None, 98), 0x56: ("minisub.bin", "swim"), 0x57: ("u25u.bin", "idle"),
     **{kind: ("girida.bin", "whole") for kind in range(0x42, 0x46)}, 0x46: ("dicokka.bin", "drive"), 0x4B: ("bradley.bin", "idle"), 0x4E: ("sarubia.bin", "idle"), 0x4F: ("meltyhoney.bin", "whole"), 0x51: ("meltyhoney.bin", "whole"), 0x74: (None, [[0]]),
     0x5C: (None, 0), 0x5D: (None, 2), 0x5E: (None, 4), 0x64: (None, 0), 0xBF: (None, 0), 0xC0: (None, 2), 0xC1: (None, 3), 0x66: (None, 4),
 }
@@ -275,38 +275,10 @@ def strip(frames, still=0):
     return whole, {"w": width, "h": height, "x": -left, "y": -top, "steps": [f[0] for f in frames], "still": still, "face": [box[0] + x - left, box[1] + y - top, box[2] + x - left, box[3] + y - top]}
 
 
-def level_palette(level, palette):
-    """What palettes.txt changes in a level's palettes, over the ROM's. It goes by the place in the ROM, as the game's does."""
-    changes, path = {}, os.path.join(ROOT, "palettes.txt")
-    if os.path.exists(path):
-        for line in open(path, encoding="utf-8"):
-            fields = line.split("#")[0].split()
-            if len(fields) == 17 and fields[0].startswith("L"):
-                number, slot = map(int, fields[0][1:].split(":"))
-                place = palettes_of(number).get(slot)
-                if place is not None:
-                    changes.setdefault(place, {}).update({i: field for i, field in enumerate(fields[1:]) if field != "-"})
-    changed = list(palette)
-    for slot, place in palettes_of(level).items():
-        for entry, text in changes.get(place, {}).items():
-            red, green, blue = bytes.fromhex(text)
-            changed[slot * 16 + entry] = red >> 3 | green >> 3 << 5 | blue >> 3 << 10
-    return changed
-
-
-_palettes = {}
-
-
-def palettes_of(level):
-    if level not in _palettes:
-        _palettes[level] = levels.level_palettes(level)
-    return _palettes[level]
-
-
 def draw_level(level):
     """The layers of a level from the back to the front: (record, picture, left, top), in the level's coordinates with Y down from its top."""
     vram, palette, _, _ = levels.video_memory(level)
-    palette = level_palette(level, palette)
+    palette = levels.changed_palette(level, palette)
     found = []
     for record in sorted(levels.layer_records(level), key=lambda r: -r["priority"]):
         picture, _ = levels.draw_layer(level, record, vram, palette)

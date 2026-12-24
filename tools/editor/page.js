@@ -4,7 +4,7 @@
 const $ = id => document.getElementById(id), COLORS = ["green", "yellow", "blue", "red"], SWATCH = ["#8b9a3e", "#d9a53a", "#4a66a8", "#b83a5c"];
 const VIEW_W = 320, VIEW_H = 224, MARGIN = 64, MINE = "#57d9ff", THEIRS = "#ff8f6b", GO = "#58c26a";
 
-let data, level = null, part = null, places = [], here = [], swaps = [];  // All the places, those of this part, and what the game's own have in place of theirs here.
+let data, level = null, part = null, places = [], here = [], swaps = [], moved = [];  // All the places, those of this part, what the game's own have in place of theirs here, and which of those are somewhere else.
 let view = { x: 0, y: 0, zoom: 2 }, armed = null, linking = null, joining = null, chosen = null, theirs = null, drag = null, carried = null, pointer = null;
 let undo = [], redo = [], saving = null, live = { running: false }, starting = false;
 const icons = {}, pictures = {}, kinds = {}, views = {}, flags = {}, faces = [];
@@ -39,15 +39,33 @@ function drawThing(c, one, x, y, scale, flip, moves) {
   c.restore();
 }
 // ----- What is in the prisoners, the hidden places and the crates. A number of the game's is an item or, from 34 on, a card, which does nothing in the modes.
+const HIDDENWHO = [0x64, 0x66];  // The hidden places with someone in them.
 const CARD = 34, itemNamed = name => data.items.find(i => i.name === name), itemNumbered = number => data.items.find(i => i.number === number);
 const swapOf = one => swaps.find(s => s.type === one.type && s.x === one.x && s.y === one.y);
 const inside = one => { const swap = swapOf(one); return swap ? itemNamed(swap.gives).number : one.gives; };
+// ----- The game's own of the two waters, which can be somewhere else or not be there: a "moved" of the places says which, by where the game has it.
+const GONE = "gone", moveOf = one => moved.find(m => m.type === one.type && m.x === one.x && m.y === one.y), isGone = one => { const move = moveOf(one); return !!move && move.to === GONE; };
+function spotOf(one) {
+  const move = moveOf(one);
+  if (!move || move.to === GONE) return one;
+  const [x, y] = move.to.split(":").map(Number);
+  return { x, y };
+}
+// Where it goes: a place, GONE, or null for where the game has it. It only changes the list: change() or a drag remembers and saves it.
+function putTheirs(one, to) {
+  const move = moveOf(one), next = to === GONE ? GONE : to && (to.x !== one.x || to.y !== one.y) ? `${to.x}:${to.y}` : null;
+  if (move) places.splice(places.indexOf(move), 1);
+  if (next) places.push({ mission: part.mission, part: part.part, x: one.x, y: one.y, kind: "moved", type: one.type, to: next });
+  ofPart();
+}
+const kindOfTheirs = one => data.kinds.find(k => k.type === one.type) || data.kinds.find(k => k.en === one.en);
+const AMOUNTS = [1, 2, 3, 4, 5, 6, 8], manyIn = one => { const swap = swapOf(one); return (swap && swap.amount) || one.many || 1; };
 function itemTitle(number) {
   const item = itemNumbered(number);
   return item ? item[LANG] : number >= CARD && data.cards[number - CARD] ? T.card(data.cards[number - CARD]) : T.other;
 }
 // What one has, over it: a small sign with its picture, or an empty one for a card.
-function drawInside(number, x, y, back, ratio, shown) {
+function drawInside(number, x, y, back, ratio, shown, many = 1) {
   const one = icon(`i${number}`), side = 24 * ratio, top = y - side - 5 * ratio;
   ctx.fillStyle = back; ctx.beginPath(); ctx.roundRect(x - side / 2, top, side, side, 5 * ratio); ctx.fill();
   ctx.beginPath(); ctx.moveTo(x - 5 * ratio, top + side - 1); ctx.lineTo(x + 5 * ratio, top + side - 1); ctx.lineTo(x, y); ctx.fill();
@@ -58,6 +76,7 @@ function drawInside(number, x, y, back, ratio, shown) {
     ctx.strokeStyle = shown ? "#fff" : "#8fa0ac"; ctx.lineWidth = 1.5 * ratio; ctx.setLineDash([3 * ratio, 2 * ratio]);
     ctx.strokeRect(x - 5 * ratio, top + 5 * ratio, 10 * ratio, 14 * ratio); ctx.setLineDash([]);
   }
+  if (many > 1) tag(`×${many}`, x + side / 2 + 12 * ratio, top + side / 2 + 7 * ratio, back, back === MINE ? "#04222c" : "#fff", ratio);
 }
 
 // The box of a thing around its feet, with Y down.
@@ -106,7 +125,8 @@ function remember(before) {
 }
 function ofPart() {
   const all = places.filter(p => p.mission === part.mission && p.part === part.part);
-  here = all.filter(p => p.kind !== "contents");
+  here = all.filter(p => p.kind !== "contents" && p.kind !== "moved");
+  moved = all.filter(p => p.kind === "moved");
   swaps = all.filter(p => p.kind === "contents");
 }
 function changed() {
@@ -160,6 +180,11 @@ function erase(place) {
     places.splice(places.indexOf(place), 1);
     if (place.id) here.forEach(p => { if (p.after === place.id) p.after = 0; });
   });
+}
+function takeAway(one) {
+  if (isGone(one)) return;
+  chosen = null; theirs = one;
+  change(() => putTheirs(one, GONE));
 }
 function twin() {
   const { x, y, ...same } = chosen;
@@ -241,16 +266,26 @@ function drawTheirs(ratio) {
       continue;
     }
     if (one.what === "enemy" ? !$("showtheirs").checked : !$("showthings").checked) continue;
-    const found = theirIcon(one);
-    ctx.globalAlpha = one.wave ? .6 : .9;
-    if (found) drawThing(ctx, found, toX(one.x), toY(one.y), z, false, one === theirs);
-    else circle(ctx, toX(one.x), toY(one.y) - 6 * ratio, 5 * ratio, one.what === "way" ? GO : "#cbd5dc");
+    const found = theirIcon(one), move = moveOf(one), at = spotOf(one), gone = isGone(one);
+    if (move && !gone && (one === theirs || (pointer && pointer.overTheirs === one))) {  // Where the game has it.
+      ctx.globalAlpha = .3;
+      if (found) drawThing(ctx, found, toX(one.x), toY(one.y), z, false, false);
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([5 * ratio, 5 * ratio]); ctx.strokeStyle = THEIRS; ctx.lineWidth = 2 * ratio; ctx.beginPath(); ctx.moveTo(toX(one.x), toY(one.y)); ctx.lineTo(toX(at.x), toY(at.y)); ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.globalAlpha = gone ? .25 : one.wave || one.over ? .6 : .9;
+    if (found) drawThing(ctx, found, toX(at.x), toY(at.y), z, false, one === theirs && !gone);
+    else circle(ctx, toX(at.x), toY(at.y) - 6 * ratio, 5 * ratio, one.what === "way" ? GO : "#cbd5dc");
     ctx.globalAlpha = 1;
-    if (one.what === "enemy") { ctx.fillStyle = THEIRS; ctx.fillRect(toX(one.x) - 5 * ratio, toY(one.y) + 2, 10 * ratio, 3 * ratio); }
+    if (gone) {
+      const b = boxOf(found, false), mx = toX(at.x) + (b.l + b.r) / 2 * z, my = toY(at.y) + (b.t + b.b) / 2 * z, r = 7 * ratio;
+      ctx.strokeStyle = MINE; ctx.lineWidth = 3 * ratio; ctx.beginPath(); ctx.moveTo(mx - r, my - r); ctx.lineTo(mx + r, my + r); ctx.moveTo(mx + r, my - r); ctx.lineTo(mx - r, my + r); ctx.stroke();
+    } else if (one.what === "enemy") { ctx.fillStyle = move ? MINE : THEIRS; ctx.fillRect(toX(at.x) - 5 * ratio, toY(at.y) + 2, 10 * ratio, 3 * ratio); }
+    if (one.over && one.what === "enemy") tag(T.withover(one.over), toX(one.x), toY(one.y) + boxOf(found).t * z - 6 * ratio, THEIRS, "#3b1204", ratio);
     if (one.gives) signs.push([one, toY(one.y) + boxOf(found).t * z]);
-    if (one === theirs) outline(found, one, false, THEIRS, ratio);
+    if (one === theirs) outline(found, at, false, THEIRS, ratio);
   }
-  for (const [one, top] of signs) drawInside(inside(one), toX(one.x), top, swapOf(one) ? MINE : "#22323f", ratio, one === theirs);
+  for (const [one, top] of signs) drawInside(inside(one), toX(one.x), top, swapOf(one) ? MINE : "#22323f", ratio, one === theirs, manyIn(one));
 }
 function drawMine(ratio) {
   const z = view.zoom;
@@ -258,7 +293,7 @@ function drawMine(ratio) {
     const one = iconOf(place), flip = place.look === "right", x = toX(place.x), y = toY(place.y);
     if (one) drawThing(ctx, one, x, y, z, flip, place === chosen || (pointer && pointer.over === place));
     ctx.fillStyle = MINE; ctx.fillRect(x - 7 * ratio, y + Math.max(0, kinds[place.kind].sizes.length ? boxOf(one).b * z : 0) + 2, 14 * ratio, 4 * ratio);
-    if (place.gives) drawInside(itemNamed(place.gives).number, x, y + boxOf(one, flip).t * z, MINE, ratio);
+    if (place.gives) drawInside(itemNamed(place.gives).number, x, y + boxOf(one, flip).t * z, MINE, ratio, false, place.amount);
     const way = place.fight && stays(place) ? "" : place.from === "left" ? "→" : place.from === "right" ? "←" : place.from === "sky" || kinds[place.kind].falls ? "↓" : "";
     const note = [way, place.times === 0 ? "∞" : place.times > 1 ? `×${place.times}` : "", place.fight ? T.waveof(place.wave) : ""].filter(Boolean).join(" ");
     if (note) tag(note, x, y + boxOf(one, flip).t * z - 6 * ratio, MINE, "#04222c", ratio);
@@ -336,7 +371,7 @@ function paintSmall(ratio) {
   drawLevel(sctx, 0, 0, smallScale, level.width * smallScale, level.height * smallScale);
   sctx.globalAlpha = 1;
   const dot = (p, r, color) => circle(sctx, p.x * smallScale, (level.height - p.y - 12) * smallScale, r * ratio, color);
-  if ($("showtheirs").checked) level.originals.forEach(o => o.what === "enemy" && dot(o, 2.5, THEIRS));
+  if ($("showtheirs").checked) level.originals.forEach(o => o.what === "enemy" && !isGone(o) && dot(spotOf(o), 2.5, THEIRS));
   here.forEach(p => dot(p, 4, MINE));
   dot(flagNow(), 4, GO);
   sctx.restore();
@@ -400,7 +435,7 @@ function over(x, y) {
   if (dx > -12 * ratio && dx < 30 * ratio && dy < 8 * ratio && dy > -48 * ratio) return { flag: true };
   for (let i = level.originals.length - 1; i >= 0; --i) {
     const one = level.originals[i];
-    if (one.what !== "lock" && (one.what === "enemy" ? $("showtheirs") : $("showthings")).checked && hit(one, theirIcon(one), false)) return { theirs: one };
+    if (one.what !== "lock" && (one.what === "enemy" ? $("showtheirs") : $("showthings")).checked && hit(spotOf(one), theirIcon(one), false)) return { theirs: one };
   }
   return {};
 }
@@ -413,7 +448,7 @@ canvas.addEventListener("pointerdown", event => {
   if (!level) return;
   const at = where(event), found = over(at.x, at.y), moveView = () => ({ what: "view", x: at.x, y: at.y, vx: view.x, vy: view.y });
   canvas.setPointerCapture(event.pointerId);
-  if (event.button === 2) return armed || joining ? arm(null) : found.mine && erase(found.mine);
+  if (event.button === 2) return armed || joining ? arm(null) : found.mine ? erase(found.mine) : found.theirs && found.theirs.free && takeAway(found.theirs);
   if (event.button === 1) { event.preventDefault(); drag = moveView(); return; }
   if (linking) {
     const place = linking, first = found.mine;
@@ -436,7 +471,11 @@ canvas.addEventListener("pointerdown", event => {
     theirs = null;
     drag = { what: "mine", place: chosen, dx: fromX(at.x) - chosen.x, dy: fromY(at.y) - chosen.y, before: JSON.stringify(places), moved: false };
   } else if (found.flag) drag = { what: "flag" };
-  else { theirs = found.theirs || null; chosen = null; drag = moveView(); }
+  else {
+    theirs = found.theirs || null; chosen = null;
+    const at_ = theirs && spotOf(theirs);
+    drag = theirs && theirs.free && !isGone(theirs) ? { what: "theirs", place: theirs, dx: fromX(at.x) - at_.x, dy: fromY(at.y) - at_.y, before: JSON.stringify(places), moved: false } : moveView();
+  }
   showSide();
 });
 window.addEventListener("pointermove", event => {
@@ -450,19 +489,23 @@ window.addEventListener("pointermove", event => {
   if (drag) {
     if (drag.what === "view") { view.x = drag.vx - (at.x - drag.x) / view.zoom; view.y = drag.vy - (at.y - drag.y) / view.zoom; hold(); }
     else if (drag.what === "flag") flags[partKey()] = settle("soldier", fromX(at.x), fromY(at.y), at.free);
-    else {
+    else if (drag.what === "theirs") {
+      const to = settle(kindOfTheirs(drag.place).name, fromX(at.x) - drag.dx, fromY(at.y) - drag.dy, at.free), was = spotOf(drag.place);
+      if (to.x !== was.x || to.y !== was.y) { putTheirs(drag.place, to); drag.moved = true; }
+    } else {
       const to = settle(drag.place.kind, fromX(at.x) - drag.dx, fromY(at.y) - drag.dy, at.free);
       if (to.x !== drag.place.x || to.y !== drag.place.y) { Object.assign(drag.place, to); drag.moved = true; }
     }
   } else if (at.inside && event.target === canvas) {
     const found = over(at.x, at.y);
     pointer.over = found.mine;
+    pointer.overTheirs = found.theirs;
     pointer.overFlag = found.flag;
-    canvas.style.cursor = armed ? "copy" : linking ? "crosshair" : found.mine || found.flag ? "grab" : found.theirs ? "pointer" : "default";
+    canvas.style.cursor = armed ? "copy" : linking ? "crosshair" : found.mine || found.flag || (found.theirs && found.theirs.free && !isGone(found.theirs)) ? "grab" : found.theirs ? "pointer" : "default";
   }
 });
 window.addEventListener("pointerup", event => {
-  if (drag && drag.what === "mine" && drag.moved) { remember(drag.before); changed(); }
+  if (drag && (drag.what === "mine" || drag.what === "theirs") && drag.moved) { remember(drag.before); changed(); }
   drag = null;
   if (!carried) return;
   const at = where(event), was = carried;
@@ -503,11 +546,13 @@ window.addEventListener("keydown", event => {
     return;
   }
   if (event.target.matches("input[type=range]")) return;
-  if ((key === "delete" || key === "backspace") && chosen) { event.preventDefault(); erase(chosen); }
+  const free = !chosen && theirs && theirs.free ? theirs : null;
+  if ((key === "delete" || key === "backspace") && (chosen || free)) { event.preventDefault(); chosen ? erase(chosen) : takeAway(free); }
   else if (key.startsWith("arrow")) {
     const dx = key === "arrowleft" ? -1 : key === "arrowright" ? 1 : 0, dy = key === "arrowup" ? 1 : key === "arrowdown" ? -1 : 0, by = event.shiftKey ? 8 : 1;
     event.preventDefault();
     if (chosen) change(() => { chosen.x += dx * by; chosen.y += dy * by; });
+    else if (free && !isGone(free)) { const { x, y } = spotOf(free); change(() => putTheirs(free, { x: x + dx * by, y: y + dy * by })); }
     else { view.x += dx * 60; view.y -= dy * 60; hold(); }
   }
 });
@@ -635,7 +680,7 @@ function showGiver(side, place, kind, set) {
   }
   if (kind.looks) side.append(row(T.look, segment([["left", T.left], ["right", T.right]], place.look, set("look"))));
   if (kind.ropes.length) side.append(row(T.rope, segment(kind.ropes.map(r => [r, T.ropes[r]]), place.rope, set("rope"))));
-  side.append(row(T.gives, itemsToChoose(place.gives, set("gives"))), buttonsOf(place));
+  side.append(row(T.gives, itemsToChoose(place.gives, set("gives"))), row(place.kind === "hiddenold" || place.kind === "hiddenrookie" ? T.howmanywho : T.howmany, segment(AMOUNTS.map(n => [n, String(n)]), place.amount, set("amount"))), buttonsOf(place));
 }
 // All that can be in one, each a button with its picture.
 function itemsToChoose(now, set) {
@@ -647,13 +692,15 @@ function itemsToChoose(now, set) {
 }
 // What one of the game's own has, and what to put in its place.
 function showInside(side, one) {
-  const swap = swapOf(one), put = name => change(() => {
+  const swap = swapOf(one), many = manyIn(one), times = n => n > 1 ? ` ×${n}` : "", put = (name, amount = many) => change(() => {
     if (swap) places.splice(places.indexOf(swap), 1);
-    if (name) places.push({ mission: part.mission, part: part.part, x: one.x, y: one.y, kind: "contents", type: one.type, gives: name });
+    if (name) places.push({ mission: part.mission, part: part.part, x: one.x, y: one.y, kind: "contents", type: one.type, gives: name, amount: amount === (one.many || 1) ? 0 : amount });
   });
-  side.append(make("p", {}, `${T.has}: ${itemTitle(one.gives)}. ${one.gives >= CARD ? T.nothing : ""}`));
-  if (swap) side.append(make("p", { className: "now" }, `${T.now}: ${itemTitle(inside(one))}.`));
-  side.append(row(T.instead, itemsToChoose(swap ? swap.gives : null, put)));
+  side.append(make("p", {}, `${T.has}: ${itemTitle(one.gives)}${times(one.many || 1)}. ${one.gives >= CARD ? T.nothing : ""}`));
+  if (swap) side.append(make("p", { className: "now" }, `${T.now}: ${itemTitle(inside(one))}${times(many)}.`));
+  side.append(row(T.instead, itemsToChoose(swap ? swap.gives : null, name => put(name))));
+  const kept = itemNumbered(inside(one));  // Not for a card, which gives nothing.
+  if (kept) side.append(row(HIDDENWHO.includes(one.type) ? T.howmanywho : T.howmany, segment(AMOUNTS.map(n => [n, String(n)]), many, n => put(n === (one.many || 1) && kept.number === one.gives ? null : kept.name, n))));
   if (swap) side.append(make("button", { className: "wide", on: () => put(null) }, T.asitwas));
 }
 // Who comes in a wave: the game's, all alike together, and the player's, each a button to it.
@@ -686,15 +733,23 @@ function showFight(side) {
     side.append(make("div", { className: "wave" }, make("b", {}, T.waveof(wave)), whoComes(fight, wave), make("button", { className: "wide", on: join }, T.addhere)));
   }
 }
+// One that only comes with some fights over, and those are further on: who goes by for the first time does not see it.
+const comesBack = one => one.x < (level.originals.filter(o => o.what === "lock" && o.box).map(o => o.box[0]).sort((a, b) => a - b)[one.over - 1] ?? 0);
 function showTheirs(side) {
   if (theirs.what === "lock") return showFight(side);
-  const one = theirs, same = data.kinds.find(k => k.type === one.type) || data.kinds.find(k => k.en === one.en);
-  side.append(make("h2", {}, one[LANG]), make("p", {}, `${one.x}, ${one.y}`));
-  if (one.fight || one.what === "enemy") side.append(make("p", {}, one.fight ? T.comes(fightName(one.fight), one.wave) : T.alone));
-  if (one.gives) showInside(side, one);
+  const one = theirs, same = kindOfTheirs(one), at = spotOf(one), move = moveOf(one);
+  side.append(make("h2", {}, one[LANG]), make("p", {}, `${at.x}, ${at.y}`));
+  if (one.over) side.append(make("p", {}, comesBack(one) ? T.goback(one.over) : T.onlyafter(one.over)));
+  else if (one.fight || one.what === "enemy") side.append(make("p", {}, one.fight ? T.comes(fightName(one.fight), one.wave) : T.alone));
+  if (one.free) {
+    side.append(make("p", {}, isGone(one) ? T.takenout : T.free));
+    if (move) side.append(make("button", { className: "wide", on: () => change(() => putTheirs(one, null)) }, T.asitwas));
+    if (!isGone(one)) side.append(make("button", { className: "wide bad", on: () => takeAway(one) }, T.takeout));
+  } else if (one.gives) showInside(side, one);
   else side.append(make("p", {}, T.original));
+  if (one.over) side.append(make("button", { className: "wide", on: () => play(settle("soldier", one.x + (comesBack(one) ? 100 : -60), one.y + 8), one.over) }, T.playover(one.over)));
   if (same && one.what === "enemy") {
-    side.append(make("button", { className: "wide", on: () => add(same.name, settle(same.name, one.x + 24, one.y), { color: same.colors ? COLORS[one.color || 0] : "green" }) }, T.mineof));
+    side.append(make("button", { className: "wide", on: () => add(same.name, settle(same.name, at.x + 24, at.y), { color: same.colors ? COLORS[one.color || 0] : "green" }) }, T.mineof));
   }
 }
 function showSide() {
@@ -707,15 +762,14 @@ function showSide() {
 }
 
 // ----- The game.
-async function play() {
+async function play(at = flagNow(), over = 0) {
   if (starting || !level) return;
   starting = true;
   showPlay();
-  const at = flagNow();
   try {
     clearTimeout(saving);
     await ask("/save", { places });
-    await ask("/play", { mission: part.mission, part: part.part, x: Math.round(at.x), y: Math.round(at.y), invincible: $("safe").checked });
+    await ask("/play", { mission: part.mission, part: part.part, x: Math.round(at.x), y: Math.round(at.y), invincible: $("safe").checked, over });
   } catch (error) { say(T.failed + error.message, true); }
   starting = false;
   showPlay();
@@ -743,7 +797,7 @@ async function start() {
     $(id).setAttribute("aria-label", text);
     $(id).onclick = run;
   }
-  $("play").onclick = play;
+  $("play").onclick = () => play();
   $("stop").onclick = () => ask("/stop", {}).catch(error => say(T.failed + error.message, true));
   let last;
   try { last = localStorage.part; } catch { }

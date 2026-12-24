@@ -15,7 +15,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = 0x08000000
 LEVELS, MISSIONS = 0x0809CB04, 0x083CD2D0
 SCRIPTS, SCRIPTS_END = 0x083D0000, 0x083E1000
-LOCK, SPAWNS, WAITS, LOOSE_ROCK = 0x6B, 8, 5, 0xB7  # The rock of Mission 3's water, whose record has no words of its own.
+LOCK, SPAWNS, WAITS, ASKS, LOOSE_ROCK = 0x6B, 8, 5, 0x0A, 0xB7  # The rock of Mission 3's water, whose record has no words of its own.
+EVERY_LEVEL = 136  # With the demos' and the developers' own, past the 102 of the missions, whose scripts lie among the others.
 GROUPS = 12  # The counts, at 0x030047D0.
 _rom = None
 
@@ -53,8 +54,46 @@ def script_of(level):
 
 
 def records(level):
-    """What a level's script asks for: (address, group, type, x, y, its words). By going over all the bytes, as following its sections misses some."""
-    starts = sorted({script_of(other) for other in range(102)} | {SCRIPTS_END})
+    """What a level's script asks for: (address, group, type, x, y, its words). Not what lies there and nobody asks for, as the fight that Mission 4
+    part 1 lost, past the end of its script and with no lock that starts it: a Sarubia, a Melty Honey and a soldier, all at 16,16."""
+    listed, (end, _) = scan(level), walked(level)
+    asked = {at for fight in fights_of(level, listed) for at in [*fight["prize"], *(one for wave in fight["waves"] for one in wave["who"])]}
+    return [one for one in listed if one[0] < end or one[0] in asked]
+
+
+def walked(level):
+    """Where a level's own list of things ends, before its fights' scripts, and what it asks before each: {address: (group, count)}, for those that want
+    a count of a group to be a number. Usually it is 0 of the group of the thing itself, so that it is not there twice."""
+    at, asks, last = script_of(level), {}, None
+    if not SCRIPTS <= at < SCRIPTS_END:
+        return at, asks
+    at += 2
+    while u8(at) < 0x80 and u8(at + 1) and (u8(at), u16(at + 2)) != (0, 0xFFFF):
+        if u8(at) == ASKS:
+            last = (u8(at + 2) - 0x80, u8(at + 3)) if 0x80 <= u8(at + 2) < 0x80 + GROUPS and u8(at + 4) == 0x99 else None
+        elif u8(at) == SPAWNS:
+            if last:
+                asks[at] = last
+            last = None
+        at += u8(at + 1)
+    return at, asks
+
+
+def after_fights(level):
+    """Those that only come with some of the part's fights over, and how many: {address: number}. Mission 2 part 0 has a Melty Honey back at its start,
+    for who goes back there after two."""
+    group = counted_in(level)
+    return {at: number for at, (which, number) in walked(level)[1].items() if which == group and number and u16(at + 8) != LOCK} if group is not None else {}
+
+
+def counted_in(level):
+    """The group whose count is how many of a level's fights are over, or None."""
+    return next((fight["needs"][0] for fight in fights_of(level) if fight["needs"]), None)
+
+
+def scan(level):
+    """All the records there are from a level's script to the next one, by going over all the bytes."""
+    starts = sorted({script_of(other) for other in range(EVERY_LEVEL)} | {SCRIPTS_END})
     at = script_of(level)
     if not SCRIPTS <= at < SCRIPTS_END:
         return []
@@ -73,7 +112,7 @@ def fights_of(level, listed=None):
     """A level's fights, from left to right. Each has the box that the GBA's picture can go over in it, its waves and the addresses of its prize's
     records. A wave is where it starts in the script, where it waits for its group and which that is, and the addresses of who comes."""
     found = []
-    for address, _, kind, _, _, words in listed if listed is not None else records(level):
+    for address, _, kind, _, _, words in listed if listed is not None else scan(level):
         if kind != LOCK or len(words) < 5:
             continue
         at = script_of(level) + words[4]
@@ -100,8 +139,11 @@ def fights_of(level, listed=None):
     return sorted(found, key=lambda one: one["box"][0])
 
 
-def done_before(level, x, y):
-    """For one who starts at a place: the group and how many of it say that the fights on the way there are over, or else the next one never starts."""
+def done_before(level, x, y, over=0):
+    """For one who starts at a place: the group and how many of it say that the fights on the way there are over, or else the next one never starts. Or as
+    many as asked."""
+    if over and counted_in(level) is not None:
+        return counted_in(level), over
     listed = fights_of(level)
     inside = lambda fight: fight["box"][0] <= x <= fight["box"][0] + fight["box"][2] and fight["box"][1] - 64 <= y <= fight["box"][1] + fight["box"][3]
     next_one = next((fight for fight in listed if inside(fight)), None) or next((fight for fight in listed if fight["box"][0] + fight["box"][2] > x), None)

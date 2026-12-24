@@ -86,12 +86,17 @@ constexpr std::uint32_t kArrowFrames = 0x08786EA4u, kTyraFrames = 0x08456C64u;
 msa::Sheet g_sheet;
 bool g_on = true, g_loaded = false, g_dives = false, g_log = false, g_given = false;
 
+// As it sets off, up or down too, and as it turns back, but not again that soon: by the player's clip of 2026-12-24, where they are 33 apart at the least.
+constexpr int kSoundEvery = 33;
+constexpr double kSails = 1.5;
+constexpr char kSailsSound[] = "mariner sails";
+
 // What only its picture goes by.
 struct Look {
     std::uint32_t step = 0u, drawn = 0xFFFFFFFFu;
     double tilt = kLevelTilt;
-    int hatch = 0, moved = 0, small = 0, under = -1;
-    bool ridden = false;
+    int hatch = 0, moved = 0, small = 0, under = -1, sounded = kSoundEvery;  // The last one, the steps since it sounded.
+    bool ridden = false, sails = false;
     int last = -1;  // Who was in it.
     std::vector<std::uint16_t> pixels;
 };
@@ -290,7 +295,7 @@ void moves(std::uint32_t) {
     if ((g_cpu.R[14] & ~1u) == kAfterHoverMoves) hovers(actor, body);
     if (!goes_by_rock(actor) || msa::read32(kScript) != 0u) return;
     double vx = fixed(body + kSpeedX), vy = fixed(body + kSpeedY);
-    msa::moves_by_rock(edge_at(fixed(body + kPlaceX), fixed(body + kPlaceY)), fixed(body + kPlaceX), fixed(body + kPlaceY), &vx, &vy);
+    msa::moves_by_rock(edge_at(fixed(body + kPlaceX), fixed(body + kPlaceY)), fixed(body + kPlaceX), fixed(body + kPlaceY), &vx, &vy, true);
     write_fixed(body + kSpeedX, vx);
     write_fixed(body + kSpeedY, vy);
 }
@@ -798,6 +803,13 @@ void goes_on(Look& look, std::uint32_t actor, int rider) {
     if (!steered) return;
     const int x = s16(body + kPlaceX + 2u), y = s16(body + kPlaceY + 2u), priority = msa::read8(actor + kPriority) & 3;
     const std::uint32_t depth = msa::read16(actor + kDepth);
+    const bool sails = std::hypot(vx, vy) > kSails;
+    look.sounded = std::min(look.sounded + 1, kSoundEvery);
+    if (sails && !look.sails && look.sounded == kSoundEvery && msa::feature_on("arcade_sounds")) {
+        msa::play_sound(kSailsSound);
+        look.sounded = 0;
+    }
+    look.sails = sails;
     if (std::fabs(vx) > 1.5 && look.moved++ % kChurnEvery == 0) msa::sheet_effect(g_sheet, "churn", x - 22, y - 6, priority, depth, 2, false);
     if (std::fabs(vx) <= 1.5) look.moved = 0;
     if (++look.small % kSmallEvery == 0) msa::sheet_effect(g_sheet, "small", x - 24, y + 14, priority, depth, 3, false);
@@ -947,6 +959,8 @@ void install() {
 }
 
 }  // namespace
+
+const std::vector<std::array<int, 2>>& msa::mariner_edge(double x, double y) { return edge_at(x, y); }
 
 bool msa::is_mariner(std::uint32_t actor) { return msa::read32(actor + kFramesTable) == kPlaneFrames && (here() || (surface_here() != nullptr && risen(actor))); }
 bool msa::mariner_picture(std::uint32_t actor, Picture* picture) {

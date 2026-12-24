@@ -2,7 +2,7 @@
 // game's own food (types 0x69 and what a prisoner leaves, frames 0x0875DDB4) with the arcade's pictures between the GBA's, and bananas that turn as they
 // fall. And food that the GBA has not, which only comes where spawns.txt says: for the game it is a turkey, or canned food if it goes bad, with which one it
 // is in the high byte of its kind. The prisoner, the hidden place or the crate it comes from hands that word on as it is, and the item's first state, 0x0805878C, gets it here, before
-// the game looks the kind up in its table (0x083E0B1C).
+// the game looks the kind up in its table (0x083E0B1C). That byte's high half is how many more of it come, for a prisoner or a crate that gives several.
 #include <algorithm>
 #include <iterator>
 #include <string>
@@ -14,6 +14,11 @@ namespace {
 constexpr std::uint32_t kSteps = 0x03002B00u, kState = 8u, kFlip = 0x27u, kFrames = 0x3Cu, kData = 0xCCu, kOnTheGround = 0x80u, kThings = 0x0875DDB4u, kPalette = 0x050u;
 constexpr std::uint32_t kItemStarts = 0x0805878Cu, kItemTaken = 0x08059EB4u, kItems = 0x08058700u, kItemsEnd = 0x0805A600u, kKind = 0x14u, kBananas = 24u;
 constexpr std::uint32_t kWhich = 0x7Cu, kMark = 0xF0D0u;  // In the item's data, free there: the mark and which one of kFoods, from 1.
+
+// To make an item as the game does: a new actor, with so many left free for others, and its body in the air.
+constexpr std::uint32_t kNewActor = 0x080041E0u, kItemsParent = 0x020001D0u, kKeptFree = 0x10u, kNoActor = 0x020004E0u, kReturnsHere = 0xF0000001u, kInTheAir = 0x03004460u, kBodyPlaced = 0x08009F4Cu;
+constexpr std::uint32_t kBody = 0xA4u, kLocalX = 0u, kLocalY = 4u, kSpeedX = 8u, kSpeedY = 0xCu, kBodyParent = 0x10u, kBodyX = 0x14u, kBodyY = 0x18u, kGroup = 0xCu;
+constexpr int kApart = 16, kTile = 8;
 
 // Left on the floor, fruit goes bad as canned food does: the step that plays it, and the kind it is from then on.
 constexpr std::uint32_t kGoesBad = 0x08059AA9u, kBadKind = 135u, kPointsBad = 10u, kBadSteps = 2u, kFlies = 5u;  // The last pictures go around.
@@ -51,11 +56,57 @@ void write16(std::uint32_t address, std::uint32_t value) {
     msa::write32(word, (msa::read32(word) & ~(0xFFFFu << shift)) | (value & 0xFFFFu) << shift);
 }
 
+std::uint32_t guest_call(std::uint32_t target, std::uint32_t r0, std::uint32_t r1 = 0u, std::uint32_t r2 = 0u) {
+    const ArmCpuState saved = g_cpu;
+    g_cpu.R[0] = r0, g_cpu.R[1] = r1, g_cpu.R[2] = r2;
+    g_cpu.R[14] = kReturnsHere;
+    g_cpu.R[15] = target;
+    runtime_call_push_return(kReturnsHere);
+    runtime_dispatch(target);
+    runtime_call_cancel_return(kReturnsHere);
+    const std::uint32_t result = g_cpu.R[0];
+    g_cpu = saved;
+    return result;
+}
+
+// Whether something can lie at a place: out of the rock, and with a floor somewhere under it.
+bool can_lie(int x, int y) {
+    if (msa::map_solid(x, y + kTile / 2)) return false;
+    int top = 0;
+    if (msa::moving_floor_under(x, y, &top)) return true;
+    for (int under = y; under >= 0; under -= kTile) {
+        if (msa::map_holds(x, under)) return true;
+    }
+    return false;
+}
+
+// Another item like one that starts, a little to its side, in no group, as those a hidden place gives after its first.
+void one_more(std::uint32_t item, std::uint32_t kind, int aside) {
+    const std::uint32_t made = guest_call(kNewActor, kItemsParent, kItemStarts | 1u, kKeptFree);
+    if (made == kNoActor) return;
+    const std::uint32_t from = msa::read32(item + kData), data = msa::read32(made + kData), body = msa::read32(item + kBody), its = msa::read32(made + kBody);
+    for (std::uint32_t at = 2u; at < kGroup; at += 2u) write16(data + at, msa::read16(from + at));
+    write16(data, kind);
+    write16(data + kGroup, 0xFFFFu);
+    const int x = static_cast<std::int16_t>(msa::read16(body + kBodyX + 2u)), y = static_cast<std::int16_t>(msa::read16(body + kBodyY + 2u));
+    // A little higher where the ground goes up, or to the other side of a wall, or else on top of the first.
+    int up = 0;
+    const auto fits = [&] { for (up = 0; up <= 2 * kTile; up += kTile) if (can_lie(x + aside, y + up)) return true; return false; };
+    if (!fits() && (aside = -aside, !fits())) aside = up = 0;
+    msa::write32(its + kLocalX, (static_cast<std::uint32_t>(x + aside) << 16) - msa::read32(kInTheAir + kBodyX));
+    msa::write32(its + kLocalY, (static_cast<std::uint32_t>(y + up) << 16) - msa::read32(kInTheAir + kBodyY));
+    msa::write32(its + kSpeedX, msa::read32(body + kSpeedX));
+    msa::write32(its + kSpeedY, msa::read32(body + kSpeedY));
+    msa::write32(its + kBodyParent, kInTheAir);
+    guest_call(kBodyPlaced, its);
+}
+
 void item_starts(std::uint32_t) {
-    const std::uint32_t data = msa::read32(g_cpu.R[0] + kData), kind = msa::read16(data);
-    if (kind < 0x100u) return;
+    const std::uint32_t item = g_cpu.R[0], data = msa::read32(item + kData), given = msa::read16(data), kind = given & 0xFFFu;
+    if (given < 0x100u) return;
     write16(data, kind & 0xFFu);
-    write16(data + kWhich, kMark + (kind >> 8));
+    if (kind >= 0x100u) write16(data + kWhich, kMark + (kind >> 8));
+    for (std::uint32_t more = 1u; more <= given >> 12; ++more) one_more(item, kind, static_cast<int>((more + 1u) / 2u) * ((more & 1u) != 0u ? kApart : -kApart));
 }
 
 // Taking the first of some of the game's foods gives its card, by a list at 0x080A1670 that goes by the kind. A new one has none.

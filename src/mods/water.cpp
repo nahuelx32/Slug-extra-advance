@@ -31,9 +31,11 @@ struct Way {
     int x, y, left, bottom, width, height;
     bool water;
     int surface;
+    bool painted = false;  // In place of the one before, with the player's picture of that level.
 };
 constexpr Way kWays[] = {
     {11u, 17u, 1u, 1128, 40, -16, -8, 60, 60, false, 0},
+    {11u, 17u, 1u, 1368, 24, -40, -8, 120, 100, false, 0, true},
     {21u, 24u, 1u, 1252, 288, -14, -8, 60, 80, false, 0},
     {17u, 16u, 1u, 200, 10, -44, -600, 160, 604, true, 24},
     {24u, 25u, 1u, 200, 2, -38, -600, 160, 604, true, 16},
@@ -42,15 +44,16 @@ constexpr Way kWays[] = {
 // The places to come back at, in the ROM's lists of ways in: 16 bytes each, x, y, the kind and how far back to walk from.
 struct Entry {
     std::uint32_t level, index;
-    std::int32_t game[4], ours[4];
+    std::int32_t game[4], ours[4], painted[4];
 };
 constexpr Entry kEntries[] = {
-    {11u, 3u, {1177, 80, 2, 50}, {1100, 34, 0, 0}},
-    {21u, 1u, {1248, 310, 2, 79}, {1232, 290, 0, 0}},
+    {11u, 3u, {1177, 80, 2, 50}, {1100, 34, 0, 0}, {1300, 34, 2, 60}},
+    {21u, 1u, {1248, 310, 2, 79}, {1232, 290, 0, 0}, {1232, 290, 0, 0}},
 };
 constexpr std::uint32_t kWaysIn = 0x14u, kUnderWater = 25u, kPoolLevel = 22u, kPoolWay = 2u, kStepsToTheTop = 12u;
 
 bool g_on = true, g_changed = true, g_log = false;
+bool g_open = false;  // The cave of Mission 3 part 1 has no wall at its end: see "The cave's end".
 std::uint32_t g_wet_step[2] = {0u, 0u};
 
 // The way in by the pool, of a kind that the game leaves out: nothing takes the soldier over the water, and it falls in it. So whoever comes in there waits under it for the
@@ -71,13 +74,15 @@ bool is_level(std::uint32_t level) { return msa::read32(msa::read32(kLevels + le
 
 const Way* way_here() {
     static std::uint32_t s_regions = 0u;
+    static bool s_open = false;
     static const Way* s_way = nullptr;
     const std::uint32_t regions = msa::read32(kLayers + kLayerRegions);
-    if (regions == s_regions) return s_way;
+    if (regions == s_regions && s_open == g_open) return s_way;
     s_regions = regions;
+    s_open = g_open;
     s_way = nullptr;
     for (const Way& way : kWays) {
-        if (is_level(way.level)) s_way = &way;
+        if (is_level(way.level) && (!way.painted || g_open)) s_way = &way;
     }
     return s_way;
 }
@@ -148,7 +153,72 @@ void leaps_out_of_the_pool() {
     }
 }
 
+// The cave's end. The low cave of Mission 3 part 1 ended in a wall, with the way out in front of it. The player's picture of the level, in art/scenery, takes the wall away and
+// goes on with the cave to x 1372, past the end of the level's own art there. So with that picture the map does too: the floor and both ceilings, the soldier's and the one for
+// shots, go on from x 1128 to the world's end, and the camera goes to the end of the picture. It is written in the ROM's copy in memory, so whatever reads the map sees it: a
+// map of its own for the level's second and third regions, the third one also down to the world's last row, as it ended over the cave, and a list of zones with one more.
+constexpr std::uint32_t kCaveRegions = 0x080986F0u, kSecondMap = 0x080986B8u, kThirdRegionEnd = 0x0809870Eu, kThirdChunk = 0x080986BCu, kZonesOfLevel = 0x0809CC9Cu;
+constexpr std::uint32_t kGameMaps[2] = {0x0839FE90u, 0x083BE504u}, kGameCells = 0x08264D10u, kGameZones = 0x083DF31Cu, kZoneList = 0x03004434u;
+constexpr std::uint32_t kOurMaps[2] = {0x087F0000u, 0x087F6000u}, kOurCells = 0x087F8000u, kOurZones = 0x087F9000u;  // The ROM has nothing there.
+constexpr int kCaveRows = 84, kCaveColumns[2] = {126, 32}, kFirstColumns[2] = {28, 154}, kGameRows[2] = {84, 62};  // In tiles of 8, from the world's top.
+constexpr int kLikeColumn = 140, kFromColumn = 141, kFromRow = 70, kCellsAcross = 16, kGameCellRows = 31, kCellRows = 42, kGameZoneCount = 9;
+constexpr int kCaveZone[] = {960, 144, 528, 144, 24, 504, 1108, 496};  // Where one is, from its top left, then the camera's box. The view ends at x 1372.
+constexpr int kWallX = 1160, kWallRow = 611, kPaintedFrom = 1096, kPaintedRow = 496;
+
+void rom16(std::uint32_t address, std::uint32_t value) {
+    std::uint8_t* const rom = const_cast<std::uint8_t*>(gbarecomp::active_bus()->rom_ptr()) + (address - kRomBase);
+    rom[0] = static_cast<std::uint8_t>(value);
+    rom[1] = static_cast<std::uint8_t>(value >> 8);
+}
+
+void rom32(std::uint32_t address, std::uint32_t value) {
+    rom16(address, value);
+    rom16(address + 2u, value >> 16);
+}
+
+// A tile of one of the game's maps: each column starts by how far its tiles are.
+std::uint32_t tile_of(std::uint32_t map, int column, int row) {
+    const std::uint32_t at = map + static_cast<std::uint32_t>(column) * 2u;
+    return msa::read16(at + (msa::read16(at) + static_cast<std::uint32_t>(row)) * 2u);
+}
+
+bool wall_painted_over() {
+    msa::PaintedLayer art;
+    if (!msa::painted_layer(kCaveRegions, &art)) return false;
+    const int x = kWallX - art.left, y = kWallRow - art.top;
+    return x >= 0 && y >= 0 && x < art.width && y < art.height && (art.pixels[static_cast<std::size_t>(y) * art.width + x] & 0x8000u) != 0u;
+}
+
+void open_cave(bool open) {
+    if (open) {
+        for (int region = 0; region < 2; ++region) {
+            const std::uint32_t map = kOurMaps[region];
+            for (int column = 0; column < kCaveColumns[region]; ++column) {
+                const int first = kCaveColumns[region] - column + column * kCaveRows;
+                rom16(map + static_cast<std::uint32_t>(column) * 2u, static_cast<std::uint32_t>(first));
+                for (int row = 0; row < kCaveRows; ++row) {
+                    const bool cave = kFirstColumns[region] + column >= kFromColumn && row >= kFromRow;
+                    const std::uint32_t word = cave ? tile_of(kGameMaps[0], kLikeColumn - kFirstColumns[0], row) : row < kGameRows[region] ? tile_of(kGameMaps[region], column, row) : 0u;
+                    rom16(map + static_cast<std::uint32_t>(column + first + row) * 2u, word);
+                }
+            }
+        }
+        for (int i = 0; i < kCellsAcross * kCellRows; ++i) rom16(kOurCells + static_cast<std::uint32_t>(i) * 2u, i < kCellsAcross * kGameCellRows ? msa::read16(kGameCells + static_cast<std::uint32_t>(i) * 2u) : 0u);
+        for (int i = 0; i < 8; ++i) rom16(kOurZones + static_cast<std::uint32_t>(i) * 2u, static_cast<std::uint32_t>(kCaveZone[i]));
+        for (int i = 0; i < (kGameZoneCount + 1) * 8; ++i) rom16(kOurZones + 16u + static_cast<std::uint32_t>(i) * 2u, msa::read16(kGameZones + static_cast<std::uint32_t>(i) * 2u));
+    }
+    rom32(kSecondMap, open ? kOurMaps[0] : kGameMaps[0]);
+    rom16(kThirdRegionEnd, static_cast<std::uint32_t>(open ? kCellRows : kGameCellRows) - 1u);
+    rom16(kThirdChunk + 2u, static_cast<std::uint32_t>(open ? kCellRows : kGameCellRows) * 16u);
+    rom16(kThirdChunk + 6u, static_cast<std::uint32_t>(open ? kCellRows : kGameCellRows));
+    rom32(kThirdChunk + 0xCu, open ? kOurCells : kGameCells);
+    rom32(kThirdChunk + 0x10u, open ? kOurMaps[1] : kGameMaps[1]);
+    rom32(kZonesOfLevel, open ? kOurZones : kGameZones);
+}
+
 void step(std::uint32_t) {
+    // A state from before the change has the other list of zones.
+    if (msa::read32(kZoneList) == (g_open ? kGameZones : kOurZones)) msa::write32(kZoneList, g_open ? kOurZones : kGameZones);
     if (g_on && is_level(kPoolLevel)) leaps_out_of_the_pool();
     if (!g_on || msa::read32(kManagerState) != kManagerPlays) return;
     if (is_level(kUnderWater)) {
@@ -193,13 +263,16 @@ bool pit_height(std::uint32_t, ArmCpuState* cpu) {
 
 // There is no machine yet when features install, so the ROM's copy in memory is written on a frame.
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
-    if (!g_changed) return;
+    const bool open = g_on && wall_painted_over();
+    if (!g_changed && open == g_open) return;
+    if (open != g_open) open_cave(open);
     g_changed = false;
+    g_open = open;
     std::uint8_t* const rom = const_cast<std::uint8_t*>(gbarecomp::active_bus()->rom_ptr());
     for (const Entry& entry : kEntries) {
         const std::uint32_t at = msa::read32(kLevels + entry.level * kLevelSize + kWaysIn) + entry.index * 16u;
         for (std::uint32_t word = 0u; word < 4u; ++word) {
-            const std::uint32_t value = static_cast<std::uint32_t>((g_on ? entry.ours : entry.game)[word]);
+            const std::uint32_t value = static_cast<std::uint32_t>((g_open ? entry.painted : g_on ? entry.ours : entry.game)[word]);
             for (std::uint32_t byte = 0u; byte < 4u; ++byte) rom[at - kRomBase + word * 4u + byte] = static_cast<std::uint8_t>(value >> byte * 8u);
         }
     }
@@ -227,11 +300,19 @@ void changed(bool on) {
 }
 
 // The loose rocks of Mission 3's water, once broken, stay so while the part lasts. The game puts a whole one again each time its place comes into view, which closed the cave
-// behind whoever had opened it. A bit for each, in memory that a state brings, by the place in their record.
+// behind whoever had opened it. A bit for each, in memory that a state brings, by their record, whose place the editor can change (spawns.cpp).
 constexpr std::uint32_t kBrokenRocks = 0x0200FB88u, kLooseRock = 0xB7u, kRockBreaks = 0x0802FF90u, kPartLoads = 0x08009090u;
-constexpr int kRockX[] = {464, 1014};  // Any other is one of the player's, from the editor, whose file says when it is made.
+constexpr std::uint32_t kRockRecords[] = {0x083D63D2u, 0x083D6498u};  // Any other is one of the player's, from the editor, whose file says when it is made.
 
-std::uint32_t rock_bit(int x) { return x == kRockX[0] ? 1u : x == kRockX[1] ? 2u : 0u; }
+// The bit of the one that was at a place.
+std::uint32_t rock_bit(int x, int y) {
+    std::uint32_t bit = 1u;
+    for (const std::uint32_t record : kRockRecords) {
+        if (static_cast<std::int16_t>(msa::read16(record + 4u)) == x && std::abs(static_cast<std::int16_t>(msa::read16(record + 6u)) - y) <= 2) return bit;
+        bit <<= 1;
+    }
+    return 0u;
+}
 
 constexpr std::uint32_t kReturnsHere = 0xF0000001u;
 std::uint32_t guest_call(std::uint32_t target, std::uint32_t r0, std::uint32_t r1 = 0u, std::uint32_t r2 = 0u, std::uint32_t r3 = 0u) {
@@ -279,8 +360,8 @@ void rock_breaks(std::uint32_t) {
         const std::uint32_t made = guest_call(kNew, actor, blast.kind, 0x10u);
         if (made != kNoActor) guest_call(kPlaced, actor, made, static_cast<std::uint32_t>(blast.x), static_cast<std::uint32_t>(blast.up));
     }
-    const int x = static_cast<std::int16_t>(msa::read16(msa::read32(actor + 0xA4u) + 0x16u));
-    msa::write32(kBrokenRocks, msa::read32(kBrokenRocks) | rock_bit(x));
+    const std::uint32_t body = msa::read32(actor + 0xA4u);
+    msa::write32(kBrokenRocks, msa::read32(kBrokenRocks) | rock_bit(static_cast<std::int16_t>(msa::read16(body + 0x16u)), static_cast<std::int16_t>(msa::read16(body + 0x1Au))));
 }
 
 void part_loads(std::uint32_t) { msa::write32(kBrokenRocks, 0u); }
@@ -298,8 +379,10 @@ void install() {
 
 }  // namespace
 
+bool msa::hides_painted(std::uint32_t regions, int x, int row) { return !g_on && regions == kCaveRegions && x >= kPaintedFrom && row >= kPaintedRow; }
+
 bool msa::rock_is_broken(std::uint32_t record) {
-    return read16(record + 8u) == kLooseRock && (read32(kBrokenRocks) & rock_bit(static_cast<std::int16_t>(read16(record + 4u)))) != 0u;
+    return (record == kRockRecords[0] && (read32(kBrokenRocks) & 1u) != 0u) || (record == kRockRecords[1] && (read32(kBrokenRocks) & 2u) != 0u);
 }
 
 MSA_LIVE_FEATURE(water_paths, "water_paths", nullptr, install, frame, changed);

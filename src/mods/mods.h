@@ -174,7 +174,14 @@ int copter_pictures(struct DeathPicture* pictures, int most);       // For shado
 // What the art of the level draws, by the world's column and row, with Y growing up, and a move that a shape makes, by its edge's points from its place, along that art. Under
 // water, where the game's map is for someone far wider than what is seen. From view.cpp.
 bool rock_at(int x, int y);
-void moves_by_rock(const std::vector<std::array<int, 2>>& shape, double x, double y, double* vx, double* vy);
+// With by_subs, for the soldiers and what they ride, the U25U stops them too.
+void moves_by_rock(const std::vector<std::array<int, 2>>& shape, double x, double y, double* vx, double* vy, bool by_subs = false);
+// The hulls of the U25Us there are now, looked up by the first one, which says if there is any, and asked for a point by the second one. From subs.cpp.
+bool large_subs();
+bool in_large_sub(int x, int y);
+// The edge of who swims, from their feet, and of the Slug Mariner, from its middle, at a place. From scuba.cpp and mariner.cpp.
+const std::vector<std::array<int, 2>>& swimmer_edge();
+const std::vector<std::array<int, 2>>& mariner_edge(double x, double y);
 bool rock_is_broken(std::uint32_t record);  // Whether an object of a level's script is one of the water's loose rocks that was broken before. From water.cpp.
 // The columns of the world at the sides of what the view shows. From view.cpp.
 void view_sides(int* left, int* right);
@@ -277,6 +284,9 @@ bool play_sound(const char* name, bool cut = false);
 void stop_sound(const char* name);
 // One that goes round, for as long as it is asked for on each step.
 void hold_sound(const char* name);
+// What the game's explosion with the large sound sounds as when a submarine of subs.cpp made it: the name of its torpedo's, "" for none, as the ones of one that
+// breaks are in that one's own sound, or null for any other explosion.
+const char* subs_blast(std::uint32_t explosion);
 // A soldier's scream as it dies, by what killed it, in place of the game's voice, which is left out if this gives true. A new one stops the last.
 enum class Scream { None, Any, Blast, Fire };
 Scream scream_of(DeathKind kind);
@@ -390,6 +400,8 @@ bool view_repeated_row(int bg, int world_x, int world_y, int picture_top, int* s
 int painted_bottom(std::uint32_t regions, int column);
 // Whether art/scenery has something for this layer.
 bool layer_painted(std::uint32_t regions);
+// Whether art painted at a place of a layer, by the world's column and its row from the top, is of a way that is closed now: the cave's end of Mission 3 part 1. From water.cpp.
+bool hides_painted(std::uint32_t regions, int x, int row);
 // All of it, in the world's coordinates: by rows, 0x8000 and a color where it draws, 1 where it erases, 0 for nothing. False if it has none.
 struct PaintedLayer {
     const std::uint16_t* pixels;

@@ -1929,14 +1929,15 @@ std::vector<std::array<int, 2>> loose_rocks() {
     return rocks;
 }
 
-void moves_by_rock(const std::vector<std::array<int, 2>>& shape, double x, double y, double* vx, double* vy) {
+void moves_by_rock(const std::vector<std::array<int, 2>>& shape, double x, double y, double* vx, double* vy, bool by_subs) {
     constexpr int kRockReach = 28;
     const std::vector<std::array<int, 2>> rocks = loose_rocks();
+    const bool subs = by_subs && large_subs();
     const auto clear = [&](double to_x, double to_y) {
         const int px = static_cast<int>(std::floor(to_x)), py = static_cast<int>(std::floor(to_y));
         return std::none_of(shape.begin(), shape.end(), [&](const std::array<int, 2>& point) {
             const int at_x = px + point[0], at_y = py + point[1];
-            return rock_at(at_x, at_y) || std::any_of(rocks.begin(), rocks.end(), [&](const std::array<int, 2>& rock) {
+            return rock_at(at_x, at_y) || (subs && in_large_sub(at_x, at_y)) || std::any_of(rocks.begin(), rocks.end(), [&](const std::array<int, 2>& rock) {
                 const int across = at_x - rock[0], along = at_y - rock[1];
                 return across * across + along * along < kRockReach * kRockReach;
             });

@@ -6,6 +6,7 @@ Usage: python -I tools/scenery.py
 To change a level: copy a layer from what tools/levels.py exports, as art/scenery/level_NN_layer_K.png, with the same name and size, and paint on it. Its first
 row and column are as tools/levels.py says. Only where it differs from the game's layer counts: a new color or new art is drawn, in the 32 levels that the game
 has for each of red, green and blue, and what was made transparent is erased, which shows what is behind the layer. There is no half-transparency.
+Where palettes.txt changes the level's colors, a picture painted on the export, which has the game's own, gets the same change in what is new.
 
 A boss that is a layer has no export, and its art can be cut by its map's ends, as the train of Mission 3's: three cars, of which the map has the middle
 one and half of each of the others, 448 wide. TRAIN names the player's pictures of it whole, in art/sprites: one with the game's part too, by which its
@@ -107,6 +108,25 @@ def channels(image):
     return pixels[:, :, :3] >> 3, pixels[:, :, 3] >= 128
 
 
+def as_the_level_shows(color, there, level, record, vram, palette, original):
+    """The colors of a picture painted on the export, as palettes.txt changes that level's: each of the game's as most of its pixels in the layer change."""
+    changed = levels.changed_palette(level, palette)
+    if changed == palette:
+        return color
+    now, _ = channels(levels.draw_layer(level, record, vram, changed)[0])
+    old, was = channels(original)
+    moves = was & (old != now).any(axis=2)
+    if not moves.any() or (there & (color == old).all(axis=2))[moves].mean() < 0.5:
+        return color
+    code = lambda c: c[:, :, 0].astype(int) | c[:, :, 1].astype(int) << 5 | c[:, :, 2].astype(int) << 10
+    before, after, mine = code(old)[was], code(now)[was], code(color)
+    result = mine.copy()
+    for one in np.unique(before):
+        values, counts = np.unique(after[before == one], return_counts=True)
+        result[mine == one] = values[counts.argmax()]
+    return np.stack([result & 31, result >> 5 & 31, result >> 10 & 31], axis=2).astype(color.dtype)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for old in glob.glob(os.path.join(OUT, "*.bin")):
@@ -129,6 +149,7 @@ def main():
         old_color, was = channels(original)
         drawn = there & (~was | (color != old_color).any(axis=2))
         erased = was & ~there
+        color = as_the_level_shows(color, there, int(match.group(1)), record, vram, palette, original)
         if not drawn.any() and not erased.any():
             print(f"{name}: nothing differs from the game's")
             continue

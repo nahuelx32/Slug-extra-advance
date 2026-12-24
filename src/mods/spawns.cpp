@@ -3,12 +3,15 @@
 // it changes, so what is moved in the editor moves in the game. Part of the modes' rule "Arcade enemies" (msa::arcade_enemies, from shields.cpp), or on
 // in any case with MSA_EDITOR=1, as the editor starts the game. See CLAUDE.md, "The editor".
 //
-// The game's own ones are not touched. Each of these is in no group, so no fight waits for it, but for those put in a fight (tools/fights.py): those come with
+// The game's own ones are not touched, but for what comes further down. Each of these is in no group, so no fight waits for it, but for those put in a fight (tools/fights.py): those come with
 // one of its waves and count in the group it waits for. The script of a fight stays at its opcode 5 until that count is down (0x0802EC9C), and the game
 // counts all anew at each step, by the group that each actor has (0x0802E81C), so while there are more of one to come, one more is added right after that.
 //
 // Prisoners, hidden places and crates of the player's own go by the same list, once each: they are over once freed or broken. And what the game's own ones
 // give can be another thing: their record in the level's script is not touched, but the word of it that the actor just made has got (0x0802EF26).
+//
+// The game's own mines, squids and loose rocks of the two waters, where no fight waits for anyone, can be somewhere else or not at all: for those the place in
+// their record is changed, in the copy of the ROM in memory, so all that goes by it, as when one is near enough to appear, goes by the new one.
 //
 // MSA_SPAWNS=path reads another file, for tests, and MSA_SPAWNS_LOG=1 prints each one made and gone.
 #include "mods.h"
@@ -19,9 +22,12 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <utility>
 #include <vector>
 
+#include "gba_bus.h"
 #include "gba_ppu.h"
+#include "runtime_bus_bridge.h"
 
 namespace {
 
@@ -32,7 +38,7 @@ constexpr std::uint32_t kLevelManager = 0x02000100u, kManagerFadesIn = 0x0800928
 // an actor to another group.
 constexpr std::uint32_t kScripts = 0x0802EA71u, kScriptsEnd = 0x0802EC31u, kScriptAt = 0xCu, kScriptWaits = 0x0802EC9Cu, kCounts = 0x030047D0u, kCounted = 0x0802E6CCu, kToGroup = 0x0802E638u, kPlaceBody = 0x08009F20u, kOnTheMap = 0x03004530u;
 constexpr std::uint32_t kGroup = 0xC5u, kGroups = 12u, kSummed = 8u, kNoGroup = 0xFFu;  // After the counts comes the sum of the first 8 (0x0802EA34).
-constexpr std::uint32_t kState = 8u, kFlip = 0x27u, kBody = 0xA4u, kDeadByte = 0xBCu, kData = 0xCCu, kBodyX = 0x16u, kBodyY = 0x1Au, kIsDead = 0x80u, kLooksRight = 1u;
+constexpr std::uint32_t kType = 4u, kState = 8u, kFlip = 0x27u, kBody = 0xA4u, kDeadByte = 0xBCu, kData = 0xCCu, kBodyX = 0x16u, kBodyY = 0x1Au, kIsDead = 0x80u, kLooksRight = 1u;
 constexpr std::uint32_t kPlayer = 0x020048A0u, kWorldWidth = 0x03002BB0u + 0x81Au;
 constexpr std::uint32_t kDataColor = 0x7Cu, kColorMark = 0xA5D0u, kFirstDressed = 0x16u, kLastDressed = 0x31u;  // As in soldier_colors.cpp.
 
@@ -67,6 +73,9 @@ struct Giver {
     std::uint32_t type, item, time;
 };
 constexpr Giver kGivers[] = {{0x5Cu, 3u, 4u}, {0x5Du, 3u, 4u}, {0x5Eu, 3u, 4u}, {0xBFu, 3u, 4u}, {0xC0u, 3u, 4u}, {0xC1u, 3u, 4u}, {0x62u, 3u, 4u}, {0x64u, 3u, 4u}, {0x66u, 3u, 4u}, {0x69u, 0u, 1u}, {0x6Au, 0u, 1u}};
+// A hidden place gives one a step for as many steps as its second word says. For the rest, how many more go with the item's kind, in its top bits (foods.cpp).
+constexpr std::uint32_t kHidden[] = {0x62u, 0x64u, 0x66u}, kHiddenMany = 2u;
+constexpr int kMoreShift = 12;
 constexpr std::uint32_t kRecordCopied = 0x0802EF26u, kManagerRecord = 0xCu, kRecordType = 8u, kLiesFor = 900u;
 constexpr std::uint32_t kRecordWords = 10u, kFirstCardItem = 34u, kLastCardItem = 133u;
 constexpr int kFirstBigItem = 10, kLastBigItem = 14, kSmallerItem = 9;  // The big weapons' items, and how far before them their normal ones are.
@@ -94,9 +103,23 @@ struct Place {
 
 struct Change {
     std::uint32_t record;
-    int item;
+    int item, many;  // How many of it, 0 for as many as it had.
 };
 
+struct Move {
+    std::uint32_t record;
+    int x, y;
+    bool operator==(const Move& o) const { return record == o.record && x == o.x && y == o.y; }
+};
+// The scripts of the levels, and what of theirs can be moved.
+constexpr std::uint32_t kScriptsFirst = 0x083D3000u, kScriptsLast = 0x083E1000u, kRecordX = 4u, kRecordY = 6u, kRomBase = 0x08000000u;
+constexpr int kGone = -0x4000;  // Its x, for one that is not to be there.
+constexpr std::uint32_t kInTheAir = 0x03004460u;  // What the script gives those it makes as the parent of their place.
+
+std::vector<Move> g_moves, g_moved;   // Where the game's own are to be, and where those moved by now were.
+bool g_moves_new = false, g_moves_on = false;
+std::vector<std::uint32_t> g_made;    // The record that each actor was made from, 0 for none, for the editor.
+std::vector<std::pair<std::uint32_t, std::uint32_t>> g_to_new_place;  // An actor's number and its record, moved while it was there.
 std::vector<Change> g_changes;        // What the game's own give in place of theirs.
 std::vector<Place> g_places, g_here;  // All of them, and those of the part being played, in the order of their words.
 std::vector<bool> g_new;              // Just put there in the editor: it shows at once.
@@ -161,13 +184,21 @@ void take(const std::string& text) {
     std::istringstream lines(text);
     std::vector<Place> places;
     g_changes.clear();
+    const std::vector<Move> moves_before = std::move(g_moves);
+    g_moves.clear();
     for (std::string line; std::getline(lines, line);) {
         if (line.empty() || line[0] == '#') continue;
         std::istringstream in(line);
         if (line[0] == '=') {
             char mark = 0;
             Change change{};
-            if (in >> mark >> change.record >> change.item) g_changes.push_back(change);
+            if (in >> mark >> change.record >> change.item >> change.many) g_changes.push_back(change);
+            continue;
+        }
+        if (line[0] == '~') {
+            char mark = 0;
+            Move move{};
+            if (in >> mark >> move.record >> move.x >> move.y && move.record >= kScriptsFirst && move.record < kScriptsLast) g_moves.push_back(move);
             continue;
         }
         Place p;
@@ -179,7 +210,8 @@ void take(const std::string& text) {
         places.push_back(std::move(p));
     }
     g_places = std::move(places);
-    if (g_log) std::fprintf(stderr, "[spawns] read: %zu places, %zu changes\n", g_places.size(), g_changes.size());
+    if (!(g_moves == moves_before)) g_moves_new = true;
+    if (g_log) std::fprintf(stderr, "[spawns] read: %zu places, %zu changes, %zu moved\n", g_places.size(), g_changes.size(), g_moves.size());
     if (g_mission < 0) return;
     // With the part being played, those that are the same go on as they were, and one that is not there any more goes away.
     const std::vector<Place> before = std::move(g_here);
@@ -215,6 +247,34 @@ void read_if_changed() {
     if (text.str() == g_text) return;
     g_text = text.str();
     take(g_text);
+}
+
+void write_record(std::uint32_t record, int x, int y) {
+    std::uint8_t* const at = const_cast<std::uint8_t*>(gbarecomp::active_bus()->rom_ptr()) + (record - kRomBase);
+    at[kRecordX] = static_cast<std::uint8_t>(x), at[kRecordX + 1u] = static_cast<std::uint8_t>(x >> 8);
+    at[kRecordY] = static_cast<std::uint8_t>(y), at[kRecordY + 1u] = static_cast<std::uint8_t>(y >> 8);
+}
+
+// Each of the game's own to where it is to be, or back to where the game has it, and those there by now with them.
+void move_records() {
+    std::vector<Move> were;
+    for (std::size_t number = 0; number < g_made.size(); ++number)
+        if (g_made[number] != 0u) were.push_back({g_made[number], s16(g_made[number] + kRecordX), s16(g_made[number] + kRecordY)});
+    for (const Move& before : g_moved) write_record(before.record, before.x, before.y);
+    g_moved.clear();
+    if (g_moves_on) {
+        for (const Move& move : g_moves) {
+            g_moved.push_back({move.record, s16(move.record + kRecordX), s16(move.record + kRecordY)});
+            write_record(move.record, move.x, move.y);
+        }
+    }
+    std::size_t next = 0;
+    for (std::size_t number = 0; number < g_made.size(); ++number) {
+        if (g_made[number] == 0u) continue;
+        const Move& before = were[next++];
+        if (before.x != s16(before.record + kRecordX) || before.y != s16(before.record + kRecordY)) g_to_new_place.emplace_back(static_cast<std::uint32_t>(number), before.record);
+    }
+    if (g_log) std::fprintf(stderr, "[spawns] %zu of the game's own moved\n", g_moved.size());
 }
 
 // The floor nearest to a height at a column, by how far up or down. False with none near.
@@ -267,9 +327,9 @@ const Giver* giver_of(std::uint32_t type) {
     return found == std::end(kGivers) ? nullptr : found;
 }
 
-// With the big weapons off their items give the pistol, so the normal one's comes.
+// With the big weapons off their items give the pistol, so the normal one's comes. The number's high byte is for foods.cpp: which food, and how many more.
 void gives(const Giver& giver, std::uint32_t data, int item) {
-    if (item >= kFirstBigItem && item <= kLastBigItem && !msa::feature_on("big_weapons")) item -= kSmallerItem;
+    if ((item & 0xFF) >= kFirstBigItem && (item & 0xFF) <= kLastBigItem && !msa::feature_on("big_weapons")) item -= kSmallerItem;
     write16(data + giver.item * 2u, static_cast<std::uint32_t>(item));
     write16(data + giver.time * 2u, kLiesFor);
 }
@@ -286,12 +346,20 @@ const Change* change_of(std::uint32_t record) {
 
 // One of the level's own, just made, with its record's words in its data and none of its steps run.
 void made_by_script(std::uint32_t) {
-    if (g_changes.empty()) return;
     const std::uint32_t record = msa::read32(g_cpu.R[7] + kManagerRecord);
+    if (const int number = msa::actor_number(g_cpu.R[5]); g_editor && number >= 0) {
+        if (g_made.size() <= static_cast<std::size_t>(number)) g_made.resize(static_cast<std::size_t>(number) + 1u, 0u);
+        g_made[static_cast<std::size_t>(number)] = record;
+    }
+    if (g_changes.empty()) return;
     const Change* const change = change_of(record);
     if (change == nullptr) return;
-    gives(*giver_of(msa::read16(record + kRecordType)), msa::read32(g_cpu.R[5] + kData), change->item);
-    if (g_log) std::fprintf(stderr, "[spawns] step %u: the game's at %08X gives %d\n", msa::read16(kSteps), record, change->item);
+    const Giver& giver = *giver_of(msa::read16(record + kRecordType));
+    const std::uint32_t data = msa::read32(g_cpu.R[5] + kData);
+    const bool hidden = std::find(std::begin(kHidden), std::end(kHidden), giver.type) != std::end(kHidden);
+    gives(giver, data, change->item | (!hidden && change->many > 1 ? (change->many - 1) << kMoreShift : 0));
+    if (hidden && change->many > 0) write16(data + kHiddenMany, static_cast<std::uint32_t>(change->many));
+    if (g_log) std::fprintf(stderr, "[spawns] step %u: the game's at %08X gives %d, %d of it\n", msa::read16(kSteps), record, change->item, change->many);
 }
 
 void prisoner_thanks(std::uint32_t) {
@@ -484,6 +552,14 @@ void step(std::uint32_t) {
         if (msa::read32(actor + kState) != kFreeActor) guest_call(kRemoveActor, actor);
     }
     g_take_away.clear();
+    for (const auto& [number, record] : g_to_new_place) {
+        const std::uint32_t actor = msa::actor_at(static_cast<int>(number));
+        if (msa::read32(actor + kState) == kFreeActor || msa::read16(actor + kType) != msa::read16(record + kRecordType) || (msa::read8(actor + kDeadByte) & kIsDead) != 0u) continue;
+        const int x = s16(record + kRecordX), y = s16(record + kRecordY);
+        if (x == kGone) guest_call(kRemoveActor, actor);
+        else guest_call(kPlaceBody, msa::read32(actor + kBody), kInTheAir, static_cast<std::uint32_t>(x) << 16, static_cast<std::uint32_t>(y) << 16);
+    }
+    g_to_new_place.clear();
     const std::uint32_t since = std::min(msa::read32(kSinceLoad), 0xFFFFu);
     msa::write32(kSinceLoad, since + 1u);
     look_at_scripts();
@@ -492,10 +568,10 @@ void step(std::uint32_t) {
 
 // One that goes with the view and alive was not beaten: it can come again.
 void actor_leaves(std::uint32_t) {
-    if (g_here.empty()) return;
     const std::uint32_t actor = g_cpu.R[0];
     const int number = msa::actor_number(actor);
     if (number < 0) return;
+    if (static_cast<std::size_t>(number) < g_made.size()) g_made[static_cast<std::size_t>(number)] = 0u;
     for (std::size_t i = 0; i < g_here.size(); ++i) {
         Kept now = kept(i);
         if (now.actor != static_cast<std::uint32_t>(number) + 1u) continue;
@@ -520,6 +596,8 @@ void level_loads(std::uint32_t) {
     g_take_away.clear();
     g_mission = g_part = -1;
     g_here.clear();
+    g_made.clear();
+    g_to_new_place.clear();
 }
 
 // The part that the editor asked for has its list of ways in: in its place, one that is where the player's flag is.
@@ -543,6 +621,7 @@ void ways_known(std::uint32_t) {
 
 void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     if ((info.frame_count % (g_editor ? 10u : 60u)) == 0u) read_if_changed();
+    if (g_moves_new || g_moves_on != on()) g_moves_new = false, g_moves_on = on(), move_records();
     if (!g_editor || msa::read32(kAsked) != kGo || msa::read32(kLevelManager + kState) != kManagerPlays) return;
     msa::write32(kAsked, kGoing);
     msa::go_to_part(msa::read8(kAskedPart), msa::read8(kAskedPart + 1u));

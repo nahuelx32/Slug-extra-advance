@@ -52,12 +52,13 @@ constexpr std::uint32_t kJumpSong = 51u, kGetsIn[] = {0x0801D0E9u, 0x08020CCDu, 
 constexpr std::uint32_t kLizardSong = 87u, kLizardLeaves = 0x08019795u;
 // The game's explosion with its large sound, and the fire bomb's palette, which is the player's.
 constexpr std::uint32_t kExplosion = 0x0802C951u, kParent = 0x14u, kSlotNow = 0x26u, kFireBomb = 0x03Cu, kFreeActor = 0x080040A9u;
-// The helicopters as they fly: their states, not as they fall, nor their parts', which have their type.
+// The helicopters as they fly: their states, not as they fall, nor their parts', which have their type. 0x56 and 0x57, two more of the Masknell's code, are
+// in no level, and subs.cpp has its submarines there.
 struct Flier {
     std::uint32_t type, first, end;
 };
 constexpr Flier kHelicopters[] = {{0x4Du, 0x080355B4u, 0x08035CF8u}, {0x59u, 0x080355B4u, 0x08035CF8u}, {0x5Au, 0x080355B4u, 0x08035CF8u}, {0x5Bu, 0x080355B4u, 0x08035CF8u},
-                                  {0x55u, 0x08039DA4u, 0x0803AEFCu}, {0x56u, 0x08039DA4u, 0x0803AEFCu}, {0x57u, 0x08039DA4u, 0x0803AEFCu}, {0x58u, 0x0803C440u, 0x0803C488u}};
+                                  {0x55u, 0x08039DA4u, 0x0803AEFCu}, {0x58u, 0x0803C440u, 0x0803C488u}};
 // All of these against the game's own: they sounded about 30% louder to the player (2026-12-15). tools/sounds.py counts on it.
 constexpr int kAgainstTheGame = 77;
 // A song asked for again before that is the same burst and is heard once: the fragments of a missile ask every 4. The Masknell's three shots, 6 apart, are three, and
@@ -170,6 +171,13 @@ bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     const bool players = state == kRocketBlows || state == kLizardBlows || state == kChaserBlows;
     if (song == kLargeBlast && g_on && players && event("rocket hits") != nullptr) uses = event("rocket hits");
     if (song == kLargeBlast && g_on && uses == nullptr && made && shell_landed(actor, state, cpu->R[14] == kAfterAnimationSound)) uses = event("enemy shell hits");
+    if (const char* const its = song == kLargeBlast && g_on && made && state == kExplosion ? msa::subs_blast(actor) : nullptr; its != nullptr) {
+        if (*its == '\0' && event("minisub breaks") != nullptr) {
+            msa::guest_return(cpu);
+            return true;
+        }
+        if (event(its) != nullptr) uses = event(its);
+    }
     const bool soldiers = made && (actor == kPlayer || actor == msa::second_soldier());
     // Tyra's second blow is with the butt of her gun.
     if (song == kKnifeSongs[0] && g_on && soldiers && is_tyra(actor) && event("butt") != nullptr) uses = event("butt");

@@ -105,6 +105,28 @@ def level_palettes(level):
     return found
 
 
+def changed_palette(level, palette):
+    """A level's palettes with what palettes.txt changes in them, over the ROM's. It goes by the place in the ROM, as the game's does."""
+    changes, path = {}, os.path.join(ROOT, "palettes.txt")
+    if os.path.exists(path):
+        places = {}
+        for line in open(path, encoding="utf-8"):
+            fields = line.split("#")[0].split()
+            if len(fields) == 17 and fields[0].startswith("L"):
+                number, slot = map(int, fields[0][1:].split(":"))
+                if number not in places:
+                    places[number] = level_palettes(number)
+                place = places[number].get(slot)
+                if place is not None:
+                    changes.setdefault(place, {}).update({i: field for i, field in enumerate(fields[1:]) if field != "-"})
+    changed = list(palette)
+    for slot, place in level_palettes(level).items():
+        for entry, text in changes.get(place, {}).items():
+            red, green, blue = bytes.fromhex(text)
+            changed[slot * 16 + entry] = red >> 3 | green >> 3 << 5 | blue >> 3 << 10
+    return changed
+
+
 def rgb5(color):
     return tuple((color >> s) & 31 for s in (0, 5, 10))
 

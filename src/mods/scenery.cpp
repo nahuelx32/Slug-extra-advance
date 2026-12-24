@@ -121,6 +121,10 @@ int painted_row(int bg, int y, gba::WsBgPaintRow* row) {
     for (int i = 0; i < kRowWidth; ++i) {
         const int world_x = layer.x_at_zero + i - kRowPad, at = world_x - paint.left;
         std::uint16_t pixel = own != nullptr && at >= 0 && at < paint.width ? own[at] : 0u;
+        if (msa::hides_painted(layer.regions, world_x, layer.world_y)) {
+            out[i] = 0u;
+            continue;
+        }
         if (pixel == 0u && at >= 0 && at < paint.width) {
             const int column = world_x >= 0 ? world_x / kCellSize : -((-world_x + kCellSize - 1) / kCellSize);
             if (column != answered_column) {

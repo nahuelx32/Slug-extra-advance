@@ -65,6 +65,8 @@ The Metal Slug wiki's names, the player's wish of 2026-12-17, so that both sides
 | Girida-O | 0x42 to 0x4A | Green tank; 0x45 has a mortar |
 | Di-Cokka | 0x46, when marked | The same |
 | M-15A Bradley | 0x4B | The missile launcher of the arcade, a new one. Not the Rocket Turret, which is the game's own |
+| Mini-Sub 88 | 0x56 | The small submarine of the arcade, a new one |
+| U25U | 0x57 | The large submarine of the arcade, a new one |
 | Melty Honey | 0x4F, 0x51 | Gray tank with a blade, a cannon and its crew |
 | Sarubia | 0x4E | Tower tank, the tall one |
 | Rocket Turret | 0x74 | Missile launcher |
@@ -98,6 +100,7 @@ says of the wiki's pages, as it does not let a program read them. The Masknell's
 | Soldier on a tube, in the water, and the smoke of his shot | 0x09, 0x0A | `soldados/soldado flotando.png` | `floaters` | `floater_art`, `soldier_deaths` for his death with blood, and `arcade_enemies` for the smoke |
 | The Di-Cokka, its shells, and who comes out of it, an enemy that this game did not have | 0x46 | `vehiculos/Type 02 ''Di-Cokka''.png`, `soldados/soldado rpg salir del tanque.png` | `dicokka` | Only where `spawns.txt` puts it |
 | The M-15A Bradley, its missiles, their fire and their smoke, an enemy that this game did not have | 0x4B, and 0x4C's first state for its missiles | `vehiculos/M-15A ''Bradley''.png`, `estela de humo.png` | `bradley` | Only where `spawns.txt` puts it |
+| The Mini-Sub 88 with its torpedoes, and the U25U with its balls, two enemies that this game did not have | 0x56 and 0x57, 0x59 a torpedo | `vehiculos/Mini-Sub 88.png`, `vehiculos/U25U.png` | `subs` | Only where `spawns.txt` puts them |
 | Melty Honey, its blade, the man at its cannon, its shell and the smoke | 0x4F to 0x54 | `vehiculos/Type 2B Melty Honey.png` | `meltyhoney` | `meltyhoney_art` |
 | Girida-O, its turret, its ball and the flash | 0x43 to 0x45 | `vehiculos/Type 04 Girida-O.png` | `girida` | `girida_art` |
 | Sarubia, its ball, its casing and the smoke of its cannon | 0x4E | `vehiculos/sarubia.png` | `sarubia` | `sarubia_art` |

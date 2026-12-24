@@ -219,15 +219,7 @@ bool speed_in_air(std::uint32_t, ArmCpuState* cpu) {
     // Nor out of the water: the map has nothing over a pool, and only the zone of the camera says where that is.
     if (zone != 0u && vy > 0.0 && !leaves) vy = std::clamp(static_cast<double>(s16(zone + 2u) + (in_the_well ? kOutAtTheTop : kUnderSurface) - y), 0.0, vy);
     if (!leaves) {
-        static const std::vector<std::array<int, 2>> kEdge = [] {
-            std::vector<std::array<int, 2>> points;
-            for (int i = 0; i < kEdgePoints; ++i) {
-                const double turn = i * 6.283185307179586 / kEdgePoints;
-                points.push_back({static_cast<int>(std::lround(std::cos(turn) * kHalfWide)), kMiddle + static_cast<int>(std::lround(std::sin(turn) * kHalfTall))});
-            }
-            return points;
-        }();
-        msa::moves_by_rock(kEdge, static_cast<std::int32_t>(msa::read32(body + kPlaceX)) / 65536.0, static_cast<std::int32_t>(msa::read32(body + kPlaceY)) / 65536.0, &vx, &vy);
+        msa::moves_by_rock(msa::swimmer_edge(), static_cast<std::int32_t>(msa::read32(body + kPlaceX)) / 65536.0, static_cast<std::int32_t>(msa::read32(body + kPlaceY)) / 65536.0, &vx, &vy, true);
     }
     msa::write32(body + kSpeedX, static_cast<std::uint32_t>(static_cast<std::int32_t>(vx * 65536.0)));
     msa::write32(body + kSpeedY, static_cast<std::uint32_t>(static_cast<std::int32_t>(vy * 65536.0)));
@@ -562,6 +554,18 @@ void install() {
 }
 
 }  // namespace
+
+const std::vector<std::array<int, 2>>& msa::swimmer_edge() {
+    static const std::vector<std::array<int, 2>> kEdge = [] {
+        std::vector<std::array<int, 2>> points;
+        for (int i = 0; i < kEdgePoints; ++i) {
+            const double turn = i * 6.283185307179586 / kEdgePoints;
+            points.push_back({static_cast<int>(std::lround(std::cos(turn) * kHalfWide)), kMiddle + static_cast<int>(std::lround(std::sin(turn) * kHalfTall))});
+        }
+        return points;
+    }();
+    return kEdge;
+}
 
 bool msa::swims(std::uint32_t actor) { return who_is(actor) >= 0 && under_water() && sheet_of(actor) >= 0; }
 bool msa::swims_down(std::uint32_t actor) { return swims(actor) && (g_swimmers[who_is(actor)].held & kDown) != 0u; }

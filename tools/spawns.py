@@ -21,13 +21,22 @@ of the level, with the feet there, a kind of KINDS, and what is not as usual:
 Prisoners, hidden places and crates come once, where they are put, and have only some of those and:
 
   gives=ITEM           what is in it, one of ITEMS
+  amount=N             how many of it, up to 8. 1 if it is not said. A hidden place with a prisoner has so many prisoners
   size=small|medium|large   how large a hidden place is, 16, 32 or 48 pixels a side, around its place. Nothing of it is seen: it goes over something drawn
   tough=weak|normal|strong  what it takes to break it: 50, 100 or 200, with 10 a bullet
   rope=none|short|long      what one who hangs is seen hanging from
 
 And what one of the game's own prisoners, hidden places and crates has can be another thing, by where it is and its type in the level's script:
 
-  0:1  1062 117  contents  type=66 gives=stone
+  0:1  1062 117  contents  type=66 gives=stone amount=2
+
+With no amount there are as many as the game has there, 1 but for the bananas of Mission 3 part 0 at 814,295, which are 3.
+
+And in the two parts under water, which the game never uses and where no fight waits for anyone, its own mines, squids and loose rocks can be somewhere else, or not
+be there, by where they are in the level's script and their type:
+
+  2:6  443 258   moved     type=cd to=470:300
+  2:6  440 226   moved     type=cd to=gone
 
   python -I tools/spawns.py
 """
@@ -48,6 +57,8 @@ STARTS = ("stand", "lookout", "cover", "chat", "prone")
 FROMS = ("place", "left", "right", "sky")
 GIVES = 32  # A prisoner, a hidden place or a crate: once, and over once it is freed or broken.
 MOST = 128  # In a part.
+WATERS, WATERS_OWN, GONE = ((2, 6), (3, 5)), (0xB7, 0xCC, 0xCD), "gone"  # What of the game's own can be moved: the loose rocks, the squids and the mines of its two waters.
+FAR_AWAY = -0x4000  # Where one is put that is not to be there: no view gets near.
 CREWS = ("any", "soldier", "rocket", "nobody")  # Who comes out of a tank as it breaks, as in dicokka.cpp.
 
 
@@ -70,6 +81,8 @@ FIRST_CARD, CARDS = 34, 100
 # Which word of a type's record has the item, as kGivers in spawns.cpp.
 GIVERS = {**{kind: 3 for kind in (0x5C, 0x5D, 0x5E, 0xBF, 0xC0, 0xC1, 0x62, 0x64, 0x66)}, 0x69: 0, 0x6A: 0}
 LIES_FOR = 900  # Steps, 30 a second.
+MOST_GIVEN = 8  # The rest go in the top bits of the item's number, for src/mods/foods.cpp, but a hidden place's, which is a word of its record.
+HIDDEN = (0x62, 0x64, 0x66)
 
 
 def grunt(name_es, name_en, kind, first=0, every=60, shots=900):
@@ -121,6 +134,9 @@ KINDS = {
     "squid": kind("sea", "Calamar", "Squid", 0xCC, [0, 200], FLIES),
     "seamine": kind("sea", "Mina marina", "Sea Mine", 0xCD, [60, 30, 100, 5, 0], FLIES),
     "rock": kind("sea", "Roca suelta", "Loose Rock", 0xB7, [], FLIES),
+    # Metal Slug 3's, of src/mods/subs.cpp: types of the small helicopter's that no level has.
+    "minisub": kind("sea", "Mini-Sub 88", "Mini-Sub 88", 0x56, [], MOVES | FLIES),
+    "u25u": kind("sea", "U25U", "U25U", 0x57, [], MOVES | FLIES),
     "hidden": giver("Escondite", "Hidden place", 0x62, "hmg", FLIES, sizes=True),
     "hiddenold": giver("Escondite con prisionero", "Hidden prisoner", 0x64, "hmg", FLIES, sizes=True),
     "hiddenrookie": giver("Escondite con recluta", "Hidden rookie", 0x66, "hmg", FLIES, sizes=True),
@@ -162,8 +178,19 @@ def clean(given):
     """A place with all it has to have, and nothing else. ValueError if it makes no sense."""
     if given.get("kind") == "contents":
         place = {"mission": int(given["mission"]), "part": int(given["part"]), "x": int(given["x"]), "y": int(given["y"]), "kind": "contents", "type": int(str(given["type"]), 16 if isinstance(given["type"], str) else 10), "gives": given.get("gives")}
+        place["amount"] = max(0, min(MOST_GIVEN, int(given.get("amount") or 0)))
         if place["type"] not in GIVERS or place["gives"] not in ITEMS:
             raise ValueError(f"type={place['type']:x} gives={place['gives']}")
+        return place
+    if given.get("kind") == "moved":
+        place = {"mission": int(given["mission"]), "part": int(given["part"]), "x": int(given["x"]), "y": int(given["y"]), "kind": "moved", "type": int(str(given["type"]), 16 if isinstance(given["type"], str) else 10), "to": given["to"]}
+        if not can_move(place["mission"], place["part"], place["type"]):
+            raise ValueError(f"type={place['type']:x} stays where the game has it")
+        if place["to"] != GONE:
+            x, y = map(int, place["to"].split(":"))
+            if not (-64 <= x <= 4096 and -64 <= y <= 2300):
+                raise ValueError("a place out of the levels")
+            place["to"] = f"{x}:{y}"
         return place
     if given.get("kind") not in KINDS:
         raise ValueError(f"no such kind: {given.get('kind')}")
@@ -184,6 +211,7 @@ def clean(given):
         place["crew"] = "any"
     if kind["flags"] & GIVES:
         place.update({"start": "stand", "from": "place", "times": 1, "after": 0, "fight": 0, "wave": 1, "color": "green"})
+        place["amount"] = max(1, min(MOST_GIVEN, int(given.get("amount") or 1)))
         if not kind.get("looks"):
             place["look"] = "left"
         for name, there_is, allowed, usual in (("gives", True, ITEMS, kind["gives"]), ("size", kind.get("sizes"), SIZES, "medium"), ("tough", kind.get("sizes"), TOUGH, "normal"), ("rope", kind.get("ropes"), ROPES, "short")):
@@ -203,6 +231,10 @@ def clean(given):
     else:
         place["wave"] = 1
     return place
+
+
+def can_move(mission, part, kind):
+    return (mission, part) in WATERS and kind in WATERS_OWN
 
 
 def stays(place):
@@ -227,11 +259,15 @@ def write(places, path=SOURCE):
         if where != last:
             lines.append(f"\n# {'Dungeon' if where[0] == 5 else f'Mission {where[0] + 1}'}, part {where[1]}\n")
             last = where
+        amount = f" amount={place['amount']}" if place.get("amount", 0) > (place["kind"] != "contents") else ""
         if place["kind"] == "contents":
-            lines.append(f"{place['mission']}:{place['part']}  {place['x']:4d} {place['y']:4d}  {'contents':10s}  type={place['type']:x} gives={place['gives']}\n")
+            lines.append(f"{place['mission']}:{place['part']}  {place['x']:4d} {place['y']:4d}  {'contents':10s}  type={place['type']:x} gives={place['gives']}{amount}\n")
+            continue
+        if place["kind"] == "moved":
+            lines.append(f"{place['mission']}:{place['part']}  {place['x']:4d} {place['y']:4d}  {'moved':10s}  type={place['type']:x} to={place['to']}\n")
             continue
         more = [f"{name}={place[name]}" for name in ("gives", "size", "tough", "rope") if name in place] + [f"{name}={place[name]}" for name, usual in (("start", "stand"), ("look", "left"), ("color", "green"), ("from", "place"), ("times", 1), ("wait", 2), ("id", 0), ("after", 0), ("fight", 0), ("wave", 1), ("crew", "any")) if place[name] != usual]
-        lines.append(f"{place['mission']}:{place['part']}  {place['x']:4d} {place['y']:4d}  {place['kind']:10s}  {' '.join(more)}".rstrip() + "\n")
+        lines.append(f"{place['mission']}:{place['part']}  {place['x']:4d} {place['y']:4d}  {place['kind']:10s}  {' '.join(more)}{amount}".rstrip() + "\n")
     temporary = path + ".new"
     with open(temporary, "w", encoding="utf-8", newline="\n") as file:
         file.writelines(lines)
@@ -239,8 +275,8 @@ def write(places, path=SOURCE):
 
 
 def there(place):
-    """Whether its fight and its wave are there, if it is in one, and the one of the game's whose contents these are."""
-    if place["kind"] == "contents":
+    """Whether its fight and its wave are there, if it is in one, and the one of the game's that this changes."""
+    if place["kind"] in ("contents", "moved"):
         return record_of(place) is not None
     return not place["fight"] or wave_of(place) is not None
 
@@ -257,18 +293,23 @@ def big_weapons():
 
 
 def giver_words(place, kind):
-    item = ITEMS[place["gives"]][0]
+    item, amount = ITEMS[place["gives"]][0], place["amount"]
+    if not kind.get("sizes"):
+        item |= amount - 1 << 12
     if kind["type"] in (0x69, 0x6A):
         return [item, LIES_FOR, 0, 0, 0, 0]
-    if kind.get("sizes"):  # Its size, one blow of its explosion, what it takes, what is in it, and then what its prisoner gets, with no number, and no group.
-        return [SIZES.index(place["size"]), 1, TOUGH[place["tough"]], item, LIES_FOR, 0, 0, 0, 0, 0, 0, 0, 0xFFFF]
+    if kind.get("sizes"):  # Its size, how many it gives, each with a blow of its explosion, what it takes, what is in it, and then what its prisoner gets, with no number, and no group.
+        return [SIZES.index(place["size"]), amount, TOUGH[place["tough"]], item, LIES_FOR, 0, 0, 0, 0, 0, 0, 0, 0xFFFF]
     return [0, ROPES.index(place.get("rope", "none")), int(place["look"] == "left"), item, LIES_FOR, 0, 0, 0, 0]
 
 
 def numbers(place, number):
     """A place's line for the game: see take in spawns.cpp."""
     if place["kind"] == "contents":
-        return f"= {record_of(place)} {ITEMS[place['gives']][0]}"
+        return f"= {record_of(place)} {ITEMS[place['gives']][0]} {place['amount']}"
+    if place["kind"] == "moved":
+        x, y = (FAR_AWAY, place["y"]) if place["to"] == GONE else place["to"].split(":")
+        return f"~ {record_of(place)} {x} {y}"
     kind, right, color = KINDS[place["kind"]], int(place["look"] == "right"), COLORS.index(place["color"])
     words = list(kind["words"])
     if kind["group"] == "soldiers" and "prone" in kind.get("starts", ()):  # The common soldier: how he starts and his color are words of his.
@@ -289,7 +330,7 @@ def numbers(place, number):
 
 def convert(places, path=TARGET):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    text = "# From spawns.txt, by tools/spawns.py: id mission part x y type flags from start times wait after right color and its words, and if it is in a fight @ and where its wave starts, waits and ends, and its group. = is what one of the game's own gives, by its record.\n"
+    text = "# From spawns.txt, by tools/spawns.py: id mission part x y type flags from start times wait after right color and its words, and if it is in a fight @ and where its wave starts, waits and ends, and its group. = is what one of the game's own gives and how many, 0 for as many as it had, by its record. ~ is where one of them is now, by its record.\n"
     # One with no id gets a number that none has.
     text += "".join(numbers(place, place.get("id") or 10000 + i) + "\n" for i, place in enumerate(places) if there(place))
     if os.path.exists(path) and open(path, encoding="utf-8").read() == text:
@@ -302,7 +343,7 @@ def convert(places, path=TARGET):
 def main():
     places, wrong = read()
     for place in places:
-        if place["kind"] == "contents" and not there(place):
+        if place["kind"] in ("contents", "moved") and not there(place):
             wrong.append(f"{place['mission']}:{place['part']} has nothing of type {place['type']:x} at {place['x']} {place['y']}")
         elif not there(place):
             wrong.append(f"{place['mission']}:{place['part']} has no fight {place['fight']} with a wave {place['wave']}: the {place['kind']} at {place['x']}")

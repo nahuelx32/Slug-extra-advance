@@ -58,7 +58,7 @@ NAMES = {
     0x3B: who("plane"), 0x3C: who("plane", " (de paso)", " (Fly-by)"), **{kind: who("biker") for kind in range(0x3D, 0x42)},
     0x43: who("tank"), 0x44: who("tank"), 0x45: who("tank2"), 0x4D: who("bomber"), 0x4E: who("tower"), 0x4F: who("graytank"), 0x51: who("graytank"), 0x55: who("helicopter"),
     0x71: who("native"), 0x72: who("axe"), 0x73: (ENEMY, "Nativo", "Native"), 0x74: who("launcher"), 0xC6: who("maggots"), 0xC7: who("maggots"),
-    0xB7: who("rock"), 0xCC: who("squid"), 0xCD: who("seamine"),
+    0xB7: who("rock"), 0xCC: who("squid"), 0xCD: who("seamine"), 0x56: who("minisub"), 0x57: who("u25u"),
     **{spawns.KINDS[name]["type"]: (what, spawns.KINDS[name]["es"], spawns.KINDS[name]["en"]) for name, what in (("hidden", ITEM), ("hiddenold", PERSON), ("hiddenrookie", PERSON), ("old", PERSON),
         ("oldhangs", PERSON), ("oldpost", PERSON), ("rookie", PERSON), ("rookiehangs", PERSON), ("rookiepost", PERSON), ("box", ITEM), ("trunk", ITEM))}, 0x60: (PERSON, "Prisionero", "Prisoner"),
     0x6B: (LOCK, "Pelea: la cámara se queda", "Fight: the camera stays"), 0x70: (WAY, "Salida", "Way out"),
@@ -73,7 +73,7 @@ def level_of(mission, part):
 
 def originals(level):
     """Everything the game puts in a level, for the page."""
-    listed, waves, found, big = fights.records(level), {}, [], spawns.big_weapons()
+    listed, waves, found, big, over = fights.records(level), {}, [], spawns.big_weapons(), fights.after_fights(level)
     locks = {fight["at"]: (number, fight) for number, fight in enumerate(fights.fights_of(level, listed), 1)}
     for number, fight in locks.values():
         for which, wave in enumerate(fight["waves"], 1):
@@ -88,8 +88,12 @@ def originals(level):
             one["color"] = words[5] & 3
         if kind in spawns.GIVERS and len(words) > spawns.GIVERS[kind]:
             one["gives"] = big.get(at, words[spawns.GIVERS[kind]] & 0xFF)
-        if kind in (0x62, 0x64, 0x66):
-            one["color"] = words[0] & 3  # Its size, which its pictures go by.
+        if kind in spawns.HIDDEN:
+            one["color"], one["many"] = words[0] & 3, words[1]  # Its size, which its pictures go by, and how many it gives.
+        if any(level_of(*where) == level and spawns.can_move(*where, kind) for where in spawns.WATERS):
+            one["free"] = True  # It can be moved, and taken away.
+        if at in over:
+            one["over"] = over[at]  # It only comes with so many of the part's fights over.
         if at in locks:
             one["fight"], one["box"], one["waves"] = locks[at][0], locks[at][1]["box"], len(locks[at][1]["waves"])
         found.append(one)
@@ -104,11 +108,15 @@ class Map:
     def __init__(self, level):
         header = levels.u32(levels.LEVELS + level * 0x24)
         self.height, self.width = levels.u16(header + 4), levels.u16(header + 6)
+        # The end of Mission 3 part 1's low cave goes on as water.cpp makes it, with the player's picture of the level.
+        self.longer_cave = level == 11 and os.path.exists(os.path.join(BUILD, "scenery", "080986F0.bin"))
         self.regions = [(x0, y0, x1, y1, levels.u32(chunk + 16)) for x0, y0, x1, y1, chunk in levels.regions_of(levels.u32(header + 0xC))]
 
     def word(self, column, row):
         """A tile's, by its column and its row from the bottom."""
         down = self.height // 8 - 1 - row
+        if self.longer_cave and row < 14 and column > 140:
+            column = 140
         for x0, y0, x1, y1, flags in self.regions:
             if x0 <= column >> 1 <= x1 and y0 <= down >> 1 <= y1:
                 if flags == 0:
@@ -329,7 +337,7 @@ class Game:
     def write(self, address, data):
         self.session.request({"cmd": "write_mem", "addr": address, "hex": bytes(data).hex()})
 
-    def play(self, mission, part, x, y, invincible):
+    def play(self, mission, part, x, y, invincible, over=0):
         with self.lock:
             os.makedirs(KEPT, exist_ok=True)
             if not self.alive():
@@ -347,7 +355,7 @@ class Game:
             self.session.request({"cmd": "savestate_load", "path": self.STATE.replace("\\", "/")})
             flags = struct.unpack("<H", self.read(self.CHEATS, 2))[0]
             self.write(self.CHEATS, struct.pack("<H", flags | 0x80 if invincible else flags & ~0x80))
-            self.write(self.ASKED + 4, struct.pack("<BBBBii", mission, part, *fights.done_before(level_of(mission, part), x, y), x, y))
+            self.write(self.ASKED + 4, struct.pack("<BBBBii", mission, part, *fights.done_before(level_of(mission, part), x, y, over), x, y))
             self.write(self.ASKED, b"EDGO")
             bring_to_front(self.process)
             self.doing = ""
@@ -451,7 +459,7 @@ class Handler(BaseHTTPRequestHandler):
                 spawns.convert(spawns.read()[0])
                 return self.send({"ok": True, "count": len(places)})
             if self.path == "/play":
-                game.play(int(given["mission"]), int(given["part"]), int(given["x"]), int(given["y"]), bool(given.get("invincible")))
+                game.play(int(given["mission"]), int(given["part"]), int(given["x"]), int(given["y"]), bool(given.get("invincible")), int(given.get("over") or 0))
                 return self.send({"ok": True})
             if self.path == "/stop":
                 game.stop()

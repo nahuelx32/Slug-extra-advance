@@ -72,6 +72,15 @@ pills 1000. Some break or are lost on a long fall. Those that this game has, wit
 - To get out it has to touch the ground or a rock, with jump. Coming up to the surface gets the soldier out of it.
 - With two players there is one for each. 300,000 points at a mission's end.
 
+## Under water: the Mini-Sub 88, the U25U and the sea mines (Metal Slug 3)
+
+Measured in the player's three clips of 2026-12-24 (16.22 the mines, 16.24 and 16.25 the other two), in steps of two pictures.
+
+- The mines: two or three bullets, and they follow whoever is near, by the player's word and the clip: about 40 pixels each time, with a rest in between.
+- The Mini-Sub 88: 11 bullets of the Slug Mariner's gun or one torpedo. Three torpedoes a volley, 11 steps apart. It stays about 130 ahead, and goes past the player and turns around, 30 steps.
+- The U25U: 37 bullets and three torpedoes. An attack every 119 steps, and every 74 near its end. Its first spread attack has five balls, and its first one over the player too; all the later ones have four. The player says four, always.
+- The rock covers the ends of its hull. It lets go of a doll, an object, which the player does not want here.
+
 ## The count of prisoners (Metal Slug X)
 
 From the player's video `sonidos/02.mp4`, 304 by 224, one player: the window of the count at 19,51, 130 by 155, a second player's 135 further on. A prisoner every 16 steps, and the corner's little prisoner takes about 8 of them to fly to the number. The names are thin, 8 rows apart, and the numbers yellow.
