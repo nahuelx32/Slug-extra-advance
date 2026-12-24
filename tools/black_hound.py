@@ -111,9 +111,12 @@ def as_the_gba(picture):
     return out
 
 
-def surroundings(entries, y, x, around):
-    wide = np.pad(entries, around)
-    return around, wide[y:y + 2 * around + 1, x:x + 2 * around + 1].tobytes()
+def padded(entries):
+    return {around: np.pad(entries, around) for around in AROUND}
+
+
+def surroundings(wide, y, x, around):
+    return around, wide[around][y:y + 2 * around + 1, x:x + 2 * around + 1].tobytes()
 
 
 def learn(pictures):
@@ -121,17 +124,18 @@ def learn(pictures):
     seen = collections.defaultdict(lambda: [0, 0])
     for picture in pictures:
         entries = as_the_gba(picture)
+        wide = padded(entries)
         for y, x in zip(*np.nonzero((entries == 5) | (entries == 6))):
             for around in AROUND:
-                seen[surroundings(entries, y, x, around)][int(picture[y, x] in WHEEL.values())] += 1
+                seen[surroundings(wide, y, x, around)][int(picture[y, x] in WHEEL.values())] += 1
     return seen
 
 
 def shaded(entries, seen):
     """A frame of the GBA with those colors put back. A pixel whose surroundings are in no picture goes by the ones next to it."""
-    out, unknown = entries.astype(np.uint8).copy(), []
+    out, unknown, wide = entries.astype(np.uint8).copy(), [], padded(entries)
     for y, x in zip(*np.nonzero((entries == 5) | (entries == 6))):
-        gray, brown = next((seen[key] for key in (surroundings(entries, y, x, around) for around in AROUND) if key in seen), (0, 0))
+        gray, brown = next((seen[key] for key in (surroundings(wide, y, x, around) for around in AROUND) if key in seen), (0, 0))
         if gray + brown == 0:
             unknown.append((y, x))
         out[y, x] = (WHEEL if brown > gray else PLAIN)[int(entries[y, x])]

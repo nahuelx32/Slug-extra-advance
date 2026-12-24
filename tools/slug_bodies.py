@@ -15,6 +15,7 @@ kept at the end: the sparks of a hit and the light as one gets in.
 
   python -I tools/slug_bodies.py [--check] [--preview OUT.png]
 """
+import functools
 import os
 import struct
 import sys
@@ -129,6 +130,17 @@ def enlarged(picture):
 REACH = 140  # Of a square with a picture and its place in the middle: the cannon's smoke ends 120 ahead.
 
 
+@functools.lru_cache(maxsize=None)
+def turned_axes(units):
+    """Where each pixel of that square comes from, across and down, for a picture turned so much."""
+    rows, columns = np.mgrid[-REACH:REACH, -REACH:REACH] + 0.5
+    angle = 2 * np.pi * units / 256
+    return columns * np.cos(angle) - rows * np.sin(angle), columns * np.sin(angle) + rows * np.cos(angle)
+
+
+LARGE = [None, None]  # The last picture turned, and that one 8 times as large: each is turned to many angles, one after the other.
+
+
 def turned(cel, units):
     """A placed picture turned to the left around its place, on a square of twice REACH with that in its middle."""
     left, top, large = cel[0], cel[1], cel[2]
@@ -136,12 +148,12 @@ def turned(cel, units):
         out = np.zeros((2 * REACH, 2 * REACH), np.uint8)
         out[top + REACH:top + REACH + large.shape[0], left + REACH:left + REACH + large.shape[1]] = large
         return out
-    for _ in range(3):
-        large = enlarged(large)
-    rows, columns = np.mgrid[-REACH:REACH, -REACH:REACH] + 0.5
-    angle = 2 * np.pi * units / 256
-    across = np.floor((columns * np.cos(angle) - rows * np.sin(angle) - left) * 8 + 1e-6).astype(int)
-    down = np.floor((columns * np.sin(angle) + rows * np.cos(angle) - top) * 8 + 1e-6).astype(int)
+    if LARGE[0] is not large:
+        LARGE[:] = large, enlarged(enlarged(enlarged(large)))
+    large = LARGE[1]
+    from_across, from_down = turned_axes(units)
+    across = np.floor((from_across - left) * 8 + 1e-6).astype(int)
+    down = np.floor((from_down - top) * 8 + 1e-6).astype(int)
     there = (across >= 0) & (down >= 0) & (across < large.shape[1]) & (down < large.shape[0])
     return np.where(there, large[np.clip(down, 0, large.shape[0] - 1), np.clip(across, 0, large.shape[1] - 1)], 0).astype(np.uint8)
 

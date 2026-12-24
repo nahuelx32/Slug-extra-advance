@@ -44,6 +44,15 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-24
 
+### The game starts at once: the pictures and the sounds are only made ready when they change
+
+- `play_320x224.cmd` took 33 seconds before opening the game, as each time it ran the 47 tools that turn the pictures, the sounds and the music into what the game reads, one after the other. Now `tools/prepare.py` looks at what changed and runs only that: with nothing new it is 0.2 seconds, and the game itself opens in 0.9.
+- Working on the art is as before: save a picture, a sound or a line of `palettes.txt`, start the game, and it is there. A sheet of one enemy takes 1 to 3 seconds. It says what it makes and for which file.
+- The first time, as someone with their own ROM will have it, it makes everything once, four things at a time: about 25 seconds, and 61 with the 18 songs of the soundtrack. Closing the window in the middle loses nothing of what was done. With no Python on the PC the game starts with what is ready.
+- `prepare_all.cmd` makes everything again, for when something looks wrong. `tools/build.py` and the editor go by the same tool: a build with nothing new takes 0.8 seconds, where it took 57.
+- Four of the tools are quicker by themselves: the common soldier's from 5.6 seconds to 1.9, the Black Hound's from 27 to 7 with others beside it.
+- Measured: the 88 files it makes are the same, byte by byte, as before all this. Tried too: a file saved with nothing new, one changed, one that was not there, one that was made and is gone, a tool changed, a tool that fails, the first time cut in the middle, and the start script with the PATH of a double click, with no Python, and with no Python and nothing ready. Played: the player started it that day and found the difference plain.
+
 ### Mission 4's boss: a pass with nowhere to stand, faster shots, a closing attack that crosses the middle, and a missile that explodes
 
 - With the arcade's difficulty, all that its guns fire flies 25% faster, and the attack that aims one gun at the soldier fires seven shots each time, 8 steps apart, where it fired four, 12 apart. The player asked for at least 1.2 times as fast and 1.5 times as many. The sweep from side to side has two shots between each two volleys, where it had one.

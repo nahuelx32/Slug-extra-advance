@@ -25,6 +25,8 @@ One command does everything and rebuilds only what changed:
 python -I tools/build.py
 ```
 
+What the game reads from the pictures, the sounds, the music and `palettes.txt` is made by 47 tools, and `tools/prepare.py` runs those whose files changed, 4 at a time, for `build.py`, `play_320x224.cmd` and the editor: where this file says that those run a tool, they run this one. It notes by itself what each tool reads, asks for, lists, imports and writes, with an audit hook and `os.path`'s functions wrapped, in `build/prepared.json`: no list of files to keep. A new tool is a name in `STEPS`; it runs with no arguments, needs no look at dates, and what it reads has to go by `open` in its own process. One that calls another program to read a file has to ask for that file with `os.path`, as `music.py` does. A tool ends with 4 if something is left to do and it is no error. For a tool that it runs, what is in `build/` looks old, so that those with their own look at dates do their work. A change to `sprite_art.py` or `natives.py` runs about 40 of them, about 20 seconds, as nearly all import those: run `python -I tools/prepare.py` after one, so that the player does not wait for it. `--all`, or `prepare_all.cmd`, makes all again.
+
 Keep its parallel build low (4 jobs): the user works on this PC during builds. Generated code must
 stay at `-O2`: its tail transfers only become jumps from there. If the user has the game open, linking fails with
 "Permission denied". Renaming the running exe, as `build/MetalSlugAdvanceRecomp.running.exe`, lets the build go on without

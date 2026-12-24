@@ -95,21 +95,26 @@ def alike(a, b):
     size = (max(a.shape[0], b.shape[0]) + 12, max(a.shape[1], b.shape[1]) + 12)
     one = np.zeros(size, bool)
     one[6:6 + a.shape[0], 6:6 + a.shape[1]] = a
+    of_both = np.count_nonzero(a) + np.count_nonzero(b)
     for dy in range(-4, 5):
         for dx in range(-5, 6):
-            two = np.zeros(size, bool)
-            two[6 + dy:6 + dy + b.shape[0], 6 + dx:6 + dx + b.shape[1]] = b
-            score = float((one & two).sum() / (one | two).sum())
+            shared = np.count_nonzero(one[6 + dy:6 + dy + b.shape[0], 6 + dx:6 + dx + b.shape[1]] & b)
+            score = shared / (of_both - shared)
             if score > best[0]:
-                best = (score, dx, dy)
+                best = (float(score), dx, dy)
     return best
 
 
 def anchors_of(pictures, rom):
     """Which frames of a row are the GBA's, and so where they go. With none that is, the one most like one of them."""
     found, near = {}, (0.0, 0, (0, 0))
+    sizes = {number: np.count_nonzero(image) for number, (_, _, image) in rom.items()}
     for i, picture in enumerate(pictures):
+        size = np.count_nonzero(picture)
         for number, (left, top, image) in rom.items():
+            # Two shapes are never more alike than their sizes are, and most of them are told apart by that.
+            if min(size, sizes[number]) <= min(near[0], 0.96) * max(size, sizes[number]):
+                continue
             score, dx, dy = alike(image != 0, picture != 0)
             if score > near[0]:
                 near = (score, i, (left + dx, top + dy))

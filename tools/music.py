@@ -31,6 +31,7 @@ import shutil
 import struct
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, r"C:\proyectos\umvc3-docs\.pylib")
 import numpy as np
@@ -55,6 +56,8 @@ LIKE_LEVEL = 0.85   # The least one pass's level may be of the other's at the jo
 JOIN = 0.08         # Seconds mixed at the join of such a round.
 ROM = os.path.join(ROOT, "rom", "MSA.gba")
 SONG_TABLE = 0x0A3798
+AT_ONCE = max(1, min(4, (os.cpu_count() or 1) // 2))
+LEFT = 4            # What this ends with if there is no ffmpeg, for prepare.py to try again the next time.
 
 
 def find_ffmpeg():
@@ -257,7 +260,7 @@ def main():
             out.writelines(f"{song}\t{line}\n" for song, line in sorted(known.items(), key=lambda item: int(item[0])))
 
     ffmpeg = None
-    made = []
+    made, left = [], []
     for song, source in sorted(wanted.items()):
         if not os.path.exists(source):
             print(f"music: song {song}: no file {source}")
@@ -270,7 +273,11 @@ def main():
             ffmpeg = find_ffmpeg()
             if ffmpeg is None:
                 print("music: no ffmpeg to read the files with (FFMPEG, the PATH or Stremio's): the game keeps its own music")
-                return
+                return LEFT
+        left.append((song, source, target))
+
+    def make(song, source, target):
+        """A song's file, and what to say of it."""
         try:
             by_hand = config.get("loops", str(song), fallback="").strip().lower()
             if by_hand == "none":
@@ -285,7 +292,7 @@ def main():
             pcm = decode(ffmpeg, source, RATE)
         except (RuntimeError, ValueError) as error:
             print(f"music: song {song}: {error}")
-            continue
+            return None
         start = end = 0
         joined = False
         if loop is not None:
@@ -296,19 +303,24 @@ def main():
             if joined:
                 # Into what comes before the round's start, so that going back there goes on from it.
                 weight = np.linspace(0.0, 1.0, mixed)[:, None]
-                pcm = pcm.astype(np.float64)
-                pcm[end - mixed:end] = pcm[end - mixed:end] * (1.0 - weight) + pcm[start - mixed:start] * weight
-                pcm = np.round(pcm)
+                pcm = pcm.copy()
+                pcm[end - mixed:end] = np.round(pcm[end - mixed:end] * (1.0 - weight) + pcm[start - mixed:start] * weight)
             pcm = pcm[:end]
-        with open(target, "wb") as out:
+        with open(target + ".new", "wb") as out:
             out.write(b"MSAM" + struct.pack("<5I", 1, RATE, len(pcm), start, end))
             out.write(pcm.astype("<i2").tobytes())
-        known[str(song)] = asked[song]
-        keep_record()
-        made.append(f"{song} {os.path.basename(source)} " + (f"{start / RATE:.2f}{'~' if joined else '-'}{end / RATE:.2f}s" if end else "once"))
+        os.replace(target + ".new", target)
+        return f"{song} {os.path.basename(source)} " + (f"{start / RATE:.2f}{'~' if joined else '-'}{end / RATE:.2f}s" if end else "once")
+
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        for (song, _, _), said in zip(left, pool.map(lambda one: make(*one), left)):
+            if said is not None:
+                known[str(song)] = asked[song]
+                keep_record()
+                made.append(said)
     if made:
         print("music: " + ", ".join(made))
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

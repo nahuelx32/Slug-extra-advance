@@ -24,6 +24,7 @@ import dbg
 import fights
 import levels
 import pictures
+import prepare
 import spawns
 
 ROOT = os.path.dirname(HERE)
@@ -468,6 +469,7 @@ class Server(ThreadingHTTPServer):
 def main():
     port = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else PORT
     os.makedirs(KEPT, exist_ok=True)
+    prepare.prepare()  # The pictures it shows, and those of the game it starts.
     spawns.convert(spawns.read()[0])
     address = f"http://127.0.0.1:{port}/"
     try:

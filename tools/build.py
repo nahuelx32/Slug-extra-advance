@@ -17,6 +17,8 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import prepare  # noqa: E402
 ROM = os.path.join(ROOT, "rom", "MSA.gba")
 BIOS = os.path.join(ROOT, "bios", "gba_bios.bin")
 CONFIG = os.path.join(ROOT, "game.toml")
@@ -98,60 +100,12 @@ def compile_all():
 
 def install_settings():
     """The game reads its controls and settings from next to the exe, and build/ can be deleted at any time."""
-    if os.path.isdir(os.path.join(ROOT, "art", "palettes")):
-        run(sys.executable, "-I", os.path.join(ROOT, "tools", "palettes_from_art.py"))
+    ready = prepare.prepare()  # What comes from the pictures, the sounds and the music, if something changed. It may write palettes.txt.
     for name in ("keybinds.ini", "settings.ini", "arcade_difficulty.ini", "palettes.txt", "gamecontrollerdb.txt"):
         if os.path.exists(os.path.join(ROOT, name)):
             shutil.copy2(os.path.join(ROOT, name), os.path.join(BUILD, name))
-    if os.path.isdir(os.path.join(ROOT, "art", "scenery")):
-        run(sys.executable, "-I", os.path.join(ROOT, "tools", "scenery.py"))
-    else:
-        shutil.rmtree(os.path.join(BUILD, "scenery"), ignore_errors=True)
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "sprite_art.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "soldier_deaths.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "japanese.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "natives.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "bats.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "prisoners.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "allen.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "maggots.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "recruits.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "sea.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "foods.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "tyra.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "fat.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "walter.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "scuba.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "mariner.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "slug_copter.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "shields.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "mortar.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "rifles.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "bazookas.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "soldiers.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "divers.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "floaters.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "bikers.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "dicokka.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "bradley.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "weapon_fx.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "stone.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "fat_fx.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "slugs.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "slug_bodies.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "black_hound.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "slug_gunner.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "slug_flyer.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "rshobu.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "masknell.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "eacab.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "sarubia.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "meltyhoney.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "girida.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "spawns.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "sounds.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "music.py"))
-    run(sys.executable, "-I", os.path.join(ROOT, "tools", "backdrop.py"))
+    if not ready:
+        sys.exit(3)
 
 
 def main():

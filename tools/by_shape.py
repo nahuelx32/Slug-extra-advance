@@ -26,7 +26,7 @@ def shape_place(rom, picture, reach=6):
     """How much a picture is a frame of the GBA, by their silhouettes, and its left and top then."""
     left, top, image = rom
     a, b = image != 0, picture != 0
-    size = (max(a.shape[0], b.shape[0]) + 2 * reach, max(a.shape[1], b.shape[1]) + 2 * reach)
+    of_both = np.count_nonzero(a) + np.count_nonzero(b)
     best = (-1.0, 0, 0)
     # The corners that go together: any two of the four, as loose pixels move one of them.
     for base_y in {0, a.shape[0] - b.shape[0]}:
@@ -36,8 +36,8 @@ def shape_place(rom, picture, reach=6):
                     y0, x0, y1, x1 = max(dy, 0), max(dx, 0), min(dy + b.shape[0], a.shape[0]), min(dx + b.shape[1], a.shape[1])
                     if y1 <= y0 or x1 <= x0:
                         continue
-                    both = int((a[y0:y1, x0:x1] & b[y0 - dy:y1 - dy, x0 - dx:x1 - dx]).sum())
-                    score = both / (a.sum() + b.sum() - both)
+                    both = np.count_nonzero(a[y0:y1, x0:x1] & b[y0 - dy:y1 - dy, x0 - dx:x1 - dx])
+                    score = both / (of_both - both)
                     if score > best[0]:
                         best = (float(score), dx, dy)
     return best[0], left + best[1], top + best[2]
@@ -49,6 +49,7 @@ def entry_place(rom, picture, reach=8, left_out=()):
     known = (picture & 0xC000) == 0x4000
     entries = np.where(known & ~np.isin(picture & 15, left_out), picture & 15, 0)
     a = np.where(np.isin(image & 15, left_out), 0, image & 15)
+    filled, most = a != 0, max(1, min(np.count_nonzero(a), np.count_nonzero(entries)))
     best = (-1.0, 0, 0)
     for base_y in {0, a.shape[0] - entries.shape[0]}:
         for base_x in {0, a.shape[1] - entries.shape[1]}:
@@ -57,10 +58,9 @@ def entry_place(rom, picture, reach=8, left_out=()):
                     y0, x0, y1, x1 = max(dy, 0), max(dx, 0), min(dy + entries.shape[0], a.shape[0]), min(dx + entries.shape[1], a.shape[1])
                     if y1 <= y0 or x1 <= x0:
                         continue
-                    one, other = a[y0:y1, x0:x1], entries[y0 - dy:y1 - dy, x0 - dx:x1 - dx]
-                    score = int(((one == other) & (one != 0)).sum()) / max(1, min(int((a != 0).sum()), int((entries != 0).sum())))
+                    score = np.count_nonzero((a[y0:y1, x0:x1] == entries[y0 - dy:y1 - dy, x0 - dx:x1 - dx]) & filled[y0:y1, x0:x1]) / most
                     if score > best[0]:
-                        best = (score, dx, dy)
+                        best = (float(score), dx, dy)
     return best[0], left + best[1], top + best[2]
 
 
@@ -71,14 +71,19 @@ class Cut:
         measured: as given, for pictures seen in the arcade itself, which go there also if the GBA has them somewhere else."""
         image = np.array(Image.open(sheet).convert("RGBA"))
         art = image[:, :, 3] >= 128
+        packed = image[:, :, 0].astype(np.uint32) << 16 | image[:, :, 1].astype(np.uint32) << 8 | image[:, :, 2]
+
+        def of_color(color):
+            return packed == (int(color[0]) << 16 | int(color[1]) << 8 | int(color[2]))
+
         for color in [] if back is None else back if isinstance(back, list) else [back]:
-            art &= ~(image[:, :, :3] == color).all(axis=2)
+            art &= ~of_color(color)
         for x0, y0, x1, y1 in erased:
             art[y0:y1, x0:x1] = False
         codes = japanese.codes_of(image, art)
         for entry, shade in enumerate(shades or [], 1):
             for color in shade if isinstance(shade, list) else [shade]:
-                codes[art & (image[:, :, :3] == color).all(axis=2)] = 0x4000 | entry
+                codes[art & of_color(color)] = 0x4000 | entry
         self.cels, self.scores, self.moves, self.rows = {}, {}, {}, rows
         for name, (top, bottom, starts, mirrored) in rows.items():
             pictures, tops = [], []
