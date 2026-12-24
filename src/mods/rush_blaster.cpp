@@ -186,7 +186,10 @@ void coins_step() {
             // What it rides takes them, from its own place on the floor: the rider's is 30 over it in a tank.
             const std::uint32_t vehicle = msa::soldier_vehicle(who), body = msa::read32((vehicle != 0u ? vehicle : soldier) + kBody);
             const int across = (x >> 16) - s16(body + kBodyX), up = (y >> 16) - s16(body + kBodyY);
-            if (std::abs(across) > (vehicle != 0u ? 30 : 14) || up < (vehicle != 0u ? -16 : -12) || up > (vehicle != 0u ? 60 : 38)) continue;
+            // Under water a submarine's place is its middle and a swimmer lies over theirs, and neither gets as close to the rock as who stands: the coins lie on it.
+            const bool wet = msa::is_under_water();
+            const int wide = vehicle != 0u ? wet ? 38 : 30 : wet ? 24 : 14, under = vehicle != 0u ? wet ? 62 : 16 : wet ? 26 : 12, over = vehicle != 0u ? wet ? 24 : 60 : 38;
+            if (std::abs(across) > wide || up < -under || up > over) continue;
             take_coin(who, i);
             break;
         }

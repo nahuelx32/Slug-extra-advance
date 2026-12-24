@@ -379,7 +379,7 @@ bool can_shoot(std::uint32_t, ArmCpuState* cpu) {
     if (!moves(actor)) return false;
     const std::uint32_t guarded = (msa::read16(kSteps) - msa::read16(msa::read32(actor + kData) + kDataGuards)) & 0xFFFFu;
     // And up he only fires straight up.
-    const std::uint32_t body = msa::read32(kPlayer + kBody);
+    const std::uint32_t soldier = msa::target_of(actor), body = msa::read32((soldier != 0u ? soldier : kPlayer) + kBody);
     const bool ahead = aims_up(actor) && (pose_of(actor) < kOverhead || std::abs(s16(body + kBodyX) - s16(msa::read32(actor + kBody) + kBodyX)) > kStraightUp);
     if (!stood_on(actor) && !ahead && guarded >= static_cast<std::uint32_t>(kGuardSteps)) return false;
     cpu->R[0] = 0u;
@@ -457,9 +457,9 @@ bool runs(std::uint32_t, ArmCpuState* cpu) {
         for (int ahead = 8; ahead <= 24 && rise == 0; ahead += 4) rise = floor_over(x + way * ahead, y, 6);
         side = way * kJumpSide;
     } else {
-        const std::uint32_t player = msa::read32(kPlayer + kBody);
+        const std::uint32_t goes_for = msa::target_of(actor), soldier = goes_for != 0u ? goes_for : kPlayer, player = msa::read32(soldier + kBody);
         const int over = s16(player + kBodyY) - y;
-        if (over >= kLowest && over <= kHighest + 8 && std::abs(s16(player + kBodyX) - x) < 96 && (msa::read8(kPlayer + kFlip) & kOnGround) != 0u) rise = floor_over(x, y, kLowest);
+        if (over >= kLowest && over <= kHighest + 8 && std::abs(s16(player + kBodyX) - x) < 96 && (msa::read8(soldier + kFlip) & kOnGround) != 0u) rise = floor_over(x, y, kLowest);
         side = way * kJumpSide / 4;
     }
     if (rise == 0) {

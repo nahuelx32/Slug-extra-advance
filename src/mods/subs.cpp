@@ -194,16 +194,11 @@ void does(std::uint32_t actor, std::uint32_t what) {
 
 constexpr int kSwimmerMiddle = 26;
 
-// The soldier it goes for, the nearer one, and the middle of them or of what they ride. 0 with none.
+// The soldier it goes for (targets.cpp), and the middle of them or of what they ride. 0 with none.
 std::uint32_t target_of(std::uint32_t actor, int* x, int* y) {
-    std::uint32_t best = 0u, rides = 0u;
-    for (int who = 0; who < 2; ++who) {
-        const std::uint32_t soldier = msa::soldier_playing(who);
-        if (soldier == 0u || (best != 0u && std::abs(x_of(soldier) - x_of(actor)) >= std::abs(x_of(best) - x_of(actor)))) continue;
-        best = soldier;
-        rides = msa::soldier_vehicle(who);
-    }
+    const std::uint32_t best = msa::target_of(actor);
     if (best == 0u) return 0u;
+    const std::uint32_t rides = msa::soldier_vehicle(best == msa::second_soldier() ? 1 : 0);
     // The Slug Mariner's place is its middle, and a swimmer's their feet.
     *x = x_of(rides != 0u ? rides : best);
     *y = rides != 0u ? y_of(rides) : y_of(best) + kSwimmerMiddle;

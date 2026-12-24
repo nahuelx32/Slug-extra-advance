@@ -117,7 +117,7 @@ struct Surface {
     std::uint32_t level;
     int x, surface, land_x, land_y, apart;
 };
-constexpr Surface kSurfaces[] = {{18u, 84, 43, 124, 80, 64}, {22u, 96, 12, 212, 40, -60}};
+constexpr Surface kSurfaces[] = {{18u, 84, 27, 124, 80, 64}, {22u, 96, 12, 212, 40, -60}};
 constexpr int kRises = 38, kSplashes = 26, kOpens = 12, kOutLeaps = 24, kOutHigh = 34, kFromDepth = 60, kHidden = -70;
 constexpr std::uint32_t kJustOut = 80u;
 constexpr int kLeapsAt = kRises + kOpens, kIsOut = kLeapsAt + kOutLeaps;

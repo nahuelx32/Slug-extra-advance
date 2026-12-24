@@ -35,7 +35,7 @@ constexpr std::uint32_t kBlinkSteps = 90u, kBlinkAfterStart = 45u;
 
 constexpr std::uint32_t kCurrentActor = 0x02000630u, kFreeList = 0x02004890u, kFreeCount = 0x020002A0u;
 constexpr std::uint32_t kPool = 0x02004AE0u, kPoolSize = 128u;
-// The player's own weapons and effects run here, and they go on looking at the first one. Vehicles look at who rides them, or else whoever is nearer, as enemies do.
+// The player's own weapons and effects run here, and they go on looking at the first one. Vehicles look at who rides them, or else whoever is nearer. Enemies: targets.cpp.
 constexpr std::uint32_t kPlayerCodeFirst = 0x08012000u, kVehicleCodeFirst = 0x0801BC00u, kVehicleCodeEnd = 0x08024000u;
 // The plane's missile, states 0x080206D5 and 0x08020829, which ends at 0x08020886. 0x080208E1 on is a carried vehicle.
 constexpr std::uint32_t kMissileCodeFirst = 0x080206D0u, kMissileCodeEnd = 0x080208C0u;
@@ -165,6 +165,7 @@ std::uint32_t guest_call(std::uint32_t target, std::uint32_t r0, std::uint32_t r
 // for two here: 0x08006F94 is replaced, and 0x08004454, which has no PUSH to replace, reads its literal at 0x0800445C, which nothing else reads, so for
 // index 1 that literal gives where the second one's actor is kept. 8 other callers of 0x08006F94 and 13 of 0x08004454 go the same way: 0x080071C0 (35
 // callers) first takes away those that 0x08007074 rules out, and goes to 0x08007120 too; 0x0800724C (14) takes one at random; 0x080072D8 (3) looks at each.
+constexpr std::uint32_t kAsksWithinABox = 0x080071D4u, kAsksForEach = 0x080072F4u, kAsksAtRandom = 0x08007258u;
 constexpr std::uint32_t kPlayersThere = 0x08006F94u, kPlayersMask = 0x0300449Cu, kPlayerOfIndexLiteral = 0x0800445Cu;
 
 bool is_dead(std::uint32_t actor);
@@ -179,6 +180,11 @@ bool players_there(std::uint32_t, ArmCpuState* cpu) {
     std::uint32_t mask = msa::read8(kPlayersMask) & 1u;
     if (msa::first_is_out() || msa::read32(kKeptLeftOut) == 1u) mask &= ~1u;
     if (second_counts_for_enemies()) mask |= 2u;
+    // An enemy has one it goes for (targets.cpp), and to most of its code that one is the only player. What looks for who is within a box, and at each, gets both.
+    const std::uint32_t from = cpu->R[14] & ~1u;
+    if (from != kAsksWithinABox && from != kAsksForEach) {
+        if (const int who = msa::enemy_goes_for(msa::read32(kCurrentActor), from == kAsksAtRandom)) mask = static_cast<std::uint32_t>(who);
+    }
     write8(cpu->R[0], mask);
     cpu->R[0] = mask == 0u ? 1u : 0u;
     msa::guest_return(cpu);
@@ -187,7 +193,8 @@ bool players_there(std::uint32_t, ArmCpuState* cpu) {
 
 // 0x08007120(self, &chosen, players): with both, it measures how far each is sideways, and writes the second one if nearer, but if the first one is the
 // nearer it leaves without writing (0x080071AC), so the enemy went on with whatever was there: one player never got there. Here it always writes: the only
-// one there, or the nearer one sideways (body +0x16), the first one if as near or with none, as the game's does.
+// one there, or for an enemy the one it goes for (targets.cpp), or the nearer one sideways (body +0x16), the first one if as near or with none, as the game's does.
+constexpr std::uint32_t kChosenWithinABox = 0x08007240u;
 constexpr std::uint32_t kChooseNearer = 0x08007120u, kTheFirstOne = 0x02000004u;
 bool choose_nearer(std::uint32_t, ArmCpuState* cpu) {
     if (!g_on) return false;
@@ -198,13 +205,21 @@ bool choose_nearer(std::uint32_t, ArmCpuState* cpu) {
         chosen = second;
     } else if (players == 3u && second != 0u) {
         const auto x = [](std::uint32_t actor) { return static_cast<int>(static_cast<std::int16_t>(msa::read16(msa::read32(actor + kBody) + kBodyWholeX))); };
-        chosen = std::abs(x(second) - x(self)) < std::abs(x(first) - x(self)) ? second : first;
+        const int who = msa::enemy_goes_for(self);
+        chosen = who != 0 ? (who == 2 ? second : first) : std::abs(x(second) - x(self)) < std::abs(x(first) - x(self)) ? second : first;
+    } else if (second != 0u && players != 0u && (cpu->R[14] & ~1u) == kChosenWithinABox) {
+        // The only one within the box it asked about, which may not be the one it went for: from now on it is.
+        msa::enemy_goes_to(self, static_cast<int>(players));
     }
+    if (second != 0u && players != 0u) msa::note_target(self, chosen == second ? 2 : 1);
     msa::write32(cpu->R[1], chosen);
     cpu->R[0] = players == 0u ? 1u : 0u;
     msa::guest_return(cpu);
     return true;
 }
+
+// Literals of the first one's actor in the code of enemies, and in what says if an actor is the player.
+constexpr std::uint32_t kEnemyCodeFirst = 0x08030EE0u, kEnemyCodeEnd = 0x08064280u, kFirstByNumber = 0x0803BE48u, kIsThePlayerLiteral = 0x08006F88u;
 
 int literal_read(std::uint32_t address, std::uint32_t original, std::uint32_t* out) {
     if (address == kPlayerOfIndexLiteral && (g_cpu.R[0] & 0xFFu) == 1u && g_on && second_counts_for_enemies()) {
@@ -237,6 +252,22 @@ int literal_read(std::uint32_t address, std::uint32_t original, std::uint32_t* o
     }
     if (g_item_looks_at_second && original == kFirstBox) {
         *out = kSecondBox;
+        return 1;
+    }
+    if (original == kPlayer && g_second_now != 0u && address >= kEnemyCodeFirst && address < kEnemyCodeEnd) {
+        // An enemy's own code: the one it goes for. In 0x0803BDBC the game compares that one with the first one, to ask for it by its number.
+        if (address == kFirstByNumber) return 0;
+        const std::uint32_t actor = msa::read32(kCurrentActor);
+        const int who = msa::enemy_goes_for(actor);
+        msa::note_target(actor, who != 0 ? who : g_second_runs ? 2 : 1);
+        if (who != 0) {
+            *out = who == 2 ? g_second_now : kPlayer;
+            return 1;
+        }
+    }
+    // 0x08006F58(actor, flags) asks if an actor is the player and on the ground, by its address: either one is.
+    if (address == kIsThePlayerLiteral && g_second_now != 0u) {
+        *out = g_cpu.R[4] == g_second_now ? g_second_now : kPlayer;
         return 1;
     }
     if (!g_second_runs) return 0;

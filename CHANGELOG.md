@@ -44,6 +44,31 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-24
 
+### Two players: bosses and enemies go for both, and each keeps to the one it chose
+
+- The player felt that the second one was left alone, and that enemies seemed not to know whom to go for. Both were true, and measured. The game was written for two and left half done:
+  - The two tanks of Mission 2, the train and the plane look up where both soldiers are, and then go by the first one alone, even with it out of the game. With the two of them at the ends of the train, all three beams measured fell on the first one.
+  - Common enemies asked again and again who was nearer. With two about as far, they turned from one to the other: in the room of Mission 1's boss a common soldier changed its mind on 566 of some 1,050 steps, and in the plane's room on 2,669 of 3,274.
+  - Some chose one at random to fire at, and then turned to the nearer one.
+  - Enemies went on shooting at the first one as it lay dead, with the second one alive beside it, and not the other way around.
+  - Of what this port added, the shells of Mission 1's tank at the soldier and the final boss's rounds of balls only looked at the first one.
+- Now each enemy has one that it goes for and keeps to it, in all it does:
+  - The nearer one as it starts, where being on another floor counts as being far. With both about as near, the one with fewer enemies on it.
+  - It changes at once for one who gets right next to it with its own far away, after a moment for one much nearer, and after 4 seconds to even them out. And at once when its own dies, goes out or is left out of the view.
+  - A boss goes for each one by turns, after 2.5 seconds at least, and changes as it goes from one thing to another, so not while it aims. Allen goes by the rule of the common ones, as his is a fight of knives.
+- With one player nothing changes: the memory of the game is the same bit by bit with this on and off, after 400 steps against the train and in Mission 1 part 1.
+- Measured with no window, holding the two soldiers apart, before and after with the same start: the train's beam goes 2, 1, 2, 1. The first boss's tank looked at the first one on 802 steps and at the second one on 14, and now on 331 and 258. Common soldiers changed their mind on 2,669 steps in the plane's room and now on 12. One of the two dying, the second one of them only, a state saved and loaded, and the water's mines too. Not played: whether it feels right is for the player to say.
+
+### The player's marks of the evening
+
+- Mission 4's boss: its two guns no longer go on past the middle as they close in. They end firing straight down, with the gap between them to stand in, as there was no way to be safe from shots across. They still fire twice as often as in the game. This takes back a part of the entry on that boss below, which came from misreading an earlier mark. In `arcade_difficulty.ini`, `closing_further = 0`.
+- Coins under water: the submarine and who swims reach them further down and to the sides, as they float where the hull does not get to.
+- The submarine on the surface, at the shore after the water of Mission 3: it sits 16 pixels lower, with its foam inside the water.
+- The submarine no longer gets stuck in the corner of Mission 4 part 5. Resting on the rock below the water's limit, the push down each step undid the way to a side. This goes for all that moves by the rock drawn.
+- The bomb under water keeps its own picture until it explodes. For a step it was the common grenade.
+- The red tank with its own card and its own speed in the original game's mode: it was so already. With `Mode` in ORIGINAL it is red only with its card, has the game's speeds and its gun goes the game's way. The mark was made in CUSTOM, which goes by the row `Arcade tanks`.
+- Measured with no window from the marks' own states, but for the feel of each. Both roads under water go from end to end, swimming and in the submarine. Not played.
+
 ### A real way out to the submarine in Mission 3 part 1
 
 - The low cave of Mission 3 part 1, which leads to the shore with the submarine, ended in a wall, and one left by walking into it. The player painted it open, going on to the right, and now it is so: the floor, the ceiling and the camera go on for as far as the picture does, some 200 pixels, and the way out is at its end, off the side of the screen as the others. Whoever comes back from the shore walks in by there.
@@ -94,7 +119,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 ### Mission 4's boss: a pass with nowhere to stand, faster shots, a closing attack that crosses the middle, and a missile that explodes
 
 - With the arcade's difficulty, all that its guns fire flies 25% faster, and the attack that aims one gun at the soldier fires seven shots each time, 8 steps apart, where it fired four, 12 apart. The player asked for at least 1.2 times as fast and 1.5 times as many. The sweep from side to side has two shots between each two volleys, where it had one.
-- In its second half its two guns close in from the sides. They ended firing straight down, with nothing in the 144 pixels between them, which is where one stood. Now they go on past the middle, one across the other, for two aims more, and fire twice as often. The left one's ends at about x 243, just past where CREDITS starts (x 232), and the right one's at 154.
+- In its second half its two guns close in from the sides. They ended firing straight down, with nothing in the 144 pixels between them, which is where one stood. Now they go on past the middle, one across the other, for two aims more, and fire twice as often. (Taken back the same day, the crossing alone: see "The player's marks of the evening".) The left one's ends at about x 243, just past where CREDITS starts (x 232), and the right one's at 154.
 - Its flight from one side of the room to the other, the player's mark "de punta a punta". Both guns fired at once, 47 pixels from one column of bullets to the next, and as the guns are three of those apart the second one's columns fell on the first one's: whoever stood between two was safe for all of the pass. Now each gun fires every 32 pixels, the second one halfway between the first one's, so one falls every 16.
 - And it goes on further: each gun fires up to a tenth of the screen from the end, where both stopped as the first one was a fifth from it. Flying to the right the last column is at x 271 to 287 of 320, where it was at 239 to 273. What is left is the corner, against the side. All of it is in `arcade_difficulty.ini`, `[boss4]`: `pass_every` takes the place of `pass_faster`, and `pass_free`.
 - The missile it drops blows up with the largest explosion where it breaks, in place of only coming apart. It is a picture: what hurts is what hurt before (from reading the code).

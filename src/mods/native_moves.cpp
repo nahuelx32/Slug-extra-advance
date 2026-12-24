@@ -81,15 +81,12 @@ void is_up_to(std::uint32_t native, UpTo what, int steps) {
     write16(data_of(native) + kLeft, static_cast<std::uint32_t>(steps));
 }
 
-// Whoever it goes for: the nearer one, and the height of the ground they last stood on, so that a jump does not count. False with nobody.
+// Whoever it goes for (targets.cpp), and the height of the ground they last stood on, so that a jump does not count. False with nobody.
 bool target_of(std::uint32_t native, int* x, int* ground) {
-    bool found = false;
-    for (int who = 0; who < 2; ++who) {
-        const std::uint32_t soldier = msa::soldier_playing(who);
-        if (soldier == 0u || (found && std::abs(x_of(soldier) - x_of(native)) >= std::abs(*x - x_of(native)))) continue;
-        *x = x_of(soldier), *ground = msa::soldier_ground(who), found = true;
-    }
-    return found;
+    const std::uint32_t soldier = msa::target_of(native);
+    if (soldier == 0u) return false;
+    *x = x_of(soldier), *ground = msa::soldier_ground(soldier == msa::second_soldier() ? 1 : 0);
+    return true;
 }
 
 // The floor of a column near a height, by how far up or down. False with none.

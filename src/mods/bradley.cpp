@@ -163,15 +163,8 @@ void effect(std::uint32_t from, const char* set, int x, int up, int steps_a_fram
     msa::sheet_effect(sheet(), set, x_of(from) + (right ? -x : x), y_of(from) + up, 1, over ? kShotDepth : kBehindDepth, steps_a_frame, over, right);
 }
 
-// The soldier it goes for: the nearer one in the game. 0 with none.
-std::uint32_t target_of(std::uint32_t actor) {
-    std::uint32_t best = 0u;
-    for (int who = 0; who < 2; ++who) {
-        const std::uint32_t soldier = msa::soldier_playing(who);
-        if (soldier != 0u && (best == 0u || std::abs(x_of(soldier) - x_of(actor)) < std::abs(x_of(best) - x_of(actor)))) best = soldier;
-    }
-    return best;
-}
+// The soldier it goes for (targets.cpp). 0 with none.
+std::uint32_t target_of(std::uint32_t actor) { return msa::target_of(actor); }
 
 // How far ahead of it the soldier is, or far off with none.
 int ahead_of(std::uint32_t tank) {

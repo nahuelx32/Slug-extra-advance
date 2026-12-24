@@ -1976,6 +1976,12 @@ void moves_by_rock(const std::vector<std::array<int, 2>>& shape, double x, doubl
     }
     if (clear(x + *vx, y)) return void(*vy = 0.0);
     if (clear(x, y + *vy)) return void(*vx = 0.0);
+    // Pressed against a floor and to a side of it: over what is there, or one resting over the water's limit, that sinks at each step, never left it (the player's mark of 2026-12-24).
+    for (double by = 1.0; by <= 6.0 && wide > 0.0 && tall > 0.0; by += 1.0) {
+        const double back = *vy < 0.0 ? by : -by, aside = *vx < 0.0 ? by : -by;
+        if (clear(x + *vx, y + back)) return void(*vy = back);
+        if (clear(x + aside, y + *vy)) return void(*vx = aside);
+    }
     double part = 1.0;
     while (part > 0.05 && !clear(x + *vx * part, y + *vy * part)) part *= 0.5;
     *vx = part > 0.05 ? *vx * part : 0.0;

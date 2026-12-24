@@ -261,6 +261,14 @@ bool first_asks_to_come_down();
 std::uint32_t soldier_playing(int who);
 // What it rides: its actor, or 0.
 std::uint32_t soldier_vehicle(int who);
+// From targets.cpp, whom an enemy goes for with two players: 1 the first one, 2 the second one, 0 with nothing to choose. anew for what the game chooses at random.
+int enemy_goes_for(std::uint32_t actor, bool anew = false);
+// It goes for this one from now on, as one that got within its reach.
+void enemy_goes_to(std::uint32_t actor, int who);
+// The soldier itself, for the enemies of this port: the only one there is, or the one it goes for, or the nearer one with share_targets off. 0 with nobody.
+std::uint32_t target_of(std::uint32_t actor);
+// For MSA_TARGET_LOG=1.
+void note_target(std::uint32_t actor, int who);
 // If the game can go on with the second one when the first one runs out.
 bool second_plays();
 // If the second one is in the game, or has asked to come in, and its Start from the menus, as at Soldier Select or the map: in from the next mission's start.

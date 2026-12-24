@@ -319,7 +319,7 @@ struct Boss4 {
     int bullets_faster = 25;  // Percent, for all that its guns fire.
     int sweep_between = 2;   // Shots between two volleys of the sweep.
     int aimed_shots = 7, aimed_faster = 50;  // Of the gun that aims, each time, and percent more often.
-    int closing_further = 2, closing_double = 1;  // Aims past the middle, and whether it fires twice as often.
+    int closing_further = 0, closing_double = 1;  // Aims past the middle, and whether it fires twice as often.
     int soldiers_more = 2;   // Alive at once, and times that the hatch lets one out.
     int pass_up = 72, pass_every = 4, pass_free = 10;  // Rows higher, steps between two shots of each gun, and percent of the view at the far side with no fire.
 };
@@ -582,7 +582,8 @@ void gun_timer_made(std::uint32_t) {
 // A shell of the cannon as the gun fires: at where the soldier is, by a flight of 37 steps, with the tank's own picture of firing for as long as it lasts.
 void shell_at_the_soldier(std::uint32_t boss) {
     const int from = body_x(boss) + ((msa::read8(boss + kActorFlips) & 1u) != 0u ? kShellStartX : -kShellStartX);
-    const int away = std::abs(body_x(kPlayer) - from);
+    const std::uint32_t soldier = msa::target_of(boss);
+    const int away = std::abs(body_x(soldier != 0u ? soldier : kPlayer) - from);
     g_shell_speed = g_boss1.aim != 0 ? std::clamp(away * 65536 / kShellSteps, 0x18000, 0x78000) : 0x40000;
     g_own_shell = true;
     guest_call(kStartAnimation, boss, msa::read32(msa::read32(boss + kActorAnimations) + kFireAnimation), 0x100u);
@@ -1301,7 +1302,7 @@ void final_step(std::uint32_t) {
     write16(data + kFinalWait, 0u);
     std::uint32_t side = round >> 31;
     if (round == 0u) {
-        const std::uint32_t soldier = msa::read32(kPlayer + kActorBody), body = msa::read32(boss + kActorBody);
+        const std::uint32_t goes_for = msa::target_of(boss), soldier = msa::read32((goes_for != 0u ? goes_for : kPlayer) + kActorBody), body = msa::read32(boss + kActorBody);
         side = static_cast<std::int32_t>(msa::read32(soldier + kBodyX)) > static_cast<std::int32_t>(msa::read32(body + kBodyX)) ? 1u : 0u;
     }
     const int step = static_cast<int>(round & 0xFFFFu) - (round == 0u ? 0 : 1);

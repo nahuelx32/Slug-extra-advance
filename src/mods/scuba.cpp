@@ -65,7 +65,7 @@ constexpr int kBubblesEvery = 44, kBubblesPace = 2;
 // 2026-12-24, in six throws: it leaves from the tank at the soldier's back, with
 // a jet, and is first seen 13 ahead and 66 up from where they stand. From there it goes at 8.5 pixels a step to a side and 13 up, and at each step an eighth of the way to
 // sinking at 16. A fire bomb is one too there.
-constexpr std::uint32_t kGrenadeFlies = 0x08017C88u, kGrenadeStarts = 0x08017B84u, kBlowsUp = 0x08017E28u, kHitSomeone = 0x08017E14u, kFireBombStarts = 0x08017F38u, kBombKind = 0x19u, kBombAge = 0x44u, kGrenade = 1u, kFireBomb = 2u;
+constexpr std::uint32_t kGrenadeFlies = 0x08017C88u, kGrenadeSpent = 0x08017E5Du, kGrenadeStarts = 0x08017B84u, kBlowsUp = 0x08017E28u, kHitSomeone = 0x08017E14u, kFireBombStarts = 0x08017F38u, kBombKind = 0x19u, kBombAge = 0x44u, kGrenade = 1u, kFireBomb = 2u;
 constexpr std::uint32_t kTestsHit = 0x0805E018u, kMoves = 0x0800FB98u, kAnimates = 0x0801162Cu, kFarAway = 0x0802A708u, kOneLess = 0x08017B04u, kGoes = 0x08004334u, kOffTheCount = 0x18u, kTouched = 0x80u;
 constexpr std::uint32_t kBombHits[] = {0x0807F360u, 0x0807F3A8u}, kBombCard = 0x1Bu;
 constexpr double kBombAcross = 8.5, kBombUp = 13.0, kBombSinks = -16.0, kBombGoes = 1.0 / 8.0, kBombAhead = 13.5, kBombOver = 66.0, kBombLeast = 26.0;
@@ -431,6 +431,11 @@ bool is_bomb(std::uint32_t actor) {
     return msa::actor_number(actor) >= 0 && msa::read32(actor + kState) == (kGrenadeFlies | 1u) && is_common(msa::read8(msa::read32(actor + kData) + kBombKind)) && under_water() && g_loaded[0];
 }
 
+// The step between what it touches and its explosion, which the game has as the grenade, with its picture: for that step it was one (the player's mark of 2026-12-24).
+bool is_spent_bomb(std::uint32_t actor) {
+    return msa::actor_number(actor) >= 0 && msa::read32(actor + kState) == kGrenadeSpent && under_water() && g_loaded[0] && msa::read32(msa::read32(actor + kData) + kBombAge) != 0u;
+}
+
 bool bomb_flies(std::uint32_t, ArmCpuState* cpu) {
     const std::uint32_t actor = cpu->R[0], data = msa::read32(actor + kData), body = msa::read32(actor + kBody);
     if (!is_bomb(actor)) return false;
@@ -498,7 +503,7 @@ bool fire_bomb_starts(std::uint32_t, ArmCpuState* cpu) {
 }
 
 bool art(std::uint32_t actor, bool, msa::Picture* picture) {
-    if (is_bomb(actor)) {
+    if (is_bomb(actor) || is_spent_bomb(actor)) {
         const std::uint32_t data = msa::read32(actor + kData);
         const int shown = std::max(0, static_cast<int>(msa::read32(data + kBombAge)) - 1), many = static_cast<int>(std::size(kBombShows));
         const msa::SheetCel* const cel = msa::sheet_cel(g_sheets[0], "bomb", static_cast<std::size_t>(kBombShows[shown < many ? shown : kBombLoops + (shown - many) % (many - kBombLoops)]));
@@ -579,7 +584,7 @@ bool msa::scuba_picture(std::uint32_t actor, Picture* picture) {
     return true;
 }
 
-bool msa::is_water_bomb(std::uint32_t actor) { return is_bomb(actor); }
+bool msa::is_water_bomb(std::uint32_t actor) { return is_bomb(actor) || is_spent_bomb(actor); }
 
 bool msa::is_under_water() { return under_water(); }
 
