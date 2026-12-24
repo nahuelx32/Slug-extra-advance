@@ -1,0 +1,40 @@
+diff --git a/src/runtime/mod_function_hooks.cpp b/src/runtime/mod_function_hooks.cpp
+index 71cf401..82009a8 100644
+--- a/src/runtime/mod_function_hooks.cpp
++++ b/src/runtime/mod_function_hooks.cpp
+@@ -7,7 +7,7 @@
+ 
+ namespace {
+ 
+-constexpr int kMaxFunctionHooks = 64;
++constexpr int kMaxFunctionHooks = 128;
+ 
+ struct FunctionHook {
+     const char* id = nullptr;
+@@ -19,6 +19,10 @@ struct FunctionHook {
+ 
+ FunctionHook g_hooks[kMaxFunctionHooks];
+ int g_count = 0;
++// Whether some hook's address falls in a slot, so that nearly every call is told apart without going over all of them.
++constexpr uint32_t kHookSlots = 4096;
++bool g_slots[kHookSlots] = {};
++uint32_t slot_of(uint32_t addr) { return (addr >> 1) % kHookSlots; }
+ std::atomic<int> g_active{0};
+ std::atomic<uint64_t> g_hits{0};
+ 
+@@ -41,6 +45,7 @@ extern "C" int gba_mod_register_function_entry_plugin(
+     hook.thumb = thumb;
+     hook.enabled.store(0, std::memory_order_relaxed);
+     hook.callback = cb;
++    g_slots[slot_of(addr)] = true;
+     return 1;
+ }
+ 
+@@ -78,6 +83,7 @@ extern "C" int gba_mod_function_entry(uint32_t addr, int thumb,
+                                         ArmCpuState* cpu) {
+     if (g_active.load(std::memory_order_acquire) == 0 || !cpu) return 0;
+     const uint32_t pc = addr & ~1u;
++    if (!g_slots[slot_of(pc)]) return 0;
+     const int mode = thumb ? 1 : 0;
+     for (int i = 0; i < g_count; ++i) {
+         const FunctionHook& hook = g_hooks[i];

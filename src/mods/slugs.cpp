@@ -428,6 +428,7 @@ bool hit_is_ours(std::uint32_t actor) { return msa::read32(actor + kState) == (k
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return false;
     if (hit_is_ours(actor)) return g_hits.count(actor) != 0u;
+    if (msa::is_mariner(actor)) return false;  // The submarine, mariner.cpp's.
     const std::uint32_t frames = msa::read32(actor + kFrames);
     if (frames == kWalkerFrames) return walker_art(actor, flipped, picture);
     if (frames == kPlaneFrames) return plane_art(actor, flipped, picture);
@@ -444,7 +445,9 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
         tank_drawn(actor);
         return body_art(actor, false, frame, flipped, picture);
     }
-    if (msa::read32(actor + kState) == kGunState && msa::read8(msa::read32(actor + kData) + kGunKind) == kPlaneGun && !g_plane_gun.lies.empty()) return plane_gun_art(actor, frame, picture);
+    if (msa::read32(actor + kState) == kGunState && msa::read8(msa::read32(actor + kData) + kGunKind) == kPlaneGun && !g_plane_gun.lies.empty()) {
+        return !msa::mariner_hides_gun() && plane_gun_art(actor, frame, picture);
+    }
     return frame == kShellFrame ? shell_art(actor, picture) : frame >= kGunFrame && gun_art(actor, frame, flipped, picture);
 }
 

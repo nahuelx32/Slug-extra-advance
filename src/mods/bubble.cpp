@@ -146,7 +146,22 @@ void build(Bubble& bubble, int who, std::uint32_t actor) {
     int order[kMostFrames];
     for (int i = 0; i < frames.count; ++i) order[i] = frames.count - 1 - i;
     std::stable_sort(order, order + frames.count, [&](int a, int b) { return frames.drawn[a].depth < frames.drawn[b].depth; });
-    for (int i = 0; i < frames.count; ++i) draw_frame(frames.drawn[order[i]], kSize / 2, kFeetRow, inside);
+    msa::Picture diver;
+    const bool sails = msa::mariner_picture(actor, &diver);
+    if (sails || msa::scuba_picture(actor, &diver)) {
+        // Floating, a little over where it would stand. The submarine goes by its middle.
+        const int kLower = sails ? -14 : 9;
+        for (int row = 0; row < kSize; ++row) {
+            for (int column = 0; column < kSize; ++column) {
+                const int from_x = column - kSize / 2 - diver.left, from_y = row - kFeetRow - kLower - diver.top;
+                if (from_x < 0 || from_x >= diver.width || from_y < 0 || from_y >= diver.height) continue;
+                const std::uint16_t pixel = diver.pixels[from_y * diver.width + from_x];
+                if (pixel != 0u) inside[row * kSize + column] = pixel;
+            }
+        }
+    } else {
+        for (int i = 0; i < frames.count; ++i) draw_frame(frames.drawn[order[i]], kSize / 2, kFeetRow, inside);
+    }
 
     std::memset(bubble.pixels, 0, sizeof(bubble.pixels));
     const int inner = (kRadius - 3) * (kRadius - 3) + 16, light = (kRadius - 1) * (kRadius - 1) + 16, outer = kRadius * kRadius + 16;
@@ -208,7 +223,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         if (!down.empty()) g_hud_down = std::atoi(down.c_str());
         if (!panel.empty()) g_hud_panel_down = std::atoi(panel.c_str());
     }
-    const bool in_play = msa::second_soldier() != 0u && msa::read32(kLevelManager + kActorState) == kManagerPlays && msa::read8(kPaused) == 0u && !msa::continue_on_screen();
+    const bool in_play = msa::second_soldier() != 0u && msa::read32(kLevelManager + kActorState) == kManagerPlays && msa::read8(kPaused) == 0u && !msa::continue_on_screen() && !msa::mariner_scene();
     const int canvas_left = s16(kCameraX) - gba::g_ws_native_view_left, canvas_y = s16(kCameraY) + 160 + gba::g_ws_native_view_top;
     const int step = msa::read16(kStep);
     for (int who = 0; who < 2; ++who) {

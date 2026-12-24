@@ -1,6 +1,7 @@
 // Arcade rules, as the Neo Geo game has them. One hit kills, with the arcade's fall. The player drops from the sky in place, on a floor, blinking, while lives last, and after that
 // a continue counts down over the stopped game. The game's own Mission Failed comes when the player lets it run out. A vehicle keeps its own life, as it has in the game,
 // and signs show on a free one and on one with no life. The HUD says 1UP=n in place of LIFE. The pictures are in arcade_art.bin, next to the exe, which tools/sprite_art.py makes from art/sprites. See CLAUDE.md, "Arcade rules".
+#include "enemy_sheets.h"
 #include "mods.h"
 #include "player_deaths.h"
 
@@ -103,8 +104,9 @@ constexpr FreeVehicle kFreeVehicles[] = {{0x0801CF65u, 0, 44}, {0x0801F13Du, 12,
 constexpr std::uint32_t kNoLifeStates[] = {0x0801E4C9u, 0x0801F8E5u, 0x08022CD9u};
 constexpr std::uint32_t kThrownOut = 0x08015281u;  // The player's state, after 0x0801C068.
 constexpr std::uint32_t kTankBlows = 0x0801E7A8u;  // (actor) It throws out whoever is in it, unhurt.
+constexpr std::uint32_t kPlaneBlows = 0x0801F9ACu;  // The same of the plane.
 constexpr std::uint32_t kDying = 0x08016C05u;      // The player's state: what comes after the last of the life.
-constexpr int kVehicleHeight = 44;
+constexpr int kVehicleHeight = 44, kOverAHatch = 48;
 constexpr int kOutHigher = 8;  // The sign with no life is as tall, with its letters at the bottom.
 constexpr int kPlayerHeight = 38;
 // The level manager, while the mission's end plays, with its big letters (0x08009404 on). No signs then.
@@ -531,6 +533,30 @@ bool place_on_a_ground(int who, int* x, int* y) {
 // has only its platforms in view for most of it, and a death there found no floor of the map and started the part again (the player's bug mark).
 bool place_for(int who, int* x, int* y) {
     g_ground_chosen[who] = 0u;
+    if (msa::is_under_water()) {
+        // Nobody stands there: where it was, or beside the other one.
+        for (const int one : {who, 1 - who}) {
+            const std::uint32_t soldier = one == 0 ? kPlayer : msa::second_soldier();
+            if (soldier == 0u) continue;
+            const std::uint32_t body = msa::read32(soldier + kActorBody);
+            int at_x = s16(body + kBodyX);
+            const int at_y = s16(body + kBodyY);
+            if (one != who) {
+                constexpr int kBeside = 28;
+                for (const int side : {kBeside, -kBeside}) {
+                    if (!in_view(at_x + side, at_y) || msa::map_solid(at_x + side, at_y) || msa::map_solid(at_x + side / 2, at_y)) continue;
+                    at_x += side;
+                    break;
+                }
+            }
+            if (!in_view(at_x, at_y) || msa::map_solid(at_x, at_y)) continue;
+            *x = at_x;
+            *y = at_y;
+            g_floors[who].parent = kOnTheMap;
+            return true;
+        }
+        return false;
+    }
     if (g_stood[who].last && place_on_a_ground(who, x, y)) {
         std::fprintf(stderr, "[msa] arcade: back on the ground it stood on, %d,%d\n", *x, *y);
         return true;
@@ -1133,6 +1159,7 @@ void add_sign(const Cels& set, int step, int x, int bottom, std::uint32_t actor)
 // Only for what is shot at a soldier on the ground. One who dies in the air lands in the same state, with the game's own frames.
 bool soldier_falling(int who, std::uint32_t soldier) {
     if (!g_on || (msa::read8(soldier + kActorFlags) & kFlagDead) == 0u) return false;
+    if (msa::swims(soldier)) return false;  // Nor one under water, by scuba.cpp.
     if (msa::drawn_fat(soldier)) return false;  // A fat one has a single death, which fat.cpp shows.
     const std::uint32_t state = msa::read32(soldier + kActorState);
     if (state == kDyingInAirState) g_falls[who].in_air = true;
@@ -1329,7 +1356,10 @@ void sorted_to_oam_buffer(std::uint32_t) {
             if ((!free_one && !no_life) || !on_screen(actor, &x, &y)) continue;
             if (free_one) {
                 const int ahead = (msa::read8(actor + kActorFlip) & 1u) != 0u ? -free_one->ahead : free_one->ahead;
-                add_sign(g_in, step, x + ahead, y - free_one->height, actor);
+                // The submarine's is over its hatch, open, and there is none where one gets in by a scene.
+                if (msa::mariner_scene()) continue;
+                const bool hatch = msa::is_mariner(actor);
+                add_sign(g_in, step, x + (hatch ? 0 : ahead), y - (hatch ? kOverAHatch : free_one->height), actor);
             } else {
                 add_sign(g_out, step, x, y - kVehicleHeight - kOutHigher, actor);
             }
@@ -1348,6 +1378,14 @@ void sorted_to_oam_buffer(std::uint32_t) {
     for (int who = 0; who < 2; ++who) {
         const std::uint32_t soldier = who == 0 ? kPlayer : msa::second_soldier();
         if (soldier == 0u || !entering(who, soldier) || !on_screen(soldier, &x, &y)) continue;
+        if (const msa::SheetCel* const diver = msa::scuba_drop(soldier, g_enter_steps[who])) {
+            static Cel shown[2];
+            const bool flipped = (msa::read8(soldier + kActorFlip) & 1u) != 0u;
+            const msa::Picture picture = msa::sheet_picture(*diver, flipped);
+            shown[who] = {picture.left, picture.top, picture.width, picture.height, {picture.pixels, picture.pixels + picture.width * picture.height}};
+            add_soldier_cel(soldier, shown[who], x, y);
+            continue;
+        }
         const Cels& cels = art_of(soldier).sky[msa::read8(soldier + kActorFlip) & 1u];
         add_soldier_cel(soldier, cels[std::min(static_cast<std::size_t>(g_enter_steps[who]), cels.size() - 1u)], x, y);
     }
@@ -1393,6 +1431,11 @@ void tank_blows(std::uint32_t) {
     const std::uint32_t tank = g_cpu.R[0] & 0xFFFFu;
     if (msa::read16(kVehicle) == tank) g_caught_inside[0] = true;
     if (msa::second_soldier() != 0u && msa::second_vehicle() == tank) g_caught_inside[1] = true;
+}
+
+// Losing the plane is no death, but the submarine, made of it, is as the slugs.
+void mariner_blows(std::uint32_t pc) {
+    if (msa::is_mariner(g_cpu.R[0])) tank_blows(pc);
 }
 
 void caught_inside(int who, std::uint32_t soldier) {
@@ -1591,6 +1634,7 @@ void install() {
     msa::before(kLifeBarValue, life_bar_value);
     msa::before(kLoadLevel, level_loading);
     msa::before(kTankBlows, tank_blows);
+    msa::before(kPlaneBlows, mariner_blows);
     msa::before(kUpdateButtons, first_out_step);
     msa::before(kAsksBaseCamp, asks_base_camp);
     msa::before(kSceneGoesOn, scene_goes_on);

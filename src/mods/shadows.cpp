@@ -82,8 +82,10 @@ bool an_actor(std::uint32_t actor) {
 
 // Whether an actor's frames cast a shadow: what can be hit, the soldiers, and the pieces a vehicle that can be hit has on it.
 bool casts(std::uint32_t actor) {
-    if (actor == kPlayer || (actor != 0u && actor == msa::second_soldier())) return !msa::drawn_fat(actor);
+    if (actor == kPlayer || (actor != 0u && actor == msa::second_soldier())) return !msa::drawn_fat(actor) && !msa::swims(actor);
     if (msa::actor_number(actor) < 0 || msa::death_drawn_by_sheet(actor)) return false;
+    const std::uint32_t holder = msa::read32(actor + kActorParent);
+    if (msa::is_mariner(actor) || (an_actor(holder) && msa::is_mariner(holder))) return false;  // Under water, as who swims.
     if (msa::read32(actor + kActorBox) != 0u) return true;
     const std::uint32_t state = msa::read32(actor + kActorState), parent = msa::read32(actor + kActorParent);
     return state >= kVehicleCode && state < kVehicleCodeEnd && an_actor(parent) && msa::read32(parent + kActorBox) != 0u;

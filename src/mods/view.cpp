@@ -51,6 +51,8 @@ constexpr std::uint32_t kLayerRegions = 0x10u;
 constexpr std::uint32_t kBoatSceneRegions = 0x08098124u, kBoatSceneBackRegions = 0x0809813Cu;
 constexpr std::uint32_t kFinalBattleRegions = 0x080998F0u;
 constexpr std::uint32_t kFinalBattleBackRegions = 0x08099908u;
+constexpr std::uint32_t kWellRegions = 0x080990B0u;
+constexpr int kPoolRight = 232, kWellLeft = 720, kWellRock = 656, kWellBottom = 504;
 constexpr std::uint32_t kForestRegions = 0x080983E8u;  // Mission 2 part 1.
 constexpr int kForestAheadBottom = 176;
 constexpr std::uint32_t kLayerWorldWidth = 0x81Au;
@@ -305,6 +307,11 @@ bool layer_entry(int bg, const Layer& layer, int world_x, int world_y, int pictu
         const int place = wrap(world_x, 2 * size);
         world_x = place < size ? place : 2 * size - 1 - place;
         if (place >= size) flip = 0x0400u;
+    }
+    // The well of Mission 4's part under water is by the world's right side, with nothing in the map to its left, which this view gets to: its rock goes on, reflected.
+    if (layer.regions == kWellRegions && world_x >= kPoolRight && world_x < kWellLeft && world_y < kWellBottom) {
+        world_x = world_x < kWellRock ? kWellLeft + (world_x & (kCellSize - 1)) : 2 * kWellLeft - 1 - world_x;
+        flip = 0x0400u;
     }
     if (!layer.parallax) {
         if (world_x < 0 || world_x >= g_world_width) return false;
@@ -1103,6 +1110,10 @@ int next_canvas_top(int camera_y, int canvas_left, int world_height, const Layer
     if (new_world) {
         g_ground_top = centered;
         g_top_next_a = g_ground_top;
+    } else if (msa::is_under_water()) {
+        // Nobody stands there: up and down with the game's camera, which goes with whoever swims.
+        g_ground_top = centered;
+        g_top_next_a = -kNoLimit;
     } else if (also != 0u) {
         // Two: by the ground of the lower one, as for one, and higher if the other one would not be seen.
         const int one = world_height - msa::soldier_ground(0), other = world_height - msa::soldier_ground(1);
@@ -1809,6 +1820,10 @@ void level_window(int left, int y_of_first_row, int width, int height, std::uint
             const int art_left = layer.cell_x0 * kCellSize, art_width = (layer.cell_x1 - layer.cell_x0 + 1) * kCellSize;
             for (int row = 0; row < height; ++row) {
                 const int y = first_y + row;
+                if (const std::uint16_t* const sea = painted ? nullptr : sea_row(layer.regions, canvas_top, top - canvas_top + row)) {
+                    for (int column = 0; column < width; ++column) pixels[static_cast<std::ptrdiff_t>(row) * width + column] = sea[wrap(first_x + column, sea_width())];
+                    continue;
+                }
                 int tile_x = 0x7FFFFFFF;
                 std::uint16_t entry = 0u;
                 bool has_entry = false;
@@ -1863,6 +1878,13 @@ void set_canvas_open(bool open) {
 }
 
 }  // namespace msa
+
+void msa::view_sides(int* left, int* right) {
+    LogicCanvas canvas{};
+    *left = s16(kCameraX);
+    *right = *left + 240;
+    if (current_canvas(&canvas)) *left = canvas.left, *right = canvas.right;
+}
 
 int msa::sprites_listed() { return g_listed_count; }
 

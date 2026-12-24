@@ -78,13 +78,14 @@ void load(const std::filesystem::path& path) {
 }
 
 bool g_on = false;
+int (*g_next)(int, int, gba::WsBgPaintRow*) = nullptr;  // sea_art.cpp's, if it came first.
 
 // A row of a layer that does not repeat sideways, made for the columns the view can show: from kRowPad before the original picture's first one.
 constexpr int kRowPad = 96, kRowWidth = kRowPad + 240 + kRowPad;
 // A row each, per thread: the host draws a picture between two frames with a few threads, each with rows of its own.
 thread_local std::uint16_t g_rows[4][kRowWidth];
 
-int paint_row(int bg, int y, gba::WsBgPaintRow* row) {
+int painted_row(int bg, int y, gba::WsBgPaintRow* row) {
     if (!g_on) return 0;
     msa::ViewLayerRow layer;
     if (!msa::view_layer_row(bg, y, &layer)) return 0;
@@ -143,6 +144,11 @@ int paint_row(int bg, int y, gba::WsBgPaintRow* row) {
     return 1;
 }
 
+int paint_row(int bg, int y, gba::WsBgPaintRow* row) {
+    const int painted = painted_row(bg, y, row);
+    return painted != 0 || g_next == nullptr ? painted : g_next(bg, y, row);
+}
+
 void install() {
     std::error_code error;
     for (const auto& entry : std::filesystem::directory_iterator(msa::next_to_exe("scenery"), error)) {
@@ -150,6 +156,7 @@ void install() {
     }
     if (g_paints.empty()) return;
     std::fprintf(stderr, "[msa] scenery: %u layers with art\n", static_cast<unsigned>(g_paints.size()));
+    g_next = gba::g_ws_bg_paint_row;
     gba::g_ws_bg_paint_row = paint_row;
     msa::before(kSendPalettes, palettes_sent);
 }

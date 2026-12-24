@@ -1,0 +1,239 @@
+// The two roads under water that the game has whole and closed: feature water_paths, a rule of the game's modes.
+//
+// Mission 3: from the end of the low cave of part 1 to part 7, a shore, then into its water, part 6, then part 8, over the water, and the train, beside the
+// usual road by part 9. Mission 4: from a ledge of part 1 to part 4, a pier, into its water, part 5, and out by the pool of part 2, beside the usual way in.
+// Read from the ROM: every one of those parts is there, with its ways in, and the ways out of all but two. What nobody leads to are the shore, the pier and the
+// two under water. Parts 1 have the place to come back at from the shore and from the pier, each past a wall that closes what was the passage: so that is where these
+// put the ways in. The way out of Mission 4's water says the usual way in of part 2, and not its second one, a leap out of the pool, that nothing else asks for:
+// here it is that one. See CLAUDE.md, "The levels under water".
+//
+// The way outs are the game's own actors, type 0x70, so two players, the walk and the fade are as always. In the water they take the soldier at once, with no pit.
+#include <cstdio>
+#include <cstdlib>
+#include <iterator>
+
+#include "gba_bus.h"
+#include "mods.h"
+#include "runtime_bus_bridge.h"
+
+namespace {
+
+constexpr std::uint32_t kFirst = 0x020048A0u, kType = 4u, kState = 8u, kBody = 0xA4u, kData = 0xCCu, kPlaceX = 0x16u, kPlaceY = 0x1Au, kFree = 0x080040A9u;
+constexpr std::uint32_t kLevels = 0x0809CB04u, kLevelSize = 0x24u, kLevelRegions = 0xCu, kLayers = 0x03002BB0u, kLayerRegions = 0x10u, kRomBase = 0x08000000u;
+constexpr std::uint32_t kManagerState = 0x02000108u, kManagerPlays = 0x08009319u, kStep = 0x03002B00u, kUpdateButtons = 0x0800315Cu;
+constexpr std::uint32_t kWayOut = 0x70u, kWayOutStep = 0x0805AEACu, kWayOutLeaves = 0x0805AF61u, kPitHeight = 0x08008C48u;
+constexpr std::uint32_t kToLevel = 0u, kToWay = 2u, kLeaveTimer = 0x1Au;  // A way out's data. The way is counted from 1.
+constexpr int kNear = 200, kNoPit = -2000;
+
+// A way out to add: where it is, its box from there, and for one with no water the arrow that the game puts by it, from there too.
+struct Way {
+    std::uint32_t level, to, way;
+    int x, y, left, bottom, width, height;
+    bool water;
+    int surface;
+};
+constexpr Way kWays[] = {
+    {11u, 17u, 1u, 1128, 40, -16, -8, 60, 60, false, 0},
+    {21u, 24u, 1u, 1252, 288, -14, -8, 60, 80, false, 0},
+    {17u, 16u, 1u, 200, 10, -44, -600, 160, 604, true, 24},
+    {24u, 25u, 1u, 200, 2, -38, -600, 160, 604, true, 16},
+};
+
+// The places to come back at, in the ROM's lists of ways in: 16 bytes each, x, y, the kind and how far back to walk from.
+struct Entry {
+    std::uint32_t level, index;
+    std::int32_t game[4], ours[4];
+};
+constexpr Entry kEntries[] = {
+    {11u, 3u, {1177, 80, 2, 50}, {1100, 34, 0, 0}},
+    {21u, 1u, {1248, 310, 2, 79}, {1232, 290, 0, 0}},
+};
+constexpr std::uint32_t kWaysIn = 0x14u, kUnderWater = 25u, kPoolLevel = 22u, kPoolWay = 2u, kStepsToTheTop = 12u;
+
+bool g_on = true, g_changed = true, g_log = false;
+std::uint32_t g_wet_step[2] = {0u, 0u};
+
+// The way in by the pool, of a kind that the game leaves out: nothing takes the soldier over the water, and it falls in it. So whoever comes in there waits under it for the
+// part to start and leaps to the quay, whose edge is at x 146 and top at 40.
+constexpr std::uint32_t kWayInUsed = 0x0300228Fu, kPartStarts = 0x08009281u, kFalls = 0x08014E11u, kSpeedX = 8u, kSpeedY = 0xCu;
+constexpr int kPoolX = 124, kPoolEdge = 146, kPoolWaits = -12, kPoolSurface = 12, kLandsAt = 212, kApart = 22, kLeapSteps = 36;
+constexpr double kLeapSpeed = 15.0;
+int g_leap[2] = {0, 0};  // Steps left of it, or -1 waiting for the part to start.
+
+int s16(std::uint32_t address) { return static_cast<std::int16_t>(msa::read16(address)); }
+
+void write16(std::uint32_t address, int value) {
+    const std::uint32_t word = address & ~3u, shift = (address & 2u) * 8u;
+    msa::write32(word, (msa::read32(word) & ~(0xFFFFu << shift)) | static_cast<std::uint32_t>(value & 0xFFFF) << shift);
+}
+
+bool is_level(std::uint32_t level) { return msa::read32(msa::read32(kLevels + level * kLevelSize) + kLevelRegions) == msa::read32(kLayers + kLayerRegions); }
+
+const Way* way_here() {
+    static std::uint32_t s_regions = 0u;
+    static const Way* s_way = nullptr;
+    const std::uint32_t regions = msa::read32(kLayers + kLayerRegions);
+    if (regions == s_regions) return s_way;
+    s_regions = regions;
+    s_way = nullptr;
+    for (const Way& way : kWays) {
+        if (is_level(way.level)) s_way = &way;
+    }
+    return s_way;
+}
+
+bool leads_there(std::uint32_t actor, const Way& way) {
+    if (msa::read16(actor + kType) != kWayOut || msa::read32(actor + kState) == kFree) return false;
+    return msa::read16(msa::read32(actor + kData) + kToLevel) == way.to;
+}
+
+bool is_near(std::uint32_t soldier, const Way& way) {
+    if (soldier == 0u) return false;
+    const std::uint32_t body = msa::read32(soldier + kBody);
+    const int dx = s16(body + kPlaceX) - way.x, dy = s16(body + kPlaceY) - way.y;
+    return dx > -kNear && dx < kNear && dy > -kNear * 4 && dy < kNear;
+}
+
+// The game takes a way out away once it is far, so it is made again as someone gets near.
+void add_way(const Way& way) {
+    if (!is_near(kFirst, way) && !is_near(msa::second_soldier(), way)) return;
+    for (int i = 0; i < static_cast<int>(msa::kMostActors); ++i) {
+        if (leads_there(msa::actor_at(i), way)) return;
+    }
+    const std::uint32_t actor = msa::spawn_enemy(kWayOut, way.x, way.y);
+    if (actor == 0u) return;
+    const std::uint32_t data = msa::read32(actor + kData);
+    const int words[] = {static_cast<int>(way.to), static_cast<int>(way.way), way.left, way.bottom, way.width, way.height, way.water ? 0 : 1, -50, 60, 0};
+    for (std::size_t i = 0; i < std::size(words); ++i) write16(data + static_cast<std::uint32_t>(i) * 2u, words[i]);
+    if (g_log) std::fprintf(stderr, "[water] step %u: the way to level %u, %08X\n", msa::read16(kStep), way.to, actor);
+}
+
+void gets_wet(int who, std::uint32_t soldier, const Way& way) {
+    if (soldier == 0u) return;
+    const std::uint32_t body = msa::read32(soldier + kBody), now = msa::read32(kStep);
+    const int x = s16(body + kPlaceX), y = s16(body + kPlaceY);
+    if (x < way.x + way.left || y >= way.surface) return;
+    if (now - g_wet_step[who] > 30u) msa::water_splash(soldier, way.surface);
+    g_wet_step[who] = now;
+}
+
+void put(std::uint32_t body, int x, int y) {
+    for (const std::uint32_t at : {0u, 0x14u, 0x1Cu}) msa::write32(body + at, static_cast<std::uint32_t>(x) << 16);
+    for (const std::uint32_t at : {4u, 0x18u, 0x20u}) msa::write32(body + at, static_cast<std::uint32_t>(y) << 16);
+}
+
+void leaps_out_of_the_pool() {
+    const std::uint32_t manager = msa::read32(kManagerState);
+    for (int who = 0; who < 2; ++who) {
+        const std::uint32_t soldier = who == 0 ? kFirst : msa::second_soldier();
+        if (soldier == 0u || msa::read32(soldier + kState) != kFalls) {
+            if (manager == kManagerPlays) g_leap[who] = 0;
+            continue;
+        }
+        const std::uint32_t body = msa::read32(soldier + kBody);
+        if (manager == kPartStarts && msa::read8(kWayInUsed) + 1u == kPoolWay) {
+            g_leap[who] = -1;
+            put(body, kPoolX - who * kApart, kPoolWaits);
+            msa::write32(body + kSpeedX, 0u);
+            msa::write32(body + kSpeedY, 0u);
+        } else if (manager == kManagerPlays && g_leap[who] != 0) {
+            if (g_leap[who] < 0) {
+                g_leap[who] = kLeapSteps;
+                msa::write32(body + kSpeedY, static_cast<std::uint32_t>(kLeapSpeed * 65536.0));
+                msa::water_splash(soldier, kPoolSurface);
+            }
+            --g_leap[who];
+            msa::write32(body + kSpeedX, static_cast<std::uint32_t>((kLandsAt - kPoolX) * 65536 / kLeapSteps));
+        }
+    }
+}
+
+void step(std::uint32_t) {
+    if (g_on && is_level(kPoolLevel)) leaps_out_of_the_pool();
+    if (!g_on || msa::read32(kManagerState) != kManagerPlays) return;
+    if (is_level(kUnderWater)) {
+        // Out by the top of the well: gone from the view in these steps, and not in the game's 60.
+        for (int i = 0; i < static_cast<int>(msa::kMostActors); ++i) {
+            const std::uint32_t actor = msa::actor_at(i);
+            if (msa::read16(actor + kType) != kWayOut || msa::read32(actor + kState) != kWayOutLeaves) continue;
+            const std::uint32_t timer = msa::read32(actor + kData) + kLeaveTimer;
+            if (msa::read16(timer) > kStepsToTheTop && msa::read16(timer) < 0x8000u) write16(timer, kStepsToTheTop);
+        }
+    }
+    const Way* const way = way_here();
+    if (way == nullptr || msa::mariner_scene()) return;  // There mariner.cpp's submarines take them.
+    add_way(*way);
+    if (!way->water) return;
+    gets_wet(0, kFirst, *way);
+    gets_wet(1, msa::second_soldier(), *way);
+    for (int i = 0; i < static_cast<int>(msa::kMostActors); ++i) {
+        const std::uint32_t actor = msa::actor_at(i);
+        if (!leads_there(actor, *way) || msa::read32(actor + kState) != kWayOutLeaves) continue;
+        const std::uint32_t timer = msa::read32(actor + kData) + kLeaveTimer;
+        if (msa::read16(timer) > 1u && msa::read16(timer) < 0x8000u) write16(timer, 1);
+    }
+}
+
+// Out of Mission 4's water, by the pool.
+void way_out_steps(std::uint32_t) {
+    if (!g_on || !is_level(kUnderWater)) return;
+    const std::uint32_t data = msa::read32(g_cpu.R[0] + kData);
+    if (msa::read16(data + kToLevel) == kPoolLevel) write16(data + kToWay, static_cast<int>(kPoolWay));
+}
+
+bool pit_height(std::uint32_t, ArmCpuState* cpu) {
+    if (!g_on) return false;
+    const Way* const way = way_here();
+    const bool leaps = (g_leap[0] != 0 || g_leap[1] != 0) && static_cast<std::int16_t>(cpu->R[0] & 0xFFFFu) < kPoolEdge && is_level(kPoolLevel);
+    if (!leaps && (way == nullptr || !way->water || static_cast<std::int16_t>(cpu->R[0] & 0xFFFFu) < way->x + way->left)) return false;
+    cpu->R[0] = static_cast<std::uint32_t>(kNoPit);
+    msa::guest_return(cpu);
+    return true;
+}
+
+// There is no machine yet when features install, so the ROM's copy in memory is written on a frame.
+void frame(const gbarecomp::ExtendedViewFrameInfo&) {
+    if (!g_changed) return;
+    g_changed = false;
+    std::uint8_t* const rom = const_cast<std::uint8_t*>(gbarecomp::active_bus()->rom_ptr());
+    for (const Entry& entry : kEntries) {
+        const std::uint32_t at = msa::read32(kLevels + entry.level * kLevelSize + kWaysIn) + entry.index * 16u;
+        for (std::uint32_t word = 0u; word < 4u; ++word) {
+            const std::uint32_t value = static_cast<std::uint32_t>((g_on ? entry.ours : entry.game)[word]);
+            for (std::uint32_t byte = 0u; byte < 4u; ++byte) rom[at - kRomBase + word * 4u + byte] = static_cast<std::uint8_t>(value >> byte * 8u);
+        }
+    }
+}
+
+// On foot, the pier's opening is only reached over the hole at the bottom left of Mission 4 part 1, whose steel column is as tall as a jump is high: the game lets one over it
+// from the last 3 pixels of the floor alone. So the floor goes on to the end of its art, and the column's corner is a slope. At the end of 0x08000EC4, as in tank_steps.cpp.
+constexpr std::uint32_t kHoleLevel = 21u, kFloorWord = 0x0004u, kSteepLow = 0x00DCu, kSteepHigh = 0x00E0u;
+constexpr int kHoleWorld = 1024, kFloorRow = 56, kFloorFrom = 480, kFloorTo = 495, kColumn = 536, kCorner = 544, kColumnTop = 104;
+void map_word(std::uint32_t) {
+    const int x = static_cast<int>(g_cpu.R[12] & 0xFFFFu) & ~7, y = (kHoleWorld - 1 - static_cast<int>(g_cpu.R[5] & 0xFFFFu)) & ~7;
+    if (!g_on || x < kFloorFrom || x > kCorner || (y != kFloorRow && y != kColumnTop && y != kColumnTop - 8) || !is_level(kHoleLevel)) return;
+    if (y == kFloorRow) {
+        if (x <= kFloorTo) g_cpu.R[7] = kFloorWord;
+    } else if (x == kColumn) {
+        g_cpu.R[7] = 0u;
+    } else if (x == kCorner) {
+        g_cpu.R[7] = y == kColumnTop ? kSteepHigh : kSteepLow;
+    }
+}
+
+void changed(bool on) {
+    g_on = on;
+    g_changed = true;
+}
+
+void install() {
+    g_log = std::getenv("MSA_WATER_LOG") != nullptr;
+    msa::before(kUpdateButtons, step);
+    msa::before(kWayOutStep, way_out_steps);
+    msa::before(0x08000F64u, map_word);
+    msa::replace("water_no_pit", kPitHeight, pit_height);
+}
+
+}  // namespace
+
+MSA_LIVE_FEATURE(water_paths, "water_paths", nullptr, install, frame, changed);

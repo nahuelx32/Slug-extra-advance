@@ -179,4 +179,9 @@ void install() {
 
 }  // namespace
 
+void msa::water_splash(std::uint32_t actor, int y) {
+    if (g_loaded) sheet_effect(g_sheet, "splash", s16(read32(actor + kBody) + kBodyX), y, read8(actor + kPriority) & 3, read16(actor + kDepth) + 1u, kSplashPace, true);
+    sounds("diver in");
+}
+
 MSA_LIVE_FEATURE(diver_art, "diver_art", nullptr, install, nullptr, changed);

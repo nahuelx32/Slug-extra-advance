@@ -31,7 +31,9 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - The big flame shot: fired up, its clouds after the first two, and fired down, those after the first, are hidden in the player's clip, so where they go is made from a shot ahead. The white of the big shotgun and
   the end of its smoke are not in saved states, so they are gone after loading one or a rewind.
 - The slugs: the smoke of the cannon, the dust and the bursts of the bullets are not in saved states, so they are gone after loading one or a rewind, and a shell in the air then starts white again.
-- Fat soldiers: they get on a slug and ride it with the thin pictures, and fire the thin ones' shots and bombs. What they do by themselves is not in a saved state, so it starts again after loading one.
+- Under water: the turn, the kick and the helmet of a dead one are not in a saved state, so they start again after loading one or a rewind. Nor are the submarine's tilt, its bubbles and how far the scene at the shore is.
+- The submarine: with two players, one who stays still in theirs keeps the other one from going on, as with the tanks.
+- Fat soldiers: they fire the thin ones' shots and bombs. What they do by themselves is not in a saved state, so it starts again after loading one.
 - The Di-Cokka: on a ground that moves, as a platform, and with two players, it was not tried. It does not go up or down a step of more than 14 rows: it stops and fires from there.
 - Natives: the torch in the air is the GBA's, as the sheet's has no more than that one. Their deaths have the same limits as the soldiers', below, and the blood of some, as of the Japanese soldiers', goes with `Soldier deaths` on.
 - Soldiers' deaths: a dead soldier's picture is not in a saved state, so loading one, or a rewind, leaves out the bodies that were lying there. A body runs, flies and lands by the map's floors only, so one that dies on a moving platform falls through it. Only uniformed soldiers, the Japanese ones and the natives: other enemies die as in the game.
@@ -40,6 +42,53 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
 ## 2026-12-23
+
+### The sea, its squid and its mines as the arcade's
+
+From the player's new sheets, with their word that this is the palette to use.
+
+- **Behind the two waters there is Metal Slug 5's sea**, with the light of the surface moving, and all of it goes by from the surface to the bottom as one goes down. The rocks, and the one that breaks, take the colors of that sheet. The shapes of the level are the game's, as that sheet has other rocks. `Arcade sea` in the options (`sea_back`).
+- **The squid moves with twice the pictures**, and comes apart as it dies with all of them. The mine has the arcade's colors: its eight pictures are the game's, pixel by pixel. `Squid and mines` (`sea_enemies`).
+- By eye: how fast the light moves. The sheet has its eight pictures and not their time.
+- Checked, measured and not played: the squid's and the mine's pictures against the game's by their shape, all the same; both waters swimming and in the submarine, with two players, with it on and off.
+
+### The way to the pier, over the hole
+
+- The player asked if the ways to the water can be reached as one plays. **Both can, on foot from the start of each part**, and it was walked with no window: in Mission 3 by the low cave, and in Mission 4 by the bottom road, with its own soldiers, boxes and prisoners, which starts over a hole with a steel column behind.
+- **That jump was nearly impossible**: the game lets one over it only from the last 3 pixels of the floor. With `water_paths` on, the floor goes on to the end of its picture and the column's corner is a slope, so there are about 30. With it off it is as the game has it.
+- Both roads go on into the original game: the shore and the pier have ways back to those parts, and the waters go to the train and to part 2 of Mission 4, all of them in the game already.
+
+### Fat, on a slug
+
+- **Whoever gets on a slug fat gets on, rides it and gets off as always, thin**, and swells again as soon as they are on the ground, with the same time in which nothing hurts them. The player's word. The count of what was eaten stands still meanwhile. Checked with the red tank in the test room, measured and not played; the submarine and the others go by the same.
+
+### The submarine
+
+The player's wish: the Slug Mariner, in the two waters, waiting from the start in the rooms where one jumps in.
+
+- **At both shores it waits afloat, hatch open, one for each player.** Those rooms have nothing else, so there it is a scene, as the player asked: the soldiers walk to the edge, leap in, the hatch shuts and it goes under, and the water starts with them driving. About four seconds, and fire or jump leaves it out, still arriving in the submarine. One can no longer walk back from the shore.
+- **Under water it is one more slug**, made of the game's plane, as the player said it should be: it hovers, and only on a floor, with down held and jump, does the hatch open to get out. Jump while going down does nothing. One gets back in from above. With L it goes off by itself, flashing, its gun tumbles up where it was, and it blows up at the edge of the view or on what it touches.
+- **Its gun's shots go slowly and sink, and its torpedo** is let go, floats, sinks a little and then its engine takes it away. The player said it goes nearly as the rocket launcher's rocket: it is that same code of the game, which here has the times of the clip, where it stays longer before it speeds up, and then does so more. It leaves one large explosion, where the plane's missile leaves a row of them.
+- **With no life left it says OUT**, and jump gets one out in time. Who stays in it loses a life, and comes back swimming in the same place. There is no other submarine then. A second player who joins in the water comes swimming.
+- At the end of both roads one gets out by oneself, and in Mission 4 the leap out of the pool stays.
+- Pictures: the hull at 29 tilts, the hatch, the gun, the torpedo and the bubbles are Gussprint's sheet, and Walter and Tyra at the glass are the player's own sheets. By eye: the leap to the hatch and the waves at the shores, which are no scene of the arcade's.
+- It goes with the two roads (`water_paths`). Without `submarino.png` the old way stays, swimming.
+- **More functions of the game can be changed at once**, 128 and not 64: with the submarine the limit had been passed, and seven of the last ones were left out with no more than a line in the log. That was only in builds of this evening, none of them committed.
+- Checked, measured and not played: with no window, both roads whole in the submarine, from the door of Mission 3 to its train and from the shore of Mission 4 to part 2, there also with two players; firing, torpedoes, landing, getting out and in again, going off by itself, blown up with someone in it and with them out in time, for either player; the scene left out; the roads off; a state saved and loaded; the plane of Mission 5 as it was; and three games with random buttons, with no crash.
+
+### The two roads under water, and swimming
+
+The player's wish: the game has two whole levels under water that it never uses, and they are to be played, with the ways to them where they were meant to be.
+
+- **Two new roads, beside the usual ones, which stay.** In Mission 3, at the end of the low cave of part 1 (the wall on the right, under the natives), a way out leads to a cave with a shore, into its water, a level with mines that have an eye, a rock to shoot down and a lower branch, and by another cave to the train. In Mission 4, a dark opening behind a fence, on the ledge with a prisoner of part 1, leads to a wooden pier, into its water, with mines and two giant squids, up a well, and out by the pool at the start of part 2. `Water paths` in the options (`water_paths` in `settings.ini`), a rule of the modes: on in ARCADE and MS6-MS7, off in ORIGINAL.
+- **Where they are comes from the game.** Its levels already had the ways on from each one, and in both parts 1 the place where a soldier comes back from there, past a wall that closes what was the passage. The doors go at those two places. That the doors were right there is worked out from that and from the picture, and not written anywhere in the game.
+- **Walter and Tyra swim**, which the GBA cannot do: there they walked on the bottom and could not get out. With the pictures of the player's sheets and what was measured in their clip of Metal Slug 3: up to 4 pixels a step to a side and 3 up or down, coasting to a stop, five lies of the body, legs that kick, a turn seen from ahead, bubbles, and what they do left alone. They stay where they are with nothing pressed. All weapons fire, only ahead, as in the arcade, with grenades and fork or knife as on land. Jump does nothing there.
+- **They die as in the arcade**, thrown back and hanging in the water while the helmet comes off, sinks and rolls on the ground, and come back from above with it on, in the same place.
+- Out of the well, a leap from the pool to the quay. The game has that way in and not the leap: with everything of this port off, whoever comes in by there falls in the water and dies.
+- Not from the clip, so by eye: how long throwing a grenade lasts, how often bubbles come out, and where the pictures that it does not show go, which are placed by their likeness to those it does.
+- The camera goes with whoever swims, up and down. With two players, the bubble of the one out of the view shows them diving.
+- Under water nobody is seen fat, but the count goes on. The mines and squids are the game's.
+- Checked, measured and not played: with no window, both roads from the doors to the train and to part 2, swimming all the way, Walter by one and Tyra by the other; pistol, machine gun, shotgun, grenades and knives; dying by a mine; two players, both dying and coming back; a state saved and loaded; the roads off and swimming off; and three games with random buttons under water, with no crash.
 
 ### Getting fat
 

@@ -140,6 +140,20 @@ struct DeathPicture {
 };
 int death_pictures(DeathPicture* pictures, int most);
 bool death_drawn_by_sheet(std::uint32_t actor);
+// Whether this is one of the parts under water, and whether a player's soldier swims there, drawn by scuba.cpp and by nobody else.
+bool is_under_water();
+bool swims(std::uint32_t actor);
+// Their picture as it is this step, from the soldier's place. False if they do not.
+bool scuba_picture(std::uint32_t actor, struct Picture* picture);
+// Whether an actor is a part of the submarine, which mariner.cpp makes of the plane, and whether this is one of the shores where one gets in it, a scene of that file's.
+bool is_mariner(std::uint32_t actor);
+bool mariner_scene();
+bool mariner_picture(std::uint32_t actor, struct Picture* picture);  // For the bubble.
+bool mariner_hides_gun();  // The plane's gun, which slugs.cpp draws, is under the surface.
+// The columns of the world at the sides of what the view shows. From view.cpp.
+void view_sides(int* left, int* right);
+// The splash of who falls in water with its surface at y, and its sound, from the diver's. From divers.cpp.
+void water_splash(std::uint32_t actor, int y);
 // A player's soldier with nothing eaten, as with a new life: 0 the first one's, 1 the second one's. From fat.cpp.
 void fat_anew(int who);
 // The same for the players' soldiers drawn fat, as they are in this step: once for each step. From fat.cpp.
@@ -353,6 +367,12 @@ struct PaintedLayer {
     int width, height, left, top;
 };
 bool painted_layer(std::uint32_t regions, PaintedLayer* layer);
+// The arcade's sea behind the levels under water: a row of it, sea_width() pixels that go round sideways, for the far layer with these regions, the world's row at the
+// canvas's top and the canvas's row. Null for any other, or with it off. From sea_art.cpp.
+const std::uint16_t* sea_row(std::uint32_t regions, int canvas_top, int line);
+int sea_width();
+// Where a palette of a level is in the ROM, or 0. From palettes.cpp.
+std::uint32_t level_palette(std::uint32_t level, std::uint32_t palette);
 // A picture of the level at any place of the world, with what the view would show there: width by height pixels with 0x8000 set, from column left, and with y_of_first_row its first row, with Y growing up. From view.cpp.
 void level_window(int left, int y_of_first_row, int width, int height, std::uint16_t* pixels);
 

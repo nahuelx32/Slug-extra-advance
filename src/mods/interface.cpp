@@ -857,6 +857,7 @@ constexpr Preset kPresets[] = {
     {"features.arcade_enemies", 1, 0, 1},
     {"features.soldier_deaths", 1, 0, 1},
     {"features.open_paths", 1, 0, 1},
+    {"features.water_paths", 1, 0, 1},  // Not in the list of MODES, which has no room for more.
     // The arcade's modes are always in Hard, the player's word of 2026-12-23.
     {"game.difficulty", 1, kLeftToThePlayer, 1},
 };
@@ -933,6 +934,7 @@ Row g_rows[] = {
     {"Big weapon power", "features.big_damage", Kind::OnOff, When::Now, 0, 1, 1, "Big weapons hurt half as much again, as in Metal Slug 6. OFF: as the normal ones, as in the arcade."},
     {"Without cards", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "The cards give no ammo, power, armor or other tanks, as the arcade has none. They are still kept."},
     {"Open paths", "features.open_paths", Kind::OnOff, When::Now, 0, 1, 1, "The other ways that cards open, open without them: in Missions 1 and 3, and the Dungeon after Mission 5."},
+    {"Water paths", "features.water_paths", Kind::OnOff, When::Now, 0, 1, 1, "Two roads under water that the game has closed: from the low cave of Mission 3 and a ledge of Mission 4."},
     {"Tanks by mission", "features.arcade_tanks", Kind::OnOff, When::Now, 0, 1, 1, "Red in Mission 2, walker in 3, black in 4, either in 5. With two players, two of them."},
     {"More Japanese", "features.more_japanese", Kind::OnOff, When::Now, 0, 1, 1, "One more by each in Mission 2 and the Dungeon, that does not blow up. Strong weapons and fire stop the fuse."},
     {"Arcade enemies", "features.arcade_enemies", Kind::OnOff, When::Now, 0, 1, 1, "Shields follow your jumps and fire up and down. Mortar shells smoke. Riflemen take cover. They laugh at you."},
@@ -959,6 +961,8 @@ Row g_rows[] = {
     {"Old prisoners", "features.prisoner_art", Kind::OnOff, When::Now, 0, 1, 1, "The old prisoners, Hyakutaro and Rumi with all the arcade's frames."},
     {"Allen Jr.", "features.allen_art", Kind::OnOff, When::Now, 0, 1, 1, "Allen, in Mission 5, with all his frames and the arcade's colors."},
     {"Maggots", "features.maggot_art", Kind::OnOff, When::Now, 0, 1, 1, "The maggots of Mission 3 with the arcade's frames, on slopes too."},
+    {"Squid and mines", "features.sea_enemies", Kind::OnOff, When::Now, 0, 1, 1, "The squid and the mines under water with the arcade's frames and colors."},
+    {"Arcade sea", "features.sea_back", Kind::OnOff, When::Now, 0, 1, 1, "Under water, Metal Slug 5's sea behind and its colors on the rocks."},
     {"Recruits", "features.recruit_art", Kind::OnOff, When::Now, 0, 1, 1, "The young prisoners of Mission 1 with more frames to walk and run."},
     {"Food", "features.food_art", Kind::OnOff, When::Now, 0, 1, 1, "Food with all of the arcade's frames, and bananas that turn as they fall."},
     {"Tyra", "features.tyra_art", Kind::OnOff, When::Now, 0, 1, 1, "Tyra with all the arcade's frames. With any weapon, and what she does by herself."},

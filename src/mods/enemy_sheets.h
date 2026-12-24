@@ -39,6 +39,9 @@ Sheet& sheet_worn(const Sheet& sheet, std::uint32_t palette, void (*made)(Sheet&
 // The copy for the frame that a soldier of the players' is drawing: in its palette, or lit in light blue as they take a weapon. From player_art.cpp.
 Sheet& soldier_worn(const Sheet& sheet, std::uint32_t actor);
 
+// A soldier's way back into play under water, by its step, facing right, or null if they are not. From scuba.cpp.
+const SheetCel* scuba_drop(std::uint32_t actor, int step);
+
 // What goes in place of what an actor is drawing, by its animation's record, or null if the sheet has nothing for it.
 const SheetCel* sheet_cel(Sheet& sheet, std::uint32_t actor);
 // The same by an animation's record, for an actor with more than one, as a soldier's legs and what is over them.

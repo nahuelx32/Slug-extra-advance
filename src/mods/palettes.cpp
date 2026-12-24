@@ -23,17 +23,6 @@ std::uint16_t bgr555(unsigned rgb) {
     return static_cast<std::uint16_t>(((rgb >> 19) & 31u) | ((rgb >> 11) & 31u) << 5 | ((rgb >> 3) & 31u) << 10);
 }
 
-// Where a palette of a level is, or 0. What a tile set loads goes over what the ones before it loaded.
-std::uint32_t level_palette(unsigned level, unsigned palette) {
-    if (level >= kLevelCount) return 0u;
-    std::uint32_t found = 0u;
-    for (std::uint32_t set = msa::read32(kLevels + level * kLevelSize + kLevelTileSets); msa::read16(set) != 0xFFFFu; set += kTileSetSize) {
-        const unsigned first = msa::read16(set + kTileSetFirstPalette), count = msa::read16(set + kTileSetPaletteBytes) / kPaletteSize;
-        if (palette >= first && palette < first + count) found = msa::read32(set + kTileSetPalettes) + (palette - first) * kPaletteSize;
-    }
-    return found;
-}
-
 // A line: which palette, then a color in RRGGBB for each of its 16 entries, or - to keep one. # starts a comment. The palette is a sprite's id in hexadecimal, or
 // L, a level's number, a colon and the number of its palette, as tools/levels.py lists them.
 // On the first frame, as there is no machine yet when features install, and the game has loaded nothing.
@@ -55,7 +44,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         if (word[0] == 'L') {
             char* rest = nullptr;
             const unsigned level = static_cast<unsigned>(std::strtoul(word.c_str() + 1, &rest, 10));
-            start = *rest == ':' ? level_palette(level, static_cast<unsigned>(std::strtoul(rest + 1, nullptr, 10))) : 0u;
+            start = *rest == ':' ? msa::level_palette(level, static_cast<unsigned>(std::strtoul(rest + 1, nullptr, 10))) : 0u;
         } else {
             const unsigned id = static_cast<unsigned>(std::strtoul(word.c_str(), nullptr, 16));
             start = msa::read32(kPaletteTable + (id >> 9) * 4u) + (id & 0x1FFu) * kPaletteSize;
@@ -77,5 +66,16 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
 }
 
 }  // namespace
+
+// Where a palette of a level is, or 0. What a tile set loads goes over what the ones before it loaded.
+std::uint32_t msa::level_palette(std::uint32_t level, std::uint32_t palette) {
+    if (level >= kLevelCount) return 0u;
+    std::uint32_t found = 0u;
+    for (std::uint32_t set = read32(kLevels + level * kLevelSize + kLevelTileSets); read16(set) != 0xFFFFu; set += kTileSetSize) {
+        const unsigned first = read16(set + kTileSetFirstPalette), count = read16(set + kTileSetPaletteBytes) / kPaletteSize;
+        if (palette >= first && palette < first + count) found = read32(set + kTileSetPalettes) + (palette - first) * kPaletteSize;
+    }
+    return found;
+}
 
 MSA_FEATURE(palettes, "palettes", nullptr, nullptr, frame);

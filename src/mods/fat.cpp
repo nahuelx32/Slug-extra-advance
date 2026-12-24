@@ -3,6 +3,7 @@
 // Every food adds the same to the count, and it only goes down once they are fat. Nothing on the screen shows it. At the limit the soldier swells, on the ground: 18
 // steps in which their buttons do nothing, and nothing can hurt them then or for three seconds after. Fat, they are slower and wider to be hit, have a fork and a belt for a
 // knife, one gun for every weapon, burp when they eat, and any death is the same one. More food only makes it last, and with the count at nothing they are thin again.
+// Whoever gets on a slug fat rides it thin, with the count standing still, and swells again as soon as they are out of it and on a floor: the player's word of 2026-12-23.
 // The numbers are Metal Slug X's, measured in it by the player's other project on 2026-12-23: see ARCADE_NOTES.md, which has Metal Slug 3's too.
 //
 // The pictures are tools/fat.py's, one file for each soldier, by the same animations as the GBA's own. The GBA's frames are of other bodies, so nothing here goes by their
@@ -30,7 +31,7 @@ constexpr std::uint32_t kUpdateButtons = 0x0800315Cu, kReadButtons = 0x08013390u
 constexpr std::uint32_t kWalterFrames = 0x0842F458u, kTyraFrames = 0x08456C64u;
 
 // Kept in memory that a saved state brings, 12 bytes for each player.
-constexpr std::uint32_t kKept = 0x0200FBB0u, kKeptSize = 12u, kEaten = 0u, kForm = 2u, kSince = 3u, kBurps = 4u, kWaits = 5u, kDiedAt = 6u;
+constexpr std::uint32_t kKept = 0x0200FBB0u, kKeptSize = 12u, kEaten = 0u, kForm = 2u, kSince = 3u, kBurps = 4u, kWaits = 5u, kDiedAt = 6u, kWasFat = 8u;
 enum Form : std::uint32_t { kThin, kFattens, kFat, kThins, kBursts };
 
 // A step is one of the arcade's ticks, two pictures. The eighth food in a life makes them fat, however long that takes, and with no more they are so for 2048 steps, 69 seconds.
@@ -123,6 +124,7 @@ void set_form(int who, std::uint32_t to) {
 void anew(int who) {
     write16(kept(who, kEaten), 0u);
     write8(kept(who, kBurps), 0u);
+    write8(kept(who, kWasFat), 0u);
     if (msa::read8(kept(who, kForm)) != kThin) set_form(who, kThin);
 }
 
@@ -142,7 +144,7 @@ void item_given(std::uint32_t) {
 
 // Whether they can change now: on foot, on a floor and with nothing else walking them.
 bool can_change(int who, std::uint32_t actor) {
-    return !rides(who) && (msa::read8(actor + kFacing) & kOnTheGround) != 0u && (msa::read8(actor + kFlags) & kIsDead) == 0u && msa::read32(kWalkScript) == 0u &&
+    return !rides(who) && !msa::swims(actor) && (msa::read8(actor + kFacing) & kOnTheGround) != 0u && (msa::read8(actor + kFlags) & kIsDead) == 0u && msa::read32(kWalkScript) == 0u &&
            msa::read32(actor + kState) >= 0x08014000u && msa::read32(actor + kState) < 0x08015300u;
 }
 
@@ -165,10 +167,16 @@ void soldier_step(int who, std::uint32_t actor) {
     if (now == kBursts) set_form(who, kThin);
     if (dead) return;
     if (msa::read32(kManagerState) != kManagerPlays) return;
+    if (rides(who)) {
+        if (now == kThin) return;
+        write8(kept(who, kWasFat), now == kThins ? 0u : 1u);
+        set_form(who, kThin);
+        return;
+    }
     if (g_always) write16(kept(who, kEaten), kMostEaten);
     if (now == kFat && eaten != 0u) write16(kept(who, kEaten), eaten - 1u);
     if (const std::uint32_t burps = msa::read8(kept(who, kBurps))) write8(kept(who, kBurps), burps - 1u);
-    if (now == kThin && eaten >= kLimit && can_change(who, actor)) set_form(who, kFattens);
+    if (now == kThin && (eaten >= kLimit || msa::read8(kept(who, kWasFat)) != 0u) && can_change(who, actor)) set_form(who, kFattens);
     if (now == kFat && eaten == 0u && can_change(who, actor)) set_form(who, kThins);
     if (now != kFattens && now != kThins) return;
     const std::uint32_t data = msa::read32(actor + kData);
@@ -183,6 +191,7 @@ void soldier_step(int who, std::uint32_t actor) {
     write16(data + kBlink, kSafeAfter);
     write8(data + kBlinkOn, msa::read8(data + kBlinkOn) | 4u);
     write8(actor + kFlags, msa::read8(actor + kFlags) | kIsSafe);
+    if (now == kFattens) write8(kept(who, kWasFat), 0u);
     if (since + 1u >= static_cast<std::uint32_t>(kChangeSteps)) set_form(who, now == kFattens ? kFat : kThin);
     else write8(kept(who, kSince), since + 1u);
 }
@@ -238,7 +247,7 @@ void write_box(std::uint32_t ours, std::uint32_t from) {
 void can_be_hit(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0];
     const int who = who_is(actor);
-    if (who < 0) return;
+    if (who < 0 || msa::is_under_water()) return;
     const std::uint32_t box = msa::read32(actor + kBox), ours = kOurBoxes + static_cast<std::uint32_t>(who) * kBoxSize;
     const bool is_ours = box >= kOurBoxes && box < kOurBoxes + 2u * kBoxSize;
     std::uint32_t from = box;
@@ -401,7 +410,7 @@ void install() {
 
 bool msa::drawn_fat(std::uint32_t actor) {
     const int who = who_is(actor);
-    if (who < 0) return false;
+    if (who < 0 || swims(actor)) return false;
     const std::uint32_t now = form(who);
     if (now == kThin || sheet_of(actor) < 0) return false;
     if (now != kBursts) return now == kFat || read8(kept(who, kSince)) != 0u || now == kThins;
