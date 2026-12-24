@@ -1170,14 +1170,17 @@ coordinates for logic have **Y growing up**: `layer_y = world_height - 160 - cam
   never let them on: the walk in the tank's and the helicopter's fights showed nothing wrong.
 - `0x0805B860(record)` decides if a map object appears: its spot must enter a box of 168x128 half-size
   around the middle of the screen, and not be inside one of 136x96. Objects used to be born 288 pixels
-  right of the camera; the boxes now grow with the canvas, so they are born 328 right of it. Their
-  position in the world is the same, they just exist earlier. Except those that count in a group, as a fight waits for
-  them: they keep the original boxes. See how fights end, below.
+  right of the camera. `object_appears` goes by the canvas now, for all of them: 40 past its sides, 36 over it
+  and 30 under it, and not where it already was at the step before, which is kept at `0x0203EB20`, as the canvas can go
+  elsewhere at once when a fight ends. Further out, some go away on their first step by their own test and never come back:
+  `0x08008D98` with a box of 16 to a side is 48. Most soldiers have their spot 25 to 80 rows over the floor they stand on from
+  their first step, so with the canvas coming down it is that floor that has to be near, 52 rows under it. See also how fights end, below.
 - `0x08008D98(actor, box)` is the screen plus 32 pixels (160 callers): shots, debris, effects. Most
   remove the actor when it is outside.
 - `0x08008CA8` is the screen plus 240 or 160 pixels, already wider than the canvas: left alone.
 - `0x0805C1AC(actor)` is the screen plus 64 pixels, for actors not coming back. It also removes the
-  actors that start boss fights: leaving it at the old size made the tank fight vanish, silently.
+  actors that start boss fights: leaving it at the old size made the tank fight vanish, silently. One in a group that a fight brought, or that walks
+  out with the camera held, still goes at the GBA's limit, 24 past the canvas, so that no fight waits for it.
 - `0x0802A75C` and `0x0802A708(actor, x, y)` are the player's shots.
 - `0x0805D890(actor, &position, &size)` is the hit grid's box test. It is called by `0x0805E018(actor, attack)`,
   which tests attacks (158 callers), and `0x0805E654(actor)`, which registers a target. It rejected boxes
@@ -1215,21 +1218,30 @@ one in byte 2 of the record, whether it is a forced spawn or a map object, and k
 `0x0802E638(actor, group)` moves an actor to another group. So a map object in a group that appears before a lock counts for
 that lock, and if it is past what the locked camera shows, nobody can kill it and the fight never ends. That is what
 happened at camera 1604 in Mission 3 part 9 (the counts are made anew at each step, `0x0802E81C`), with a type 0x16 at x 1920: on the GBA it appears at camera + 288, after the
-lock, but with the box of the canvas it appeared at camera + 328, before it. So `object_appears` leaves grouped records to the
-original code, and `actor_far_away` removes grouped actors at the original limits, unless the canvas shows that place.
-On entering a room, its first pass, a grouped record in the canvas and 8 pixels more appears at once, as that place is in reach and the actor stays, or it would come out of nowhere in plain view, as a mortar soldier did in Mission 1 part 5. That is 49 records in 42 of the 102 parts, the rest as on the GBA.
+lock, but with the box of the canvas it appeared at camera + 328, before it. For that, all grouped records, nearly all there are, kept the GBA's box until 2026-12-24, and popped in at the sides. Now only that one, `kOutOfReach`, has a nearer
+limit, 24. `logs/pop/danger2.py` goes over every fight of the ROM and says which records of a group it waits for could appear out of what the canvas shows in it: only that one, in all the missions and the Dungeon. Run it again if the margins change.
+On entering a room, its first pass, all that is within the box appears at once.
 `tools/rush.py` looks for this kind of problem. Its way of finishing an enemy, which is not a real death, is out of
 its group and into state `0x0802EC30`: setting `+0xA8` and `+0xBC` as `0x0805DB08` does is ignored by most enemies.
 
-Such forced spawns are why some enemies pop in inside the canvas: placed for a screen of 240x160, just past
+What a fight brings (`src/mods/entrances.cpp`, feature `entrances`, not in `settings.ini`, so on with the view). For a forced spawn that nothing below can start further out, only its picture comes in: at `0x080118A4`, in the draw of an actor
+(`0x08011638`), the place on the GBA's picture is on the stack, x at `+0x3C` and y at `+0x40`, with the actor in r8 and the frame's number in r9. On the first frame drawn, within 3 steps, if it was out of the GBA's picture, or showed at most 24 pixels in it, and is in the
+canvas, it is moved to be out of it by that side, and then 4 pixels nearer a step, or 6 from above or under, in 24 steps at most. Its children go with it. Prisoners come from above. Who is on the way is kept at `0x0203EB30`, 16 of 8 bytes, so states bring it. More than 24 pixels in the GBA's picture is one that
+was meant to be there, as the bats of the hole.
+
+To measure who pops in: `MSA_POP_LOG=1` (`src/mods/pop_ins.cpp`) prints, for each actor that the levels' scripts place, how far into the canvas its frame is the first time it is drawn, `in`, and `[gone]` for one that left with nobody having seen it, with who asked for it (`by`) and where it was. `logs/pop/tour.py PORT M:P ...` flies a
+soldier over whole parts, right and back and up and down, `logs/pop/all.sh OUT PORT` does the 43 parts of the missions, four games at once, in about 3 minutes, and `report.py`, `early.py` (those gone on their first steps, which is how a margin too wide shows) and `missing.py A B` read what it leaves.
+It ends the fights by itself, and says `went on` for one that does not. `rush.sh PORT M:P` walks through a part with `tools/rush.py`.
+
+Such forced spawns are why some enemies popped in inside the canvas: placed for a screen of 240x160, just past
 its edge. Their list from replaying a whole session, by type and state, in Missions 1 to 3 (x and y from the
 camera, where they are not obvious):
 
 - From above, fixed: `place_object` raises them up to `kExtraRows`, by hooking `0x08009F20(body, parent, x, y)` where the
   spawner calls it (return address `0x0802EEFD`, r5 the new actor), when placed 150 or more over the camera and in view. A
   pure function of game state, by type, as measured over tours of Missions 1 to 5: 0x0C, 0x11, 0x5C and 0xBF fall
-  (about 40 pixels in 30 frames), 0x28 are parachutists (27 in 30), and 0x72 (`0x08062C01`) are the warriors with feathers
-  of Mission 3. Not 0x2C, 0x62 and 0x66, placed just as high but fixed. Rarer ones (0x0F, 0x10, 0x16, 0x1B, 0x1C, 0x29, 0x40, 0x45)
+  (about 40 pixels in 30 frames), and 0x0F and 0x10 too, 0x28 are parachutists (27 in 30), and 0x72 (`0x08062C01`) are the warriors with feathers
+  of Mission 3. Only forced ones and those of a room's first pass, as the rest appear out of the view. Not 0x2C, 0x62 and 0x66, placed just as high but fixed. Rarer ones (0x16, 0x1B, 0x1C, 0x29, 0x40, 0x45)
   were not measured. They stop short of anything in the game's map, or they would land on an upper floor out of
   reach: `0x08000EC4(?, x, y)` reads it, at 8-pixel tiles, from a table at chunk `+0x10` of the first layer. `map_flags_at` is
   the same read, and it matches: flags under the feet in 189 of 189 samples of the player on the ground, and in 16 of 1,015

@@ -88,7 +88,6 @@ constexpr std::uint32_t kActorBody = 0xA4u;
 // The game's fights wait for groups of actors to die: 0x0802EE08 counts them in one of 12 counters at 0x030047D0,
 // from byte 2 of the object's record, and keeps the group here. Others have 0xFF.
 constexpr std::uint32_t kActorGroup = 0xC5u;
-constexpr std::uint32_t kRecordGroup = 2u;
 constexpr std::uint8_t kLastGroup = 0x0Bu;
 constexpr std::uint32_t kBodyLocalX = 0x00u;
 constexpr std::uint32_t kBodyFixedX = 0x14u;  // 16.16; the next two are their whole parts.
@@ -611,42 +610,75 @@ bool current_canvas(LogicCanvas* canvas) {
     return logic_canvas(s16(kCameraX), s16(kCameraY), canvas);
 }
 
-constexpr int kOutOfCanvas = 8;  // How far past the canvas an actor that counts in a group can be.
-
-// 0x0805B860(record): whether a map object appears now. It appears when its spot enters a box around
-// the middle of the screen, unless the spot is already inside a smaller box, which is what keeps
-// objects from appearing in view. On the game's first pass anything in the box appears.
+// 0x0805B860(record): whether a map object appears now. It appears when its spot enters a box around the middle of the screen, 48 pixels past each side of the GBA's, unless
+// the spot is already inside a smaller box, which is what keeps objects from appearing in view. On the game's first pass anything in the box appears.
 //
-// An object that counts in a group appears when it did on the GBA. Appearing earlier, it can be past where
-// the camera stops for a fight that waits for its group, and out of reach that fight never ends. But where the
-// canvas is held at the start of a room it shows more than that, so on entering a room one in the canvas appears
-// at once, as it is in reach, and actor_far_away keeps it. Otherwise it would come out of nowhere in plain view.
+// All that the levels' scripts place on the map, 1,076 records, counts in a group, mostly for the script to ask if it is still there. The box went by the GBA's
+// screen for those, as one that appears earlier can be past where the camera stops for a fight that waits for its group, and out of reach that fight never ends.
+// So they came out of nowhere, 8 pixels from the canvas's side, or inside of it where the canvas is held by a side of its zone, as on the way back. Going over
+// every fight (logs/pop/danger2.py), only one of them can be left out of reach: a mortar soldier of Mission 3 part 9, 1920, that waits for the fight at 1604.
+//
+// The canvas can go to another place at once, as a fight ends and gives the camera's zone back, though what is drawn eases there. So where it was at the step
+// before is kept, in memory that a state brings, and not worked out from the camera: what lies between the two would never have entered.
+constexpr std::uint32_t kOutOfReach = 0x083D69B4u;
+constexpr int kAppearsPast = 40, kAppearsOver = 36, kAppearsUnder = 30, kFloorUnder = 52, kMaggotsUnder = 40, kAppearsNear = 24;  // Past the canvas's sides. Further out, some go away by tests of their own as they appear, and do not come back.
+constexpr std::uint32_t kKeptCanvas = 0x0203EB20u, kKeptCanvasMark = 0xB0CAu, kStepCounter = 0x03002B00u;  // A mark, the step, then left and bottom of this step's and of the one before.
+
+void write_kept(std::uint32_t at, int value) { gbarecomp::active_bus()->write16(kKeptCanvas + at, static_cast<std::uint16_t>(value)); }
+
+LogicCanvas canvas_at(int left, int bottom) { return {left, left + kWidth, bottom, bottom + kNativeHeight + 2 * kExtraRows}; }
+
+// The canvas of the step before, once a step.
+LogicCanvas canvas_before(const LogicCanvas& now) {
+    const int step = msa::read16(kStepCounter);
+    if (msa::read16(kKeptCanvas) != kKeptCanvasMark) {
+        LogicCanvas last = now;
+        logic_canvas(s16(kLastCameraX), s16(kLastCameraY), &last);
+        write_kept(0u, static_cast<int>(kKeptCanvasMark));
+        write_kept(4u, last.left), write_kept(6u, last.bottom);
+        write_kept(8u, last.left), write_kept(0xAu, last.bottom);
+        write_kept(2u, step - 1);
+    }
+    if (msa::read16(kKeptCanvas + 2u) != static_cast<std::uint32_t>(step)) {
+        write_kept(8u, s16(kKeptCanvas + 4u)), write_kept(0xAu, s16(kKeptCanvas + 6u));
+        write_kept(4u, now.left), write_kept(6u, now.bottom);
+        write_kept(2u, step);
+    }
+    return canvas_at(s16(kKeptCanvas + 8u), s16(kKeptCanvas + 0xAu));
+}
+
+// Most soldiers have their spot 25 to 80 rows over the floor that they stand on from their first step. With the canvas coming down it is the floor that says if they are near
+// enough, or they would be far under it, and gone by their own test with no coming back.
+constexpr int kSpotOverFloor = 96, kSpotRow = 8, kLooseRockType = 0xB7, kLooseRockPast = 60;  // The rock is 64 wide from its spot on.
+
+bool stands_on_floor(int type) { return (type >= 0x0B && type <= 0x31) || (type >= 0x36 && type <= 0x3A) || (type >= 0x71 && type <= 0x73) || type == 0xC6 || type == 0xC7; }
+
+int floor_under_spot(int x, int y) {
+    for (int down = 0; down <= kSpotOverFloor; down += kSpotRow) {
+        if (msa::map_holds(x, y - down)) return y - down;
+    }
+    return y;
+}
+
 bool object_appears(std::uint32_t, ArmCpuState* cpu) {
-    if (msa::rock_is_broken(cpu->R[0])) {
+    const std::uint32_t record = cpu->R[0];
+    if (msa::rock_is_broken(record)) {
         cpu->R[0] = 0u;
         msa::guest_return(cpu);
         return true;
     }
-    if (msa::read8(cpu->R[0] + kRecordGroup) <= kLastGroup) {
-        LogicCanvas canvas;
-        if (msa::read8(kFirstObjectPass) == 0u || !current_canvas(&canvas)) return false;
-        const int x = s16(cpu->R[0] + 4u), y = s16(cpu->R[0] + 6u);
-        if (x < canvas.left - kOutOfCanvas || x > canvas.right + kOutOfCanvas || std::abs(y - (s16(kCameraY) + kNativeHeight / 2)) > 0x80) return false;
-        cpu->R[0] = 1u;
-        msa::guest_return(cpu);
-        return true;
-    }
-    LogicCanvas now, last;
-    if (!current_canvas(&now) || !logic_canvas(s16(kLastCameraX), s16(kLastCameraY), &last)) return false;
-    const int x = s16(cpu->R[0] + 4u), y = s16(cpu->R[0] + 6u);
-    const auto inside = [x, y](const LogicCanvas& canvas, int half_width, int half_height) {
-        return std::abs(x - (canvas.left + canvas.right) / 2) <= half_width + kCenteredLeft &&
-               std::abs(y - (canvas.bottom + canvas.top) / 2) <= half_height + kExtraRows;
+    LogicCanvas now;
+    if (!current_canvas(&now)) return false;
+    const LogicCanvas last = canvas_before(now);
+    const int x = s16(record + 4u), y = s16(record + 6u), type = msa::read16(record + 8u);
+    const int past = record == kOutOfReach ? kAppearsNear : kAppearsPast, past_left = type == kLooseRockType ? kLooseRockPast : past;
+    const auto inside = [x, y, type, past, past_left](const LogicCanvas& canvas) {
+        if (x < canvas.left - past_left || x > canvas.right + past || y > canvas.top + kAppearsOver) return false;
+        if (!stands_on_floor(type)) return y >= canvas.bottom - kAppearsUnder;
+        const int under = canvas.bottom - (type == 0xC6 || type == 0xC7 ? kMaggotsUnder : kFloorUnder);
+        return y >= under && (y - kSpotOverFloor >= under || floor_under_spot(x, y) >= under);
     };
-    const bool appears = msa::read8(kFirstObjectPass) != 0u
-                             ? inside(now, 0xA8, 0x80)
-                             : !inside(last, 0xA8, 0x80) && inside(now, 0xA8, 0x80) && !inside(now, 0x88, 0x60);
-    cpu->R[0] = appears ? 1u : 0u;
+    cpu->R[0] = inside(now) && (msa::read8(kFirstObjectPass) != 0u || !inside(last)) ? 1u : 0u;
     msa::guest_return(cpu);
     return true;
 }
@@ -672,26 +704,33 @@ bool box_outside_view(std::uint32_t, ArmCpuState* cpu) {
 }
 
 // 0x0805C1AC(actor): whether an actor is over 64 pixels past the screen and not coming back. Its
-// callers remove the actor, and that includes the actors that start events such as boss fights. One that
-// counts in a group goes where it went on the GBA, or it could keep a fight waiting from past the canvas.
+// callers remove the actor, and that includes the actors that start events such as boss fights.
+//
+// One of the map can appear 40 pixels past the canvas, so it goes by the canvas. One that counts in a group and is a fight's own, or walks out while the camera is
+// held, goes where it went on the GBA, 24 past the canvas, or it could keep the fight waiting from out there.
+constexpr std::uint32_t kZonesInUse = 0x03004434u, kZonesOfALock = 0x03002648u;
+constexpr int kLeavesPast = 64, kOutOfCanvas = 8;
+
 bool actor_far_away(std::uint32_t, ArmCpuState* cpu) {
     LogicCanvas canvas;
     if (!current_canvas(&canvas)) return false;
-    if (msa::read8(cpu->R[0] + kActorGroup) <= kLastGroup) {
-        const int camera_x = s16(kCameraX), camera_y = s16(kCameraY);
-        canvas.left = std::min(camera_x, canvas.left + 64 - kOutOfCanvas);
-        canvas.right = std::max(camera_x + kNativeWidth, canvas.right - 64 + kOutOfCanvas);
-        canvas.bottom = std::min(camera_y, canvas.bottom + 64 - kOutOfCanvas);
-        canvas.top = std::max(camera_y + kNativeHeight, canvas.top - 64 + kOutOfCanvas);
-    }
-    const std::uint32_t body = msa::read32(cpu->R[0] + kActorBody);
+    const std::uint32_t actor = cpu->R[0], body = msa::read32(actor + kActorBody);
     const int x = s16(body + kBodyX), y = s16(body + kBodyY);
     const auto moved = [body](std::uint32_t now, std::uint32_t before) {
         return static_cast<std::int32_t>(msa::read32(body + now)) - static_cast<std::int32_t>(msa::read32(body + before));
     };
     const int moved_x = moved(kBodyFixedX, kBodyLastX), moved_y = moved(kBodyFixedY, kBodyLastY);
-    const bool far = (x < canvas.left - 64 && moved_x <= 0) || (x > canvas.right + 64 && moved_x >= 0) ||
-                     (y < canvas.bottom - 64 && moved_y <= 0) || (y > canvas.top + 64 && moved_y >= 0);
+    // least is how much it has to be going out, 0 for one that stands there.
+    const auto past = [=](const LogicCanvas& limits, int least) -> bool {
+        return (x < limits.left && moved_x <= -least) || (x > limits.right && moved_x >= least) || (y < limits.bottom && moved_y <= -least) || (y > limits.top && moved_y >= least);
+    };
+    bool far = past({canvas.left - kLeavesPast, canvas.right + kLeavesPast, canvas.bottom - kLeavesPast, canvas.top + kLeavesPast}, 0);
+    const bool forced = msa::read8(actor + kActorForced) != 0u;
+    if (!far && msa::read8(actor + kActorGroup) <= kLastGroup && (forced || msa::read32(kZonesInUse) == kZonesOfALock)) {
+        const int camera_x = s16(kCameraX), camera_y = s16(kCameraY);
+        far = past({std::min(camera_x - kLeavesPast, canvas.left - kOutOfCanvas), std::max(camera_x + kNativeWidth + kLeavesPast, canvas.right + kOutOfCanvas),
+                    std::min(camera_y - kLeavesPast, canvas.bottom - kOutOfCanvas), std::max(camera_y + kNativeHeight + kLeavesPast, canvas.top + kOutOfCanvas)}, forced ? 0 : 1);
+    }
     cpu->R[0] = far ? 1u : 0u;
     msa::guest_return(cpu);
     return true;
@@ -796,7 +835,7 @@ constexpr int kDropsInFrom = 150;  // From the camera.
 
 bool drops_in(int type) {
     switch (type) {
-        case 0x0C: case 0x11:  // Soldiers.
+        case 0x0C: case 0x0F: case 0x10: case 0x11:  // Soldiers.
         case 0x28:             // Parachutists.
         case 0x5C: case 0xBF:
         case 0x72:             // Warriors with feathers, in Mission 3.
@@ -806,10 +845,10 @@ bool drops_in(int type) {
     }
 }
 
-void raise_drop(int x, int y, int height) {
+void raise_drop(int x, int y, int height, int most) {
     if (height < kDropsInFrom || height >= kNativeHeight + kExtraRows) return;
     int raise = 0;
-    while (raise < kExtraRows && map_flags_at(x, y + raise + 8) == 0u) raise += 8;
+    while (raise < kExtraRows && y + raise + 8 <= most && map_flags_at(x, y + raise + 8) == 0u) raise += 8;
     g_cpu.R[3] += static_cast<std::uint32_t>(raise) << 16;
 }
 
@@ -835,7 +874,7 @@ int walker_half_width(int type) {
     switch (type) {
         case 0x0C: case 0x10: case 0x11:  // Soldiers.
         case 0x1C: case 0x2D:
-        case 0x71:                        // Warriors with feathers, in Mission 3.
+        case 0x71: case 0x72:             // Warriors with feathers, in Mission 3.
             return kWalkerHalfWidth;
         case 0x43: case 0x4E: case 0x55:  // Tanks and other machines.
             return kTankHalfWidth;
@@ -914,7 +953,9 @@ void place_object(std::uint32_t) {
     const int type = msa::read16(actor + kActorType);
     const int x = static_cast<std::int32_t>(g_cpu.R[2]) >> 16, y = static_cast<std::int32_t>(g_cpu.R[3]) >> 16;
     const int height = y - s16(kCameraY);
-    if (drops_in(type)) raise_drop(x, y, height);
+    // Those of the map appear out of the view already. Higher than this, they go away by their own test.
+    const bool in_view = msa::read8(actor + kActorForced) != 0u || msa::read8(kFirstObjectPass) != 0u;
+    if (drops_in(type) && in_view) raise_drop(x, y, height, canvas.top + kAppearsOver);
     if (height < kDropsInFrom) move_walker_out(type, actor, x, y, canvas);
 }
 

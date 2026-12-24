@@ -8,10 +8,9 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 ## Known problems
 
 - Recordings: with the camera on, replaying from a middle segment fails at its first checkpoint, as this file and `CLAUDE.md` already say of some, and with the interface on also the last one, which matched without it (Mission 1, 3 segments, not looked into). Without `view`, `sprite_art` and `interface` all match.
-- The tank in Mission 1 pops in at the right edge of the view. Its script places it just past the GBA's
-  screen, on a ledge that ends 24 pixels further on. Moved along the ledge, it did not come in by itself.
-- Some enemies placed by a script just past the GBA's screen still pop in at the sides of the view: where the ground
-  does not go on out there, and types not measured yet. The list is in `CLAUDE.md`.
+- A few enemies are still seen from one step to the next: the helicopters that a fight brings show their first 17 pixels at once, at the side, and Allen comes in 38 rows into the view at the top, as he jumps. The bats of the hole in Mission 3
+  part 1, the divers, and the soldiers at windows and behind doors come out in the middle of the view, as in the game.
+- Who a fight brings comes in with its picture alone: for the first steps, up to 24, its body is already in its place, so a shot at that place hits it before it is seen there.
 - Map cells changed by something other than the game's animated areas, such as destroyed walls, have not
   been checked in the margins.
 - Each enemy's own rules still use the original screen, so one in the margin may wait before acting. The natives do not any more, with `Arcade enemies` on.
@@ -43,6 +42,20 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
 ## 2026-12-24
+
+### Enemies come in from outside of the view, also on the way back
+
+- The player saw some of the game's own enemies come out of nowhere in the view, more so when going back over a part. Flying a soldier over the 43 parts of the five missions that have anything in them, right and back and up and down, and noting how much of each one is in the view
+  the first time it is drawn, 12 pixels or more came out at once 642 times (measured). There were two causes:
+  - Nearly all that the levels have on the map counts in a group, mostly for the level's script to know if it is still there. Those kept the GBA's limits for appearing, 8 pixels past the side of the wide view, less than half of a soldier. And where the view is held by the end of a zone, as on
+    the way back, that was up to 70 pixels inside of it. They kept them for one fight, in Mission 3 part 9, that waits for a mortar soldier who would be out of reach. Going over all the fights in the ROM, that is the only one.
+  - What each fight brings is placed just past the GBA's picture: tanks, planes, helicopters, natives, prisoners.
+- Now those of the map appear 40 pixels past the view, and by the floor they stand on when the view comes down, and that mortar soldier alone keeps a shorter limit. What a fight brings and cannot start further out comes in from the side it was on, by its picture: the first tank of Mission 1 rolls in, the blue
+  planes fly in, the natives of the ruins drop in. Prisoners come from above, as others do in the game.
+- After it, 113 times, and 97 of those are not that: divers out of the water, soldiers at a window or behind a door, bats out of their hole, falling pieces. The rest are a few pixels over the 12, or the flight's own leaps. Of 718 that were seen before, 8 were not: a gate that is open by a rule of this port, and enemies that the flight itself took away.
+- An enemy may start to move a little sooner than before, as it is there some 32 pixels sooner.
+- Checked with no window: all the fights of the missions end, flying through them, walking, or with the player's plane in the air battle, and Allen's from one of the player's own moments; with two players in four parts; saving in the middle of the tank's coming in and going on is the same, step by step, as loading that
+  and going on; and in the path of a real window, where walking into Mission 1 each one shows its first 1 to 3 pixels. It takes the same time to run. In the Dungeon's 50 parts, only 2 came out by 12 pixels or more, 12 and 18, and none got lost. Not played yet.
 
 ### Two players: bosses and enemies go for both, and each keeps to the one it chose
 
