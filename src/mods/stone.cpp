@@ -2,10 +2,10 @@
 //
 // The game has room for it: of the four kinds of bomb that a soldier throws, 0x0807ED0C, the fourth is empty, and so is what its kind of item 23 gives,
 // which no level has. The fourth kind starts as a grenade, so it leaves the hand and flies as one: the clip of Metal Slug 3 has the same arc as the GBA's
-// grenade. From the first floor it touches on it hurts nobody, blinks, and bounces three times, lower each time, with some dust, as measured in the player's
-// clip of 2026-12-23. What it does on hitting someone is not in it: here it bounces back off them.
+// grenade. From the first floor it touches on it hurts nobody, blinks, and bounces three times, lower each time as it falls from lower, with some dust, as
+// measured in the player's clips of 2026-12-23. What it does on hitting someone is not in them: here it bounces back off them. A fat soldier's is a big one,
+// which goes the same way, with the pictures and the dust of fat_weapons.cpp.
 #include <cstdint>
-#include <iterator>
 
 #include "enemy_sheets.h"
 
@@ -31,8 +31,9 @@ constexpr std::uint32_t kTestsHit = 0x0805E018u, kMoves = 0x0800FB98u, kWhatItTo
 // The way of what it touched, 256 a turn: a floor's is up, 64, give or take a slope.
 constexpr int kUp = 64, kSlope = 28;
 constexpr std::int32_t kFastestFall = static_cast<std::int32_t>(0xFFF05398u);  // The grenade's: each step a 16th of the way to it, and a 16th less sideways.
-// How fast it goes up on each bounce, in 256ths of a pixel, and off whoever it hits.
-constexpr int kBounceUp[] = {2180, 1410, 1200}, kOffSomeone = 1410;
+// How many times it bounces, each as fast as it came down, and how fast it goes up off whoever it hits, in 256ths of a pixel.
+constexpr std::uint32_t kMostBounces = 3u, kFirstPicture = 6u;
+constexpr int kOffSomeone = 1410;
 
 // Its hits are the grenade's and the one with its card, in a place of their own, where the ROM has nothing, for the rest to tell them apart.
 constexpr std::uint32_t kGrenadeHits[] = {0x0807F360u, 0x0807F3A8u}, kOurHits = 0x087E9000u, kRecordSize = 0x18u, kCard = 0x1Bu;
@@ -93,6 +94,7 @@ bool is_stone(std::uint32_t actor) {
 void no_longer_counts(std::uint32_t actor, std::uint32_t data) { guest_call(kOneLess, actor, msa::read8(data), data + kOffTheCount); }
 
 void raises_dust(std::uint32_t actor, std::uint32_t body) {
+    if (msa::fat_stone_touches(actor)) return;
     if (g_loaded) msa::sheet_effect(g_sheet, "dust", s16(body + kBodyX), s16(body + kBodyY), msa::read8(actor + kPriority) & 3, kDustDepth, 1);
 }
 
@@ -119,8 +121,8 @@ bool stone_flies(std::uint32_t, ArmCpuState* cpu) {
             raises_dust(actor, body);
             write8(data + kSpent, 1u);
             no_longer_counts(actor, data);
-            over = bounces >= std::size(kBounceUp);
-            if (!over) up = kBounceUp[bounces] * 256;
+            over = bounces >= kMostBounces;
+            up = -up;
             write8(data + kBounces, bounces + 1u);
         } else if (way > 192 - kSlope && way < 192 + kSlope) {
             up = -up / 4;
@@ -148,7 +150,8 @@ bool art(std::uint32_t actor, bool, msa::Picture* picture) {
     const std::uint32_t state = msa::read32(actor + kState), data = msa::read32(actor + kData);
     const msa::SheetCel* cel = nullptr;
     if (is_stone(actor)) {
-        cel = msa::sheet_cel(g_sheet, "stone", msa::read8(data + kTurn) & 7u);
+        if (msa::fat_shot(actor)) return false;
+        cel = msa::sheet_cel(g_sheet, "stone", (kFirstPicture + msa::read8(data + kTurn)) & 7u);
     } else if (state >= kItemFirst && state < kItemEnd && msa::read16(data + kItemKind) == kItemOfStones) {
         cel = msa::sheet_cel(g_sheet, "capsule", 0u);
         // Light blue as it is taken, as the others.

@@ -165,6 +165,8 @@ bool laser_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
         for (int n = kSplashFrame; n < kLaserFrame + kLaserFrames; ++n) numbers[msa::read32(kShots + static_cast<std::uint32_t>(n) * 4u)] = n;
     const auto found = numbers.find(g_cpu.R[0]);
     if (found == numbers.end()) return false;
+    // Of a fat one's it is only the splash, and not the ring there is down.
+    if (msa::fat_shot(actor) && (found->second >= kLaserFrame || (goes_up_or_down(actor) && (msa::read8(actor + kFlip) & kUpsideDown) != 0u))) return false;
     // As it goes out, 12 steps, its list of frames ends and starts again for one more: that one is left out.
     static std::unordered_map<std::uint32_t, std::uint16_t> fading;
     const std::uint32_t state = msa::read32(actor + kState);
@@ -269,6 +271,7 @@ int bullet_turns(std::uint32_t actor) {
 bool picture_of(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return false;
     const std::uint32_t state = msa::read32(actor + kState);
+    if (msa::fat_shot(actor) && (state < kLaserFirst || state >= kLaserEnd)) return false;
     if (state >= kRocketFirst && state < kRocketBlows) return rocket_art(actor, flipped, picture);
     if (state >= kShotgunFirst && state < kShotgunEnd) return shotgun_art(actor, flipped, picture);
     if (state >= kLaserFirst && state < kLaserEnd) return laser_art(actor, flipped, picture);
@@ -316,7 +319,7 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
 // A puff behind a rocket whose engine is lit, where it is before it moves.
 void rocket_flies(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0];
-    if (!g_on || !g_loaded || !msa::arcade_enemies() || msa::actor_number(actor) < 0) return;
+    if (!g_on || !g_loaded || !msa::arcade_enemies() || msa::actor_number(actor) < 0 || msa::fat_shot(actor)) return;
     const int shown = rocket_picture(actor);
     if (shown < 0 || shown == kRocketFlames) return;
     if (is_big(actor, kRocketOf, kBigRocket) && (msa::read16(kSteps) + static_cast<std::uint32_t>(msa::actor_number(actor))) % kBigTrailEvery != 0u) return;
@@ -357,7 +360,7 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
 // The same behind an enemy chaser, wherever it points: 256 a turn, to the left from flying to the right.
 void chaser_flies(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0];
-    if (!g_on || !g_loaded || !msa::arcade_enemies() || msa::actor_number(actor) < 0) return;
+    if (!g_on || !g_loaded || !msa::arcade_enemies() || msa::actor_number(actor) < 0 || msa::fat_shot(actor)) return;
     if ((msa::read16(kSteps) + static_cast<std::uint32_t>(msa::actor_number(actor))) % kChaserTrailEvery != 0u) return;
     const std::uint32_t body = msa::read32(actor + kBody);
     const double angle = angle_of(actor) * 3.14159265358979 / 128.0;
@@ -466,4 +469,6 @@ void white_changed(bool on) {
 }
 
 MSA_LIVE_FEATURE(weapon_art, "weapon_art", nullptr, install, frame, changed);
+void msa::flash_white() { g_white_next = true; }
+
 MSA_LIVE_FEATURE(white_flash, "white_flash", nullptr, white_install, nullptr, white_changed);

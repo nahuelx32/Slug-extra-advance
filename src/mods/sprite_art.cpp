@@ -100,6 +100,8 @@ std::uint16_t g_levels[3][32];
 bool g_faded = false;
 int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;  // arcade.cpp draws this way too.
 bool g_on = false;
+constexpr std::uint32_t kManagerState = 0x02000108u, kPartComesIn = 0x08009281u;  // The level manager's state, and the one a part fades in with.
+std::uint32_t g_manager = 0u;
 
 std::uint16_t current_part() {
     return msa::read16(msa::read32(kGameData) + kGameDataPart);
@@ -269,6 +271,10 @@ void sorted_to_oam_buffer(std::uint32_t) {
     const int camera_x = s16(kCameraX), camera_y = s16(kCameraY);
     const int count = msa::read8(kSpriteCount);
     g_built_count = 0;
+    // The old part's explosions go on for the 16 steps in which its picture goes dark, and showed in the new one.
+    const std::uint32_t manager = msa::read32(kManagerState);
+    if (manager != g_manager && manager == kPartComesIn) g_blasts.clear();
+    g_manager = manager;
     // One that has played stays while its actor goes on drawing, or that would be a new start.
     g_blasts.erase(std::remove_if(g_blasts.begin(), g_blasts.end(), [&](const Blast& blast) {
         const bool over = blast.rule->loop != 0u || static_cast<std::uint16_t>(step - blast.born) >= blast.rule->sequence.size();

@@ -27,8 +27,12 @@ SOLDIERS = {
 # Not in the ROM's palettes: some of the brown of Tyra's gun and skin. The fire keeps its own colors.
 NEAR = {"tyra": {(136, 80, 16): 10, (208, 144, 64): 9}, "walter": {}}
 ANIMATION_COUNT = 0x94
-FIRES = ("heavy", "heavyup", "arcup", "heavydn", "arcdown", "lowheavy")
+PISTOL = ("fire", "fireup", "firedown", "lowfire")
+FIRES = ("heavy", "heavyup", "arcup", "heavydn", "arcdown", "lowheavy", *PISTOL)
 FIRE_COLORS = [(248, 216, 128), (248, 240, 176), (136, 64, 0), (208, 112, 0)]
+# The sheets have the fire with other games' colors. As it is in Metal Slug X, counted pixel by pixel in the clip of 2026-12-23: the edge of the white ones, and the pistol's first flash.
+EDGE = {(248, 216, 128): (208, 112, 0)}
+FIRST_FLASH = {(136, 64, 0): (200, 168, 104), (208, 112, 0): (248, 240, 176)}
 
 
 def r(name, first, last):
@@ -47,20 +51,20 @@ STILL = steps("still", (0, 5), (1, 3), (2, 3), (3, 3), (2, 4), (1, 4))
 UP = steps("up", (0, 5), (1, 4), (2, 4), (3, 4), (2, 5), (1, 5))
 LOW = steps("low", (0, 5), (1, 3), (2, 4), (3, 3), (2, 4), (1, 4))
 CRAWL = steps("crawls", (0, 2), (1, 2), (2, 2), (3, 2), (2, 2), (1, 2))
-BURST = (1, 2, 3, 0)  # Of a machine gun, a shot every 4 steps.
-SHOT = one("fire", 1, 2, 3, 4, 5, 6, 7)
-SHOT_UP = one("fireup", 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7)
-SHOT_DOWN = one("firedown", 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7)
-LOW_SHOT = one("lowfire", 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7)
+BURST = (0, 1, 2, 3)  # Of a machine gun, a shot every 4 steps.
+SHOT = r("fire", 0, 7)
+SHOT_UP = one("fireup", 0, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7)
+SHOT_DOWN = one("firedown", 0, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7)
+LOW_SHOT = one("lowfire", 0, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7)
 FORK = one("fork", 0, 1, 2, 3, 4, 5, 6, 6, 6, 6, 5, 2, 2, 2, 1, 1, 0)
 BELT = one("belt", 0, 1, 1, 2, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 10)
 GRENADE = r("grenade", 0, 5)
 STOP = one("stops", 0, 1, 2, 2, 3, 3, 3, 2, 2, 1, 1, 0)
 UP_AND_DOWN = {  # The burst of a machine gun as it goes from ahead to up and back, and to down and back.
-    "to up": one("heavy", 1) + one("tilt", 0) + one("arcup", 0) + one("tilt", 1) + one("arcup", 1) + one("tilt", 1) + one("heavyup", 1, 2),
-    "from up": one("heavyup", 1) + one("tilt", 1) + one("arcup", 3) + one("tilt", 0) + one("arcup", 2) + one("heavy", 1),
-    "to down": one("heavy", 1) + one("down", 0) + one("arcdown", 0) + one("down", 1) + one("arcdown", 1) + one("down", 1) + one("heavydn", 1, 2),
-    "from down": one("heavydn", 1) + one("down", 1) + one("arcdown", 2) + one("down", 0) + one("arcdown", 3) + one("heavy", 1),
+    "to up": one("heavy", 0, 1) + one("tilt", 0) + one("arcup", 0) + one("tilt", 1) + one("arcup", 1) + one("heavyup", 0, 1),
+    "from up": one("tilt", 1) + one("arcup", 3) + one("tilt", 0) + one("arcup", 2) + one("heavy", 0, 1),
+    "to down": one("heavy", 0, 1) + one("down", 0) + one("arcdown", 0) + one("down", 1) + one("arcdown", 1) + one("heavydn", 0, 1),
+    "from down": one("down", 1) + one("arcdown", 2) + one("down", 0) + one("arcdown", 3) + one("heavy", 0),
 }
 
 
@@ -180,6 +184,7 @@ SETS = {
     "legs": one("legs", 0), "still": STILL, "walks": r("walks", 0, 11), "walklegs": r("walklegs", 0, 11), "wipes": WIPES, "donut": DONUT,
     "feast": [("feast", i) for _, i in DONUT[:36]] + [("feast", 18 + i) for _, i in DONUT[36:]], "burps": steps("burps", *[(i, 2) for i in range(11)]), "fattens": r("fattens", 0, 17), "thins": [("fattens", i) for i in range(17, -1, -1)],
     "bursts": steps("bursts", *zip(range(14), (1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3))), "roll": r("ball", 0, 11), "flying": one("flying", 0), "blank": one("blank", 0),
+    "lit": r("lit", 0, 5), "litup": r("litup", 0, 5), "litdown": r("litdown", 0, 5), "lowlit": r("lowlit", 0, 5),
 }
 
 
@@ -232,13 +237,24 @@ def fires(his, hers):
     """The arcade's fire for him, from hers, which goes at the same place."""
     codes = [walter.code(color) for color in FIRE_COLORS]
     for name in FIRES:
-        for i in range(4):
+        for i in range(4 if name not in PISTOL else 3):
             left, top, picture = his[name, i]
             x0, y0, fire = hers[name, i]
             for y, x in zip(*np.nonzero(np.isin(fire, codes))):
                 py, px = y + y0 - top, x + x0 - left
                 if 0 <= py < picture.shape[0] and 0 <= px < picture.shape[1] and picture[py, px] in [0x4000 | entry for entry in walter.FIRE_ENTRIES]:
                     picture[py, px] = fire[y, x]
+
+
+def recolor(cels):
+    for name in FIRES:
+        if name.startswith("arc"):
+            continue  # As the gun goes round its fire is yellow there too.
+        for i in range(4 if name not in PISTOL else 3):
+            picture = cels[name, i][2]
+            was = picture.copy()
+            for old, new in (FIRST_FLASH if name in PISTOL and i == 0 else EDGE).items():
+                picture[was == walter.code(old)] = walter.code(new)
 
 
 class Fat(by_shape.Cut):
@@ -254,6 +270,8 @@ def main():
     cels = {tag: cut(tag) for tag in SOLDIERS if os.path.exists(SOLDIERS[tag][0])}
     if len(cels) == 2:
         fires(cels["walter"], cels["tyra"])
+    for tag in cels:
+        recolor(cels[tag])
     for tag in cels:
         module = SOLDIERS[tag][2]
         fat, animations = Fat(cels[tag], module), lists_of(module)

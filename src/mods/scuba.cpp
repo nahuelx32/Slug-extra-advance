@@ -25,7 +25,7 @@ constexpr std::uint32_t kArmsAhead = 2u, kArmsUp = 3u, kTimer = 0x14u, kArms = 0
 constexpr std::uint32_t kStep = 0x03002B00u, kManagerState = 0x02000108u, kFree = 0x080040A9u, kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu, kButtons = 0x030019B0u, kSecondButtons = 0x0203E00Cu;
 constexpr std::uint32_t kLevels = 0x0809CB04u, kLevelSize = 0x24u, kLevelRegions = 0xCu, kLayers = 0x03002BB0u, kLayerRegions = 0x10u, kRomBase = 0x08000000u;
 constexpr std::uint32_t kUpdateButtons = 0x0800315Cu, kReadButtons = 0x08013390u, kSpeedInAir = 0x0801353Cu, kIsTarget = 0x0805E654u, kPlaceBody = 0x08009F20u, kStartsLegs = 0x08013214u;
-constexpr std::uint32_t kInTheAir = 0x03004460u, kFallList = 0x0807EC44u, kFalls = 0x08014E11u, kOnFootFirst = 0x08014000u, kOnFootEnd = 0x08015300u, kSalutes = 0x080140B9u, kSeated = 0x080150A8u, kThrownOut = 0x08015280u;  // From sitting in a vehicle, or waiting for the one brought from the part before, up to being thrown out of it.
+constexpr std::uint32_t kInTheAir = 0x03004460u, kFallList = 0x0807EC44u, kFalls = 0x08014E11u, kOnFootFirst = 0x08014000u, kOnFootEnd = 0x08015300u, kSalutes = 0x080140B9u, kSeated = 0x080150A8u, kThrownOut = 0x08015280u, kThrown = 0x08016AF1u, kThrownLands = 0x08016B85u, kThrownOff = 0x0801713Du;  // From sitting in a vehicle, or waiting for the one brought from the part before, up to being thrown out of it.
 constexpr std::uint32_t kDies = 0x08016C05u, kDyingOnGround = 0x08016D55u, kDyingInAir = 0x08016D89u, kIsDead = 0x80u, kLooksLeft = 1u, kUpsideDown = 2u;
 constexpr std::uint32_t kWalterFrames = 0x0842F458u, kTyraFrames = 0x08456C64u;
 constexpr std::uint32_t kRides = 0x03004730u, kSecondRides = 0x0203E040u;  // The submarine that each one is in, or 0.
@@ -38,7 +38,9 @@ constexpr std::uint32_t kWaters[] = {16u, 25u};
 constexpr double kAcross = 4.0, kAcrossBoth = 3.0, kAlong = 3.0, kAlongBoth = 2.0, kGainsAcross = 0.8, kGainsAlong = 0.45, kLoses = 0.42;
 constexpr std::uint32_t kCameraZone = 0x03002274u, kPartPlays = 0x08009319u, kScript = 0x030019B8u;
 constexpr int kUnderSurface = 160 - 44, kOutAtTheTop = 160 - 24, kWellZone = 600;  // From the highest place of the camera in a zone: all in view, but in the well, whose way out is at its top.
-constexpr int kOverFloor = 3, kUnderCeiling = 8;  // How near the game's place of the soldier gets to a floor. The one floating is drawn 11 over that.
+// What the rocks stop, around the middle of the body: the map's own walls there are for someone 48 wide and 40 tall, and kept them far from what is seen.
+constexpr int kMiddle = 28, kHalfWide = 13, kHalfTall = 12, kEdgePoints = 24;
+constexpr std::uint32_t kMapRead = 0x08000F64u, kMovingActor = 0x030045B8u;
 
 // The box to be hit: a copy of the game's record, with its left, bottom, width and height from +0xC on, around the body, which lies between 11 and 45 over the place.
 constexpr std::uint32_t kOurBoxes = 0x087EB000u, kBoxSize = 0x20u, kUsualBox = 0x083CB404u;
@@ -53,7 +55,9 @@ constexpr int kKick[] = {8, 7, 6, 5, 4, 5, 6, 7, 8, 17, 16, 15, 14, 13, 14, 15, 
 constexpr int kBreath[] = {0, 1, 2, 3, 4, 3, 2, 1};                                       // Still, five steps each.
 constexpr int kStroke = 18, kStrokeFrom = 5;  // The arms' own round after a shot or a turn, before they go with the legs.
 constexpr int kTurnShows[] = {0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 3, 2, 2, 1, 1, 1, 0, 0, 0, 0};
-constexpr int kTurnedAt = 9, kTurnEndsSwimming = 12;
+constexpr int kTurnedAt = 9;
+constexpr int kTurnSwims[] = {0, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1, 0};
+constexpr int kTurnedSwimming = 7;
 constexpr int kDeathSteps = 84, kBlinksFrom = 52, kRestLeast = 90, kRestMost = 190, kStepsAGesture = 3;
 constexpr int kBubblesEvery = 44, kBubblesPace = 2;
 
@@ -65,8 +69,8 @@ constexpr int kLeftOf = 88, kOver = 96, kWide = 176, kTall = 200;
 struct Swimmer {
     std::uint32_t step = 0u, held = 0u, held_step = 0xFFFFFFFFu;
     bool in = false, looks_right = true, transit = false;
-    int lie = kStill, lie_steps = 0, kick = 0, breath = 0, turn = -1, stroke = -1, still = 0, wait = kRestLeast, gesture = -1, dead = -1, bubbles = 0;
-    bool acted = false;
+    int lie = kStill, lie_steps = 0, kick = 0, breath = 0, turn = -1, turn_shows = 0, stroke = -1, still = 0, wait = kRestLeast, gesture = -1, dead = -1, bubbles = 0;
+    bool acted = false, turns_still = false;
     std::uint32_t drawn_step = 0xFFFFFFFFu;
     double helmet = 0.0, helmet_speed = 0.0;
     int next = 0;
@@ -162,7 +166,9 @@ void step(std::uint32_t) {
             continue;
         }
         if ((msa::read8(actor + kFlags) & kIsDead) != 0u) continue;
-        if (state >= kOnFootFirst && state < kOnFootEnd && state != kFalls && state != kSalutes && !(state >= kSeated && state < kThrownOut)) floats(actor);
+        // Hit and still alive, the game throws them, with nothing here to land on: they stay where they were, with its blink.
+        const bool thrown = state == kThrown || state == kThrownLands || state == kThrownOff;
+        if (thrown || (state >= kOnFootFirst && state < kOnFootEnd && state != kFalls && state != kSalutes && !(state >= kSeated && state < kThrownOut))) floats(actor);
         if (state == kFalls && sheet_of(actor) >= 0) bubbles(who, actor);
     }
 }
@@ -197,27 +203,20 @@ bool speed_in_air(std::uint32_t, ArmCpuState* cpu) {
     double vx = static_cast<std::int32_t>(msa::read32(body + kSpeedX)) / 65536.0, vy = static_cast<std::int32_t>(msa::read32(body + kSpeedY)) / 65536.0;
     vx = towards(vx, across * (both ? kAcrossBoth : kAcross), kGainsAcross);
     vy = towards(vy, along * (both ? kAlongBoth : kAlong), kGainsAlong);
-    // The map has walls, floors and ceilings of its own for someone as wide as this, 24 to 48 inside of the art's. Never on a floor, where the game would have them stand: over it, and up along one that rises.
-    const int x = s16(body + kPlaceX + 2u), y = s16(body + kPlaceY + 2u);
-    // Against a steep one, or a corner, to the side that is open.
-    const auto slides = [&](int row) {
-        for (const int by : {2, 4, 6}) {
-            for (const int side : {1, -1}) {
-                if (msa::map_solid(x + side * by, row) || msa::map_solid(x + side * by, y)) continue;
-                vx = side * std::min(by, 3);
-                return true;
-            }
-        }
-        return false;
-    };
-    const bool stopped = vy > 1.0 && msa::read32(body + kLastY) == msa::read32(body + kPlaceY);
-    const auto lower = [&] { return y + static_cast<int>(std::floor(vy)) - kOverFloor; };
-    if (stopped && across == 0 && along > 0) slides(y + kUnderCeiling);
-    const bool slid = across == 0 && along < 0 && vy < 0.0 && msa::map_solid(x, lower()) && slides(lower());
-    while (!slid && vy < 0.0 && msa::map_solid(x, lower())) vy = std::min(vy + 0.5, 0.0);
-    if (msa::map_solid(x, y - kOverFloor + 1)) vy = std::max(vy, 2.0);
+    const int y = s16(body + kPlaceY + 2u);
     // Nor out of the water: the map has nothing over a pool, and only the zone of the camera says where that is.
     if (zone != 0u && vy > 0.0 && !leaves) vy = std::clamp(static_cast<double>(s16(zone + 2u) + (in_the_well ? kOutAtTheTop : kUnderSurface) - y), 0.0, vy);
+    if (!leaves) {
+        static const std::vector<std::array<int, 2>> kEdge = [] {
+            std::vector<std::array<int, 2>> points;
+            for (int i = 0; i < kEdgePoints; ++i) {
+                const double turn = i * 6.283185307179586 / kEdgePoints;
+                points.push_back({static_cast<int>(std::lround(std::cos(turn) * kHalfWide)), kMiddle + static_cast<int>(std::lround(std::sin(turn) * kHalfTall))});
+            }
+            return points;
+        }();
+        msa::moves_by_rock(kEdge, static_cast<std::int32_t>(msa::read32(body + kPlaceX)) / 65536.0, static_cast<std::int32_t>(msa::read32(body + kPlaceY)) / 65536.0, &vx, &vy);
+    }
     msa::write32(body + kSpeedX, static_cast<std::uint32_t>(static_cast<std::int32_t>(vx * 65536.0)));
     msa::write32(body + kSpeedY, static_cast<std::uint32_t>(static_cast<std::int32_t>(vy * 65536.0)));
     const std::uint32_t data = msa::read32(actor + kData);
@@ -238,14 +237,28 @@ void can_be_hit(std::uint32_t) {
         return;
     }
     if (box < kRomBase || is_ours) return;
-    std::uint8_t* const to = rom(ours);
-    std::copy(rom(kUsualBox), rom(kUsualBox) + 0x1Cu, to);
-    const int places[] = {kBoxLeft, kBoxBottom, kBoxWidth, kBoxHeight};
-    for (std::uint32_t i = 0u; i < 4u; ++i) {
-        to[0xCu + i * 2u] = static_cast<std::uint8_t>(places[i]);
-        to[0xDu + i * 2u] = static_cast<std::uint8_t>(places[i] >> 8);
-    }
     msa::write32(actor + kBox, ours);
+}
+
+// The map read for a soldier who swims has nothing: see speed_in_air. r7 has the word, as in tank_steps.cpp.
+void map_word(std::uint32_t) {
+    if (g_cpu.R[7] != 0u && who_is(msa::read32(kMovingActor)) >= 0 && under_water()) g_cpu.R[7] = 0u;
+}
+
+// The boxes, on the first frame, as there is no machine yet when features install, and not as someone starts to swim: a saved state may have one in use.
+void frame(const gbarecomp::ExtendedViewFrameInfo&) {
+    static bool s_written = false;
+    if (s_written) return;
+    s_written = true;
+    const int places[] = {kBoxLeft, kBoxBottom, kBoxWidth, kBoxHeight};
+    for (std::uint32_t who = 0u; who < 2u; ++who) {
+        std::uint8_t* const to = rom(kOurBoxes + who * kBoxSize);
+        std::copy(rom(kUsualBox), rom(kUsualBox) + 0x1Cu, to);
+        for (std::uint32_t i = 0u; i < 4u; ++i) {
+            to[0xCu + i * 2u] = static_cast<std::uint8_t>(places[i]);
+            to[0xDu + i * 2u] = static_cast<std::uint8_t>(places[i] >> 8);
+        }
+    }
 }
 
 int length(const msa::Sheet& sheet, const std::string& set) {
@@ -301,14 +314,18 @@ void pose_steps(Swimmer& one, std::uint32_t actor, bool acts) {
     const bool across = (held & (kLeft | kRight)) != 0u && vx > 0.3;
     const int wanted = (held & kUp) != 0u && vy > 0.3 ? kUpwards : (held & kDown) != 0u && vy < -0.3 ? kDownwards : across ? kLevel : kStill;
     // The body turns first, seen from ahead halfway.
-    if (right != one.looks_right && one.turn < 0) one.turn = 0;
+    if (right != one.looks_right && one.turn < 0) {
+        one.turn = 0;
+        one.turns_still = one.lie == kStill && wanted == kStill;
+    }
     if (one.turn >= 0) {
         if (acts) {
             one.turn = -1;
             one.looks_right = right;
         } else {
-            if (one.turn == kTurnedAt) one.looks_right = right;
-            if (++one.turn >= (one.lie == kStill && wanted == kStill ? static_cast<int>(std::size(kTurnShows)) : kTurnEndsSwimming)) {
+            one.turn_shows = one.turns_still ? kTurnShows[one.turn] : kTurnSwims[one.turn];
+            if (one.turn == (one.turns_still ? kTurnedAt : kTurnedSwimming)) one.looks_right = right;
+            if (++one.turn >= static_cast<int>(one.turns_still ? std::size(kTurnShows) : std::size(kTurnSwims))) {
                 one.turn = -1;
                 one.looks_right = right;
                 one.stroke = 0;
@@ -381,13 +398,13 @@ void compose(Swimmer& one, msa::Sheet& sheet, std::uint32_t actor, const Act& ac
         const std::uint32_t body = msa::read32(actor + kBody);
         const int ahead = one.looks_right ? 27 : -27;
         if (one.dead == 0) one.helmet = one.helmet_speed = 0.0;
-        else if (!msa::map_solid(s16(body + kPlaceX + 2u) + ahead, s16(body + kPlaceY + 2u) + 24 - static_cast<int>(one.helmet))) one.helmet += one.helmet_speed = std::min(one.helmet_speed + 0.22, 2.8);
+        else if (!msa::rock_at(s16(body + kPlaceX + 2u) + ahead, s16(body + kPlaceY + 2u) + 20 - static_cast<int>(one.helmet))) one.helmet += one.helmet_speed = std::min(one.helmet_speed + 0.22, 2.8);
         put(to, cel("helm", one.dead / 5), flipped, static_cast<int>(one.helmet));
         return;
     }
     const bool two_hands = msa::read8(msa::read32(actor + kData) + kTwoHands) != 0u, acts = !act.row.empty();
     const std::string lie = kLies[one.lie];
-    if (one.turn >= 0 && !acts) return put(to, cel((two_hands ? "turnh" : "turn") + lie, kTurnShows[one.turn]), flipped);
+    if (one.turn >= 0 && !acts) return put(to, cel((two_hands ? "turnh" : "turn") + lie, one.turn_shows), flipped);
     if (one.gesture >= 0 && !acts) {
         const char* const set = two_hands ? "hbore" : "bore";
         if (one.gesture < length(sheet, set) * kStepsAGesture) return put(to, cel(set, one.gesture / kStepsAGesture), flipped);
@@ -447,11 +464,13 @@ void install() {
     msa::before(kReadButtons, reads_buttons);
     msa::before(kIsTarget, can_be_hit);
     msa::replace("scuba_speed", kSpeedInAir, speed_in_air);
+    msa::before(kMapRead, map_word);
 }
 
 }  // namespace
 
 bool msa::swims(std::uint32_t actor) { return who_is(actor) >= 0 && under_water() && sheet_of(actor) >= 0; }
+bool msa::swims_down(std::uint32_t actor) { return swims(actor) && (g_swimmers[who_is(actor)].held & kDown) != 0u; }
 
 bool msa::scuba_picture(std::uint32_t actor, Picture* picture) {
     if (!swims(actor)) return false;
@@ -470,4 +489,4 @@ const msa::SheetCel* msa::scuba_drop(std::uint32_t actor, int step) {
     return sheet_cel(sheet_worn(sheet, sheet.palette), "arrive", static_cast<std::size_t>(std::clamp(step, 0, 6)));
 }
 
-MSA_LIVE_FEATURE(swimming, "swimming", nullptr, install, nullptr, changed);
+MSA_LIVE_FEATURE(swimming, "swimming", nullptr, install, frame, changed);

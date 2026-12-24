@@ -43,6 +43,7 @@ if exist art\scenery (%PY% -I tools\scenery.py) else if exist build\scenery rmdi
 %PY% -I tools\bradley.py
 %PY% -I tools\weapon_fx.py
 %PY% -I tools\stone.py
+%PY% -I tools\fat_fx.py
 %PY% -I tools\slugs.py
 %PY% -I tools\slug_bodies.py
 %PY% -I tools\black_hound.py

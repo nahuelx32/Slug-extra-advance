@@ -932,7 +932,7 @@ Row g_rows[] = {
     {"Rush Blaster", "features.rush_blaster", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: quick hits fill a gauge, kills give up to 16 times, and coins at MAX."},
     {"Big weapons", "features.big_weapons", Kind::OnOff, When::Now, 0, 1, 1, "The large H, S, R, F and L in six places of the missions: larger shots that reach further."},
     {"Big weapon power", "features.big_damage", Kind::OnOff, When::Now, 0, 1, 1, "Big weapons hurt half as much again, as in Metal Slug 6. OFF: as the normal ones, as in the arcade."},
-    {"Without cards", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "The cards give no ammo, power, armor or other tanks, as the arcade has none. They are still kept."},
+    {"Without cards", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "The game gives no cards, and those you have give no ammo, power, armor or other tanks."},
     {"Open paths", "features.open_paths", Kind::OnOff, When::Now, 0, 1, 1, "The other ways that cards open, open without them: in Missions 1 and 3, and the Dungeon after Mission 5."},
     {"Water paths", "features.water_paths", Kind::OnOff, When::Now, 0, 1, 1, "Two roads under water that the game has closed: from the low cave of Mission 3 and a ledge of Mission 4."},
     {"Tanks by mission", "features.arcade_tanks", Kind::OnOff, When::Now, 0, 1, 1, "Red in Mission 2, walker in 3, black in 4, either in 5. With two players, two of them."},

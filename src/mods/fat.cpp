@@ -53,7 +53,7 @@ constexpr Speed kSpeedsOf[] = {{0u, 0x30000u, 0x28000u}, {4u, 0x30000u, 0x28000u
 constexpr std::uint32_t kOurBoxes = 0x087EA000u, kBoxSize = 0x20u, kUsualBox = 0x083CB404u;
 constexpr int kWider = 4;
 
-const std::vector<std::string> kSets = {"legs", "still", "walks", "walklegs", "wipes", "donut", "feast", "burps", "fattens", "thins", "bursts", "roll", "flying", "blank"};
+const std::vector<std::string> kSets = {"legs", "still", "walks", "walklegs", "wipes", "donut", "feast", "burps", "fattens", "thins", "bursts", "roll", "flying", "blank", "lit", "litup", "litdown", "lowlit"};
 msa::Sheet g_sheets[2];  // Walter and Tyra.
 bool g_loaded[2] = {false, false}, g_on = true, g_log = false, g_always = false;  // The last for tests.
 std::uint32_t g_last_step = 0xFFFFFFFFu;
@@ -66,6 +66,17 @@ struct Rest {
     bool from_plane = false;
 };
 Rest g_rests[2];
+
+// How they walk, by the clip of 2026-12-23: a picture a step, but for one that lasts two, 13 steps a round, in which they go 32.5 pixels. The game's animation goes at the pace of
+// the thin one's legs, 25 steps, with some of its pictures four steps still, and they seemed to slide. So the round is counted here, by how far they go: Tyra is a bit quicker.
+constexpr int kRound[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 9, 10, 11};
+constexpr double kPixelsAStep = 2.5;
+struct Walk {
+    std::uint32_t step = 0u;
+    std::int32_t x = 0;
+    double at = 0.0;
+};
+Walk g_walks[2];
 
 // What was drawn of each in this step, its two halves as one, for the shadow: a square with the place where they stand in the middle of it.
 constexpr int kAround = 80, kSide = kAround * 2;
@@ -291,6 +302,24 @@ void rest_steps(Rest& rest, std::uint32_t actor, bool stands) {
     rest.wait = kRestLeast + static_cast<int>(msa::sheet_chance(actor) % static_cast<std::uint32_t>(kRestMost - kRestLeast));
 }
 
+// Which of the pictures of their walk goes in this step.
+std::size_t walking(int who, std::uint32_t actor) {
+    Walk& walk = g_walks[who];
+    const std::uint32_t now = msa::read32(kStep);
+    // The body is moved for the half over the legs, as in art().
+    const std::uint32_t data = msa::read32(actor + kData);
+    const int moved = g_cpu.R[6] != data + kArms ? 0 : (msa::read8(actor + kFacing) & kLooksRight) != 0u ? s8(data + kArmsAhead) : -s8(data + kArmsAhead);
+    const std::int32_t x = static_cast<std::int32_t>(msa::read32(msa::read32(actor + kBody) + kPlace - 2u)) - moved * 65536;
+    if (now != walk.step) {
+        const double went = std::abs((x - walk.x) / 65536.0) / kPixelsAStep;
+        // The first picture lasts two steps too. Against a wall they go on in their place.
+        walk.at = now - walk.step > 1u ? -1.0 : walk.at + (went > 0.2 && went < 2.0 ? went : 1.0);
+        walk.step = now;
+        walk.x = x;
+    }
+    return static_cast<std::size_t>(kRound[static_cast<int>(std::max(walk.at, 0.0)) % static_cast<int>(std::size(kRound))]);
+}
+
 const msa::SheetCel* cel_for(msa::Sheet& sheet, int who, std::uint32_t actor, bool* by_the_frame) {
     const std::uint32_t record = g_cpu.R[6], data = msa::read32(actor + kData), legs = msa::read32(actor + kRecord), arms = data + kArms, now = form(who), state = msa::read32(actor + kState);
     const bool whole = record != arms;
@@ -308,6 +337,8 @@ const msa::SheetCel* cel_for(msa::Sheet& sheet, int who, std::uint32_t actor, bo
         *by_the_frame = true;
         return msa::sheet_cel(sheet, "roll", g_rests[who].from_plane ? index : (count - index) % count);
     }
+    const char* set = nullptr;
+    if (const int lit = msa::fat_lit(actor, &set); lit >= 0 && record == (set == std::string("lowlit") ? legs : arms)) return msa::sheet_cel(sheet, set, static_cast<std::size_t>(lit));
     Rest& rest = g_rests[who];
     const msa::SheetCel* const under = msa::sheet_cel_of(sheet, legs);
     const msa::SheetCel* const standing = msa::sheet_cel(sheet, "legs", 0u);
@@ -316,14 +347,14 @@ const msa::SheetCel* cel_for(msa::Sheet& sheet, int who, std::uint32_t actor, bo
         const msa::SheetCel* const over = msa::sheet_cel_of(sheet, arms);
         rest_steps(rest, actor, state == kStands && cel == standing && place_in(sheet, "still", over) >= 0);
         if (rest.salutes != 0) return msa::sheet_cel(sheet, "feast", static_cast<std::size_t>((rest.salutes - 1) % length(sheet, "feast")));
-        return cel;
+        return place_in(sheet, "walklegs", cel) >= 0 ? msa::sheet_cel(sheet, "walklegs", walking(who, actor)) : cel;
     }
     if (record != arms) return cel;
     if (rest.salutes != 0) return msa::sheet_cel(sheet, "blank", 0u);
     const bool plain = cel == nullptr || place_in(sheet, "still", cel) >= 0 || place_in(sheet, "walks", cel) >= 0;
     if (!plain) return cel;
     // Walking, the two halves go together, by the legs.
-    if (const int at = place_in(sheet, "walklegs", under); at >= 0) return msa::sheet_cel(sheet, "walks", static_cast<std::size_t>(at));
+    if (place_in(sheet, "walklegs", under) >= 0) return msa::sheet_cel(sheet, "walks", walking(who, actor));
     if (const std::uint32_t burps = msa::read8(kept(who, kBurps))) return msa::sheet_cel(sheet, "burps", static_cast<std::size_t>(std::max(length(sheet, "burps") - static_cast<int>(burps), 0)));
     if (rest.still > rest.wait && rest.wait != 0) {
         const char* const set = rest.eats ? "donut" : "wipes";
@@ -423,7 +454,12 @@ void msa::fat_anew(int who) { anew(who); }
 int msa::fat_pictures(DeathPicture* pictures, int most) {
     int count = 0;
     for (Drawn& drawn : g_drawn) {
-        if (drawn.any && drawn.step == read32(kStep) && count < most) pictures[count++] = {drawn.pixels.data(), drawn.x, drawn.y, kSide, kSide, false, drawn.priority, drawn.depth};
+        if (drawn.any && drawn.step == read32(kStep) && count < most) {
+            // Down to their feet and no more: the ground is looked for from the picture's last row.
+            const auto last = std::find_if(drawn.pixels.rbegin(), drawn.pixels.rend(), [](std::uint16_t color) { return color != 0u; });
+            const int rows = (static_cast<int>(drawn.pixels.rend() - last) + kSide - 1) / kSide;
+            if (rows > 0) pictures[count++] = {drawn.pixels.data(), drawn.x, drawn.y, kSide, rows, false, drawn.priority, drawn.depth};
+        }
         drawn.any = false;
     }
     return count;

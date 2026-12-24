@@ -27,7 +27,7 @@ SOLDIERS = {
     "tyra": (os.path.join(ALLIES, "tyra full.png"), scuba_tables.TYRA, tyra),
 }
 # The three rows of bubbles at the end of Walter's sheet: top, bottom, how many, and how far from one to the next. On a back of their own.
-BUBBLES = {"bubsmall": (3688, 3704, 14, 18), "bubbles": (3706, 3738, 15, 18), "bubbig": (3740, 3772, 16, 34)}
+BUBBLES = {"bubsmall": (3688, 3704, 14, 18), "bubbles": (3706, 3738, 14, 19), "bubbig": (3740, 3772, 16, 34)}
 
 
 def one(name, *numbers):
@@ -97,6 +97,8 @@ def cut(tag):
     for name, (top, bottom, pictures) in rows.items():
         for i, (left, right, x, y) in enumerate(pictures):
             ys, xs = np.nonzero(codes[top:bottom, left:right])
+            if name.startswith("turn") and i == 3:
+                x = left + int(round(xs[ys < ys.min() + 14].mean()))  # Seen from ahead, the helmet over the soldier's place: there it is mirrored, and it jumped by twice what was off.
             cels[name, i] = (left + int(xs.min()) - x, top + int(ys.min()) - y, codes[top + ys.min():top + ys.max() + 1, left + xs.min():left + xs.max() + 1].copy())
     cels["blank", 0] = 0, 0, np.zeros((1, 1), np.uint16)
     return cels

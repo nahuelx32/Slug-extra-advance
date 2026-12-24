@@ -280,6 +280,26 @@ void set_beam_box() {
     g_beam_box_set = true;
 }
 
+// An item made where nothing is under it, down to the world's bottom, but there is a floor over it, as inside of a pillar, which for the game's map is only walls and a top, would
+// fall forever. It comes out over that floor. The game's own places have none of these: it is for those of the player's editor.
+constexpr std::uint32_t kItemStarts = 0x0805878Cu, kBodyX = 0x14u;
+constexpr int kFloorOver = 96, kTile = 8;
+void item_starts(std::uint32_t) {
+    const std::uint32_t body = msa::read32(g_cpu.R[0] + kActorBody);
+    const int x = static_cast<std::int16_t>(msa::read16(body + kBodyX + 2u)), y = static_cast<std::int16_t>(msa::read16(body + kBodyY + 2u));
+    int top = 0;
+    if (!g_on || y < 0 || msa::moving_floor_under(x, y, &top)) return;
+    for (int under = y; under >= 0; under -= kTile) {
+        if (msa::map_holds(x, under)) return;
+    }
+    for (int over = y + kTile; over <= y + kFloorOver; over += kTile) {
+        if (!msa::map_holds(x, over) || !msa::floor_top(x, over, &top)) continue;
+        const std::uint32_t up = static_cast<std::uint32_t>(top + 1 - y) << 16u;
+        for (const std::uint32_t at : {kBodyLocalY, kBodyY, kBodyPreviousY}) msa::write32(body + at, msa::read32(body + at) + up);
+        return;
+    }
+}
+
 // Who has fallen down a shaft stays there, under the view. At the Dungeon's end the mission is won as the soldier falls, and the tally holds that end for
 // seconds: at 2000 under the world the fall was a pit, which with the arcade's lives brought the soldier back, standing inside, as the points were counted.
 void hold_under(std::uint32_t actor) {
@@ -306,6 +326,7 @@ void install() {
     msa::before(kBallMade, ball_made);
     msa::before(kWayOutTest, way_out_tested);
     msa::before(kMapRead, map_word);
+    msa::before(kItemStarts, item_starts);
     msa::before(kWayOutStep, way_out_steps);
     msa::before(kEndStepTest, end_step);
     msa::replace("game_fixes_pit", kPitHeight, pit_height);

@@ -223,7 +223,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         if (!down.empty()) g_hud_down = std::atoi(down.c_str());
         if (!panel.empty()) g_hud_panel_down = std::atoi(panel.c_str());
     }
-    const bool in_play = msa::second_soldier() != 0u && msa::read32(kLevelManager + kActorState) == kManagerPlays && msa::read8(kPaused) == 0u && !msa::continue_on_screen() && !msa::mariner_scene();
+    const bool in_play = msa::second_soldier() != 0u && msa::read32(kLevelManager + kActorState) == kManagerPlays && msa::read8(kPaused) == 0u && !msa::continue_on_screen() && !msa::mariner_scene() && !msa::mariner_rises(0) && !msa::mariner_rises(1);
     const int canvas_left = s16(kCameraX) - gba::g_ws_native_view_left, canvas_y = s16(kCameraY) + 160 + gba::g_ws_native_view_top;
     const int step = msa::read16(kStep);
     for (int who = 0; who < 2; ++who) {

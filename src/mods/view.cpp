@@ -12,7 +12,9 @@
 #include "gba_ppu.h"
 #include "runtime_bus_bridge.h"
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -619,6 +621,11 @@ constexpr int kOutOfCanvas = 8;  // How far past the canvas an actor that counts
 // canvas is held at the start of a room it shows more than that, so on entering a room one in the canvas appears
 // at once, as it is in reach, and actor_far_away keeps it. Otherwise it would come out of nowhere in plain view.
 bool object_appears(std::uint32_t, ArmCpuState* cpu) {
+    if (msa::rock_is_broken(cpu->R[0])) {
+        cpu->R[0] = 0u;
+        msa::guest_return(cpu);
+        return true;
+    }
     if (msa::read8(cpu->R[0] + kRecordGroup) <= kLastGroup) {
         LogicCanvas canvas;
         if (msa::read8(kFirstObjectPass) == 0u || !current_canvas(&canvas)) return false;
@@ -1859,6 +1866,105 @@ void level_window(int left, int y_of_first_row, int width, int height, std::uint
             }
         }
     }
+}
+
+// The level's own layer has nothing but what its map says for walls, so for who goes by its art: whether it draws at a place, with Y growing up. From the ROM's cells and the
+// tiles in video memory, kept in bits by its regions. Past its sides there is nothing, and under it all is rock.
+bool rock_at(int x, int y) {
+    static std::uint32_t s_regions = 0u;
+    static int s_width = 0, s_height = 0;
+    static std::vector<bool> s_rock;
+    const Layer& layer = g_layers[g_level_bg];
+    if (g_io == nullptr || !layer.active || !g_scrolling_world) return false;
+    if (s_regions != layer.regions) {
+        s_regions = layer.regions;
+        s_width = g_world_width;
+        s_height = g_world_height;
+        s_rock.assign(static_cast<std::size_t>(s_width) * static_cast<std::size_t>(s_height), false);
+        const std::uint32_t characters = 0x06000000u + ((g_io[0x08u + static_cast<std::uint32_t>(g_level_bg) * 2u] >> 2) & 3u) * 0x4000u;
+        for (int top = 0; top < s_height; top += 8) {
+            for (int left = 0; left < s_width; left += 8) {
+                std::uint16_t entry = 0u;
+                if (!layer_entry(g_level_bg, layer, left, top, -0x4000, &entry)) continue;
+                for (int row = 0; row < 8 && top + row < s_height; ++row) {
+                    const std::uint32_t line = characters + (entry & 0x3FFu) * 32u + static_cast<std::uint32_t>((entry & 0x0800u) != 0u ? 7 - row : row) * 4u;
+                    for (int column = 0; column < 8 && left + column < s_width; ++column) {
+                        const std::uint32_t along = static_cast<std::uint32_t>((entry & 0x0400u) != 0u ? 7 - column : column);
+                        if ((msa::read8(line + along / 2u) >> (along & 1u) * 4u & 15u) != 0u) s_rock[static_cast<std::size_t>(top + row) * static_cast<std::size_t>(s_width) + static_cast<std::size_t>(left + column)] = true;
+                    }
+                }
+            }
+        }
+    }
+    if (x < 0 || x >= s_width || y >= s_height) return false;
+    return y < 0 || s_rock[static_cast<std::size_t>(s_height - 1 - y) * static_cast<std::size_t>(s_width) + static_cast<std::size_t>(x)];
+}
+
+// How far a shape goes of a move, by its edge's points from its place: along what stops it, and out of what it is in, if it is.
+// The loose rocks of Mission 3's water, type 0xB7, until they are shot: round, 64 across, with their place at the top left. The game stops only who comes at one from a
+// side, by the place of the body, which is a swimmer's feet, so they went through it.
+std::vector<std::array<int, 2>> loose_rocks() {
+    constexpr std::uint32_t kLooseRock = 0xB7u, kIsWhole = 0x0802FF75u;
+    std::vector<std::array<int, 2>> rocks;
+    for (int number = 0; number < actors_made(); ++number) {
+        const std::uint32_t actor = actor_at(number);
+        if (read16(actor + 4u) != kLooseRock || read32(actor + 8u) != kIsWhole) continue;
+        const std::uint32_t body = read32(actor + 0xA4u);
+        rocks.push_back({static_cast<std::int16_t>(read16(body + 0x16u)) + 32, static_cast<std::int16_t>(read16(body + 0x1Au)) - 32});
+    }
+    return rocks;
+}
+
+void moves_by_rock(const std::vector<std::array<int, 2>>& shape, double x, double y, double* vx, double* vy) {
+    constexpr int kRockReach = 28;
+    const std::vector<std::array<int, 2>> rocks = loose_rocks();
+    const auto clear = [&](double to_x, double to_y) {
+        const int px = static_cast<int>(std::floor(to_x)), py = static_cast<int>(std::floor(to_y));
+        return std::none_of(shape.begin(), shape.end(), [&](const std::array<int, 2>& point) {
+            const int at_x = px + point[0], at_y = py + point[1];
+            return rock_at(at_x, at_y) || std::any_of(rocks.begin(), rocks.end(), [&](const std::array<int, 2>& rock) {
+                const int across = at_x - rock[0], along = at_y - rock[1];
+                return across * across + along * along < kRockReach * kRockReach;
+            });
+        });
+    };
+    if (!clear(x, y)) {
+        for (int by = 1; by <= 24; ++by) {
+            for (const auto& [side, up] : {std::array<int, 2>{0, 1}, {0, -1}, {-1, 0}, {1, 0}, {-1, 1}, {1, 1}, {-1, -1}, {1, -1}}) {
+                if (!clear(x + side * by, y + up * by)) continue;
+                *vx = side * std::min(by, 4);
+                *vy = up * std::min(by, 4);
+                return;
+            }
+        }
+        return;
+    }
+    if (clear(x + *vx, y + *vy)) return;
+    const double wide = std::fabs(*vx), tall = std::fabs(*vy);
+    // Along a slope or over a step: less of the way it goes the most, and up to 6 up or down from it, the least first, or as much
+    // to a side as it goes up or down. What it slides by stays as its speed for the next steps, which is what gets it past a wall that leans over it.
+    for (const double part : {1.0, 0.5, 0.25}) {
+        for (double by = 0.0; by <= 6.0; by += 1.0) {
+            for (const double side : {1.0, -1.0}) {
+                if (wide >= tall && wide > 0.0 && clear(x + *vx * part, y + side * by)) {
+                    *vx *= part;
+                    *vy = side * by;
+                    return;
+                }
+                if (tall > wide && by <= tall * part && clear(x + side * by, y + *vy * part)) {
+                    *vx = side * by;
+                    *vy *= part;
+                    return;
+                }
+            }
+        }
+    }
+    if (clear(x + *vx, y)) return void(*vy = 0.0);
+    if (clear(x, y + *vy)) return void(*vx = 0.0);
+    double part = 1.0;
+    while (part > 0.05 && !clear(x + *vx * part, y + *vy * part)) part *= 0.5;
+    *vx = part > 0.05 ? *vx * part : 0.0;
+    *vy = part > 0.05 ? *vy * part : 0.0;
 }
 
 }  // namespace msa

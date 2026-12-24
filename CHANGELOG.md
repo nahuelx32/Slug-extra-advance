@@ -33,7 +33,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - The slugs: the smoke of the cannon, the dust and the bursts of the bullets are not in saved states, so they are gone after loading one or a rewind, and a shell in the air then starts white again.
 - Under water: the turn, the kick and the helmet of a dead one are not in a saved state, so they start again after loading one or a rewind. Nor are the submarine's tilt, its bubbles and how far the scene at the shore is.
 - The submarine: with two players, one who stays still in theirs keeps the other one from going on, as with the tanks.
-- Fat soldiers: they fire the thin ones' shots and bombs. What they do by themselves is not in a saved state, so it starts again after loading one.
+- Fat soldiers: what they do by themselves is not in a saved state, so it starts again after loading one, as does the smoke behind their rockets. With two players, only one of two lasers fired at once shows its beam, as with thin soldiers: the game has one for everyone.
 - The Di-Cokka: on a ground that moves, as a platform, and with two players, it was not tried. It does not go up or down a step of more than 14 rows: it stops and fires from there.
 - Natives: the torch in the air is the GBA's, as the sheet's has no more than that one. Their deaths have the same limits as the soldiers', below, and the blood of some, as of the Japanese soldiers', goes with `Soldier deaths` on.
 - Soldiers' deaths: a dead soldier's picture is not in a saved state, so loading one, or a rewind, leaves out the bodies that were lying there. A body runs, flies and lands by the map's floors only, so one that dies on a moving platform falls through it. Only uniformed soldiers, the Japanese ones and the natives: other enemies die as in the game.
@@ -41,7 +41,106 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Smooth motion above 60 Hz: the pictures between the game's frames move by whole pixels of the 320x224 picture, so a soldier walking at 3 pixels a step goes half a pixel a refresh at 180 Hz, which shows as a pixel every second refresh. Moving by less than a game pixel would need the picture put together on the GPU at the window's size (`ROADMAP.md`, item 12). About one frame in a hundred is not ready for its refresh, as the game took longer than usual, and shows a refresh late (measured with no window); and with the screen's own clock read from Windows' compositor, a full screen that is exclusive (mode 2) goes by the rate alone, which was not tried.
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
+## 2026-12-24
+
+### Under water: hits, loose rocks and the submarine
+
+Found while testing this day's changes, not by playing.
+
+- A swimmer who took a hit and lived was thrown by the game with nothing to stop them, went through the rock and fell out of the world. Now they stay where they were, blinking.
+- The two loose rocks of Mission 3's water are solid from all sides, for who swims too, who went through them. They have to be broken. The first one is on the way, and any shot ahead hits it. The second one closes the cave at the bottom, which is off the way to the exit: it takes the submarine's gun aimed down at it, or two grenades from who swims, whose shots go over it. Once broken they stay so: the game put a whole one there again each time its place came back into view, which would shut the cave behind whoever is in it. The submarine also stops at the edge of the first one, where it went halfway into it.
+- Whoever swam along a rock next to an empty submarine could be taken in again without pressing down.
+- The water around a submarine that has come up went flat for a third of a second.
+- Measured with no window: both roads from start to end, swimming and in the submarine, Mission 3's also firing at the rock; from the player's own mark by the second rock, breaking it, going to the end of the cave and back out; a hit while swimming; getting out and swimming away. Not played.
+
+### The submarine: a passage, staying where it is left, and its scene
+
+- The passage under the fallen branch of Mission 3's water road (the player's mark, at x 1040): the submarine did not fit by one or two pixels. Its edge gives way there by up to 5 pixels, less and less over 36, and it goes through, both ways.
+- Whoever gets out of it with down and jump leaves it still, at that very place, where it sank to the bottom until now, out of reach (the player's mark). One brought from the part before was not known as a submarine once empty, which was the reason.
+- Getting back in under water takes being next to it, all around its hatch, and going down. Down has to be let go after getting out, or it took them in again at once.
+- The scene at the shore: a press of jump or fire while the soldier was still walking to it cut the scene short, and the submarine went under without them (the player's mark). Now they only skip it once everyone is in and the hatch is shut.
+- Measured with no window: from the marks' own states, going down, right and back through the passage; the empty hull at the same place for 100 steps, and getting in again; and the whole scene with jump held from its start. Not played.
+
+### The soldier's bubbles under water are whole
+
+- The bubbles of breathing were cut wrong: the sheet's row has 14 pictures, 19 pixels apart, and it was read as 15, 18 apart, so each one had a piece of the next (the player's word). Measured in a picture of all of them.
+
+### Food placed inside a pillar comes out on top of it
+
+- What a hidden place gives inside a pillar of rock fell through the floor, as those are hollow in the game's map: walls and a top, with nothing in the middle (the player's mark, in Mission 1 part 0). An item with no floor under it, and one within 96 pixels over it, comes out on that one.
+- Measured with no window: going to each of the 79 places with something changed or added, breaking it and following what falls: all of the 76 reached lie on a floor. The three not reached are the prizes of fights. Not played.
+
+### The fat soldiers' weapons and bombs
+
+Until now they fired what the thin ones do. Now each weapon, its big one and each bomb is the arcade's for them, by the player's clip of Metal Slug X and their sheets, for Walter and Tyra.
+
+- **Pistol and machine guns**: round bullets that grow as they go, the big one's oval. They leave from the trumpet's mouth, with its fire, also as the machine gun turns up and down.
+- **Shotguns**: a red cloud with a white flash of the whole screen, the normal one's too, as in the clip. `Big shotgun flash` in the options turns both off.
+- **Rocket launchers**: a round rocket that leaves slowly and wags its tail, with a chain of puffs behind it. How it wags is by chance, as in the arcade.
+- **Enemy chaser**: a round one, that goes after enemies as it did.
+- **Lasers**: a wave that shakes, and a ring and sparks where it reaches the floor when fired down. The soldier goes light and dark by turns while it lasts.
+- **Flame shots**: a ball of fire ahead of the flames, ahead, up and down.
+- **Iron lizard**: a ball that unfolds as it lands and walks. Sometimes it stops to look around, and sometimes it trips and blows up where it lies.
+- **Drop shot**: a big ball, flatter as it bounces, that blows up at its fourth touch.
+- **Super grenade**: a shell with a long flame.
+- **Bombs**: a round one with a fuse, that bounces once and blows up; a lamp, whose fire is nine flames wide and lasts two seconds; and a big stone.
+- **The dust as they land**, and the fire at the gun in Metal Slug X's colors, where it had other games'.
+- What they hit, how much it hurts and how many can be in the air is as before: the hits are the game's own. The rocket, the iron lizard, the drop shot and the super grenade fly another way than the thin ones', so they do not reach the same places at the same time.
+- The thin one's stone bounces as measured in this clip: each time as fast as it came down.
+- What no sheet has was cut from the clip: the pistol's bullet, the big stone, the enemy chaser at an angle, one step of the iron lizard, and the landing dust. They are in `art/sprites/gordo` and `art/sprites`, to be changed for better ones. The lamp's fire is the player's `explosiones completo.png`.
+- Against a wall a shot ends there: the arcade's guns reach further ahead than the GBA's, so with the soldier up against one they started past it at first. The iron lizard blows up at whatever stops it.
+- They cast a shadow now, as the thin ones do.
+- After loading a state or a rewind, the flames, the lamp's fire and the shotguns' clouds go on from where they were.
+- A guess, as the clip does not show it: all of it to the left, which is the mirror.
+- Measured with no window: each weapon and bomb beside the clip's pictures, ahead, up, crouched and down; against walls, on slopes of up to 45 degrees, with enemies of many kinds, with Walter and Tyra and with two players; saved and loaded in the middle of each shot; and over 60 random games of 4,000 to 6,000 frames, which all ended well. The rocket fired at a flat floor from the test room: none of 43 dived into it, where a few did at first. The time a frame takes did not change. Not played.
+
+### The big rocket launcher fires on
+
+- The big rocket launcher fired two rockets and then no more, with thin soldiers too: the game counted them as the normal one's and never took them off those in the air. Found while testing the fat ones'. Measured: with each weapon, the count comes back to none.
+
+### The fat soldiers' walk
+
+- Their speed is the arcade's, and it was: 2.5 pixels a step where the thin ones go at 3. Their legs were not: a round took 25 steps, with some pictures still for four of them, so they seemed to slide. Now it is a picture a step, a round in 13, as in the player's clip, also while firing, and the belly goes with the legs.
+- Measured in pictures next to the clip's, with Walter and Tyra, walking, firing the pistol and the machine gun, ahead and up. Not played.
+
 ## 2026-12-23
+
+### Food where the cards were
+
+- The 56 places of the five missions that had a card have food now, so that there is enough to get fat: 6 in Mission 1, 10 in Mission 2, 15 in Mission 3, 11 in Mission 4 and 14 in Mission 5. They are hidden places, prisoners and crates, all the game's own, where they always were. With the food the game had already, each mission has from 13 to 25, on all its ways.
+- The fifteen kinds take turns. They are lines of `spawns.txt`, so the editor shows each one and can change it, and the player's own places in that file are as they were, the turkey they had put in one of the 56 among them.
+- With `Without cards` off, as in ORIGINAL, those places have their cards again, also for the ones changed by hand. The editor shows them as they are written.
+- The Dungeon is as it was, as taking the card is what wins there.
+- Why: the player's wish, as the cards left those places empty.
+- Measured with no window: going to each of the 56 with the editor's own way in, breaking it or freeing who is there. In 52 the food written came out. One more, a prisoner of Mission 3 part 3, was seen to get theirs and not to give it, as the test ended before. The other three, one in Mission 1 part 0 and two in Mission 5 parts 4 and 8, are the prize of a fight and were not reached: they go through the same code. Prisoners tied to something were freed by the test and not by a shot. With the cards on, Mission 1's side room had its cards. Not played.
+
+### No cards at all without cards
+
+- With `Without cards` on, as in ARCADE and MS6-MS7, the game gives no card, and its box of "You got a card", which waits for a button, never comes. With it off, as in ORIGINAL, all is as in the game.
+  - Food: each of the game's five gave one the first time it was eaten. Its points, its life and its count towards fat stay.
+  - Hidden places, crates and trunks that had a card are not there, prisoners who had one say thank you and give nothing, and so does Allen, but where there is food now, above. The game does all that by itself for a card one already has.
+  - Nor what is done: a mission in a short time, a mission won, the ending.
+- In the Dungeon taking the card is what wins, so it still lies there, and taking it still wins. It only gives no card.
+- The cards that a file has already are kept, and still show in Base Camp.
+- With the other ways of the missions closed (`Open paths` off), the six cards that open them are still given, or those ways could never open.
+- Fixed with it: a hidden place, crate or trunk of the game's that the editor gave another thing did not come if the file already had the card it had before. It always comes now.
+- Why: the player's wish, first for the food and then for all of them. Food giving cards was not new, and shows more now that there is food to place.
+- Measured with no window, with the option on and off: all five foods and a card lying in the test room; the hidden place of Mission 1's side room, there with it off, gone with it on, and there with it on once the editor gives it a turkey; a tied prisoner of Mission 3 as it thanks; a card taken as in the Dungeon, which wins the mission both ways; Mission 1 won, on to Mission 2 with no box, where the option off gives one; and a card that opens a way, given only with the ways closed. Allen and the ending only by reading the code: they go through the same places. Not played.
+
+### The submarine, after the player's first dive
+
+From their marks and what they said of it.
+
+- **One can get out of it anywhere there is a floor under it.** On a slope it slid off and never counted as standing, so down and jump did nothing. Now any floor within a few pixels will do, however steep.
+- **It touches the rocks.** The game's map there was made for something 48 wide and 40 tall and kept it 24 to 48 pixels from what is seen, and whoever swims too. Both go by the drawing of the level now, and slide along slopes and over small steps. Its periscope can go into a ceiling, or it would not fit where the game lets it through.
+- **Its gun aims all around**, where the plane's only goes 45 degrees up and down, **and fires a bullet every 5 steps**, as in the player's clip, where it was one every 2. The plane of Mission 5 is as it was.
+- **Out of the water it comes up to the surface**, in both missions: its hatch opens, whoever is in it leaps to the ground, it shuts and stays there afloat. Nobody gets on it again. Whoever arrives swimming comes out as before.
+- **The water around it no longer shakes** as it goes under. It was drawn with the submarine, and the pictures between two steps moved it with it. It stays where it is now, and its waves break once.
+- **The turn of who swims goes on to its end.** It stopped at the picture seen from ahead and jumped to the side, 17 pixels off.
+- **Loading a state saved under water no longer hangs the game** in one just opened. It was found while looking at the marks.
+- What the player took for food that does not make fat: in the state of their mark five turkeys had been eaten and counted, and it takes eight. Three more were hidden there, not found yet. Nothing was changed.
+- By eye: the times of coming up to the surface, and where they land. The arcade has no such scene.
+- Checked, measured and not played: with no window, getting out on the slope of the player's mark; aiming to the four sides and the time between bullets; both waters whole in the submarine, the first one swimming too; the ways out to the surface, the first one with two players; the way in by the real door, whole and left out; the turns step by step; and random games with two players, with no crash. The water was only seen step by step, not in the pictures between two steps, which is where it shook.
 
 ### The sea, its squid and its mines as the arcade's
 

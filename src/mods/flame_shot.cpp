@@ -247,7 +247,7 @@ void sorted_to_oam_buffer(std::uint32_t) {
         g_shots.erase(std::remove_if(g_shots.begin(), g_shots.end(), [](const Shot& shot) { return shot.age >= (shot.big ? big_flame::kAllSteps : kAllSteps); }), g_shots.end());
         for (int number = 0; number < msa::actors_made(); ++number) {
             const std::uint32_t actor = msa::actor_at(number);
-            if (msa::read32(actor + kState) != kGoes || !of_a_shot(actor)) continue;
+            if (msa::read32(actor + kState) != kGoes || !of_a_shot(actor) || msa::fat_shot(actor)) continue;
             if (std::any_of(g_shots.begin(), g_shots.end(), [actor](const Shot& shot) { return shot.actor == actor; })) continue;
             start(actor, s16(msa::read32(actor + kData) + kDataLeft));
         }

@@ -420,7 +420,7 @@ void tank_drawn(std::uint32_t actor) {
 
 bool bullet_is_ours(std::uint32_t actor) {
     const std::uint32_t of = msa::read8(msa::read32(actor + kData) + kBulletOf);
-    return of >= kOfVehicles || of == kOfTheBigGun;
+    return of >= kOfVehicles || of == kOfTheBigGun || msa::fat_shot(actor);
 }
 
 bool hit_is_ours(std::uint32_t actor) { return msa::read32(actor + kState) == (kHitEnds | 1u) && bullet_is_ours(actor); }
@@ -446,7 +446,7 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
         return body_art(actor, false, frame, flipped, picture);
     }
     if (msa::read32(actor + kState) == kGunState && msa::read8(msa::read32(actor + kData) + kGunKind) == kPlaneGun && !g_plane_gun.lies.empty()) {
-        return !msa::mariner_hides_gun() && plane_gun_art(actor, frame, picture);
+        return !msa::mariner_hides_gun(actor) && plane_gun_art(actor, frame, picture);
     }
     return frame == kShellFrame ? shell_art(actor, picture) : frame >= kGunFrame && gun_art(actor, frame, flipped, picture);
 }

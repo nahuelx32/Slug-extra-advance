@@ -66,6 +66,7 @@ struct Giver {
 };
 constexpr Giver kGivers[] = {{0x5Cu, 3u, 4u}, {0x5Du, 3u, 4u}, {0x5Eu, 3u, 4u}, {0xBFu, 3u, 4u}, {0xC0u, 3u, 4u}, {0xC1u, 3u, 4u}, {0x62u, 3u, 4u}, {0x64u, 3u, 4u}, {0x66u, 3u, 4u}, {0x69u, 0u, 1u}, {0x6Au, 0u, 1u}};
 constexpr std::uint32_t kRecordCopied = 0x0802EF26u, kManagerRecord = 0xCu, kRecordType = 8u, kLiesFor = 900u;
+constexpr std::uint32_t kRecordWords = 10u, kFirstCardItem = 34u, kLastCardItem = 133u;
 constexpr int kFirstBigItem = 10, kLastBigItem = 14, kSmallerItem = 9;  // The big weapons' items, and how far before them their normal ones are.
 // Tied, on the floor, hanging and at a post, a hidden place, and a crate: as long as it is in one of these it has given nothing.
 constexpr std::uint32_t kNotYet[] = {0x0804F641u, 0x0804F749u, 0x0804F859u, 0x0805AB25u, 0x0805A711u};
@@ -266,15 +267,23 @@ void gives(const Giver& giver, std::uint32_t data, int item) {
     write16(data + giver.time * 2u, kLiesFor);
 }
 
+// What one of the game's own gives now, by its record. In place of a card, only without cards: with them on it has its card again, but in the editor, which shows what it says.
+const Change* change_of(std::uint32_t record) {
+    const auto change = std::find_if(g_changes.begin(), g_changes.end(), [record](const Change& one) { return one.record == record; });
+    if (change == g_changes.end() || !on()) return nullptr;
+    const Giver* const giver = giver_of(msa::read16(record + kRecordType));
+    if (giver == nullptr) return nullptr;
+    const std::uint32_t had = msa::read16(record + kRecordWords + giver->item * 2u);
+    return had >= kFirstCardItem && had <= kLastCardItem && !msa::feature_on("no_cards") && !g_editor ? nullptr : &*change;
+}
+
 // One of the level's own, just made, with its record's words in its data and none of its steps run.
 void made_by_script(std::uint32_t) {
-    if (g_changes.empty() || !on()) return;
+    if (g_changes.empty()) return;
     const std::uint32_t record = msa::read32(g_cpu.R[7] + kManagerRecord);
-    const auto change = std::find_if(g_changes.begin(), g_changes.end(), [record](const Change& one) { return one.record == record; });
-    if (change == g_changes.end()) return;
-    const Giver* const giver = giver_of(msa::read16(record + kRecordType));
-    if (giver == nullptr) return;
-    gives(*giver, msa::read32(g_cpu.R[5] + kData), change->item);
+    const Change* const change = change_of(record);
+    if (change == nullptr) return;
+    gives(*giver_of(msa::read16(record + kRecordType)), msa::read32(g_cpu.R[5] + kData), change->item);
     if (g_log) std::fprintf(stderr, "[spawns] step %u: the game's at %08X gives %d\n", msa::read16(kSteps), record, change->item);
 }
 
@@ -550,5 +559,9 @@ void install() {
 }
 
 }  // namespace
+
+bool msa::contents_changed(std::uint32_t record) {
+    return change_of(record) != nullptr;
+}
 
 MSA_FEATURE(spawns, "spawns", nullptr, install, frame);

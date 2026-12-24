@@ -19,6 +19,7 @@ SHEET = os.path.join(ROOT, "art", "sprites", "piedra.png")
 EFFECTS = os.path.join(ROOT, "art", "sprites", "fx.png")
 TARGET = os.path.join(ROOT, "build", "stone.bin")
 CELL, STONES, DUSTS, MIDDLE, FLOOR = 24, 8, 12, 12, 18
+A_COLUMN_OFF = (2, 5, 6)  # Those of the stone that sit one too far to the right in their cells, measured in the clip.
 CAPSULE = (328, 6278, 364, 6302)  # Where to look for it in fx.png: its columns and rows.
 
 
@@ -40,7 +41,7 @@ def main():
         print("stone: no sheet, nothing written")
         return
     image = np.array(Image.open(SHEET).convert("RGBA"))
-    stones = [cel(image, (i * CELL, 0, (i + 1) * CELL, CELL), MIDDLE, MIDDLE) for i in range(STONES)]
+    stones = [cel(image, (i * CELL, 0, (i + 1) * CELL, CELL), MIDDLE + (i in A_COLUMN_OFF), MIDDLE) for i in range(STONES)]
     dust = [cel(image, (i * CELL, CELL, (i + 1) * CELL, 2 * CELL), MIDDLE, FLOOR) for i in range(DUSTS)]
     left, top, picture = cel(np.array(Image.open(EFFECTS).convert("RGBA")), CAPSULE, 0, 0)
     capsule = (-(picture.shape[1] // 2), -picture.shape[0], picture)

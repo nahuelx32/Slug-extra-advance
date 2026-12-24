@@ -14,6 +14,7 @@
 // MSA_DISABLE=name1,name2 also turns them off to compare behavior, and MSA_SETTINGS=path reads another file.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -143,13 +144,22 @@ bool death_drawn_by_sheet(std::uint32_t actor);
 // Whether this is one of the parts under water, and whether a player's soldier swims there, drawn by scuba.cpp and by nobody else.
 bool is_under_water();
 bool swims(std::uint32_t actor);
+// Whether they are swimming with down held, whatever stops them.
+bool swims_down(std::uint32_t actor);
 // Their picture as it is this step, from the soldier's place. False if they do not.
 bool scuba_picture(std::uint32_t actor, struct Picture* picture);
 // Whether an actor is a part of the submarine, which mariner.cpp makes of the plane, and whether this is one of the shores where one gets in it, a scene of that file's.
 bool is_mariner(std::uint32_t actor);
 bool mariner_scene();
 bool mariner_picture(std::uint32_t actor, struct Picture* picture);  // For the bubble.
-bool mariner_hides_gun();  // The plane's gun, which slugs.cpp draws, is under the surface.
+bool mariner_hides_gun(std::uint32_t gun);  // The plane's gun, which slugs.cpp draws, is under the surface.
+bool mariner_rises(int who);  // Whoever left the water in one, whom it takes up to the surface: mariner.cpp has them until they are out of it.
+bool mariner_rests(std::uint32_t actor);  // One that did, which nobody gets on again.
+// What the art of the level draws, by the world's column and row, with Y growing up, and a move that a shape makes, by its edge's points from its place, along that art. Under
+// water, where the game's map is for someone far wider than what is seen. From view.cpp.
+bool rock_at(int x, int y);
+void moves_by_rock(const std::vector<std::array<int, 2>>& shape, double x, double y, double* vx, double* vy);
+bool rock_is_broken(std::uint32_t record);  // Whether an object of a level's script is one of the water's loose rocks that was broken before. From water.cpp.
 // The columns of the world at the sides of what the view shows. From view.cpp.
 void view_sides(int* left, int* right);
 // The splash of who falls in water with its surface at y, and its sound, from the diver's. From divers.cpp.
@@ -280,6 +290,9 @@ Lit lit_soldier(std::uint32_t actor);
 std::uint32_t lit_color(std::uint32_t color);
 // If a card of the game helps now, by having it (owned) or having it on: not with no_cards, and some for a soldier of their own. From abilities.cpp.
 bool card_helps(std::uint32_t card, bool owned);
+
+// Whether spawns.txt gives other contents to a hidden place, crate or trunk of the game's, by its record in the level's script. From spawns.cpp.
+bool contents_changed(std::uint32_t record);
 // What each soldier does better, to a hit about to take life, in 0x0805DB08's registers. Once a hit, whoever asks first.
 void adjust_hit();
 // If a hit's record is one of the big weapons' that big_weapons.cpp adds to the game's own, which are all in one stretch of the ROM.
@@ -396,6 +409,14 @@ void room_change_how_many(int change);
 void room_clear();
 // Whether a soldier of the players' is drawn fat just now, also as it swells and as it dies so. From fat.cpp.
 bool drawn_fat(std::uint32_t actor);
+// Whether a shot is one of theirs, which fat_weapons.cpp draws and most of which it moves too.
+bool fat_shot(std::uint32_t actor);
+// The big stone they throw touches the floor: its dust. False if it is a thin one's.
+bool fat_stone_touches(std::uint32_t actor);
+// While a soldier's laser goes they are lit by turns: which of the six pictures of a set just now, or -1, and that set.
+int fat_lit(std::uint32_t soldier, const char** set);
+// The screen white for a step, as the big shotgun does, if the player wants it. From weapon_fx.cpp.
+void flash_white();
 // foods.cpp. The points of a food that the GBA has not, by the item, or 0 for any other thing.
 std::uint32_t food_points(std::uint32_t item);
 // palette_slots.cpp.

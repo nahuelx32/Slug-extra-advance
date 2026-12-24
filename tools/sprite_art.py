@@ -385,7 +385,8 @@ def big_flame_sets():
     return sets
 
 
-def write_flame_shot():
+def flame_shot_sets():
+    """What build/flame_shot.bin has, and tools/fat_fx.py for the fat soldiers': by set, each cel's left, top and codes."""
     import items_export
     colors = [(0, 0, 0, 0)] + [tuple(color) + (255,) for color in palette_with_changes(0x031)[1:]]
 
@@ -401,6 +402,11 @@ def write_flame_shot():
         "cloudup": [cel(frame, colors) for frame in FLAME_BACK_UP_OR_DOWN],
     }
     sets.update(big_flame_sets())
+    return sets
+
+
+def write_flame_shot():
+    sets = flame_shot_sets()
     with open(FLAME_TARGET, "wb") as f:
         f.write(b"MSFS")
         for name, cels in sets.items():

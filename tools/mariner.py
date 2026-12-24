@@ -80,6 +80,32 @@ def cells(art, rows, columns):
     return [boxed(art, rows[0], rows[0] + rows[1], a, b) for a, b in zip(columns, columns[1:])]
 
 
+def steady(cels, groups):
+    """Each group's pictures where their shapes fall on one another, as the ends of their lines are ragged and their boxes jump from one to the next."""
+    def body(cel):
+        # What is solid: the lines that stick out and the drops are left out.
+        there = np.pad(cel[2] != 0, 4)
+        return there & np.roll(there, 2, 0) & np.roll(there, -2, 0) & np.roll(there, 3, 1) & np.roll(there, -3, 1)
+
+    def shared(one, other, dx, dy):
+        a, b = body(one), body(other)
+        canvas = np.zeros((2, 90, 130), bool)
+        for k, (cel, solid, mx, my) in enumerate(((one, a, 0, 0), (other, b, dx, dy))):
+            y, x = cel[1] + my + 50, cel[0] + mx + 60
+            canvas[k, y:y + solid.shape[0], x:x + solid.shape[1]] = solid
+        return (canvas[0] & canvas[1]).sum() / max(1, (canvas[0] | canvas[1]).sum())
+
+    out = list(cels)
+    for group in groups:
+        for n in group[1:]:
+            # Next to all that came before it, so that it goes round with no drift.
+            before = [out[k] for k in group if k < n]
+            dx, dy = max(((x, y) for x in range(-9, 10) for y in range(-4, 5)), key=lambda by: (sum(shared(one, cels[n], *by) for one in before), -abs(by[0]) - abs(by[1])))
+            out[n] = (cels[n][0] + dx, cels[n][1] + dy, cels[n][2])
+        print("mariner: waves moved by", [(out[n][0] - cels[n][0], out[n][1] - cels[n][1]) for n in group])
+    return out
+
+
 def part(image, art, box):
     x, y, w, h = box
     return np.dstack([image[y:y + h, x:x + w], np.where(art[y:y + h, x:x + w], 255, 0)]).astype(np.uint8)
@@ -171,7 +197,8 @@ def main():
     for channel in range(3):
         waves[:, :, channel] = np.interp(light_of, [at for at, _ in WAVE_SHADES], [color[channel] for _, color in WAVE_SHADES]).astype(np.uint8) & 0xF8
     boxes = [(rows, box) for rows, columns in WAVES for box in cells(art, rows, columns)]
-    add("waves", [(-box[2] // 2, box[1] - rows[0] - (WAVE_LINE - 7 - WAVES[0][0][0]), coded(part(waves, art, box))) for rows, box in boxes])
+    add("waves", steady([(-box[2] // 2, box[1] - rows[0] - (WAVE_LINE - 7 - WAVES[0][0][0]), coded(part(waves, art, box))) for rows, box in boxes], (range(0, 4), range(4, 10))))
+    sets["afloat"], sets["waves"] = sets["waves"][:4], sets["waves"][4:]
     for name in ("puff", "churn", "small"):
         sets[name].insert(0, sets[name][0])  # msa::sheet_effect goes on to the second as it shows the first time.
     japanese.write(TARGET, cels, {}, sets)

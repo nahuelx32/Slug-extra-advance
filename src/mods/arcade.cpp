@@ -1357,7 +1357,7 @@ void sorted_to_oam_buffer(std::uint32_t) {
             if (free_one) {
                 const int ahead = (msa::read8(actor + kActorFlip) & 1u) != 0u ? -free_one->ahead : free_one->ahead;
                 // The submarine's is over its hatch, open, and there is none where one gets in by a scene.
-                if (msa::mariner_scene()) continue;
+                if (msa::mariner_scene() || msa::mariner_rests(actor)) continue;
                 const bool hatch = msa::is_mariner(actor);
                 add_sign(g_in, step, x + (hatch ? 0 : ahead), y - (hatch ? kOverAHatch : free_one->height), actor);
             } else {

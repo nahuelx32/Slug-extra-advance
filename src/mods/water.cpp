@@ -126,7 +126,7 @@ void leaps_out_of_the_pool() {
     const std::uint32_t manager = msa::read32(kManagerState);
     for (int who = 0; who < 2; ++who) {
         const std::uint32_t soldier = who == 0 ? kFirst : msa::second_soldier();
-        if (soldier == 0u || msa::read32(soldier + kState) != kFalls) {
+        if (soldier == 0u || msa::mariner_rises(who) || msa::read32(soldier + kState) != kFalls) {
             if (manager == kManagerPlays) g_leap[who] = 0;
             continue;
         }
@@ -185,7 +185,7 @@ bool pit_height(std::uint32_t, ArmCpuState* cpu) {
     if (!g_on) return false;
     const Way* const way = way_here();
     const bool leaps = (g_leap[0] != 0 || g_leap[1] != 0) && static_cast<std::int16_t>(cpu->R[0] & 0xFFFFu) < kPoolEdge && is_level(kPoolLevel);
-    if (!leaps && (way == nullptr || !way->water || static_cast<std::int16_t>(cpu->R[0] & 0xFFFFu) < way->x + way->left)) return false;
+    if (!leaps && !msa::mariner_rises(0) && !msa::mariner_rises(1) && (way == nullptr || !way->water || static_cast<std::int16_t>(cpu->R[0] & 0xFFFFu) < way->x + way->left)) return false;
     cpu->R[0] = static_cast<std::uint32_t>(kNoPit);
     msa::guest_return(cpu);
     return true;
@@ -226,8 +226,26 @@ void changed(bool on) {
     g_changed = true;
 }
 
+// The loose rocks of Mission 3's water, once broken, stay so while the part lasts. The game puts a whole one again each time its place comes into view, which closed the cave
+// behind whoever had opened it. A bit for each, in memory that a state brings, by the place in their record.
+constexpr std::uint32_t kBrokenRocks = 0x0200FB88u, kLooseRock = 0xB7u, kRockBreaks = 0x0802FF90u, kPartLoads = 0x08009090u;
+constexpr int kFirstRockX = 464;
+
+std::uint32_t rock_bit(int x) { return x == kFirstRockX ? 1u : 2u; }
+
+void rock_breaks(std::uint32_t) {
+    const std::uint32_t actor = g_cpu.R[0];
+    if (msa::read16(actor + 4u) != kLooseRock) return;
+    const int x = static_cast<std::int16_t>(msa::read16(msa::read32(actor + 0xA4u) + 0x16u));
+    msa::write32(kBrokenRocks, msa::read32(kBrokenRocks) | rock_bit(x));
+}
+
+void part_loads(std::uint32_t) { msa::write32(kBrokenRocks, 0u); }
+
 void install() {
     g_log = std::getenv("MSA_WATER_LOG") != nullptr;
+    msa::before(kRockBreaks, rock_breaks);
+    msa::before(kPartLoads, part_loads);
     msa::before(kUpdateButtons, step);
     msa::before(kWayOutStep, way_out_steps);
     msa::before(0x08000F64u, map_word);
@@ -235,5 +253,9 @@ void install() {
 }
 
 }  // namespace
+
+bool msa::rock_is_broken(std::uint32_t record) {
+    return read16(record + 8u) == kLooseRock && (read32(kBrokenRocks) & rock_bit(static_cast<std::int16_t>(read16(record + 4u)))) != 0u;
+}
 
 MSA_LIVE_FEATURE(water_paths, "water_paths", nullptr, install, frame, changed);

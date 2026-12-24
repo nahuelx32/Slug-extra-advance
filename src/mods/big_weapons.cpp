@@ -38,11 +38,11 @@ constexpr std::uint32_t kOursEnd = kOurCloud + kRecordSize, kBulletTable = 0x083
 constexpr int kBulletWider = 3, kFlameWider = 4, kCloudWider = 3;
 
 // A bullet once its data is written, 0x080185B0(bullet): the weapon at +0xE and the place of its table of hits at +0x10. A rocket's last block of its start,
-// with its data in r6: the weapon at +0x28 and its two hits at +0x10 and +0x14, to a side and up. The shotgun's blast, with its data in r5, right before what
+// with its data in r6: the weapon at +0x28, and at +0x25 the one it is counted as, and its two hits at +0x10 and +0x14, to a side and up. The shotgun's blast, with its data in r5, right before what
 // starts its animation: the weapon at +4, and at +2 which of the game's shotguns it is, 1 for the one of these hits. The flame shot, with its data in r4: the
 // weapon at +3, the steps it goes for at +4, 12, and at +0xE not 0 for the big one, which its clouds get too: it is as weapon 9 that it then takes itself off
 // those in the air (0x0801B2A0). And 0x0805E018(actor, record), which tests a hit, from the flame's two places.
-constexpr std::uint32_t kBulletMade = 0x080185B0u, kBulletWeapon = 0xEu, kBulletHits = 0x10u, kRocketMade = 0x08018C4Eu, kRocketWeapon = 0x28u;
+constexpr std::uint32_t kBulletMade = 0x080185B0u, kBulletWeapon = 0xEu, kBulletHits = 0x10u, kRocketMade = 0x08018C4Eu, kRocketWeapon = 0x28u, kRocketCounts = 0x25u;
 constexpr std::uint32_t kShotgunMade = 0x08019B28u, kShotgunWeapon = 4u, kShotgunWhich = 2u, kFlameMade = 0x0801B138u, kFlameWeapon = 3u, kFlameSteps = 4u, kFlameBig = 0xEu;
 constexpr std::uint32_t kTestsHit = 0x0805E018u, kFlameTests = 0x0801B178u, kCloudTests = 0x0801B5B2u;
 constexpr int kBigFlameSteps = 14;
@@ -133,6 +133,10 @@ void rocket_made(std::uint32_t) {
     if (msa::read8(data + kRocketWeapon) != kRocket) return;
     msa::write32(data + kBulletHits, kRocketHits[0]);
     msa::write32(data + kBulletHits + 4u, kRocketHits[1]);
+    // The game always writes 3 here, the normal one, and it is as that one that it takes itself off those in the air: with this one in hand, none ever came
+    // off, and after two rockets the launcher fired no more.
+    const std::uint32_t word = (data + kRocketCounts) & ~3u, shift = ((data + kRocketCounts) & 3u) * 8u;
+    msa::write32(word, (msa::read32(word) & ~(0xFFu << shift)) | static_cast<std::uint32_t>(kRocket) << shift);
 }
 
 void shotgun_made(std::uint32_t) {
