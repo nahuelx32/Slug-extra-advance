@@ -1,0 +1,142 @@
+diff --git a/src/runtime/runtime.cpp b/src/runtime/runtime.cpp
+index 03084ce..515f00b 100644
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -164,6 +164,7 @@ int g_host_window_mode_asked = -1, g_host_window_scale_asked = -1;
+ namespace gbarecomp {
+ 
+ RuntimeStateDump g_runtime_state_dump;
++bool (*g_runtime_typing_step)(std::uint8_t* rgb888, int width, int height) = nullptr;
+ 
+ namespace {
+ 
+@@ -4350,6 +4351,21 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+     };
+     auto service_host_pause = [&]() {
+         bool waited = false;
++        if (args.window && g_runtime_typing_step != nullptr) {
++            const std::vector<uint8_t> still(live_fb.data(), live_fb.data() + ppu.render_bytes());
++            g_host_typing = 1;
++            while (!host_quit) {
++                if (win.pump().quit) host_quit = true;
++                std::memcpy(live_fb.data(), still.data(), still.size());
++                if (!g_runtime_typing_step(live_fb.data(), ppu.render_width(), ppu.render_height())) break;
++                present_live_frame();
++                std::this_thread::sleep_for(std::chrono::milliseconds(10));
++            }
++            std::memcpy(live_fb.data(), still.data(), still.size());
++            g_runtime_typing_step = nullptr;
++            g_host_typing = 0;
++            waited = true;
++        }
+         while (!host_quit && args.window && (host_paused
+ #if defined(GBARECOMP_WEB_HOST)
+                 || win.auto_paused()
+diff --git a/src/runtime/runtime.h b/src/runtime/runtime.h
+index 143573d..3600516 100644
+--- a/src/runtime/runtime.h
++++ b/src/runtime/runtime.h
+@@ -349,4 +349,9 @@ struct RuntimeStateDump {
+ };
+ extern RuntimeStateDump g_runtime_state_dump;
+ 
++// A game's own code asks the player for a line of text, as a note on a bug: while this is set the guest stands still at a frame's end, with no frame of it run,
++// and each picture is the last one of the game with what this draws on it, RGB888. What is typed comes in g_host_typed (host_window.h). False ends it, and it
++// is not called again. Windowed play only.
++extern bool (*g_runtime_typing_step)(std::uint8_t* rgb888, int width, int height);
++
+ }  // namespace gbarecomp
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index e534c9e..c07513c 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -76,6 +76,9 @@ extern "C" { int g_host_menu_two = 0; }
+ // player's, whose buttons are apart from KEYINPUT, is if it is held.
+ extern "C" { int g_host_switch_on = 0, g_host_switch2 = 0; }
+ 
++// See host_window.h.
++namespace gbarecomp { int g_host_typing = 0; std::string g_host_typed; }
++
+ #if defined(__ANDROID__)
+ #include <atomic>
+ #include <jni.h>
+@@ -585,6 +588,7 @@ struct Backend {
+     };
+     // The second player's pad: keybinds.ini [gamepad2], or the first one's as it comes.
+     int          pad_bind2[kBinds][kPadBindsPerButton] = {};
++    bool         typing_was = false, typing_release = false;  // g_host_typing at the last pump, and the game's buttons still waiting for all to be let go.
+     bool         switch_was = false;    // The first player's switch button, and the pumps its press still goes on for.
+     int          switch_left = 0;
+     // Which pad each player has, keybinds.ini [devices]: 0 auto, 1 none (the keyboard), 2 the first pad connected, 3 the second.
+@@ -3995,7 +3999,26 @@ HostWindow::Events HostWindow::pump() {
+     auto* b = static_cast<Backend*>(impl_);
+ 
+     SDL_Event e;
++    if (g_host_typing != 0 && !b->typing_was) {
++        g_host_typed.clear();
++        SDL_StartTextInput();
++    }
++    if (g_host_typing != 0) b->typing_release = true;
++    b->typing_was = g_host_typing != 0;
+     while (SDL_PollEvent(&e)) {
++        if (g_host_typing != 0) {
++            // All of the keyboard is for the text, and of a pad what ends it.
++            if (e.type == SDL_TEXTINPUT) g_host_typed += e.text.text;
++            if (e.type == SDL_KEYDOWN) {
++                const SDL_Keycode key = e.key.keysym.sym;
++                if (key == SDLK_BACKSPACE) g_host_typed += '\b';
++                if ((key == SDLK_RETURN || key == SDLK_KP_ENTER) && e.key.repeat == 0) g_host_typed += '\r';
++                if (key == SDLK_ESCAPE) g_host_typed += '\x1b';
++            }
++            if (e.type == SDL_CONTROLLERBUTTONDOWN && (e.cbutton.button == SDL_CONTROLLER_BUTTON_START || e.cbutton.button == SDL_CONTROLLER_BUTTON_A)) g_host_typed += '\r';
++            if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == SDL_CONTROLLER_BUTTON_B) g_host_typed += '\x1b';
++            if (e.type == SDL_TEXTINPUT || e.type == SDL_TEXTEDITING || e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) continue;
++        }
+         if (e.type == SDL_CONTROLLERBUTTONDOWN) {
+             game_controller_touched(b, e.cbutton.which);
+         } else if (e.type == SDL_CONTROLLERAXISMOTION && std::abs(e.caxis.value) >= 16000) {
+@@ -4321,6 +4344,20 @@ HostWindow::Events HostWindow::pump() {
+         const bool turn = (keys & kUpAndDown) != kUpAndDown && (keys & kAcross) == kAcross;
+         keys &= static_cast<uint16_t>(~(turn ? kAcross : kUpAndDown));
+     }
++    // The key that ended the text is still held, and may be the game's Start: no button but the directions until all are let go.
++    if (b->typing_release) {
++        constexpr uint16_t kDirections = 0x00F0u;
++        if (g_host_typing != 0) {
++            keys = 0x03FFu;
++            g_host_keyinput2 = 0x03FFu;
++        } else if ((keys | kDirections) == 0x03FFu && (g_host_keyinput2 | kDirections) == 0x03FFu) {
++            b->typing_release = false;
++        } else {
++            keys |= static_cast<uint16_t>(~kDirections);
++            keys &= 0x03FFu;
++            g_host_keyinput2 = static_cast<uint16_t>((g_host_keyinput2 | ~kDirections) & 0x03FFu);
++        }
++    }
+     ev.keyinput = keys;
+ #if defined(GBARECOMP_RUNTIME_UI)
+     if (b->runtime_ui && recomp_runtime_ui_is_open(b->runtime_ui))
+diff --git a/src/runtime/host_window.h b/src/runtime/host_window.h
+index 6eb32d7..af819fe 100644
+--- a/src/runtime/host_window.h
++++ b/src/runtime/host_window.h
+@@ -25,6 +25,7 @@
+ 
+ #include <cstddef>
+ #include <cstdint>
++#include <string>
+ #include "gba_high_resolution.h"
+ 
+ struct RecompRuntimeUi;
+@@ -34,6 +35,11 @@ namespace gbarecomp {
+ 
+ class HostOverlay;
+ 
++// While g_host_typing is not 0, what is typed goes to g_host_typed and to nothing else, neither the game nor a hotkey: UTF-8, with '\b' for Backspace, '\r' for
++// Enter, or START or A of a pad, and '\x1b' for Escape, or B. Whoever asked empties it as it reads. See g_runtime_typing_step in runtime.h.
++extern int g_host_typing;
++extern std::string g_host_typed;
++
+ class HostWindow {
+ public:
+     HostWindow();

@@ -33,6 +33,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - The slugs: the smoke of the cannon, the dust and the bursts of the bullets are not in saved states, so they are gone after loading one or a rewind, and a shell in the air then starts white again.
 - Under water: the turn, the kick and the helmet of a dead one are not in a saved state, so they start again after loading one or a rewind. Nor are the submarine's tilt, its bubbles and how far the scene at the shore is.
 - The submarine: with two players, one who stays still in theirs keeps the other one from going on, as with the tanks.
+- The Slug Copter: how it leans, its glass, how red it is once lost and the explosions around its last one are not in a saved state, so they start again or are gone after loading one or a rewind, and its lost gun is gone. As the plane, it can go half out of the view at the sides.
 - Fat soldiers: what they do by themselves is not in a saved state, so it starts again after loading one, as does the smoke behind their rockets. With two players, only one of two lasers fired at once shows its beam, as with thin soldiers: the game has one for everyone.
 - The Di-Cokka: on a ground that moves, as a platform, and with two players, it was not tried. It does not go up or down a step of more than 14 rows: it stops and fires from there.
 - Natives: the torch in the air is the GBA's, as the sheet's has no more than that one. Their deaths have the same limits as the soldiers', below, and the blood of some, as of the Japanese soldiers', goes with `Soldier deaths` on.
@@ -42,6 +43,65 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
 ## 2026-12-24
+
+### The Slug Copter gets in, is hit and is lost as in Metal Slug 3, and its rotor cuts soldiers to pieces
+
+- Getting in it, a ball of light comes out in its middle, by turns with the whole copter lit, as its glass shuts and its rotor starts, in seven steps. A hit has it lit by turns, and safe, for 44 steps. With no life left it stops going ahead, sinks and gets redder and redder, with a brighter orange one step of every three, until the pilot goes straight up in an ejection seat, the screen turns white for two steps, and it blows up in a large golden explosion with a row of eight small ones to each side. Left to go off with L it ends the same way. All of that is measured in the player's clip of 2026-12-24 (11.32).
+- The seat is the one in the player's full sheets of Walter and of Tyra, alone in its row under SLUG FLYER, which the player pointed out: it is the clip's, and goes at its place. The light is cut from the clip into `art/sprites/vehiculos/slug copter del video.png`, to be painted over. From the seat they fall and go on as they did.
+- Its bomb always goes off in the normal small explosion, as in the clip, also on a vehicle, where it had the fire bomb's large one. It hurts the same.
+- New: flying over an enemy soldier kills him as the knife does. On the ground he is cut to pieces, with the big blood, and in the air, as on a parachute, he bursts. It is 500 points each. On foot it is in the part after the air battle, where the copter gets to, and the parachutists are also in the battle itself. It is not only the rotor but all of it that kills: on a same floor the rotor goes over a soldier's head, so with the rotor alone one had to fly under the ground to reach him. A shield does not save who carries it. Prisoners are set free by the rotor, as by any blow, and vehicles are not hurt.
+- Setting an old prisoner free with a shot or a blow gave 100 or 500 points, and a recruit none. Now neither does: a prisoner counts as it thanks you, as it was meant from the start. Seen with the rotor.
+- The player's new sounds, for all the slugs: `slug recibe golpe` for a hit, `sonido cuando esta por explotar un slug o se lo tira` while one that is lost or left goes off, until it blows up, and `sonido al entrar a un slug` as one gets in, where the game has the sound of its jump. And `helicoptero despegue` as the copter's rotor starts.
+- The copter's bomb falls with the sound of the R-Shobu's, once. It lands with the sound of the slug's cannon as it hits, `sonido cañon slug impacto`, by the player's word, in a line of its own in `sounds.ini`, `copter bomb hits`. Only the sound: the explosion is the normal small one.
+- `OUT` over a copter that nobody is in is gone. An explosion that was playing as the picture went dark started again: it no longer does, for any explosion.
+- The two white steps are left out with `Big shotgun flash` off in the options.
+- By choice, not measured: the place of the sound of getting in, as it was not found in the clip, and how long the copter flies on with no life, which is the game's. Not done: in the arcade the pilot goes on flying with a jetpack after it.
+- Measured with no window, in pictures beside the clip's: getting in, a hit, losing it and L, with Walter and with Tyra; soldiers run over on the ground, up to 3 in a pass, with a knife, a rifle, a bazooka and a shield, up and in front, one on a parachute, three kinds of prisoner and a Bradley; two players, each in one, to the air battle, and the copter lost there with the way on by parachute; the sounds of the tank, the walker, the plane and the submarine; saving and loading in the middle of the end; the option off; and four random games of 8,000 and 9,000 frames. Not played.
+
+### The Slug Copter in the last mission, next to the plane
+
+- On the bridge of Mission 5 there is now a Slug Copter next to the plane, also with one player, and whoever comes gets on the one they like. With two players each one has a different one, in place of the second plane there was. Whoever goes on in one has it in the air battle, and the other one the plane. If it is lost, the parachute and the way back to the bridge are as they were, and both are there again. It goes with `Tanks by mission` in the options, as it is a rule of the arcade modes: with that off the bridge is as before.
+- It flies as in the player's two clips of Metal Slug 3: 4.95 pixels a step and less at an angle, leaning at once to where it goes and more a little later, 25 leanings in all, and going up and down a little when still. Its glass opens and shuts as someone gets in, and Walter or Tyra is seen inside, by the player's sheets of both.
+- Its gun turns all the way around and gives five bullets a press, one every two steps, which grow and turn as they go. Its bomb comes out from under it, a bit ahead, and falls faster and faster. It goes off as the rocket launcher's, and hurts as the plane's missile, 200, both the player's word. The panel says BOMB and not MISSILE.
+- With L it goes off by itself, blinking, and blows up as the plane does, and its gun is left tumbling in the air.
+- Sounds: the player's `caida de bomba de helicoptero ni bien sale` as a bomb leaves, which is in the clip at its four drops, and the rocket launcher's hit as it lands. No sound of the rotor was found in the clip, so it has none.
+- By eye or by choice, not measured: the box where it can be hit, how its lost gun falls, and how fast the rotor goes standing still. Planes are not hurt by its rotor. What it does to soldiers, the seat and the sound of its bomb's hit came later that day, above.
+- An older mistake seen with it: whatever touched an Eaca-B gave 100 points more, or 500 with a blow, for a box around it that only tells it that someone fires at it. It no longer does.
+- Measured with no window: getting on each one, alone and with two players, the way to the air battle and back to the bridge after the parachute, with Walter and with Tyra, the gun all around, the bomb on a plane, being hit, L, a state saved and loaded with a bomb in the air, the option off, and random games there. Not played.
+
+### The jar of diet pills
+
+- Whoever takes one while fat is thin again at once, and riding a slug gets off thin. Thin, it takes away what they had eaten so far. It gives 1,000 points, as the player's wiki says, and the life of a turkey where life counts. Its pictures are the arcade's, from the player's sheet of items.
+- It is in no level yet: it is in the editor's list of what prisoners, hidden places and crates have, as `Frasco de dieta`. Where to put it is the player's to decide.
+- With `Fat soldiers` off it is only points.
+- Measured with no window in a test room, taken fat and thin. Taken on a slug, only by reading the code. Not played.
+
+### A note on each mark, typed as it is closed
+
+- Closing a bug's mark (F9 or R3) or an attack's (F10 or L3) stops the game right there and opens a box that asks what happens. What is typed goes to the end of that mark's `mark.txt`. ENTER, or START or A on a pad, saves it, and ESC, or B, goes on with no note. The player asked for it, so as not to have to remember what each of several marks was for.
+- The whole game stands still while it is open, so nothing is recorded or taken from the rewind, and no key does anything else, ESC and F1 to F9 among them. The key that closes it is not taken by the game either. Accents, `ñ`, `¿` and `¡` show and are saved. `[debug] mark_note = 0` turns it off.
+- Measured with no window, with the keys sent by a test: a note with accents and the backspace saved, another left out with ESC, F5 and Enter doing nothing in the game, and a picture of the box. Not played.
+
+### Sounds: the fat drop shot, the stone and the butt of Tyra's gun
+
+- The fat soldiers' drop shot makes the thin ones' sound at each bounce. It had none.
+- The stone says "stone" as it is taken, where the game's voice for grenades was heard, and hits with the player's `golpe con culata y golpe con piedra`, on someone or on the first floor it touches. The same one is for the butt of Tyra's gun, her second blow up close.
+- A bomb under water goes off with the rocket's and the iron lizard's, which is what is heard in the player's clip (found in it seven times, 0.72 to 0.89 alike).
+- Measured with no window: the log of the sounds of each, in the test rooms. Not played.
+
+### Under water: the vulcan by threes, the swimmers' bomb and blue explosions
+
+By the player's two clips of Metal Slug 3 of this day.
+
+- **The submarine's vulcan**: three bullets a press, one every four steps, each first seen as it leaves the fire at the gun, at 13 pixels a step, slowing down and sinking as they go. It fired seven, and slower. It also no longer fires while the scene at the shore plays, where the button only skips it: its bullets went through the cave's air (found in the player's mark of 03:42, which had no word of what it was for).
+- **The swimmers' bomb**: a can that leaves from the tank at their back, with a jet of water, goes up and ahead, turns over and sinks, and goes off on whatever it touches. It was the grenade of dry land. A fire bomb, Tyra's first ones, is this same one there. Under a ceiling, which the clip has none of, it stops going up and sinks.
+- **Explosions under water** end in blue and not in smoke: every color of the arcade's changes step by step, measured in four of the clip's. For the bomb, the mines, the torpedo and anything else that blows up there.
+- Neither the can nor its jet is in the player's sheets, so both are cut from the clip: the top of two of the can's eleven pictures was off the screen and is finished by hand.
+- Measured with no window: the three bullets within a pixel of the clip's sideways and a few in height; the bomb with Walter and Tyra to both sides, against a wall, under a ceiling and on a mine; pictures of it all. Not played.
+
+### Fat iron lizards that fall, tired
+
+- They were already in: one in eight at each round of their steps trips, lies there for a second and goes off, as in the clip (5 of 36 there). Counted now with no window: 10 of 54 shots in the test room, and 3 of 10 in Mission 1. In play most hit someone before.
 
 ### Under water: hits, loose rocks and the submarine
 

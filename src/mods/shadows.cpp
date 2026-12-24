@@ -86,6 +86,7 @@ bool casts(std::uint32_t actor) {
     if (msa::actor_number(actor) < 0 || msa::death_drawn_by_sheet(actor)) return false;
     const std::uint32_t holder = msa::read32(actor + kActorParent);
     if (msa::is_mariner(actor) || (an_actor(holder) && msa::is_mariner(holder))) return false;  // Under water, as who swims.
+    if (msa::is_copter(actor) || (an_actor(holder) && msa::is_copter(holder))) return false;  // By its own picture, below.
     if (msa::read32(actor + kActorBox) != 0u) return true;
     const std::uint32_t state = msa::read32(actor + kActorState), parent = msa::read32(actor + kActorParent);
     return state >= kVehicleCode && state < kVehicleCodeEnd && an_actor(parent) && msa::read32(parent + kActorBox) != 0u;
@@ -379,7 +380,7 @@ void sorted_to_oam_buffer(std::uint32_t) {
         first = last;
     }
     msa::DeathPicture pictures[48];
-    const int fat = msa::fat_pictures(pictures, 2), deaths = fat + msa::death_pictures(pictures + fat, 48 - fat);
+    const int fat = msa::fat_pictures(pictures, 2), own = fat + msa::copter_pictures(pictures + fat, 4), deaths = own + msa::death_pictures(pictures + own, 48 - own);
     for (int i = 0; i < deaths; ++i) {
         const msa::DeathPicture& picture = pictures[i];
         const int view_left = -gba::g_ws_native_view_left, view_top = -gba::g_ws_native_view_top;

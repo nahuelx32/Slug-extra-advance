@@ -13,7 +13,7 @@ game. What was measured in a clip wins over this, and what is done says so.
 
 ## Food, and getting fat
 
-In the game since 2026-12-23 (`src/mods/fat.cpp`), with their weapons, bombs and dust since 2026-12-24 (`src/mods/fat_weapons.cpp`), but for the pictures on the slugs and the diet pills.
+In the game since 2026-12-23 (`src/mods/fat.cpp`), with their weapons, bombs and dust since 2026-12-24 (`src/mods/fat_weapons.cpp`), but for the pictures on the slugs. The diet pills are in since that day too.
 
 Points, by the wiki: apple 100, barrel of apples 1000, banana 10 each or 100 a bunch, mushroom 1000, watermelon 300, set of fruit 1000 (10 once rotten), canned food 1000
 (10 once spilt), carrot 100, cabbage 300, radish 300, dim sum 500, pear 100, meat 300, bread 200 (10 with mushrooms), whole chicken 1000, egg 10, spotted egg 0, diet
@@ -58,7 +58,10 @@ pills 1000. Some break or are lost on a long fall. Those that this game has, wit
 ## Slug Copter (SVH-03, Metal Slug 3's last mission)
 
 - Its gun turns all the way around, with oval bullets, as the camel's. Its bombs fall a bit forward, not straight down, and look like the R-Shobu's.
-- The rotor hurts: a parachutist who touches it dies, as by a blow close up, for 500 points.
+- The rotor hurts: a parachutist who touches it dies, as by a blow close up, for 500 points. The player wants the soldiers on foot cut to pieces by it too, as by the knife.
+- Measured in the player's two clips of 2026-12-24 (04.14 and 04.19), in steps of two pictures: 4.95 pixels a step, 3.5 each way at an angle. It leans at once, more after 8 or 9 steps, and goes back in 8. The rotor has 12 pictures, one a step. Five bullets a press, one every 2 steps, at 16 a step, the first one seen at 46 from the gun's middle, a size larger each step up to the sixth. A bomb goes ahead 7.6 a step and 15% less each one, and down 1, 1.5, 2, 2.8, 3.6 and then 4.9 and 0.28 more each step, whatever the copter's own speed.
+- With L the pilot jumps out in a seat, the gun is left tumbling, and it goes ahead alone blinking red for about 16 steps before it blows up.
+- Measured in the player's third clip of that day (11.32). Getting in: a ball of light and the copter lit by turns, three times, as the glass shuts, seven steps, and the rotor's sound two steps later. A hit: lit by turns for 44 steps. Lost: lit once, then redder in five shades with an orange one every third step; the seat leaves 14 steps before the end, up at about 14 a step and 0.75 less each one, some 130 pixels; white for two steps; the golden large explosion, and from the fifth step a row of 8 small ones to each side, one every two steps. After it the pilot flies on with a jetpack. Its bomb makes the normal small explosion.
 - In the arcade another one comes if it is lost in the air battle. 300,000 points at a mission's end.
 
 ## Slug Mariner (SVX-17M, Metal Slug 3 and 5)

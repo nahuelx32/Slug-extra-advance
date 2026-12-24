@@ -236,7 +236,7 @@ STONE = 23
 
 # The food of foods.cpp: which picture of its sheet the game's own is, by the place of one of its animations, and the sets of the new ones, in order.
 FOOD_ANIMATIONS = {24: 5, 25: 8, 26: 9, 27: 11, 28: 13}
-NEW_FOODS = ("apple", "carrot", "single", "pear", "cabbage", "radish", "melon", "meat", "basket", "dimsum")
+NEW_FOODS = ("apple", "carrot", "single", "pear", "cabbage", "radish", "melon", "meat", "basket", "dimsum", "diet")
 
 
 def item(number):

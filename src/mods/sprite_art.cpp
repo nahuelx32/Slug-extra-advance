@@ -52,6 +52,7 @@ struct Rule {
     std::int32_t from_parent = kAnyPlace; // How far to the side of its parent the actor has to be, for one of several that draw the same frame.
     std::int32_t way = -1;                // The way its parent has to be going, 0 right, 1 left, 2 up or down, or any: for what a shot leaves behind it.
     std::uint32_t vehicle = 0;            // Only for what has just hit a vehicle: one of the player's rockets or iron lizards.
+    std::uint32_t water = 0;              // Only in the parts under water, where the frames that have such a rule go by no other.
     std::vector<std::uint32_t> states;    // The actor's, if it has to be in one of these.
     std::vector<std::uint32_t> sequence;  // The cel of each step of the game.
     std::vector<Cel> cels;                // None: the frames are not drawn, and nothing plays.
@@ -100,7 +101,7 @@ std::uint16_t g_levels[3][32];
 bool g_faded = false;
 int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;  // arcade.cpp draws this way too.
 bool g_on = false;
-constexpr std::uint32_t kManagerState = 0x02000108u, kPartComesIn = 0x08009281u;  // The level manager's state, and the one a part fades in with.
+constexpr std::uint32_t kManagerState = 0x02000108u, kPartComesIn = 0x08009281u, kPartPlays = 0x08009319u;  // The level manager's state, the one a part fades in with and the one it plays in.
 std::uint32_t g_manager = 0u;
 
 std::uint16_t current_part() {
@@ -215,7 +216,9 @@ bool drawing(std::uint32_t, ArmCpuState* cpu) {
     const std::uint32_t actor = cpu->R[14] == kAfterActorDrawn || cpu->R[14] == kAfterActorDrawnFromSet ? cpu->R[8] : 0u;
     const std::uint32_t state = actor != 0u ? msa::read32(actor + kActorState) : 0u;
     const Rule* rule = nullptr;
+    const bool water = std::any_of(found->second.begin(), found->second.end(), [](const Rule* candidate) { return candidate->water != 0u; }) && msa::is_under_water();
     for (const Rule* candidate : found->second) {
+        if ((candidate->water != 0u) != water) continue;
         if (scale < candidate->scale || (rule && candidate->scale <= rule->scale)) continue;
         if (candidate->hflip >= 0 && candidate->hflip != hflip) continue;
         if (!candidate->palettes.empty() && std::find(candidate->palettes.begin(), candidate->palettes.end(), palette) == candidate->palettes.end()) continue;
@@ -278,7 +281,8 @@ void sorted_to_oam_buffer(std::uint32_t) {
     // One that has played stays while its actor goes on drawing, or that would be a new start.
     g_blasts.erase(std::remove_if(g_blasts.begin(), g_blasts.end(), [&](const Blast& blast) {
         const bool over = blast.rule->loop != 0u || static_cast<std::uint16_t>(step - blast.born) >= blast.rule->sequence.size();
-        return blast.part != part || (over && static_cast<std::uint16_t>(step - blast.last_drawn) > kAlsoSameRun);
+        // The part's number is the next one's from when the picture starts to go dark, and one taken away then started again.
+        return (blast.part != part && manager == kPartPlays) || (over && static_cast<std::uint16_t>(step - blast.last_drawn) > kAlsoSameRun);
     }), g_blasts.end());
     for (const Blast& blast : g_blasts) {
         std::uint16_t age = static_cast<std::uint16_t>(step - blast.born);
@@ -349,7 +353,7 @@ void read_list(std::ifstream& file, std::vector<std::uint32_t>& list) {
 bool load() {
     std::ifstream file(msa::next_to_exe("sprite_art.bin"), std::ios::binary);
     char magic[4] = {};
-    if (!file.read(magic, 4) || std::string(magic, 4) != "MSBA") return false;
+    if (!file.read(magic, 4) || std::string(magic, 4) != "MSBC") return false;
     g_rules.resize(read_u32(file));
     std::size_t cels = 0;
     for (Rule& rule : g_rules) {
@@ -363,6 +367,7 @@ bool load() {
         rule.from_parent = static_cast<std::int32_t>(read_u32(file));
         rule.way = static_cast<std::int32_t>(read_u32(file));
         rule.vehicle = read_u32(file);
+        rule.water = read_u32(file);
         read_list(file, rule.states);
         read_list(file, rule.sequence);
         rule.cels.resize(read_u32(file));

@@ -148,9 +148,10 @@ void build(Bubble& bubble, int who, std::uint32_t actor) {
     std::stable_sort(order, order + frames.count, [&](int a, int b) { return frames.drawn[a].depth < frames.drawn[b].depth; });
     msa::Picture diver;
     const bool sails = msa::mariner_picture(actor, &diver);
-    if (sails || msa::scuba_picture(actor, &diver)) {
-        // Floating, a little over where it would stand. The submarine goes by its middle.
-        const int kLower = sails ? -14 : 9;
+    const bool flies = !sails && msa::copter_picture(actor, &diver);
+    if (sails || flies || msa::scuba_picture(actor, &diver)) {
+        // Floating, a little over where it would stand. The submarine goes by its middle, and the helicopter by its skids.
+        const int kLower = sails ? -14 : flies ? 0 : 9;
         for (int row = 0; row < kSize; ++row) {
             for (int column = 0; column < kSize; ++column) {
                 const int from_x = column - kSize / 2 - diver.left, from_y = row - kFeetRow - kLower - diver.top;

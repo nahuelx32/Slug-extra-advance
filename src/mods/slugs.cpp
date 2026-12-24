@@ -428,7 +428,7 @@ bool hit_is_ours(std::uint32_t actor) { return msa::read32(actor + kState) == (k
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return false;
     if (hit_is_ours(actor)) return g_hits.count(actor) != 0u;
-    if (msa::is_mariner(actor)) return false;  // The submarine, mariner.cpp's.
+    if (msa::is_mariner(actor) || msa::is_copter(actor)) return false;  // The submarine, mariner.cpp's, and the helicopter, copter.cpp's.
     const std::uint32_t frames = msa::read32(actor + kFrames);
     if (frames == kWalkerFrames) return walker_art(actor, flipped, picture);
     if (frames == kPlaneFrames) return plane_art(actor, flipped, picture);

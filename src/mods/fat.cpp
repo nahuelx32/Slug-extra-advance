@@ -148,6 +148,13 @@ void item_given(std::uint32_t) {
     if (kind >= kSpoiledFirst && kind <= kSpoiledLast) return;
     if (msa::food_points(item) == 0u && (kind < kFoodFirst || kind > kFoodLast)) return;
     const int who = msa::second_is_the_player() ? 1 : 0;
+    // The jar of diet pills makes the count nothing at once, also riding, so that they get off thin. Who is thin already loses what they had eaten.
+    if (msa::are_diet_pills(item)) {
+        write16(kept(who, kEaten), 0u);
+        write8(kept(who, kWasFat), 0u);
+        if (g_log) std::fprintf(stderr, "[fat] step %u: player %d takes diet pills\n", msa::read16(kStep), who + 1);
+        return;
+    }
     write16(kept(who, kEaten), std::min(msa::read16(kept(who, kEaten)) + kMeal, kMostEaten));
     if (form(who) == kFat) write8(kept(who, kBurps), 22u);
     if (g_log) std::fprintf(stderr, "[fat] step %u: player %d eats, count %u\n", msa::read16(kStep), who + 1, msa::read16(kept(who, kEaten)));

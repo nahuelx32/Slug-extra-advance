@@ -27,6 +27,8 @@ SOLDIERS = {
     "tyra": (os.path.join(ALLIES, "tyra full.png"), scuba_tables.TYRA, tyra),
 }
 # The three rows of bubbles at the end of Walter's sheet: top, bottom, how many, and how far from one to the next. On a back of their own.
+BOMB, BOMB_BACK = os.path.join(ROOT, "art", "sprites", "dentro del agua", "bomba de agua.png"), (0, 248, 0)
+JET, JET_PLACE = os.path.join(ROOT, "art", "sprites", "dentro del agua", "chorro de la bomba.png"), (-30, -76)
 BUBBLES = {"bubsmall": (3688, 3704, 14, 18), "bubbles": (3706, 3738, 14, 19), "bubbig": (3740, 3772, 16, 34)}
 
 
@@ -39,7 +41,6 @@ SHOT = one("shi", 0, 1, 2, 3, 4, 5, 5, 6, 6, 7, 7, 8, 8, 8, 9, 9, 9, 9)
 GUN = one("hgi", 0, 1, 2, 3, 4, 5, 4, 3, 6, 7)
 BURST = one("hfi", 0, 1, 0, 1, 2, 3, 2, 3)
 AFTER = one("hgi", 4, 3, 6, 7)
-THROW = one("gri", 0, 1, 2, 3, 4, 5, 6, 6, 7, 7)
 KNIFE = one("kni", 0, 1, 2, 3, 4, 5, 5, 4, 4, 4, 4, 2, 2, 2, 1, 1, 1, 0, 0, 0)
 
 
@@ -78,8 +79,7 @@ def lists_of(module):
         play(n, BURST)
     for n in (0x3E, 0x3F):
         play(n, BURST)
-    for n in (0x24, 0x25, 0x67, 0x68):
-        play(n, THROW)
+    # Throwing (0x24, 0x25, 0x67 and 0x68) moves nothing: in the arcade the bomb leaves from the tank at their back, and the sheet's row with an arm down is of something else.
     for n in (*range(0x26, 0x2A), *range(0x69, 0x6F), *range(0x81, 0x86)):
         play(n, KNIFE)
     return {n: shown for n, shown in done.items() if long[n]}
@@ -121,6 +121,24 @@ def bubbles():
     return cels
 
 
+def bomb():
+    """What they throw there, in its 11 pictures of a turn, on what its bottom stands on: from the player's clip of 2026-12-24, as none of the sheets has it."""
+    image = np.array(Image.open(BOMB).convert("RGBA"))
+    size, cels = image.shape[0], {}
+    for i in range(image.shape[1] // size):
+        box = image[:, i * size:(i + 1) * size]
+        cels["bomb", i] = (-size // 2, -size + 2, japanese.codes_of(box, ~(box[:, :, :3] == BOMB_BACK).all(axis=2)))
+    # And the jet that their tank gives as it leaves, from where the soldier stands, which is under its cell.
+    if os.path.exists(JET):
+        image = np.array(Image.open(JET).convert("RGBA"))
+        size = image.shape[0]
+        for i in range(image.shape[1] // size):
+            box = image[:, i * size:(i + 1) * size]
+            art = ~(box[:, :, :3] == BOMB_BACK).all(axis=2)
+            cels["jet", i] = (JET_PLACE[0], JET_PLACE[1], japanese.codes_of(box, art)) if art.any() else (0, 0, np.zeros((1, 1), np.uint16))
+    return cels
+
+
 def sets_of(cels):
     sets = {}
     for name, i in cels:
@@ -137,6 +155,8 @@ def main():
     if not there:
         return
     round_them = bubbles() if os.path.exists(SOLDIERS["walter"][0]) else {}
+    if os.path.exists(BOMB):
+        round_them |= bomb()
     for tag, (sheet, _, module) in SOLDIERS.items():
         if not os.path.exists(sheet):
             continue

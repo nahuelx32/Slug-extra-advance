@@ -268,6 +268,12 @@ void start(std::uint32_t actor) {
         // The knife bursts him, with its first sheet. The second, which cuts him to pieces, is the arcade's for a very strong blow (the player, 2026-12-18): the
         // shell of the tank's cannon and the shotgun. It is only drawn for the ground, so in the air those burst him too.
         case Kind::Knife:
+            // The rotor of the Slug Copter cuts to pieces too, with the jet that goes with that sheet (the player, 2026-12-24).
+            if (msa::of_copter(hit.record) && !death.airborne) {
+                death.set = kKnifeGround;
+                start_blood(death, kBloodKnife2, kJetUp, kJetAhead, true);
+                break;
+            }
             death.set = kKnifeAny;
             start_blood(death, kBloodKnife1, kChest);
             break;

@@ -142,7 +142,9 @@ struct DeathPicture {
 int death_pictures(DeathPicture* pictures, int most);
 bool death_drawn_by_sheet(std::uint32_t actor);
 // Whether this is one of the parts under water, and whether a player's soldier swims there, drawn by scuba.cpp and by nobody else.
+bool stone_says_its_name();  // The voice about to be heard is a stone's being taken, which the game has as the grenades'.
 bool is_under_water();
+bool is_water_bomb(std::uint32_t actor);  // What a swimmer throws, which scuba.cpp draws and moves.
 bool swims(std::uint32_t actor);
 // Whether they are swimming with down held, whatever stops them.
 bool swims_down(std::uint32_t actor);
@@ -153,8 +155,21 @@ bool is_mariner(std::uint32_t actor);
 bool mariner_scene();
 bool mariner_picture(std::uint32_t actor, struct Picture* picture);  // For the bubble.
 bool mariner_hides_gun(std::uint32_t gun);  // The plane's gun, which slugs.cpp draws, is under the surface.
+bool mariner_hides_shot(std::uint32_t shot);  // A bullet of its gun just made, which its fire covers.
 bool mariner_rises(int who);  // Whoever left the water in one, whom it takes up to the surface: mariner.cpp has them until they are out of it.
 bool mariner_rests(std::uint32_t actor);  // One that did, which nobody gets on again.
+// Whether an actor is the helicopter that copter.cpp makes of the plane, or a part of it, one of its bombs or one of its gun's bullets, all drawn there, and whether an
+// attack's record is its rotor's. copter_waits is whether there is one on the bridge of the last mission, and copter_with whether a player brings one from the last part.
+bool is_copter(std::uint32_t actor);
+bool copter_bomb(std::uint32_t actor);
+bool copter_shot(std::uint32_t actor);
+bool of_copter(std::uint32_t record);
+bool copter_waits();
+bool copter_with(int who);
+void copter_is_for(int who, bool copter);
+bool copter_seats(std::uint32_t actor);  // A soldier in the seat that throws them out of one, which copter.cpp draws.
+bool copter_picture(std::uint32_t actor, struct Picture* picture);  // For the bubble.
+int copter_pictures(struct DeathPicture* pictures, int most);       // For shadows.cpp, once for each step.
 // What the art of the level draws, by the world's column and row, with Y growing up, and a move that a shape makes, by its edge's points from its place, along that art. Under
 // water, where the game's map is for someone far wider than what is seen. From view.cpp.
 bool rock_at(int x, int y);
@@ -419,6 +434,7 @@ int fat_lit(std::uint32_t soldier, const char** set);
 void flash_white();
 // foods.cpp. The points of a food that the GBA has not, by the item, or 0 for any other thing.
 std::uint32_t food_points(std::uint32_t item);
+bool are_diet_pills(std::uint32_t item);
 // palette_slots.cpp.
 std::uint32_t palette_failures();
 // A slot is 0 to 15 for the game's, or from 16 for those added, so never cut it to 4 bits.

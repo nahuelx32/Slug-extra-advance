@@ -39,7 +39,7 @@ constexpr int kOffSomeone = 1410;
 constexpr std::uint32_t kGrenadeHits[] = {0x0807F360u, 0x0807F3A8u}, kOurHits = 0x087E9000u, kRecordSize = 0x18u, kCard = 0x1Bu;
 constexpr std::uint32_t kDustDepth = 0xE000u;
 
-bool g_loaded = false, g_written = false;
+bool g_loaded = false, g_written = false, g_says_its_name = false;
 msa::Sheet g_sheet;
 
 std::uint32_t guest_call(std::uint32_t target, std::uint32_t r0, std::uint32_t r1 = 0u, std::uint32_t r2 = 0u) {
@@ -82,7 +82,9 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
 // The item's line is the grenades', so that is what it gives, but for its place in the table. Riding, it is for the vehicle, which knows nothing of stones.
 void gives_bombs(std::uint32_t) {
     if (g_cpu.R[4] != kItems + kItemOfStones * kItemSize) return;
-    if (msa::soldier_vehicle(msa::second_is_the_player() ? 1 : 0) == 0u) g_cpu.R[1] = kStone;
+    if (msa::soldier_vehicle(msa::second_is_the_player() ? 1 : 0) != 0u) return;
+    g_cpu.R[1] = kStone;
+    g_says_its_name = true;
 }
 
 bool is_stone(std::uint32_t actor) {
@@ -105,7 +107,7 @@ bool stone_flies(std::uint32_t, ArmCpuState* cpu) {
         write8(data + kSpent, 1u);
         write8(data + kBounces, 1u);
         no_longer_counts(actor, data);
-        msa::play_sound("stone");
+        msa::play_sound("stone hits");
         msa::write32(body + kSpeedX, static_cast<std::uint32_t>(-static_cast<std::int32_t>(msa::read32(body + kSpeedX)) / 2));
         msa::write32(body + kSpeedY, static_cast<std::uint32_t>(kOffSomeone) << 8u);
     }
@@ -117,7 +119,7 @@ bool stone_flies(std::uint32_t, ArmCpuState* cpu) {
         const int way = msa::read8(kWhatItTouched);
         if (way > kUp - kSlope && way < kUp + kSlope) {
             const std::uint32_t bounces = msa::read8(data + kBounces);
-            if (msa::read8(data + kSpent) == 0u) msa::play_sound("stone");
+            if (msa::read8(data + kSpent) == 0u) msa::play_sound("stone hits");
             raises_dust(actor, body);
             write8(data + kSpent, 1u);
             no_longer_counts(actor, data);
@@ -183,6 +185,13 @@ void install() {
 }  // namespace
 
 bool msa::is_stone(std::uint32_t actor) { return ::is_stone(actor); }
+
+// Once: the voice comes right as it is taken.
+bool msa::stone_says_its_name() {
+    const bool says = g_says_its_name;
+    g_says_its_name = false;
+    return says;
+}
 
 bool msa::of_stone(std::uint32_t record) { return record == kOurHits || record == kOurHits + kRecordSize; }
 

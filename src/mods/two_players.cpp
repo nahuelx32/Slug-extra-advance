@@ -576,8 +576,14 @@ void both_have_planes() {
     const auto copy = [](std::uint32_t from, std::uint32_t to) {
         for (std::uint32_t at = 0u; at < kCarriesSize; at += 4u) msa::write32(to + at, msa::read32(from + at));
     };
-    if (first == kKindOfAPlane && second != kKindOfAPlane) copy(kFirstCarries, kKeptCarries);
-    else if (second == kKindOfAPlane && first != kKindOfAPlane && !msa::first_is_out()) copy(kKeptCarries, kFirstCarries);
+    // With the helicopter there, one has it and the other one the plane.
+    if (first == kKindOfAPlane && second != kKindOfAPlane) {
+        copy(kFirstCarries, kKeptCarries);
+        msa::copter_is_for(1, !msa::copter_with(0));
+    } else if (second == kKindOfAPlane && first != kKindOfAPlane && !msa::first_is_out()) {
+        copy(kKeptCarries, kFirstCarries);
+        msa::copter_is_for(0, !msa::copter_with(1));
+    }
 }
 
 // At a part's start the second one comes in as the first one does, by the game's own code for that, with its walk, its vehicle from the last part or its parachute, and no blink: the first one's way in is about to run, and this runs it for the second one first. It only has one script to walk by, which the first one's sets anew.
@@ -846,7 +852,7 @@ void planes_step(std::uint32_t second, bool playing) {
         const std::uint32_t state = msa::read32(plane + kState);
         if (state < kVehicleCodeFirst || state >= kVehicleCodeEnd) msa::write32(kKeptPlane, 0u);
     }
-    if (second == 0u || !playing || msa::read32(kKeptPlane) != 0u || current_level() != kLevelBridge) return;
+    if (second == 0u || !playing || msa::read32(kKeptPlane) != 0u || current_level() != kLevelBridge || msa::copter_waits()) return;  // copter.cpp's stands there.
     const std::uint32_t actor = guest_call(kNewActor, kObjectsParent, kPlaneStarts, 0u);
     if (actor == kNoActor) return;
     write16(actor + kType, kPlaneType);

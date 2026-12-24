@@ -123,6 +123,7 @@ def install_settings():
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "walter.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "scuba.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "mariner.py"))
+    run(sys.executable, "-I", os.path.join(ROOT, "tools", "slug_copter.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "shields.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "mortar.py"))
     run(sys.executable, "-I", os.path.join(ROOT, "tools", "rifles.py"))

@@ -2,6 +2,7 @@
 // diagnostics/bugs next to the exe, with mark.txt, what the game was doing at each press, and saved states: from the rewind history, one a
 // second from 10 seconds before the start, and on to the end, and one of each press. savestate_load takes them. A sign in the corner says it.
 // Also here, the rewind's history, 60 seconds by default ([debug] rewind_seconds), which the framework had at 0, so its control did nothing.
+// On closing one in a window the game stands still and a box asks what it is about, for the note that goes at the end of mark.txt ([debug] mark_note).
 // A second kind of mark, F10 or L3, is for an attack of an enemy or a boss that the player wants changed: the same, in diagnostics/attacks.
 #include <algorithm>
 #include <chrono>
@@ -16,9 +17,11 @@
 
 #include "gba_ppu.h"
 #include "mods.h"
+#include "runtime.h"
 
 extern "C" int host_pad_input_held(const char* name);
 extern "C" int host_key_held(const char* name);
+namespace gbarecomp { extern std::string g_host_typed; }  // Of patches/0028-a-line-of-text.patch, as g_runtime_typing_step.
 extern "C" int g_host_window_mode;  // From patches/0018-window-mode.patch: -1 with no window.
 
 namespace {
@@ -98,6 +101,143 @@ void write_line(const Marks& marks, const char* what, std::uint64_t frame) {
     std::fflush(stdout);
 }
 
+// The note ------------------------------------------------------------------------------------------------------------------------------------------------
+
+constexpr int kLetter = 8, kLineHeight = 11, kNoteColumns = 36, kNoteLines = 7, kNoteMargin = 10, kMostTyped = 600, kBlink = 40;
+std::string g_note, g_note_title, g_note_file;
+unsigned g_note_pictures = 0;
+
+// The letters are the sheet's, which has none with an accent: those are the plain one with its mark drawn over it, or upside down for the two that open.
+struct Letter {
+    char plain;
+    char mark;  // ' for an accent, ~ for a tilde, : for two dots, ^ for upside down, 0 for none.
+};
+
+// The next letter of a text in UTF-8, moving its place past it.
+Letter next_letter(const std::string& text, std::size_t* at) {
+    static constexpr struct { std::uint32_t code; Letter letter; } kMarked[] = {
+        {0xE1, {'a', '\''}}, {0xE9, {'e', '\''}}, {0xED, {'i', '\''}}, {0xF3, {'o', '\''}}, {0xFA, {'u', '\''}}, {0xF1, {'n', '~'}}, {0xFC, {'u', ':'}}, {0xBF, {'?', '^'}},
+        {0xC1, {'A', '\''}}, {0xC9, {'E', '\''}}, {0xCD, {'I', '\''}}, {0xD3, {'O', '\''}}, {0xDA, {'U', '\''}}, {0xD1, {'N', '~'}}, {0xDC, {'U', ':'}}, {0xA1, {'!', '^'}},
+    };
+    const unsigned char first = static_cast<unsigned char>(text[(*at)++]);
+    if (first < 0x80u) return {static_cast<char>(first), 0};
+    std::uint32_t code = first & (first >= 0xF0u ? 0x07u : first >= 0xE0u ? 0x0Fu : 0x1Fu);
+    while (*at < text.size() && (static_cast<unsigned char>(text[*at]) & 0xC0u) == 0x80u) code = code << 6 | (static_cast<unsigned char>(text[(*at)++]) & 0x3Fu);
+    for (const auto& marked : kMarked) {
+        if (marked.code == code) return marked.letter;
+    }
+    return {'?', 0};
+}
+
+struct Canvas {
+    std::uint8_t* rgb;
+    int width, height;
+    void put(int x, int y, std::uint32_t color) const {
+        if (x < 0 || y < 0 || x >= width || y >= height) return;
+        std::uint8_t* pixel = rgb + (y * width + x) * 3;
+        pixel[0] = static_cast<std::uint8_t>(color >> 16);
+        pixel[1] = static_cast<std::uint8_t>(color >> 8);
+        pixel[2] = static_cast<std::uint8_t>(color);
+    }
+};
+
+void draw_letter(const Canvas& canvas, int x, int y, Letter letter) {
+    msa::ArtPicture picture{};
+    if (letter.plain <= ' ' || !msa::art_picture("white", letter.plain - 0x20, &picture)) return;
+    for (int row = 0; row < picture.height; ++row) {
+        for (int column = 0; column < picture.width; ++column) {
+            const std::uint16_t pixel = picture.pixels[row * picture.width + column];
+            if ((pixel & kDraws) == 0u) continue;
+            const auto to8 = [](std::uint32_t five) { return five << 3 | five >> 2; };
+            canvas.put(x + column, letter.mark == '^' ? y + picture.height - 1 - row : y + row, to8(pixel & 31u) << 16 | to8(pixel >> 5 & 31u) << 8 | to8(pixel >> 10 & 31u));
+        }
+    }
+    constexpr std::uint32_t kWhite = 0xF8F8F8u;
+    if (letter.plain >= 'a') y += 2;  // The small ones are lower.
+    if (letter.mark == '\'') for (int i = 0; i < 2; ++i) canvas.put(x + 3 + i, y - 1 - i, kWhite);
+    if (letter.mark == ':') for (const int at : {2, 5}) canvas.put(x + at, y - 1, kWhite);
+    if (letter.mark == '~') for (int i = 0; i < 5; ++i) canvas.put(x + 1 + i, y - 1 - (i == 1 || i == 2 ? 1 : 0), kWhite);
+}
+
+void draw_text(const Canvas& canvas, int x, int y, const std::string& text) {
+    for (std::size_t at = 0; at < text.size(); x += kLetter) draw_letter(canvas, x, y, next_letter(text, &at));
+}
+
+// In lines of the box, cut at a space where there is one.
+std::vector<std::vector<Letter>> lines_of(const std::string& text) {
+    std::vector<std::vector<Letter>> lines(1);
+    for (std::size_t at = 0; at < text.size();) {
+        const Letter letter = next_letter(text, &at);
+        lines.back().push_back(letter);
+        if (lines.back().size() <= static_cast<std::size_t>(kNoteColumns)) continue;
+        std::vector<Letter>& full = lines.back();
+        std::size_t cut = full.size() - 1u;
+        while (cut > 0u && full[cut - 1u].plain != ' ') --cut;
+        if (cut == 0u) cut = full.size() - 1u;
+        std::vector<Letter> rest(full.begin() + static_cast<std::ptrdiff_t>(cut), full.end());
+        full.resize(cut);
+        lines.push_back(std::move(rest));
+    }
+    return lines;
+}
+
+// Each picture while the game stands still: what was typed since the last one, and the box over the game's picture, darker. False once it is over.
+bool note_step(std::uint8_t* rgb, int width, int height) {
+    std::string typed;
+    typed.swap(gbarecomp::g_host_typed);
+    for (const char c : typed) {
+        if (c == '\b') {
+            // A whole letter, which may be more than a byte.
+            while (!g_note.empty() && (static_cast<unsigned char>(g_note.back()) & 0xC0u) == 0x80u) g_note.pop_back();
+            if (!g_note.empty()) g_note.pop_back();
+        } else if (c == '\r' || c == '\x1b') {
+            while (!g_note.empty() && g_note.back() == ' ') g_note.pop_back();
+            const bool kept = c == '\r' && !g_note.empty();
+            if (kept) std::ofstream(g_note_file, std::ios::app) << "note " << g_note << "\n";
+            std::printf("[bug_marks] %s\n", kept ? ("note: " + g_note).c_str() : "no note");
+            std::fflush(stdout);
+            return false;
+        } else if (static_cast<unsigned char>(c) >= 0x20u && g_note.size() < static_cast<std::size_t>(kMostTyped)) {
+            g_note += c;
+        }
+    }
+    const Canvas canvas{rgb, width, height};
+    const int box_width = std::min(kNoteColumns * kLetter + 2 * kNoteMargin, width - 4), box_height = kNoteLines * kLineHeight + 44;
+    const int left = (width - box_width) / 2, top = (height - box_height) / 2;
+    for (int i = 0; i < width * height * 3; ++i) rgb[i] = static_cast<std::uint8_t>(rgb[i] / 2);
+    for (int y = top; y < top + box_height; ++y) {
+        for (int x = left; x < left + box_width; ++x) {
+            const bool edge = y == top || x == left || y == top + box_height - 1 || x == left + box_width - 1;
+            canvas.put(x, y, edge ? 0xC8D8F8u : 0x081020u);
+        }
+    }
+    const int inside = left + kNoteMargin;
+    draw_text(canvas, inside, top + 7, g_note_title);
+    const std::vector<std::vector<Letter>> lines = lines_of(g_note);
+    const std::size_t first = lines.size() > static_cast<std::size_t>(kNoteLines) ? lines.size() - kNoteLines : 0u;
+    int y = top + 24;
+    for (std::size_t line = first; line < lines.size(); ++line, y += kLineHeight) {
+        for (std::size_t i = 0; i < lines[line].size(); ++i) draw_letter(canvas, inside + static_cast<int>(i) * kLetter, y, lines[line][i]);
+    }
+    if (++g_note_pictures % (2 * kBlink) < static_cast<unsigned>(kBlink)) {
+        const int x = inside + static_cast<int>(lines.back().size()) * kLetter;
+        for (int row = 0; row < kLetter; ++row) canvas.put(x + 1, y - kLineHeight + row, 0xF8F8F8u);
+    }
+    draw_text(canvas, inside, top + box_height - 14, "ENTER: save      ESC: no note");
+    return true;
+}
+
+void ask_for_note(const Marks& marks) {
+    // Only a window has a keyboard, and the letters come from the player's sheet.
+    msa::ArtPicture picture{};
+    if (g_host_window_mode < 0 || msa::setting("debug.mark_note") == "0" || !msa::art_picture("white", 'A' - 0x20, &picture)) return;
+    g_note.clear();
+    g_note_pictures = 0;
+    g_note_title = std::string(marks.sign) + " " + std::to_string(marks.number) + ": what happens?";
+    g_note_file = marks.dir + "/mark.txt";
+    gbarecomp::g_runtime_typing_step = note_step;
+}
+
 void build_sign(const std::string& words, bool dot) {
     for (auto& row : g_sign) std::fill(std::begin(row), std::end(row), 0);
     int x = 2;
@@ -154,6 +294,7 @@ void pressed(Marks& marks, std::uint64_t frame) {
     ask_for_states(marks, std::min(marks.start_frame, frame));
     build_sign(std::string(marks.sign) + " " + std::to_string(marks.number) + " SAVED", false);
     g_sign_frames = kSignFrames;
+    ask_for_note(marks);
 }
 
 int paint_row(int index, int y, gba::WsObjPaintSpan* span) {

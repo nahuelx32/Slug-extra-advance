@@ -25,7 +25,9 @@ struct Food {
     bool once = false;  // Its way down is played once, and it stays on the last picture.
 };
 constexpr Food kFoods[] = {{"apple", 1u, 1u, 100u},  {"carrot", 1u, 1u, 100u}, {"single", 2u, 1u, 10u}, {"pear", 1u, 1u, 100u}, {"cabbage", 1u, 1u, 300u}, {"radish", 2u, 3u, 300u, true},
-                           {"melon", 1u, 1u, 300u}, {"meat", 2u, 1u, 300u},   {"basket", 1u, 1u, 1000u}, {"dimsum", 1u, 3u, 500u}};
+                           {"melon", 1u, 1u, 300u}, {"meat", 2u, 1u, 300u},   {"basket", 1u, 1u, 1000u}, {"dimsum", 1u, 3u, 500u},
+                           {"diet", 1u, 2u, 1000u}};
+constexpr std::size_t kDietPills = 10u;  // Its place here: who takes them is thin again (fat.cpp).
 
 // For each actor, kept here and not in a state: how long it has fallen or lain, only for which picture shows.
 struct Seen {
@@ -114,5 +116,7 @@ std::uint32_t msa::food_points(std::uint32_t item) {
     const Food* const food = food_of(item);
     return food == nullptr ? 0u : is_bad(item) ? kPointsBad : food->points;
 }
+
+bool msa::are_diet_pills(std::uint32_t item) { return food_of(item) == &kFoods[kDietPills]; }
 
 MSA_LIVE_FEATURE(food_art, "food_art", nullptr, install, nullptr, changed);

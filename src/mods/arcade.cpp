@@ -106,7 +106,7 @@ constexpr std::uint32_t kThrownOut = 0x08015281u;  // The player's state, after 
 constexpr std::uint32_t kTankBlows = 0x0801E7A8u;  // (actor) It throws out whoever is in it, unhurt.
 constexpr std::uint32_t kPlaneBlows = 0x0801F9ACu;  // The same of the plane.
 constexpr std::uint32_t kDying = 0x08016C05u;      // The player's state: what comes after the last of the life.
-constexpr int kVehicleHeight = 44, kOverAHatch = 48;
+constexpr int kVehicleHeight = 44, kOverAHatch = 48, kCopterCabin = 14, kOverACopter = 52;
 constexpr int kOutHigher = 8;  // The sign with no life is as tall, with its letters at the bottom.
 constexpr int kPlayerHeight = 38;
 // The level manager, while the mission's end plays, with its big letters (0x08009404 on). No signs then.
@@ -1359,8 +1359,10 @@ void sorted_to_oam_buffer(std::uint32_t) {
                 // The submarine's is over its hatch, open, and there is none where one gets in by a scene.
                 if (msa::mariner_scene() || msa::mariner_rests(actor)) continue;
                 const bool hatch = msa::is_mariner(actor);
-                add_sign(g_in, step, x + (hatch ? 0 : ahead), y - (hatch ? kOverAHatch : free_one->height), actor);
-            } else {
+                const bool copter = msa::is_copter(actor);
+                add_sign(g_in, step, x + (hatch ? 0 : copter ? kCopterCabin : ahead), y - (hatch ? kOverAHatch : copter ? kOverACopter : free_one->height), actor);
+            } else if (!msa::is_copter(actor) || msa::read16(kVehicle) == (actor & 0xFFFFu) || msa::second_vehicle() == (actor & 0xFFFFu)) {
+                // The helicopter goes on falling a little after its seat has thrown them out.
                 add_sign(g_out, step, x, y - kVehicleHeight - kOutHigher, actor);
             }
         }

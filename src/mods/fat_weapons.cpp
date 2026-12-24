@@ -54,7 +54,7 @@ constexpr std::uint32_t kRocketLeaves = 0x08018B70u, kRocketFlies = 0x08018C7Cu,
 constexpr std::uint32_t kChaserLeaves = 0x08018F2Cu, kChaserFlies = 0x08019059u, kChaserEnds = 0x080191FDu, kChaserBlown = 0x0801926Cu, kChaserEnd = 0x08019298u;
 constexpr std::uint32_t kLizardLeaves = 0x08019374u, kLizardFalls = 0x080194E8u, kLizardDrops = 0x080195F0u, kLizardLands = 0x08019795u, kLizardBlows = 0x08019934u, kLizardGoes = 0x080199C4u, kLizardMoves = 0x08019A18u,
                         kLizardEnd = 0x080199C0u, kLizardSlots = 0x08019508u, kLizardSlot = 8u, kLizardHits = 0xCu, kLizardWaits = 0xBEu, kLizardVoice = 0x57u;
-constexpr std::uint32_t kDropLeaves = 0x08019CD4u, kDropFlies = 0x08019DD8u, kDropTests = 0x0801A1A8u, kDropEnds = 0x0801A221u, kDropBlast = 0x0801A24Eu;
+constexpr std::uint32_t kDropLeaves = 0x08019CD4u, kDropFlies = 0x08019DD8u, kDropTests = 0x0801A1A8u, kDropEnds = 0x0801A221u, kDropBlast = 0x0801A24Eu, kDropBounces = 88u;
 constexpr std::uint32_t kSuperLeaves = 0x0801A368u, kSuperFlies = 0x0801A480u, kSuperEnds = 0x0801A5B1u, kSuperBlast = 0x0801A5BCu, kSuperGoes = 0x0801A5E4u, kShellBlastFirst = 0x0801A2A0u, kShellBlastEnd = 0x0801A354u;
 constexpr std::uint32_t kLaserFirst = 0x0801A840u, kLaserFades = 0x0801AAF5u, kLaserFadesUp = 0x0801ABBDu, kLaserEnd = 0x0801AD00u, kLaserWay = 1u, kLaserFed = 8u, kLaserHeight = 0xEu,
                         kShotFrames = 0x086F4D54u, kSplashFrame = 42u, kSplashFrames = 3u;
@@ -466,8 +466,10 @@ bool lizard_goes(std::uint32_t, ArmCpuState* cpu) {
         write8(data + kCount, count + 1u);
         const int steps = static_cast<int>(count) + 1;
         if (phase == kWalks) {
-            if (steps % 16 == kTripsAt + 1 && chance(actor, data, 2u) * kTripsOne < 1.0) next(kLies);
-            else if (steps % 16 == 0 && chance(actor, data, 3u) * kStopsOne < 1.0) next(kLooksAround);
+            if (steps % 16 == kTripsAt + 1 && chance(actor, data, 2u) * kTripsOne < 1.0) {
+                next(kLies);
+                if (g_log) std::fprintf(stderr, "[msa] fat_weapons: step %u, %08X falls, tired\n", msa::read16(kSteps), actor);
+            } else if (steps % 16 == 0 && chance(actor, data, 3u) * kStopsOne < 1.0) next(kLooksAround);
             else if (steps >= 160) write8(data + kCount, static_cast<std::uint32_t>(steps - 160));
         } else if (phase == kLooksAround) {
             if (steps >= kLooks * kLookSteps * (chance(actor, data, 0u) < 0.5 ? 1 : 2) || steps >= 2 * kLooks * kLookSteps) next(kWalks);
@@ -528,6 +530,7 @@ bool drop_flies(std::uint32_t, ArmCpuState* cpu) {
         if (y < 0.0 && way > 36 && way < 92) {
             write8(data + kTouches, touched + 1u);
             write8(data + kPhase, kHeld);
+            guest_call(kSays, kDropBounces);  // The game's own as the thin one's touches the floor.
             write8(data + kShows, 2u);
             if (touched == 0u) {
                 x = 3.0 + chance(actor, data, 5u);

@@ -412,7 +412,7 @@ void shield_step(std::uint32_t) {
 // What comes at the shield from its side stops there: a shot's box is tall, and by the side of his the shield is ahead of him, but up or low it is right
 // next to him, and the same shot found both at once. 0x0805DB08(attacker, target), with the damage on the stack at +4.
 bool stopped(std::uint32_t attacker, std::uint32_t soldier) {
-    if (msa::actor_number(soldier) < 0 || !moves(soldier) || !a_soldier(soldier)) return false;
+    if (msa::actor_number(soldier) < 0 || !moves(soldier) || !a_soldier(soldier) || msa::is_copter(attacker)) return false;  // No shield stops the Slug Copter's rotor.
     const std::uint32_t function = function_of(soldier);
     if (function != kRaises && function != kHolds && function != kPutsBack && function != kIsHit) return false;
     const int from = s16(msa::read32(attacker + kBody) + kBodyY) - s16(msa::read32(soldier + kBody) + kBodyY);

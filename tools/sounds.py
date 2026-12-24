@@ -43,10 +43,12 @@ LEVELS = {
     143: 1983, 144: 2379, 145: 1496, 146: 1390, 147: 1364, 148: 2339, 149: 1798, 150: 1440,
 }
 LEVELS[70] = 3000
+# A hit on a slug is as loud as a soldier's scream in the player's clip of 2026-12-24.
+LEVELS[44] = LEVELS[45] = 2400
 # How loud a soldier dies, as the player found right, over the game's own voice.
 DEATH = 2300
 # And of the events, as loud as they were before they came from here, or as what they go with.
-EVENTS = {"death": DEATH, "death blast": DEATH, "death fire": DEATH, "knife on metal": 2950, "cannon": 3169, "rocket hits": 3268, "lizard leaves": 2974, "super grenade leaves": LEVELS[41], "super grenade hits": LEVELS[56], "enemy shell hits": 3268, "stone": 2300, "swells": 2200, "diver in": 1984, "diver throws": 2203, "bradley charges": 2203, "bomb falls": 900, "helicopter": 800,
+EVENTS = {"death": DEATH, "death blast": DEATH, "death fire": DEATH, "knife on metal": 2950, "cannon": 3169, "rocket hits": 3268, "lizard leaves": 2974, "super grenade leaves": LEVELS[41], "super grenade hits": LEVELS[56], "enemy shell hits": 3268, "stone": LEVELS[119], "stone hits": LEVELS[34], "butt": LEVELS[34], "water bomb hits": 3268, "swells": 2200, "diver in": 1984, "diver throws": 2203, "bradley charges": 2203, "bomb falls": 900, "slug boards": 2200, "copter takes off": 1800, "copter bomb hits": 3169, "helicopter": 800,
           "coin": 1906, "food": 1906, "continue": 3285, "prisoner counted": 1552, "vehicle counted": 1534, "vehicle bonus": 3291, "prisoners bonus": 1894}
 FADE = 2600  # Samples over which a loop's end goes into what comes before its start.
 

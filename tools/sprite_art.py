@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 
 import button_icons
 import sprites
+import water_blast_tables
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ART = os.path.join(ROOT, "art", "sprites")
@@ -109,7 +110,12 @@ FLAME_BACK_RULES = [
 # The normal one comes with 03C too, the fire bomb's colors: as a fire bomb hits a vehicle, at 0x200 (state 0x0802C951). That one has colors of its own, by the player's word, and without their sheet the normal ones.
 # vehicle: for what has just hit a vehicle, as sprite_art.cpp knows. The player's rockets (03B) and iron lizards (03E) have the game's small explosion whatever they hit, and
 # on a vehicle the fire bomb's large one, by the player's word. The iron lizard's are blue, as the game's own for it and the arcade's (LIZARD_BLUE).
+# water: only in the two parts under water, where nothing else plays in place of these frames: a grenade has the normal explosion there, by the player's clip.
 RULES = [
+    {"frames": NORMAL, "palettes": (0x03B, 0x03C, 0x03E), "water": True, "set": "normal_small_water"},
+    {"frames": NORMAL, "palettes": (0x03B, 0x03C, 0x03E), "scale": 0x140, "water": True, "set": "normal_medium_water"},
+    {"frames": NORMAL, "palettes": (0x03B, 0x03C, 0x03E), "scale": 0x200, "water": True, "set": "normal_big_water"},
+    {"frames": GRENADE, "palettes": (0x03B, 0x03C), "water": True, "set": "normal_big_water"},
     {"frames": NORMAL, "palettes": (0x03B,), "scale": 0x100, "states": (0x08018F0D,), "vehicle": True, "set": "normal_big_fire"},
     {"frames": NORMAL, "palettes": (0x03E,), "scale": 0x100, "states": (0x080199A5,), "vehicle": True, "set": "normal_big_blue"},
     {"frames": NORMAL, "palettes": (0x03E,), "states": (0x080199A5,), "set": "normal_small_blue"},
@@ -316,6 +322,24 @@ def lizard_blue(frames, flash):
                 continue
             image[frame[4] == code] = blue(code)
         made.append(frame[:4] + (image,))
+    return made
+
+
+def under_water(frames):
+    """A set of the normal explosion as it goes under water, a picture a step: it rises and its colors go from fire to the blue of the sea (tools/water_blast_tables.py).
+    Measured on the large one; the smaller ones have the same pictures, so they go by the same, and rise as much less as they are smaller."""
+    size = frames[1][3] / 80
+    made = []
+    for step, number in enumerate(water_blast_tables.STEPS):
+        left, top, width, height, image = frames[round(number * (len(frames) - 1) / (max(water_blast_tables.STEPS)))]
+        dx, dy = water_blast_tables.MOVED.get(number, (0, 0))
+        if step >= 2:
+            out = image.copy()
+            for color, steps in water_blast_tables.COLORS.items():
+                r, g, b = steps[step - 2]
+                out[image == (0x8000 | color[0] | color[1] << 5 | color[2] << 10)] = 0x8000 | r | g << 5 | b << 10
+            image = out
+        made.append((left + round(dx * size), top + round(dy * size), width, height, image))
     return made
 
 
@@ -1421,6 +1445,9 @@ def main():
     for name in ("normal_small", "normal_big"):
         if name in sets:
             sets[name + "_blue"] = lizard_blue(sets[name], SETS[name]["flash"])
+    for name in ("normal_small", "normal_medium", "normal_big"):
+        if name in sets:
+            sets[name + "_water"] = under_water(sets[name])
     item_set, item_rules, item_sequences = item_sets()
     attached_set, attached_rules, attached_sequences = attached_sets()
     item_set.update(attached_set)
@@ -1452,13 +1479,14 @@ def main():
         f.write(struct.pack("<I", len(values)) + struct.pack(f"<{len(values)}I", *values))
 
     with open(TARGET, "wb") as f:
-        f.write(b"MSBA" + struct.pack("<I", len(rules)))
+        f.write(b"MSBC" + struct.pack("<I", len(rules)))
         for rule in rules:
             name = rule["set"]
             write_list(rule["frames"])
             write_list(rule["palettes"])
-            f.write(struct.pack("<IiIIIiiI", rule.get("scale", 0), rule.get("hflip", -1), 1 if rule.get("once") else 0, 1 if rule.get("loop") else 0, 1 if rule.get("also") else 0,
-                                rule.get("from", NO_PLACE), rule.get("way", -1), 1 if rule.get("vehicle") else 0))
+            f.write(struct.pack("<IiIIIiiII", rule.get("scale", 0), rule.get("hflip", -1), 1 if rule.get("once") else 0, 1 if rule.get("loop") else 0, 1 if rule.get("also") else 0,
+                                rule.get("from", NO_PLACE), rule.get("way", -1), 1 if rule.get("vehicle") else 0,
+                                1 if rule.get("water") else 0))
             write_list(rule.get("states", ()))
             write_list(list(sequences.get(name, range(len(sets[name])))) if name else [])
             f.write(struct.pack("<I", len(sets[name]) if name else 0))

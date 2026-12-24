@@ -156,7 +156,7 @@ Tyra, from `aliados/tyra full.png`, in batches (`tools/tyra.py`, `src/mods/playe
 | 4 | Getting on and off the slugs: row 6116, and 28 and 88 of the right side; those with a helmet, 147 and 207, are not used. Her deaths are in `arcade.cpp` and `TYRA_DEATHS` of `tools/sprite_art.py` | Done, 2026-12-23 |
 | 5 | Fat, on foot, from `aliados/tyra gorda.png` (`tools/fat.py`, `src/mods/fat.cpp`) | Done, 2026-12-23 |
 | 6 | Under water: rows 6270 to 9882 (`tools/scuba.py`, `src/mods/scuba.cpp`). Not used: fishing, 6777 to 6868, and the second row of the helmet, 9904. Walter's is `aliados/walter agua.png` | Done, 2026-12-23 |
-| 7 | What the game has no place for yet: the mummy. The Slug Mariner is done, and the squid (CC) and the mine (CD) of the two waters, with `sea_art.cpp` | With the content to be brought back, below |
+| 7 | What the game has no place for yet: the mummy. The Slug Mariner and the Slug Copter are done, and the squid (CC) and the mine (CD) of the two waters, with `sea_art.cpp` | With the content to be brought back, below |
 
 Walter, from `aliados/walter full.png` (`tools/walter.py`, the same `player_art.cpp`, feature `walter_art`), with the player's clips of Marco of 2026-12-23: `unknown_2026.12.23-13.44.mp4` on foot, with the ten deaths, and `13.48.mp4` with the slugs. The tool's rows have the names of Tyra's.
 

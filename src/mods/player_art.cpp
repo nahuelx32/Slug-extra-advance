@@ -202,7 +202,7 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
         if (one.frames == frames && one.on && one.loaded) soldier = &one;
     }
     if (soldier == nullptr) return false;
-    if (msa::drawn_fat(actor) || msa::swims(actor)) return false;
+    if (msa::drawn_fat(actor) || msa::swims(actor) || msa::copter_seats(actor)) return false;
     msa::Sheet& sheet = msa::soldier_worn(soldier->sheet, actor);
     const msa::SheetCel* cel = by_themselves(*soldier, sheet, actor);
     if (cel == nullptr) cel = msa::sheet_cel_of(sheet, g_cpu.R[6]);

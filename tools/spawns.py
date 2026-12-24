@@ -63,7 +63,8 @@ ITEMS = {
     "banana": (24, "Banana", "Bananas"), "turkey": (25, "Pavo", "Turkey"), "can": (26, "Lata de comida", "Canned Food"), "bread": (27, "Pan", "Bread"), "fish": (28, "Pescado", "Fish"),
     # Those that the GBA has not, from the arcade's sheet: turkey for the game, or canned food for what goes bad, and in the high byte which, as kFoods in src/mods/foods.cpp has them.
     **{name: ((26 if name == "basket" else 25) | which << 8, es, en) for which, (name, es, en) in enumerate((("apple", "Manzana", "Apple"), ("carrot", "Zanahoria", "Carrot"), ("single", "Una banana", "Banana, one"), ("pear", "Pera", "Pear"),
-        ("cabbage", "Repollo", "Cabbage"), ("radish", "Rábano", "Radish"), ("melon", "Sandía", "Watermelon"), ("meat", "Carne", "Meat"), ("basket", "Cesta de frutas", "Fruit"), ("dimsum", "Dim sum", "Dim Sum")), 1)},
+        ("cabbage", "Repollo", "Cabbage"), ("radish", "Rábano", "Radish"), ("melon", "Sandía", "Watermelon"), ("meat", "Carne", "Meat"), ("basket", "Cesta de frutas", "Fruit"), ("dimsum", "Dim sum", "Dim Sum"),
+        ("diet", "Frasco de dieta (adelgaza)", "Diet Pills")), 1)},
 }
 FIRST_CARD, CARDS = 34, 100
 # Which word of a type's record has the item, as kGivers in spawns.cpp.

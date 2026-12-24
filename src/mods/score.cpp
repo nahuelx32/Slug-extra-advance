@@ -43,7 +43,7 @@ constexpr const char kFoodSound[] = "food";  // Each one cuts the one before. Th
 // They take 8 and 5 of life in the game, and its table has 10 for both where it has the arcade's points.
 constexpr std::uint32_t kSpoiledFirst = 135u, kSpoiledLast = 136u, kPointsSpoiled = 10u;
 constexpr std::uint32_t kThanks = 0x0804FBF4u, kThankedWho = 0x2Du;
-constexpr std::uint32_t kPrisonerType = 0xBFu, kPrisonerCodeFirst = 0x0804F000u, kPrisonerCodeEnd = 0x08051000u, kPrisonerNumber = 0xEu, kNumbers = 100u;
+constexpr std::uint32_t kPrisonerCodeFirst = 0x0804F000u, kPrisonerCodeEnd = 0x08051000u, kPrisonerNumber = 0xEu, kNumbers = 100u;
 constexpr std::uint32_t kFailedMenu = 0x020047C0u, kFailedMenuState = 0x080058E5u;
 constexpr std::uint32_t kStepCounter = 0x03002B00u, kFade = 0x030020B0u;
 constexpr std::uint32_t kTexts = 0x083CEC50u, kLanguage = 0x0200CCE0u, kEnglish = 1u, kFirstName = 301u;
@@ -105,6 +105,7 @@ constexpr int kWidth = 320, kHeight = 224;
 std::uint16_t g_overlay[kHeight][kWidth];
 bool g_row_used[kHeight];
 int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;
+constexpr std::uint32_t kPlaneFeels = 0x0804E121u;
 bool g_on = false, g_knife = false, g_log = false;  // MSA_SCORE_LOG=1 writes each hit's and each food's points, and what gave them.
 std::uint32_t g_record = 0u;
 int g_hud_left = 7, g_hud_down = 7, g_hud_panel_down = 4;
@@ -202,19 +203,22 @@ void damage(std::uint32_t) {
     g_record = 0u;
     // The players' records are all in this stretch of the ROM. The rest are the enemies': what they do to each other and to their own things, as the second tank's fire to the
     // floor, is nobody's points.
-    if (!g_on || (record != 0u && (record < kPlayersRecords || record >= kPlayersRecordsEnd) && !msa::of_big_weapon(record) && !msa::of_stone(record))) return;
+    if (!g_on || (record != 0u && (record < kPlayersRecords || record >= kPlayersRecordsEnd) && !msa::of_big_weapon(record) && !msa::of_stone(record) && !msa::of_copter(record))) return;
     msa::adjust_hit();
     const std::uint32_t attacker = g_cpu.R[0], target = g_cpu.R[1];
     if (msa::actor_number(target) < 0 || is_a_player(target)) return;
     const int who = msa::is_seconds(attacker) ? 1 : 0;
     const std::uint32_t state = msa::read32(target + kState);
     // A prisoner counts when it thanks someone (thanked), not when it is shot.
-    if (msa::read16(target + kType) == kPrisonerType && state >= kPrisonerCodeFirst && state < kPrisonerCodeEnd) return;
+    const std::uint32_t type = msa::read16(target + kType);
+    if (((type >= 0x5Cu && type <= 0x5Eu) || (type >= 0xBFu && type <= 0xC1u)) && state >= kPrisonerCodeFirst && state < kPrisonerCodeEnd) return;
     if ((msa::read8(target + kDead) & (kIsDead | kIsSafe)) != 0u || msa::read16(g_cpu.R[13] + 4u) == 0u) return;
     // What stops on a shield or a native's guard is no hit: each one counted as a kill, with its coins (seen in the player's mark of 2026-12-16).
     if (msa::shield_stops(attacker, target) || msa::native_guards(target)) return;
     // Nor is one that takes all of it off, as the Bradley's missiles, which only stop what is fired at them.
     if (msa::read8(target + kTougher) >= 100u) return;
+    // Nor is the box around the Eaca-B that only tells it that someone fires at it: whatever touched it gave points with the plane unharmed.
+    if (state == kPlaneFeels) return;
     // As 0x0805DB08 takes it from the life, less the part the target says at +0xB7, in percent.
     const int hurts = msa::read16(g_cpu.R[13] + 4u), life = static_cast<std::int16_t>(msa::read16(target + kLife));
     // One already beaten that still takes hits before it goes, as the blade of the gray tank for 13 steps, gives nothing more: each shot at it counted as a
@@ -225,7 +229,7 @@ void damage(std::uint32_t) {
     if (kills) write8(counted, msa::read8(counted) | kIsBeaten);
     const std::uint32_t points = msa::rush_hit(who, target, record, kills, knife ? kPointsKnife : kPointsHit);
     add_points(who, points);
-    if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, record %08X class %u\n", msa::read16(kStepCounter), points, who + 1, record, msa::read16(record + kRecordClass));
+    if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, record %08X class %u, type %02X state %08X, %d of %d\n", msa::read16(kStepCounter), points, who + 1, record, msa::read16(record + kRecordClass), msa::read16(target + kType), state, hurts, life);
 }
 
 // A prisoner, once freed, walks until it touches a soldier: 0x0805054C asks 0x08050C9C, keeps who it was at data+0x2D, and goes to this state, which
@@ -726,7 +730,7 @@ void draw_hud(int who) {
     // The box: ARMS and the bombs' word over their numbers.
     const int box_x = left ? ox + 74 : kWidth - ox - 74 - 62, box_y = 9 + oy;
     if (art("hudlab", kLabelArms, &piece)) put(piece, box_x, box_y);
-    const int word = shown.word == 1u ? kLabelCannon : shown.word == 2u ? kLabelMissile : kLabelBomb;
+    const int word = shown.word == 1u ? kLabelCannon : shown.word == 2u && !(shown.riding && msa::copter_with(who)) ? kLabelMissile : kLabelBomb;
     if (art("hudlab", word, &piece)) put(piece, box_x + 31, box_y);
     if (art("hudbox", 0, &piece)) put(piece, box_x, box_y + 9);
     // The ammo, or the infinity, and the bombs, as the game's panel has them.

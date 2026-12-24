@@ -584,6 +584,7 @@ void msa::first_needs_a_plane() {
     g_cpu = saved;
     // That one fills in what a kind has, and not the kind (0x0801C414).
     msa::write32(kCarries, (msa::read32(kCarries) & ~0xFFu) | kPlane);
+    msa::copter_is_for(0, false);
 }
 
 MSA_LIVE_FEATURE(cheats, "cheats", nullptr, install, frame, changed);

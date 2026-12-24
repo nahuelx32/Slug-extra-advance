@@ -46,7 +46,7 @@ constexpr std::uint32_t kMapRead = 0x08000F64u, kMovingActor = 0x030045B8u;
 constexpr std::uint32_t kOurBoxes = 0x087EB000u, kBoxSize = 0x20u, kUsualBox = 0x083CB404u;
 constexpr int kBoxLeft = -12, kBoxBottom = 16, kBoxWidth = 24, kBoxHeight = 24;
 
-const std::vector<std::string> kSets = {"still", "Li", "tr", "trL", "trh", "hi", "dies", "helm", "arrive", "bore", "hbore", "bubbles", "blank", "turni", "a0", "L4", "b3"};
+const std::vector<std::string> kSets = {"still", "Li", "tr", "trL", "trh", "hi", "dies", "helm", "arrive", "bore", "hbore", "bubbles", "blank", "turni", "a0", "L4", "b3", "bomb", "jet"};
 
 // Of the lie of the body, from upright to head down: which of the sheet's five, after the one still. Legs and what is over them have the same.
 constexpr const char* kLies[] = {"i", "2", "1", "0", "3", "4"};
@@ -60,6 +60,16 @@ constexpr int kTurnSwims[] = {0, 1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1, 0};
 constexpr int kTurnedSwimming = 7;
 constexpr int kDeathSteps = 84, kBlinksFrom = 52, kRestLeast = 90, kRestMost = 190, kStepsAGesture = 3;
 constexpr int kBubblesEvery = 44, kBubblesPace = 2;
+
+// Their bomb, which is not the grenade: it goes up, stops and sinks, turning, and blows up on the first thing it touches. Measured in the player's clip of
+// 2026-12-24, in six throws: it leaves from the tank at the soldier's back, with
+// a jet, and is first seen 13 ahead and 66 up from where they stand. From there it goes at 8.5 pixels a step to a side and 13 up, and at each step an eighth of the way to
+// sinking at 16. A fire bomb is one too there.
+constexpr std::uint32_t kGrenadeFlies = 0x08017C88u, kGrenadeStarts = 0x08017B84u, kBlowsUp = 0x08017E28u, kHitSomeone = 0x08017E14u, kFireBombStarts = 0x08017F38u, kBombKind = 0x19u, kBombAge = 0x44u, kGrenade = 1u, kFireBomb = 2u;
+constexpr std::uint32_t kTestsHit = 0x0805E018u, kMoves = 0x0800FB98u, kAnimates = 0x0801162Cu, kFarAway = 0x0802A708u, kOneLess = 0x08017B04u, kGoes = 0x08004334u, kOffTheCount = 0x18u, kTouched = 0x80u;
+constexpr std::uint32_t kBombHits[] = {0x0807F360u, 0x0807F3A8u}, kBombCard = 0x1Bu;
+constexpr double kBombAcross = 8.5, kBombUp = 13.0, kBombSinks = -16.0, kBombGoes = 1.0 / 8.0, kBombAhead = 13.5, kBombOver = 66.0, kBombLeast = 26.0;
+constexpr int kBombShows[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10}, kBombLoops = 12;
 
 msa::Sheet g_sheets[2];  // Walter and Tyra.
 bool g_loaded[2] = {false, false}, g_on = true, g_log = false;
@@ -102,7 +112,7 @@ bool under_water() {
     return std::any_of(std::begin(kWaters), std::end(kWaters), [&](std::uint32_t level) { return msa::read32(msa::read32(kLevels + level * kLevelSize) + kLevelRegions) == regions; });
 }
 
-void guest_call(std::uint32_t target, std::uint32_t r0, std::uint32_t r1, std::uint32_t r2 = 0u, std::uint32_t r3 = 0u) {
+std::uint32_t guest_call(std::uint32_t target, std::uint32_t r0, std::uint32_t r1 = 0u, std::uint32_t r2 = 0u, std::uint32_t r3 = 0u) {
     constexpr std::uint32_t kReturnsHere = 0xF0000001u;
     const ArmCpuState saved = g_cpu;
     g_cpu.R[0] = r0;
@@ -114,7 +124,9 @@ void guest_call(std::uint32_t target, std::uint32_t r0, std::uint32_t r1, std::u
     runtime_call_push_return(kReturnsHere);
     runtime_dispatch(target);
     runtime_call_cancel_return(kReturnsHere);
+    const std::uint32_t result = g_cpu.R[0];
     g_cpu = saved;
+    return result;
 }
 
 bool dying(std::uint32_t actor) {
@@ -421,7 +433,87 @@ void compose(Swimmer& one, msa::Sheet& sheet, std::uint32_t actor, const Act& ac
     put(to, one.stroke >= 0 ? cel("b" + lie, (kStrokeFrom + one.stroke / 2) % kStroke) : cel("a" + lie, kick), flipped);
 }
 
+bool is_common(std::uint32_t kind) { return kind == kGrenade || kind == kFireBomb; }
+
+bool is_bomb(std::uint32_t actor) {
+    return msa::actor_number(actor) >= 0 && msa::read32(actor + kState) == (kGrenadeFlies | 1u) && is_common(msa::read8(msa::read32(actor + kData) + kBombKind)) && under_water() && g_loaded[0];
+}
+
+bool bomb_flies(std::uint32_t, ArmCpuState* cpu) {
+    const std::uint32_t actor = cpu->R[0], data = msa::read32(actor + kData), body = msa::read32(actor + kBody);
+    if (!is_bomb(actor)) return false;
+    const std::uint32_t age = msa::read32(data + kBombAge);
+    msa::write32(data + kBombAge, age + 1u);
+    double across = static_cast<std::int32_t>(msa::read32(body + kSpeedX)) / 65536.0, up = static_cast<std::int32_t>(msa::read32(body + kSpeedY)) / 65536.0;
+    if (age == 0u) {
+        // Its first move is to where it is first seen. The jet goes with who threw it. A fire bomb's start has it as one of those again.
+        write8(data + kBombKind, kGrenade);
+        const std::uint32_t thrower = msa::second_is_the_player() ? msa::second_soldier() : kFirst;
+        const bool left = (msa::read8((thrower != 0u ? thrower : actor) + kFacing) & kLooksLeft) != 0u;
+        across = left ? -kBombAhead : kBombAhead;
+        up = kBombOver;
+        if (thrower != 0u) {
+            const std::uint32_t from = msa::read32(thrower + kBody);
+            // Lower under a ceiling, or it would start in the rock.
+            while (up > kBombLeast && msa::rock_at(s16(from + kPlaceX + 2u) + static_cast<int>(across), s16(from + kPlaceY + 2u) + static_cast<int>(up) + 8)) up -= 4.0;
+            across -= (static_cast<std::int32_t>(msa::read32(body + kLocalX)) - static_cast<std::int32_t>(msa::read32(from + kPlaceX))) / 65536.0;
+            up -= (static_cast<std::int32_t>(msa::read32(body + kLocalY)) - static_cast<std::int32_t>(msa::read32(from + kPlaceY))) / 65536.0;
+            msa::sheet_effect(g_sheets[0], "jet", s16(from + kPlaceX + 2u), s16(from + kPlaceY + 2u), msa::read8(thrower + kPriority) & 3, msa::read16(thrower + kDepth) - 1u, 1, false, left, thrower);
+        }
+        msa::write32(data + kBombAge + 4u, left ? 1u : 0u);
+        msa::write32(body + kSpeedX, static_cast<std::uint32_t>(static_cast<std::int32_t>(across * 65536.0)));
+        msa::write32(body + kSpeedY, static_cast<std::uint32_t>(static_cast<std::int32_t>(up * 65536.0)));
+    }
+    bool over = true;
+    if ((guest_call(kTestsHit, actor, kBombHits[msa::card_helps(kBombCard, true) ? 1 : 0]) & 0xFFFFu) != 0u) {
+        guest_call(kHitSomeone, actor);
+    } else {
+        const std::int32_t from = static_cast<std::int32_t>(msa::read32(body + kPlaceY)), from_x = static_cast<std::int32_t>(msa::read32(body + kPlaceX));
+        guest_call(kMoves, actor);
+        // Under a ceiling, which the clip has none of, it stops going up and sinks: in a cave it would go off over whoever throws it.
+        if (age > 0u && up > 1.0 && (static_cast<std::int32_t>(msa::read32(body + kPlaceY)) - from) / 65536.0 < up / 2.0) up = 0.0;
+        // A wall holds it with no word of it, and it goes off there, as in the clip.
+        const bool held = age > 0u && std::fabs(across) > 1.5 && std::fabs((static_cast<std::int32_t>(msa::read32(body + kPlaceX)) - from_x) / 65536.0) < std::fabs(across) / 2.0;
+        if (held || (msa::read8(actor + kFacing) & kTouched) != 0u) guest_call(kBlowsUp, actor);
+        else over = false;
+    }
+    if (!over) {
+        if (age == 0u) {
+            across = msa::read32(data + kBombAge + 4u) != 0u ? -kBombAcross / (1.0 - kBombGoes) : kBombAcross / (1.0 - kBombGoes);
+            up = (kBombUp - kBombSinks * kBombGoes) / (1.0 - kBombGoes);
+        }
+        across -= across * kBombGoes;
+        up += (kBombSinks - up) * kBombGoes;
+        msa::write32(body + kSpeedX, static_cast<std::uint32_t>(static_cast<std::int32_t>(across * 65536.0)));
+        msa::write32(body + kSpeedY, static_cast<std::uint32_t>(static_cast<std::int32_t>(up * 65536.0)));
+        guest_call(kAnimates, actor);
+        if (guest_call(kFarAway, actor, 0x10u, 0x20u) != 0u) {
+            guest_call(kOneLess, actor, msa::read8(data), data + kOffTheCount);
+            guest_call(kGoes, actor);
+        }
+    }
+    msa::guest_return(cpu);
+    return true;
+}
+
+// A fire bomb starts as the other one.
+bool fire_bomb_starts(std::uint32_t, ArmCpuState* cpu) {
+    const std::uint32_t actor = cpu->R[0];
+    if (!under_water() || !g_loaded[0]) return false;
+    guest_call(kGrenadeStarts, actor);
+    msa::guest_return(cpu);
+    return true;
+}
+
 bool art(std::uint32_t actor, bool, msa::Picture* picture) {
+    if (is_bomb(actor)) {
+        const std::uint32_t data = msa::read32(actor + kData);
+        const int shown = std::max(0, static_cast<int>(msa::read32(data + kBombAge)) - 1), many = static_cast<int>(std::size(kBombShows));
+        const msa::SheetCel* const cel = msa::sheet_cel(g_sheets[0], "bomb", static_cast<std::size_t>(kBombShows[shown < many ? shown : kBombLoops + (shown - many) % (many - kBombLoops)]));
+        if (cel == nullptr) return false;
+        *picture = msa::sheet_picture(*cel, msa::read32(data + kBombAge + 4u) != 0u);
+        return true;
+    }
     if (!msa::swims(actor)) return false;
     const int who = who_is(actor);
     Swimmer& one = g_swimmers[who];
@@ -464,6 +556,8 @@ void install() {
     msa::before(kReadButtons, reads_buttons);
     msa::before(kIsTarget, can_be_hit);
     msa::replace("scuba_speed", kSpeedInAir, speed_in_air);
+    msa::replace("scuba_bomb", kGrenadeFlies, bomb_flies);
+    msa::replace("scuba_fire_bomb", kFireBombStarts, fire_bomb_starts);
     msa::before(kMapRead, map_word);
 }
 
@@ -480,6 +574,8 @@ bool msa::scuba_picture(std::uint32_t actor, Picture* picture) {
     *picture = {-kLeftOf, -kOver, kWide, kTall, pixels.data()};
     return true;
 }
+
+bool msa::is_water_bomb(std::uint32_t actor) { return is_bomb(actor); }
 
 bool msa::is_under_water() { return under_water(); }
 

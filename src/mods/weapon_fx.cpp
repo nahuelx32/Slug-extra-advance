@@ -288,7 +288,7 @@ bool picture_of(std::uint32_t actor, bool flipped, msa::Picture* picture) {
         return true;
     }
     if (state >= kSuperFirst && state < kSuperEnd) return super_art(actor, flipped, picture);
-    if (msa::is_stone(actor)) return false;
+    if (msa::is_stone(actor) || msa::is_water_bomb(actor)) return false;
     if (state >= kGrenadeFirst && state < kGrenadeBlows) return msa::sheet_frame(actor) == kGrenadeFrame && cel_of("stick", turned_right(actor, kGrenades), flipped, picture);
     if (state >= kFireBombFirst && state < kFireBombEnd) {
         const int shown = msa::sheet_frame(actor) - kFireBombFrame;
@@ -297,8 +297,8 @@ bool picture_of(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (state < kBulletFirst || state >= kBulletLast) return false;
     const std::uint32_t record = msa::read32(actor + kAnimation);
     const std::uint32_t starts = msa::read32(record + kRecordStart);
-    if (starts != kHeavyBullet && starts != kPlaneBullet) return false;
-    if (starts == kPlaneBullet) return cel_of("flyer", bullet_turns(actor), false, picture);
+    if ((starts != kHeavyBullet && starts != kPlaneBullet) || msa::copter_shot(actor)) return false;
+    if (starts == kPlaneBullet) return msa::mariner_hides_shot(actor) || cel_of("flyer", bullet_turns(actor), false, picture);
     const int angle = msa::read8(record + kRecordAngle);
     const std::uint32_t of = msa::read8(msa::read32(actor + kData) + kBulletOf);
     const bool slug = of >= kOfVehicles && of != kOfTheWalker;  // The walker's sheet has the machine gun's own, orange.

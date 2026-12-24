@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -34,7 +35,7 @@ constexpr std::uint32_t kAnyType = 0xFFFFu;
 
 // The knife's two blows, after their test: r4 is what the one they hit is made of, 2 metal, and the block goes on with the sound it makes on flesh.
 constexpr std::uint32_t kKnifeHits[] = {0x0801662Cu, 0x08016680u};
-constexpr std::uint32_t kMetal = 2u, kKnifeSongs[] = {34u, 36u};
+constexpr std::uint32_t kMetal = 2u, kKnifeSongs[] = {34u, 36u}, kGrenadeVoice = 119u;  // The second blow's and the first one's.
 // Whom a blow or a bullet has just hit, and a soldier's shield, which the game has as made of the same as him.
 constexpr std::uint32_t kLastHit = 0x03004990u, kShieldFirst = 0x080462D4u, kShieldEnd = 0x08046620u;
 // What starts the explosion of the tank's shell, with the grenade's sound, and the first state of the R-Shobu's bomb.
@@ -44,7 +45,9 @@ constexpr std::uint32_t kGrenadeSong = 54u;
 constexpr std::uint32_t kLargeBlast = 55u, kRocketBlows = 0x08018F0Du, kLizardBlows = 0x080199A5u, kChaserBlows = 0x0801926Du;
 // The super grenade: the soldier's shot, for which the game asks for the shotgun's, by the weapon in their data, and its explosion, which the drop shot's
 // shares, with the large explosion's sound. In the arcade it has those of the tank's cannon.
-constexpr std::uint32_t kShotgunSong = 33u, kRocketSong = 56u, kSuperBlows = 0x0801A31Du, kData = 0xCCu, kWeaponInHand = 0x5Du, kSuperGrenade = 15u;
+constexpr std::uint32_t kPlaneMissile = 32u, kShotgunSong = 33u, kRocketSong = 56u, kSuperBlows = 0x0801A31Du, kData = 0xCCu, kWeaponInHand = 0x5Du, kSuperGrenade = 15u;
+// A soldier getting in the tank, in the walker or in the plane, which the submarine and the helicopter are, for which the game asks for the sound of a tank's jump.
+constexpr std::uint32_t kJumpSong = 51u, kGetsIn[] = {0x0801D0E9u, 0x08020CCDu, 0x0801F1C9u};
 // The iron lizard as it leaves, which asks for its own sound and in the arcade has the rocket launcher's shot too.
 constexpr std::uint32_t kLizardSong = 87u, kLizardLeaves = 0x08019795u;
 // The game's explosion with its large sound, and the fire bomb's palette, which is the player's.
@@ -144,6 +147,8 @@ bool shell_landed(std::uint32_t actor, std::uint32_t state, bool by_animation) {
     return msa::actor_number(maker) >= 0 && msa::read32(maker + kState) == kFreeActor && event("enemy shell hits") != nullptr;
 }
 
+bool is_tyra(std::uint32_t soldier) { return msa::read8(msa::read32(soldier + kData)) == 1u; }
+
 bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     const std::uint32_t song = cpu->R[0] & 0xFFFFu;
     if (song < kFirstEffect || song >= kSongs) return false;
@@ -159,13 +164,25 @@ bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     const Rule* rule = g_on ? rule_for(song, type) : nullptr;
     const std::vector<Use>* uses = rule != nullptr && !follows(*rule) ? &rule->uses : nullptr;
     if (shell && g_on && event("cannon") != nullptr) uses = event("cannon");
+    // A swimmer's bomb goes off with another one, as in the player's clip of 2026-12-24.
+    if (song == kGrenadeSong && g_on && !shell && msa::is_under_water() && event("water bomb hits") != nullptr) uses = event("water bomb hits");
     const std::uint32_t state = made ? msa::read32(actor + kState) : 0u;
     const bool players = state == kRocketBlows || state == kLizardBlows || state == kChaserBlows;
     if (song == kLargeBlast && g_on && players && event("rocket hits") != nullptr) uses = event("rocket hits");
     if (song == kLargeBlast && g_on && uses == nullptr && made && shell_landed(actor, state, cpu->R[14] == kAfterAnimationSound)) uses = event("enemy shell hits");
     const bool soldiers = made && (actor == kPlayer || actor == msa::second_soldier());
+    // Tyra's second blow is with the butt of her gun.
+    if (song == kKnifeSongs[0] && g_on && soldiers && is_tyra(actor) && event("butt") != nullptr) uses = event("butt");
+    // The stone has the grenade's place in the game's voices, and says its own name.
+    if (song == kGrenadeVoice && g_on && msa::stone_says_its_name() && event("stone") != nullptr) uses = event("stone");
     if (song == kShotgunSong && g_on && soldiers && msa::read8(msa::read32(actor + kData) + kWeaponInHand) == kSuperGrenade && event("super grenade leaves") != nullptr) uses = event("super grenade leaves");
     if (song == kRocketSong && g_on && state == kSuperBlows && event("super grenade hits") != nullptr) uses = event("super grenade hits");
+    // The helicopter's bomb is the plane's missile for the game: it falls, and goes off as a rocket, copter.cpp.
+    if ((song == kPlaneMissile || song == kRocketSong) && g_on && made && msa::copter_bomb(actor)) {
+        const char* const its = song == kPlaneMissile ? "bomb falls" : "copter bomb hits";
+        if (event(its) != nullptr) uses = event(its);
+    }
+    if (song == kJumpSong && g_on && std::find(std::begin(kGetsIn), std::end(kGetsIn), state) != std::end(kGetsIn) && event("slug boards") != nullptr) uses = event("slug boards");
     if (song == kLizardSong && g_on && state == kLizardLeaves) msa::play_sound("lizard leaves", true);
     const Use* use = uses != nullptr ? &one_of(*uses) : nullptr;
     if (g_log)
@@ -195,12 +212,12 @@ bool in_view(std::uint32_t actor) {
     return x > -200 && x < 200 && y > -150 && y < 150;
 }
 
-void knife_hits(std::uint32_t) {
+void knife_hits(std::uint32_t pc) {
     const std::uint32_t hit = g_cpu.R[4] & 0xFFFFu;
     if (hit == 0u) return;
     const std::uint32_t whom = msa::read32(kLastHit), state = msa::actor_number(whom) >= 0 ? msa::read32(whom + kState) : 0u;
     if (g_log) std::fprintf(stderr, "[sound] frame %u step %u the knife hits %08X, made of %u, state %08X\n", g_frames, msa::read16(kSteps), whom, hit, state);
-    if (!g_on || (hit != kMetal && (state < kShieldFirst || state >= kShieldEnd)) || !msa::play_sound("knife on metal", true)) return;
+    if (!g_on || (hit != kMetal && (state < kShieldFirst || state >= kShieldEnd)) || !msa::play_sound(pc == kKnifeHits[1] && is_tyra(g_cpu.R[5]) ? "butt" : "knife on metal", true)) return;
     g_knife_on_metal = g_frames;
 }
 

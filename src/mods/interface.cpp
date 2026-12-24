@@ -935,7 +935,7 @@ Row g_rows[] = {
     {"Without cards", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "The game gives no cards, and those you have give no ammo, power, armor or other tanks."},
     {"Open paths", "features.open_paths", Kind::OnOff, When::Now, 0, 1, 1, "The other ways that cards open, open without them: in Missions 1 and 3, and the Dungeon after Mission 5."},
     {"Water paths", "features.water_paths", Kind::OnOff, When::Now, 0, 1, 1, "Two roads under water that the game has closed: from the low cave of Mission 3 and a ledge of Mission 4."},
-    {"Tanks by mission", "features.arcade_tanks", Kind::OnOff, When::Now, 0, 1, 1, "Red in Mission 2, walker in 3, black in 4, either in 5. With two players, two of them."},
+    {"Tanks by mission", "features.arcade_tanks", Kind::OnOff, When::Now, 0, 1, 1, "Red in Mission 2, walker in 3, black in 4, either in 5, two for two players. And the Slug Copter."},
     {"More Japanese", "features.more_japanese", Kind::OnOff, When::Now, 0, 1, 1, "One more by each in Mission 2 and the Dungeon, that does not blow up. Strong weapons and fire stop the fuse."},
     {"Arcade enemies", "features.arcade_enemies", Kind::OnOff, When::Now, 0, 1, 1, "Shields follow your jumps and fire up and down. Mortar shells smoke. Riflemen take cover. They laugh at you."},
     {"Arcade deaths", "features.soldier_deaths", Kind::OnOff, When::Now, 0, 1, 1, "Soldiers, natives and bats die by what killed them, with the arcade's blood and deaths."},

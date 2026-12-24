@@ -50,6 +50,7 @@ MELON = [(16, 34), (39, 61), (66, 93), (97, 125), (130, 158), (165, 184), (188, 
 MEAT = [(591, 603), (606, 623), (626, 650), (654, 678), (682, 704), (707, 723)]
 BASKET = [(16, 44), (48, 75), (80, 107), (112, 140), (145, 173), (177, 205), (210, 238), (243, 271), (276, 304), (309, 337), (342, 370), (376, 406)]
 STEAMER = [(40, 64), (69, 98), (103, 133), (138, 169), (175, 207), (212, 242), (247, 278), (282, 312), (317, 349), (353, 373), (378, 398), (403, 423), (428, 448), (453, 473), (478, 498), (503, 523), (528, 548), (553, 573)]
+JAR = [(12, 41), (46, 75), (80, 109), (114, 143), (148, 177), (182, 211), (216, 245), (250, 279), (284, 313), (317, 346), (350, 379), (382, 411), (415, 444), (448, 477), (481, 510), (514, 543), (547, 576), (580, 609)]
 OVER = 9  # How far over its place the middle of one that falls is.
 NEW = {
     "apple": (588, 606, APPLE[:1]), "applef": (588, 606, APPLE), "carrot": (550, 581, CARROT[3:4]), "carrotf": (553, 581, CARROT),
@@ -59,6 +60,7 @@ NEW = {
     "melon": (724, 746, MELON[4:5]), "melonf": (724, 746, MELON[5:]), "melonl": (724, 746, MELON[:5]),
     "meat": (446, 481, MEAT[3:4]), "meatf": (446, 481, MEAT), "basket": (546, 580, BASKET[:1]), "basketf": (546, 580, BASKET[:1]), "basketb": (539, 580, BASKET[1:]),
     "dimsum": (755, 819, STEAMER[9:]), "dimsumf": (755, 819, STEAMER[:1]), "dimsuml": (755, 819, STEAMER[1:9]),
+    "diet": (392, 426, JAR), "dietf": (392, 426, JAR[:1]),  # The jar of diet pills, of its medicines.
 }
 
 
@@ -79,7 +81,7 @@ def main():
             ys, _ = np.nonzero(codes[top:bottom, a:b])
             y0, y1 = top + int(ys.min()), top + int(ys.max()) + 1
             picture = codes[y0:y1, a:b]
-            cut.cels[name, i] = middle(picture) if name.endswith("f") and name not in ("dimsumf", "basketf") else (-(picture.shape[1] // 2), y0 - ground, picture)
+            cut.cels[name, i] = middle(picture) if name.endswith("f") and name not in ("dimsumf", "basketf", "dietf") else (-(picture.shape[1] // 2), y0 - ground, picture)
         sets[name] = r(name, 0, len(columns) - 1)
     for i in range(16):
         cut.cels["bananaf", i] = middle(cut.cels["banana", i][2])

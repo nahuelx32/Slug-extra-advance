@@ -39,7 +39,7 @@ constexpr std::uint32_t kPlane = 6u, kPlaneFrames = 0x08531DE8u, kCarriedStarts 
                         kLands = 0x0801F534u, kGoesOff = 0x0801F718u, kLeftAlone = 0x0801F6A4u, kBlowsUp = 0x0801F7E4u, kPlaneEnds = 0x0801FA48u;
 constexpr std::uint32_t kSteers = 0x0801FEB0u, kAnimates = 0x0801FDACu, kMoves = 0x0801FE54u, kAfterHoverMoves = 0x0801F4D8u, kGetsIn = 0x0801FD68u, kRiddenStep = 0x0801FAC8u, kEmptyStep = 0x0801FBF0u, kAfterBlowsUp = 0x0801F7CEu;
 constexpr std::uint32_t kGunPlaceByTilt = 0x08020110u, kGunPlaceByNumber = 0x08020148u, kGunX = 0x14u, kGunY = 0x15u, kJetX = 0x10u, kJetY = 0x11u;
-constexpr std::uint32_t kGunStep = 0x0801B854u, kGunInterval = 5u, kPlaneAims = 0x083CE404u, kAimsOfThePlane = 0x0807FDCCu, kAimsAllAround = 0x0807FD8Cu;  // Where the plane's gun's table of directions is written, and the two: its own, and the tank's.
+constexpr std::uint32_t kGunStep = 0x0801B854u, kGunInterval = 5u, kGunShots = 7u, kPlaneAims = 0x083CE404u, kAimsOfThePlane = 0x0807FDCCu, kAimsAllAround = 0x0807FD8Cu;  // Where the plane's gun's table of directions is written, and the two: its own, and the tank's.
 constexpr std::uint32_t kMapRead = 0x08000F64u, kMovingActor = 0x030045B8u, kRunningActor = 0x02000630u, kGetsOut = 0x0801F05Cu;
 constexpr std::uint32_t kGunState = 0x0801B855u, kGunFrames = 0x08588368u, kGunKind = 4u, kPlaneGun = 1u, kMissile = 0x080206D5u, kMissileSpeeds = 0x080207B0u, kNearestTarget = 0x03004B58u;
 constexpr std::uint32_t kFragments = 0x0802CA20u, kFragmentsUp = 0x08020846u, kFragmentsAhead = 0x08020856u, kMissileEnds = 0x080208C0u, kScaleAcross = 0x22u, kScaleUp = 0x24u;  // What the missile makes as it ends, and where its two calls return to.
@@ -61,8 +61,10 @@ constexpr int kMiddleOver = 20;
 // Pixels a step.
 constexpr double kAcross = 4.6, kUpwards = 3.3, kDownwards = 2.7, kGains = 1.0 / 3.0;
 constexpr double kBobs = 5.0, kBobSteps = 120.0, kTurn = 6.283185307179586;
-constexpr double kBulletSpeed = 9.7, kBulletDrag = 0.042, kBulletSinks = 0.42, kBulletLeaves = 12.0, kBulletFrom = 24.0;
-constexpr std::uint32_t kStepsABullet = 5u;  // In the clip, one every ten pictures. The plane's are 2.
+// Its bullets, by the player's clip of 2026-12-24, six of them followed for 16 steps: 56 from the gun's ball on the second step they are out, the first
+// one behind the gun's fire, and 13 a step from there, less a sixteenth at each, and sinking. A press gives three, one every four steps.
+constexpr double kBulletSpeed = 13.15, kBulletDrag = 1.0 / 16.0, kBulletSinks = 0.73, kBulletFalls = 1.4, kBulletUnder = 2.5, kBulletComesOut = 27.0, kBulletNext = 29.0, kBulletFrom = 24.0, kBulletMade = 28.0;
+constexpr std::uint32_t kStepsABullet = 4u, kBulletsAPress = 3u, kBulletAge = 0x60u;
 constexpr double kTorpedoLeaves = 4.2, kTorpedoDrag = 0.9, kTorpedoSlow = 1.2, kTorpedoFastest = 14.0, kTorpedoSinks = 1.1, kTorpedoTilt = 0.29;
 constexpr int kTorpedoX = 4, kTorpedoY = 2, kTorpedoLevel = 9, kTorpedoLights = 17, kPuffEvery = 2, kPuffBehind = 18;
 constexpr std::uint32_t kAge = 0x30u, kLit = 0x34u, kSinks = 0x38u, kSways = 0x18u;  // In its data, free there. The last is what the rocket launcher's rocket and the plane's missile go up and down by, 8 bytes.
@@ -298,11 +300,18 @@ void gun_steps(std::uint32_t) {
     if (msa::read8(data + kGunKind) != kPlaneGun) return;
     const std::uint32_t parent = msa::read32(gun + kParent);
     const bool ours = here() && is_hull(parent);
-    const std::uint32_t aims = ours ? kAimsAllAround : kAimsOfThePlane;
+    const std::uint32_t aims = ours || msa::is_copter(parent) ? kAimsAllAround : kAimsOfThePlane;  // copter.cpp's too.
     if (msa::read32(kPlaneAims) != aims) {
         for (std::uint32_t byte = 0u; byte < 4u; ++byte) rom(kPlaneAims)[byte] = static_cast<std::uint8_t>(aims >> byte * 8u);
     }
-    if (ours) write8(data + kGunInterval, kStepsABullet);
+    // At a shore fire only skips the scene: its bullets went through the cave's air as it went under.
+    if (msa::mariner_scene()) {
+        constexpr std::uint32_t kFire = 0x00100010u;
+        for (const std::uint32_t actions : {kButtons, kSecondButtons}) msa::write32(actions, msa::read32(actions) & ~kFire);
+    }
+    if (!ours) return;
+    write8(data + kGunInterval, kStepsABullet);
+    write8(data + kGunShots, kBulletsAPress);
 }
 
 // With no one in it, it stays where it was left, the player's word of 2026-12-24: it went down to the floor, which may be far down.
@@ -379,15 +388,22 @@ bool can_get_on(std::uint32_t, ArmCpuState* cpu) {
 
 void bullet_flies(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0];
-    if (!here() || msa::read8(msa::read32(actor + kData) + kBulletOf) != kOfThePlane) return;
-    const std::uint32_t body = msa::read32(actor + kBody);
+    const std::uint32_t data = msa::read32(actor + kData);
+    if (!here() || msa::read8(data + kBulletOf) != kOfThePlane) return;
+    const std::uint32_t body = msa::read32(actor + kBody), age = msa::read32(data + kBulletAge);
+    msa::write32(data + kBulletAge, age + 1u);
     double vx = fixed(body + kSpeedX), vy = fixed(body + kSpeedY);
-    if (const double fast = std::hypot(vx, vy); fast > kBulletLeaves) {
-        // From nearer the gun's ball than its mouth, which may be past what the submarine is up against, as the rock of Mission 3.
+    if (const double fast = std::hypot(vx, vy); age == 0u && fast > 0.0) {
+        // From nearer the gun's ball than its mouth, which may be past what the submarine is up against, as the rock of Mission 3, and out in one move.
         for (const std::uint32_t at : {kLocalX, kPlaceX, kLastX}) write_fixed(body + at, fixed(body + at) - vx / fast * kBulletFrom);
         for (const std::uint32_t at : {kLocalY, kPlaceY, kLastY}) write_fixed(body + at, fixed(body + at) - vy / fast * kBulletFrom);
-        vx *= kBulletSpeed / fast;
-        vy *= kBulletSpeed / fast;
+        const double out = kBulletComesOut - (kBulletMade - kBulletFrom);
+        vx *= out / fast;
+        vy = vy * out / fast - kBulletUnder;
+    } else if (age <= 2u && fast > 0.0) {
+        const double along = age == 1u ? kBulletNext : kBulletSpeed;
+        vx *= along / fast;
+        vy = vy * along / fast - (age == 1u ? 0.0 : kBulletFalls);
     } else {
         vx -= vx * kBulletDrag;
         vy -= vy * kBulletDrag + kBulletSinks;
@@ -935,6 +951,10 @@ bool msa::mariner_picture(std::uint32_t actor, Picture* picture) {
     return true;
 }
 bool msa::mariner_hides_gun(std::uint32_t gun) { return shore_here() != nullptr || (surface_here() != nullptr && risen(msa::read32(gun + kParent))); }
+bool msa::mariner_hides_shot(std::uint32_t shot) {
+    const std::uint32_t data = msa::read32(shot + kData);
+    return here() && msa::read8(data + kBulletOf) == kOfThePlane && msa::read32(data + kBulletAge) <= 1u;
+}
 bool msa::mariner_rests(std::uint32_t actor) { return surface_here() != nullptr && risen(actor); }
 bool msa::mariner_rises(int who) {
     if (surface_here() == nullptr) return false;
