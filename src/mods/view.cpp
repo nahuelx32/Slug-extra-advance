@@ -442,6 +442,7 @@ std::uint32_t g_drawing_actor = 0u;
 struct Anchor {
     std::uint32_t actor;
     int x, y;
+    int own_x = 0, own_y = 0;  // Its last move in the world, for the frames between two steps.
 };
 std::vector<Anchor> g_building_anchors, g_built_anchors, g_shown_anchors;
 unsigned g_shown_generation = 0u;  // One more each time a step's sprites are shown.
@@ -1391,6 +1392,16 @@ void far_place(int bg, int canvas_left, int canvas_top, int* x, int* y) {
     *y = far_layer_start_y(layer, base, canvas_top);
 }
 
+const Anchor* anchor_of(const std::vector<Anchor>& anchors, std::uint32_t actor) {
+    for (const Anchor& anchor : anchors)
+        if (anchor.actor == actor) return &anchor;
+    return nullptr;
+}
+
+// What hovers, or goes slower than a pixel a step, moves one pixel and stands still for some steps, or goes back: taken as going on, it went two and came back, and shook
+// (the player's bug mark of 2026-12-24, a helicopter over them).
+bool goes_by_pixels(int last, int before) { return std::abs(last) == 1 && last * before <= 0; }
+
 void keep_moment(Moment& moment, const std::uint8_t* io) {
     moment.generation = g_shown_generation;
     moment.frame = g_frames_shown;
@@ -1539,6 +1550,12 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
         g_now = Moment{};
         keep_moment(g_now, io);
         const bool follows = g_before.generation != ~0u && static_cast<std::uint16_t>(g_now.step - g_before.step) == 1u;
+        for (Anchor& now : g_now.anchors) {
+            const Anchor* const before = follows ? anchor_of(g_before.anchors, now.actor) : nullptr;
+            if (before == nullptr) continue;
+            now.own_x = now.x - before->x + wrapped(g_now.scroll_x[g_now.level_bg] - g_before.scroll_x[g_now.level_bg]);
+            now.own_y = now.y - before->y + wrapped(g_now.scroll_y[g_now.level_bg] - g_before.scroll_y[g_now.level_bg]);
+        }
         g_now.camera_known = follows ? std::min(g_before.camera_known + 1, 4) : 1;
         for (int i = 1; i < 4; ++i) {
             g_now.camera_x[i] = g_before.camera_x[i - 1];
@@ -1612,16 +1629,13 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
         g_between_io[at + 3u] = static_cast<std::uint8_t>(y >> 8);
     }
     // Each sprite by its actor's move, or what has no actor in the world with the level. What is in front of the world, as the HUD, stays.
-    const auto anchor_of = [](const std::vector<Anchor>& anchors, std::uint32_t actor) -> const Anchor* {
-        for (const Anchor& anchor : anchors)
-            if (anchor.actor == actor) return &anchor;
-        return nullptr;
-    };
     g_between_moves.clear();
     for (const Anchor& now : g_now.anchors) {
         const Anchor* const before = anchor_of(g_before.anchors, now.actor);
         if (before == nullptr) continue;
         int dx = now.x - before->x + native_dx + fix_x, dy = now.y - before->y + native_dy + fix_y;
+        if (goes_by_pixels(now.own_x, before->own_x)) dx -= now.own_x;
+        if (goes_by_pixels(now.own_y, before->own_y)) dy -= now.own_y;
         if (std::abs(dx) > kMostMove || std::abs(dy) > kMostMove) dx = dy = 0;
         g_between_moves.push_back({now.actor, part_of(dx, part), part_up_and_down(dy, part)});
     }

@@ -50,6 +50,8 @@ constexpr std::uint32_t kAskedDone = kAskedPart + 2u, kDone = 0x0200FF64u;
 constexpr std::uint32_t kWaysKnown = 0x080091F2u, kWays = 0x030022A8u, kWayWord = 0x030022A4u;
 
 constexpr int kNearX = 216, kNearY = 190, kShownX = 176, kShownY = 120, kInsideX = 120, kInsideY = 100;  // From the middle of the GBA's picture.
+// The squid, the mine and the rock of the waters go away as soon as they are 208 by 160 from there, so they come from nearer.
+constexpr int kWaterNearX = 200, kWaterNearY = 150, kSquid = 0xCC, kSeaMine = 0xCD, kLooseRock = 0xB7;
 constexpr int kPastTheSide = 14, kOverTheTop = 216, kFloorReach = 56, kNarrow = 320, kRoomSide = 4;
 constexpr int kStepsOfASecond = 30, kFirstSteps = 12;
 constexpr int kLostSteps = 180, kGivenUpSteps = 420;  // Out of the view in a fight: put where the player has it, and then not waited for any more.
@@ -230,6 +232,11 @@ void view_sides(int* left, int* right) {
     *left = s16(kCameraX) - (wide ? gba::g_ws_native_view_left : 0), *right = *left + (wide ? 320 : 240);
 }
 
+bool gets_near(const Place& place, int away_x, int away_y) {
+    const bool of_the_water = place.type == kSquid || place.type == kSeaMine || place.type == kLooseRock;
+    return away_x <= (of_the_water ? kWaterNearX : kNearX) && away_y <= (of_the_water ? kWaterNearY : kNearY);
+}
+
 // Past a side of what the view shows, on a floor near that height.
 bool at_a_side(const Place& place, bool right_side, int* x, int* y) {
     int left = 0, right = 0;
@@ -396,7 +403,7 @@ void consider_in_fight(std::size_t i, bool just_loaded) {
     if (stays) {
         // From before the fight, as one in no fight, and if the view never went away from its place, as it starts.
         const int away_x = std::abs(place.x - s16(kCameraX) - 120), away_y = std::abs(place.y - s16(kCameraY) - 80);
-        const bool near = away_x <= kNearX && away_y <= kNearY, shown = away_x <= kShownX && away_y <= kShownY;
+        const bool near = gets_near(place, away_x, away_y), shown = away_x <= kShownX && away_y <= kShownY;
         if (going || (near && (!shown || just_loaded || g_new[i]))) make(i, place.x, place.y, now);
         return;
     }
@@ -449,7 +456,7 @@ void consider(std::size_t i, bool just_loaded) {
     }
     if (now.wait != 0u) return --now.wait, keep(i, now);
     const int away_x = std::abs(place.x - s16(kCameraX) - 120), away_y = std::abs(place.y - s16(kCameraY) - 80);
-    if (away_x > kNearX || away_y > kNearY) return;
+    if (!gets_near(place, away_x, away_y)) return;
     const bool shown = away_x <= kShownX && away_y <= kShownY, inside = away_x <= kInsideX && away_y <= kInsideY;
     if ((place.flags & kFalls) != 0 || (place.from == kFromSky && (place.flags & kRolls) == 0)) {
         if (inside || (just_loaded && shown)) comes_in(i, now);

@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <unordered_map>
 #include <vector>
@@ -61,6 +62,8 @@ constexpr int kWalkerFrameCount = 269, kFirstInTheAir = 0x46, kLastInTheAir = 0x
 // The plane: its body up to 0x27, whose last five have no canopy, as it goes off by itself, then its missile and that one's flame, a frame each. Its gun is an
 // actor as the tank's, of another kind in its data.
 constexpr std::uint32_t kPlaneFrames = 0x08531DE8u, kGunKind = 4u, kPlaneGun = 1u;
+constexpr std::uint32_t kRides = 0x03004730u, kSecondRides = 0x0203E040u;  // The record of what each player rides: the low half of its actor.
+constexpr std::uint32_t kPlaneNoLife = 0x0801F8E4u, kPlaneGoesOff = 0x0801F718u, kNoLifeLeft = 0x20u, kNoLifeSteps = 0x60u;  // Its last states, and where the first one counts down.
 constexpr int kPlaneBody = 0x28, kNoCanopy = 0x23, kMissile = 0x29, kFlame = 0x2A, kFlames = 2;
 // The missile's tilts, a step each from when it is let go, 0 nose down to 5 nose up, and then level, and with each its flame, 0 for none: small ones as it
 // lights and then the two of its flight by turns. It leaves a puff each step where they go by, and every other one where they stay, or they would be a lump. As in the player's clip of Metal Slug 3, in half its time, as the GBA's drops for as long.
@@ -96,7 +99,7 @@ struct Seen {
     std::uint16_t first = 0u, last = 0u;
     int x = 0, shot = 0, lie = -1;
 };
-std::map<std::uint32_t, Seen> g_shells, g_hits, g_smokes, g_tanks, g_guns, g_missiles, g_planes;
+std::map<std::uint32_t, Seen> g_leaving, g_shells, g_hits, g_smokes, g_tanks, g_guns, g_missiles, g_planes;
 
 // The actor's, and whether it is new in this step.
 std::pair<Seen*, bool> seen(std::map<std::uint32_t, Seen>& all, std::uint32_t actor) {
@@ -110,13 +113,31 @@ std::pair<Seen*, bool> seen(std::map<std::uint32_t, Seen>& all, std::uint32_t ac
 
 // The colors that the game draws an actor with, by its palette's slot on the drawer's stack: the tank's, the red one's, those of their blink, or the second
 // tank's, which arcade_tanks.cpp makes. What is of no entry of a palette goes with its light.
+// The plane's as it is lost or goes off by itself, in place of the GBA's flat red, measured entry by entry in the player's clip (2026-12-22, 20.33): red, but for one step of every three,
+// when it is itself with a light on one of its colors, from the darkest to the lightest and over again. The first of each is the sheet's own dark one, and 0 is as it is.
+constexpr std::uint32_t kDyedFirst = 0x2000u, kDyes = 5u;  // One past them is the plane as it is.
+constexpr std::uint16_t rgb(int r, int g, int b) { return static_cast<std::uint16_t>(0x8000 | r | g << 5 | b << 10); }
+constexpr std::uint16_t kPlaneDyes[kDyes][10] = {
+    {rgb(9, 4, 0), rgb(31, 31, 30), rgb(30, 21, 14), rgb(25, 17, 9), rgb(18, 10, 4), rgb(12, 5, 0), rgb(6, 3, 0), rgb(30, 26, 12), rgb(26, 18, 4), rgb(21, 12, 0)},
+    {rgb(25, 29, 31), 0u, 0u, 0u, 0u, 0u, rgb(21, 26, 28), 0u, 0u, 0u},
+    {0u, 0u, 0u, 0u, 0u, rgb(21, 26, 26), 0u, 0u, 0u, 0u},
+    {0u, 0u, 0u, 0u, rgb(20, 23, 21), 0u, 0u, 0u, 0u, 0u},
+    {0u, 0u, 0u, rgb(31, 30, 26), 0u, 0u, 0u, 0u, 0u, 0u},
+};
 struct Look {
     std::uint32_t id;
     bool tinted;
     std::uint32_t key() const { return id | (tinted ? 0x10000u : 0u); }
-    std::uint16_t entry(std::uint32_t number) const { return shown(msa::read16(msa::read32(kPalettes + (id >> 9) * 4u) + (id & 0x1FFu) * 32u + number * 2u) & 0x7FFFu); }
+    std::uint16_t dyed(std::uint32_t number) const { return id >= kDyedFirst && id < kDyedFirst + kDyes && number < 10u ? kPlaneDyes[id - kDyedFirst][number] : 0u; }
+    std::uint16_t entry(std::uint32_t number) const {
+        if (id < kDyedFirst) return of(id, number);
+        const std::uint16_t color = number == 0u ? 0u : dyed(number);
+        return color != 0u ? color : of(kPlanePalette, number);
+    }
+    std::uint16_t of(std::uint32_t id, std::uint32_t number) const { return shown(msa::read16(msa::read32(kPalettes + (id >> 9) * 4u) + (id & 0x1FFu) * 32u + number * 2u) & 0x7FFFu); }
     // A color of the sheet's own, and the entry that is in its place in any other palette of the tank's, as those of a blink, or 0.
     std::uint16_t own(std::uint32_t color, std::uint32_t stands_for = 0u) const {
+        if (stands_for != 0u && id >= kDyedFirst) return dyed(0u) != 0u ? dyed(0u) : shown(color & 0x7FFFu);
         if (stands_for != 0u && id != kBlackPalette && id != kWalkerPalette && id != kPlanePalette) return entry(stands_for);
         const bool lit = id == 0x125u || id == 0x126u || id == 0x129u || id == 0x130u;
         return shown(lit ? ((color >> 1) & 0x3DEFu) + 0x318Cu : color & 0x7FFFu);
@@ -196,13 +217,13 @@ bool load_bodies(const char* name, std::uint32_t table, std::size_t columns, Bod
 }
 
 // One of them, in the colors that the game draws the actor with.
-bool dressed(Bodies& bodies, int frame, int column, std::uint32_t actor, bool flipped, msa::Picture* picture) {
+bool dressed(Bodies& bodies, int frame, int column, std::uint32_t actor, bool flipped, msa::Picture* picture, std::uint32_t dye = 0u) {
     if (frame < 0 || bodies.lies.empty()) return false;
     const std::size_t place = static_cast<std::size_t>(frame) * bodies.lies.size() + static_cast<std::size_t>(column);
     if (place >= bodies.index.size() || bodies.index[place] >= bodies.cels.size()) return false;
     const std::uint32_t number = bodies.index[place];
     const Body& cel = bodies.cels[number];
-    const Look look = look_of(actor);
+    const Look look = dye != 0u ? Look{dye, false} : look_of(actor);
     const auto [found, is_new] = bodies.dressed.try_emplace(number | look.id << 16 | (look.tinted ? 1u << 30 : 0u) | (flipped ? 1u << 31 : 0u));
     std::vector<std::uint16_t>& pixels = found->second;
     if (is_new) {
@@ -248,6 +269,23 @@ bool shows(msa::Sheet& sheet, const char* set, int index, bool flipped, msa::Pic
     return true;
 }
 
+// The colors of the game's plane on each step since it has no life left, which its data counts down, or goes off by itself: itself on the first, and then red but for every third.
+std::uint32_t dye_of_plane(std::uint32_t plane) {
+    if (!msa::arcade_enemies() || msa::actor_number(plane) < 0 || msa::read32(plane + kFrames) != kPlaneFrames || msa::is_mariner(plane) || msa::is_copter(plane)) return 0u;
+    const std::uint32_t state = msa::read32(plane + kState) & ~1u;
+    int age = 0;
+    if (state == kPlaneNoLife) {
+        age = static_cast<int>(kNoLifeSteps) - msa::read8(msa::read32(plane + kData) + kNoLifeLeft);
+    } else if (state == kPlaneGoesOff) {
+        const Seen* leaving = seen(g_leaving, plane).first;
+        age = static_cast<std::uint16_t>(leaving->last - leaving->first);
+    } else {
+        return 0u;
+    }
+    if (age <= 0) return kDyedFirst + kDyes;
+    return kDyedFirst + (age % 3 == 2 ? 1u + static_cast<std::uint32_t>(age / 3) % (kDyes - 1u) : 0u);
+}
+
 // The gun. A shot is five steps, the GBA's frames 1, 2, 2, 3 and 3, with its bullets on the second one and two after, and the arcade's a ball, a leaf as the
 // first bullet comes out, nothing, a thin one and a streak.
 bool gun_art(std::uint32_t actor, int frame, bool flipped, msa::Picture* picture) {
@@ -264,7 +302,7 @@ bool plane_gun_art(std::uint32_t actor, int frame, msa::Picture* picture) {
     const std::uint32_t record = msa::read32(actor + kAnimation), at = msa::read32(record);
     const bool goes_on = s16(record + kRecordLeft) > 0;
     const int row = at == kShotStarts ? 1 : frame == kGunFrame ? 0 : frame == kGunFrame + 1 ? (goes_on ? 0 : 2) : goes_on ? 4 : 3;
-    return dressed(g_plane_gun, row, angle_of(actor), actor, false, picture);
+    return dressed(g_plane_gun, row, angle_of(actor), actor, false, picture, dye_of_plane(msa::read32(actor + kParent)));
 }
 
 bool shell_art(std::uint32_t actor, msa::Picture* picture) {
@@ -343,9 +381,17 @@ std::uint32_t plane_near(int x, int y) {
     return nearest;
 }
 
+// Lost, and with nobody in it any more, as the seat leaves it before its end: with no canopy, in the pictures and the order that the game has for one that goes off by itself.
+constexpr int kSways[] = {0x23, 0x24, 0x25, 0x24, 0x23, 0x26, 0x27, 0x26};
+bool left_by_the_seat(std::uint32_t plane) {
+    if ((msa::read32(plane + kState) & ~1u) != kPlaneNoLife || !msa::seat_throws_out(plane)) return false;
+    return msa::read16(kRides) != (plane & 0xFFFFu) && (msa::second_soldier() == 0u || msa::read16(kSecondRides) != (plane & 0xFFFFu));
+}
+
 // The plane's body, its missile or that one's flame. With no canopy left, it goes off by itself, and the missile leaves smoke: the ROM has both and shows neither.
 bool plane_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
-    const int frame = number_drawn(kPlaneFrames, kFlame + kFlames);
+    int frame = number_drawn(kPlaneFrames, kFlame + kFlames);
+    if (frame >= 0 && frame < kNoCanopy && left_by_the_seat(actor)) frame = kSways[msa::read16(kSteps) % std::size(kSways)];
     if (frame < 0 || frame == kPlaneBody) return false;
     const std::uint32_t body = msa::read32(actor + kBody), depth = msa::read32(g_cpu.R[13] + 0x28u) & 0xFFFFu;
     const int x = s16(body + kBodyX), y = s16(body + kBodyY), priority = msa::read8(actor + kPriority) & 3;
@@ -356,7 +402,7 @@ bool plane_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
             msa::sheet_effect(g_plane_effects, "cloud", x, y, priority, depth, 2, true, flipped, actor);
         }
         plane->shot = frame;
-        if (!dressed(g_plane, frame, 0, actor, flipped, picture)) return false;
+        if (!dressed(g_plane, frame, 0, actor, flipped, picture, dye_of_plane(actor))) return false;
         picture->in_order = true;
         return true;
     }

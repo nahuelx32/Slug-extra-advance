@@ -124,6 +124,8 @@ RULES = [
     {"frames": NORMAL, "palettes": (0x03B, 0x03C), "scale": 0x140, "set": "normal_medium"},
     {"frames": NORMAL, "palettes": (0x03B, 0x03C), "scale": 0x200, "set": "normal_big"},
     # The blast of a Japanese soldier's fuse, the only one that 0x0802C5ED makes, which then is in the state of the plain explosions.
+    # At twice its size it is the missile's of Mission 4's boss, which arcade_difficulty.cpp makes, and at its own the Japanese soldiers'.
+    {"frames": GRENADE, "palettes": (0x03B,), "scale": 0x200, "states": (0x0802C951,), "set": "grenade_big"},
     {"frames": GRENADE, "palettes": (0x03B,), "states": (0x0802C951,), "set": "grenade_blue"},
     {"frames": GRENADE, "palettes": (0x03B,), "set": "grenade_hand"},
     # The slugs' shell has the same one with no beginning, from the first of its tall flames on, as in the player's clip of the arcade, on who it hits and on the ground.
@@ -749,6 +751,13 @@ INTERFACE_TARGET = os.path.join(ROOT, "build", "interface_art.bin")
 LETTERS_SHEET = "letras.png"
 # Where its first cell is, the size of a letter, and how many rows of the sheet come before code 0x20. A row has 16 letters, by their codes, and the cells are 2 pixels apart.
 FONTS = {"small": (414, 34, 8, 8, 2), "big": (16, 630, 16, 16, 1), "tall": (670, 630, 8, 16, 1), "white": (16, 34, 8, 8, 2)}
+# The first font's thin letters, in its own colors, with its thin digits in the same columns; and the colors of both fonts, as the sheet's swatches have them, with those it gives as
+# Metal Slug X's.
+THIN_LETTERS = (414, 444)
+THIN_COLORS = (((0, 0, 0), (88, 96, 136), (128, 136, 176), (152, 160, 200), (176, 184, 224), (216, 216, 248), (248, 248, 248)),
+               ((32, 32, 32), (239, 115, 0), (248, 144, 0), (248, 168, 32), (248, 208, 72), (248, 248, 152), (248, 248, 248)))
+BIG_COLORS = (((0, 0, 0), (160, 152, 248), (184, 176, 248), (208, 208, 248), (232, 232, 248), (248, 248, 248)),
+              ((0, 0, 0), (248, 184, 0), (248, 216, 0), (248, 248, 0), (248, 248, 120), (248, 248, 248)))
 # The timer's big digits, 0 to 9, in a row: where the first cell is, and from one cell to the next. The score's tally counts with them.
 TIMER_DIGITS = (844, 574, 34)
 # The prisoner of the HUD's row, drawn at 16 by 16, which the row shows at 8 by 8 as the arcade's are.
@@ -795,6 +804,17 @@ def sheet_cell(pixels, x, y, width, height):
         solid &= (cell != color).any(axis=2)
     codes = 0x8000 | cell[:, :, 0] >> 3 | cell[:, :, 1] >> 3 << 5 | cell[:, :, 2] >> 3 << 10
     return np.where(solid, codes, 0).astype(np.uint16)
+
+
+def in_other_colors(picture, colors, others):
+    """A picture of sheet_cell with each of some colors changed for another."""
+    def code(color):
+        return 0x8000 | color[0] >> 3 | color[1] >> 3 << 5 | color[2] >> 3 << 10
+
+    changed = picture.copy()
+    for color, other in zip(colors, others):
+        changed[picture == code(color)] = code(other)
+    return changed
 
 
 def hud_glyphs(pixels, solid, rows):
@@ -1173,6 +1193,17 @@ def write_interface_art():
     # The thin digits, 0 to 9, of the first font's tenth row: the arcade's for the points over whoever takes something.
     x0, y0, width, height, _ = FONTS["white"]
     sets["thin"] = (width, height, [sheet_cell(pixels, x0 + digit * (width * 2 + 2), y0 + 9 * (height * 2 + 2), width, height) for digit in range(10)])
+    # The first font's letters, thin, for the tally's names, and with the colors that the sheet has as Metal Slug X's, its points; and the second font's so too.
+    thin = [np.zeros((height, width), np.uint16) for _ in range(96)]
+    for digit in range(10):
+        thin[0x10 + digit] = sheet_cell(pixels, THIN_LETTERS[0] + digit * 18, y0 + 9 * 18, width, height)
+    for row, codes in enumerate(("@ABCDEFGHIJKLMNO", "PQRSTUVWXYZ+,-./", "`abcdefghijklmno", "pqrstuvwxyz")):
+        for column, letter in enumerate(codes):
+            thin[ord(letter) - 0x20] = sheet_cell(pixels, THIN_LETTERS[0] + column * 18, THIN_LETTERS[1] + row * 18, width, height)
+    thin[ord("*") - 0x20] = sheet_cell(pixels, THIN_LETTERS[0] + 11 * 18, y0 + 18, width, height)  # The cross of "x10000".
+    sets["thinlet"] = (width, height, thin)
+    sets["thinyel"] = (width, height, [in_other_colors(picture, *THIN_COLORS) for picture in thin])
+    sets["bigyel"] = (sets["big"][0], sets["big"][1], [in_other_colors(picture, *BIG_COLORS) for picture in sets["big"][2]])
     x0, y0, count = BORDER
     sets["border"] = (8, 8, [sheet_cell(pixels, x0 + i * 18, y0, 8, 8) for i in range(count)])
     sets["icons"] = (button_icons.CELL, button_icons.CELL, button_icon_pictures())

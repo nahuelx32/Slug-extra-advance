@@ -62,6 +62,7 @@ pills 1000. Some break or are lost on a long fall. Those that this game has, wit
 - Measured in the player's two clips of 2026-12-24 (04.14 and 04.19), in steps of two pictures: 4.95 pixels a step, 3.5 each way at an angle. It leans at once, more after 8 or 9 steps, and goes back in 8. The rotor has 12 pictures, one a step. Five bullets a press, one every 2 steps, at 16 a step, the first one seen at 46 from the gun's middle, a size larger each step up to the sixth. A bomb goes ahead 7.6 a step and 15% less each one, and down 1, 1.5, 2, 2.8, 3.6 and then 4.9 and 0.28 more each step, whatever the copter's own speed.
 - With L the pilot jumps out in a seat, the gun is left tumbling, and it goes ahead alone blinking red for about 16 steps before it blows up.
 - Measured in the player's third clip of that day (11.32). Getting in: a ball of light and the copter lit by turns, three times, as the glass shuts, seven steps, and the rotor's sound two steps later. A hit: lit by turns for 44 steps. Lost: lit once, then redder in five shades with an orange one every third step; the seat leaves 14 steps before the end, up at about 14 a step and 0.75 less each one, some 130 pixels; white for two steps; the golden large explosion, and from the fifth step a row of 8 small ones to each side, one every two steps. After it the pilot flies on with a jetpack. Its bomb makes the normal small explosion.
+- The Slug Flyer's end (the clip of 2026-12-22, 20.33), left to go off by itself, is much the same: the seat, held by the top of the view and let go of at about 18 steps; red at once, but for one step of every three, when a light goes through its own colors from the darkest to the lightest, four of them; white from the 17th step for two; the golden explosion, and with it two rows of small ones, one every two steps, one back in an arc and the other falling; and its gun tumbling.
 - In the arcade another one comes if it is lost in the air battle. 300,000 points at a mission's end.
 
 ## Slug Mariner (SVX-17M, Metal Slug 3 and 5)
@@ -70,3 +71,7 @@ pills 1000. Some break or are lost on a long fall. Those that this game has, wit
   enemy chaser in how it turns.
 - To get out it has to touch the ground or a rock, with jump. Coming up to the surface gets the soldier out of it.
 - With two players there is one for each. 300,000 points at a mission's end.
+
+## The count of prisoners (Metal Slug X)
+
+From the player's video `sonidos/02.mp4`, 304 by 224, one player: the window of the count at 19,51, 130 by 155, a second player's 135 further on. A prisoner every 16 steps, and the corner's little prisoner takes about 8 of them to fly to the number. The names are thin, 8 rows apart, and the numbers yellow.

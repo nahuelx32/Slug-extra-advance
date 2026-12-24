@@ -35,12 +35,13 @@ SHOWN = {
     0x36: ("japanese.bin", 0), 0x37: ("japanese.bin", 0x15), 0x38: ("japanese.bin", 0), 0x39: ("japanese.bin", 0x15), 0x3A: ("japanese.bin", 0),
     **{kind: ("bikers.bin", "wheelie") for kind in range(0x3D, 0x42)},
     0x08: ("divers.bin", "wait"), 0x09: ("floaters.bin", 0), 0x0A: ("floaters.bin", 0),
-    0x71: ("natives.bin", 0), 0x72: ("natives.bin", 6), 0x73: ("natives.bin", 0x10),
+    0x71: ("natives.bin", 0), 0x72: ("natives.bin", 6), 0x73: ("natives.bin", 0x10), 0xCC: ("squid.bin", 0), 0xCD: ("mine.bin", 0), 0xB7: (None, 98),
     **{kind: ("girida.bin", "whole") for kind in range(0x42, 0x46)}, 0x46: ("dicokka.bin", "drive"), 0x4B: ("bradley.bin", "idle"), 0x4E: ("sarubia.bin", "idle"), 0x4F: ("meltyhoney.bin", "whole"), 0x51: ("meltyhoney.bin", "whole"), 0x74: (None, [[0]]),
     0x5C: (None, 0), 0x5D: (None, 2), 0x5E: (None, 4), 0x64: (None, 0), 0xBF: (None, 0), 0xC0: (None, 2), 0xC1: (None, 3), 0x66: (None, 4),
 }
 
 
+PALETTES = {0xB7: 0x1A0}  # What a type is drawn with, if it is not what its list says.
 PARACHUTIST = 0x29
 # Which frame stands for it where it does not move, if it is not the first.
 STILL = {0x0C: 6, 0x0D: 3, 0x0E: 6, 0x0F: 11, 0x10: 5, 0x11: 5, 0x12: 5, 0x16: 5, 0x37: 4}
@@ -137,7 +138,7 @@ def frames_of(kind, color=0):
     name, what = SHOWN[kind]
     record = TYPES + kind * TYPE_SIZE
     table, animations, palette = u32(record), u32(record + 4), u16(u32(record + 8) + 4)
-    colors, art = own_colors(palette, color), sheet(name) if name else None
+    colors, art = own_colors(PALETTES.get(kind, palette), color), sheet(name) if name else None
     if isinstance(what, str):
         if art is not None and what in art.sets:
             return [(2, *art.picture(cel, colors)) for cel in art.sets[what]]

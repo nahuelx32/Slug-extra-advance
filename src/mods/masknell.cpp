@@ -1,6 +1,9 @@
 // The Masknell, the small helicopter, types 0x55 to 0x58, drawn from the player's sheet, which tools/masknell.py cuts into build/masknell.bin: the rotor
 // with the arcade's six pictures in place of three, at each of its eight poses, and its shots in the arcade's colors. Feature masknell_art. See CLAUDE.md,
 // "The Masknell". Only pictures: nothing feeds the game.
+#include <cmath>
+#include <map>
+
 #include "enemy_sheets.h"
 
 namespace {
@@ -16,6 +19,31 @@ constexpr std::size_t kStopped[] = {0u, 4u, 5u};
 
 msa::Sheet g_sheet;
 bool g_on = true, g_loaded = false;
+
+// Over the soldier it hovers by a fraction of a pixel, around the edge between two, so that its picture went a pixel up and down every four steps, and to a side every five
+// or six, on the GBA too: it shook (the player's bug mark of 2026-12-24). So it stays at a pixel until it is this far past it.
+constexpr std::uint32_t kBody = 0xA4u, kPlaceX = 0x14u, kPlaceY = 0x18u;
+constexpr double kStays = 0.6;
+struct Held {
+    std::uint16_t step = 0u;
+    int x = 0, y = 0;
+};
+std::map<std::uint32_t, Held> g_held;
+
+int held(int at, double place) { return place >= at - kStays && place < at + 1 + kStays ? at : static_cast<int>(std::floor(place)); }
+
+// How far its picture goes from the pixel the game draws it at.
+void steady(std::uint32_t actor, int* dx, int* dy) {
+    const std::uint32_t body = msa::read32(actor + kBody);
+    const double x = static_cast<std::int32_t>(msa::read32(body + kPlaceX)) / 65536.0, y = static_cast<std::int32_t>(msa::read32(body + kPlaceY)) / 65536.0;
+    const std::uint16_t now = msa::read16(kSteps);
+    const auto [found, added] = g_held.try_emplace(actor);
+    Held& one = found->second;
+    const bool goes_on = !added && static_cast<std::uint16_t>(now - one.step) <= 2u;
+    one = {now, goes_on ? held(one.x, x) : static_cast<int>(std::floor(x)), goes_on ? held(one.y, y) : static_cast<int>(std::floor(y))};
+    *dx = one.x - static_cast<int>(std::floor(x));
+    *dy = one.y - static_cast<int>(std::floor(y));
+}
 
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return false;
@@ -33,6 +61,12 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     }
     if (cel == nullptr) return false;
     *picture = msa::sheet_picture(*msa::sheet_lit(g_sheet, actor, cel), flipped);
+    if (flies) {
+        int dx = 0, dy = 0;
+        steady(actor, &dx, &dy);
+        picture->left += dx;
+        picture->top -= dy;
+    }
     return true;
 }
 

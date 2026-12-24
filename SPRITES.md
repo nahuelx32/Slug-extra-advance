@@ -73,6 +73,7 @@ The Metal Slug wiki's names, the player's wish of 2026-12-17, so that both sides
 | Eaca-B | 0x3B, 0x3C | Blue plane |
 | Balor | 0xC9 | What hangs in Mission 2's swamp |
 | Allen Jr. | 0x75 | Allen |
+| Squid, Sea Mine, Loose Rock | 0xCC, 0xCD, 0xB7 | Of the two waters. The last one has no name in the wiki: it is this port's |
 | Formor, Emain Macha, Kaladgolg, Keesi III, Cabracan | 0x76 to 0x7A | The bosses of Missions 1 to 5: the tank, the two tanks, the train, the plane and the final one |
 
 By their pictures beside the player's, from the wiki, but for the Eaca-B, the blue one of the pair it makes with the Flying Tara, which is from what a search

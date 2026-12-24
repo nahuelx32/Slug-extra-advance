@@ -4,7 +4,7 @@ const TEXT = {
   es: {
     safe: "Invencible", play: "Jugar desde acá", again: "Jugar de nuevo", first: "Preparando el juego por primera vez…", starting: "Abriendo el juego…", stop: "Cerrar el juego",
     theirs: "Los del juego", things: "Prisioneros y objetos", fights: "Peleas", fightname: "Pelea", floors: "Pisos", mission: "Misión", dungeon: "Dungeon", part: "Parte",
-    soldiers: "Soldados", others: "Otros", vehicles: "Vehículos", undo: "Deshacer (Ctrl+Z)", redo: "Rehacer (Ctrl+Y)", zoomin: "Acercar", zoomout: "Alejar", fit: "Ver todo el nivel",
+    soldiers: "Soldados", others: "Otros", sea: "Del agua", vehicles: "Vehículos", undo: "Deshacer (Ctrl+Z)", redo: "Rehacer (Ctrl+Y)", zoomin: "Acercar", zoomout: "Alejar", fit: "Ver todo el nivel",
     idle: "Arrastrá un enemigo al nivel. Arrastrá el fondo para moverte y usá la rueda para acercarte.", stamp: (n, wave) => `${n}: hacé clic donde lo querés${wave ? `, para la tanda ${wave}` : ""}. Escape para soltarlo.`,
     link: "Hacé clic en el enemigo tuyo que tiene que morir primero. Escape para cancelar.",
     color: "Color", colors: ["Verde", "Amarillo", "Azul", "Rojo"], look: "Mira hacia", left: "La izquierda", right: "La derecha",
@@ -25,7 +25,7 @@ const TEXT = {
   en: {
     safe: "Invincible", play: "Play from here", again: "Play again", first: "Getting the game ready for the first time…", starting: "Starting the game…", stop: "Close the game",
     theirs: "The game's", things: "Prisoners and items", fights: "Fights", fightname: "Fight", floors: "Floors", mission: "Mission", dungeon: "Dungeon", part: "Part",
-    soldiers: "Soldiers", others: "Others", vehicles: "Vehicles", undo: "Undo (Ctrl+Z)", redo: "Redo (Ctrl+Y)", zoomin: "Zoom in", zoomout: "Zoom out", fit: "See the whole level",
+    soldiers: "Soldiers", others: "Others", sea: "Of the water", vehicles: "Vehicles", undo: "Undo (Ctrl+Z)", redo: "Redo (Ctrl+Y)", zoomin: "Zoom in", zoomout: "Zoom out", fit: "See the whole level",
     idle: "Drag an enemy onto the level. Drag the background to move, and use the wheel to zoom.", stamp: (n, wave) => `${n}: click where you want it${wave ? `, for wave ${wave}` : ""}. Escape to let go.`,
     link: "Click on the enemy of yours that has to die first. Escape to cancel.",
     color: "Color", colors: ["Green", "Yellow", "Blue", "Red"], look: "Looks to the", left: "Left", right: "Right",

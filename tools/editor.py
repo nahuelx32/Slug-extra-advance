@@ -57,6 +57,7 @@ NAMES = {
     0x3B: who("plane"), 0x3C: who("plane", " (de paso)", " (Fly-by)"), **{kind: who("biker") for kind in range(0x3D, 0x42)},
     0x43: who("tank"), 0x44: who("tank"), 0x45: who("tank2"), 0x4D: who("bomber"), 0x4E: who("tower"), 0x4F: who("graytank"), 0x51: who("graytank"), 0x55: who("helicopter"),
     0x71: who("native"), 0x72: who("axe"), 0x73: (ENEMY, "Nativo", "Native"), 0x74: who("launcher"), 0xC6: who("maggots"), 0xC7: who("maggots"),
+    0xB7: who("rock"), 0xCC: who("squid"), 0xCD: who("seamine"),
     **{spawns.KINDS[name]["type"]: (what, spawns.KINDS[name]["es"], spawns.KINDS[name]["en"]) for name, what in (("hidden", ITEM), ("hiddenold", PERSON), ("hiddenrookie", PERSON), ("old", PERSON),
         ("oldhangs", PERSON), ("oldpost", PERSON), ("rookie", PERSON), ("rookiehangs", PERSON), ("rookiepost", PERSON), ("box", ITEM), ("trunk", ITEM))}, 0x60: (PERSON, "Prisionero", "Prisoner"),
     0x6B: (LOCK, "Pelea: la cámara se queda", "Fight: the camera stays"), 0x70: (WAY, "Salida", "Way out"),

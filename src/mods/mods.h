@@ -167,7 +167,8 @@ bool of_copter(std::uint32_t record);
 bool copter_waits();
 bool copter_with(int who);
 void copter_is_for(int who, bool copter);
-bool copter_seats(std::uint32_t actor);  // A soldier in the seat that throws them out of one, which copter.cpp draws.
+bool seat_throws_out(std::uint32_t hull);  // Whether that is how one leaves an actor that is a plane or one of those, as it is lost or goes off by itself.
+bool copter_seats(std::uint32_t actor);  // A soldier in the seat that throws them out of one, or of a plane, which copter.cpp draws.
 bool copter_picture(std::uint32_t actor, struct Picture* picture);  // For the bubble.
 int copter_pictures(struct DeathPicture* pictures, int most);       // For shadows.cpp, once for each step.
 // What the art of the level draws, by the world's column and row, with Y growing up, and a move that a shape makes, by its edge's points from its place, along that art. Under

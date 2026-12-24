@@ -513,13 +513,13 @@ void end_letters(std::uint32_t) {
 }
 
 // Drawing, into a picture of the canvas.
-void put(const msa::ArtPicture& picture, int x, int y) {
+void put(const msa::ArtPicture& picture, int x, int y, bool mirrored = false) {
     for (int row = 0; row < picture.height; ++row) {
         const int cy = y + row;
         if (cy < 0 || cy >= kHeight) continue;
         for (int column = 0; column < picture.width; ++column) {
             const int cx = x + column;
-            const std::uint16_t pixel = picture.pixels[row * picture.width + column];
+            const std::uint16_t pixel = picture.pixels[row * picture.width + (mirrored ? picture.width - 1 - column : column)];
             if (cx < 0 || cx >= kWidth || (pixel & 0x8000u) == 0u) continue;
             g_overlay[cy][cx] = pixel;
             g_row_used[cy] = true;
@@ -550,17 +550,9 @@ int number_width(const char* set, const std::string& digits) {
     return picture.width * static_cast<int>(digits.size());
 }
 
-void big_digits(const std::string& digits, int right, int y) {
-    msa::ArtPicture picture{};
-    int x = right - number_width("timer", digits);
-    for (const char digit : digits) {
-        if (!msa::art_picture("timer", digit - '0', &picture)) return;
-        put(picture, x, y);
-        x += picture.width;
-    }
-}
+void big_digits(const std::string& digits, int right, int y) { text("bigyel", digits, right - number_width("bigyel", digits), y); }
 
-// "PSG.ULFIUS" as "PSG. Ulfius", as the arcade writes them.
+// "PSG.ULFIUS" as "PSG.Ulfius", as the arcade writes them: the dot is at the left of its cell.
 std::string shown_name(std::uint32_t name) {
     std::string raw;
     if (name >= kGeneric) {
@@ -577,7 +569,7 @@ std::string shown_name(std::uint32_t name) {
     }
     const std::size_t dot = raw.find('.');
     if (dot == std::string::npos) return raw;
-    std::string out = raw.substr(0, dot + 1) + " ";
+    std::string out = raw.substr(0, dot + 1);
     for (std::size_t i = dot + 1; i < raw.size(); ++i) out += static_cast<char>(i == dot + 1 ? raw[i] : std::tolower(static_cast<unsigned char>(raw[i])));
     return out;
 }
@@ -586,11 +578,14 @@ void border(int x, int y, int width, int height) {
     msa::ArtPicture piece{};
     if (!msa::art_picture("border", 0, &piece)) return;
     const int size = piece.width;
-    for (int cx = x + size; cx < x + width - size; cx += size) {
+    // The last of each side ends at the corner, whatever the size.
+    for (int at = x + size; at < x + width - size; at += size) {
+        const int cx = std::min(at, x + width - 2 * size);
         if (msa::art_picture("border", 0, &piece)) put(piece, cx, y);
         if (msa::art_picture("border", 1, &piece)) put(piece, cx, y + height - size);
     }
-    for (int cy = y + size; cy < y + height - size; cy += size) {
+    for (int at = y + size; at < y + height - size; at += size) {
+        const int cy = std::min(at, y + height - 2 * size);
         if (msa::art_picture("border", 2, &piece)) put(piece, x, cy);
         if (msa::art_picture("border", 3, &piece)) put(piece, x + width - size, cy);
     }
@@ -621,12 +616,16 @@ void put_narrowed(const msa::ArtPicture& picture, int x, int y, int width, std::
 
 // As the arcade's, with no back, over the dimmed game: the prisoner just counted in its corner, saluting fast and then still, the vehicle's icon under the
 // total while its jingle plays, the count and its points, the total with its bonuses and GREAT! under it, blinking, once one is given, and the names. Its places from
-// the player's picture of the arcade with two players, where each window is 129 by 163, at 20 and 155 of 304.
-constexpr int kWindowY = 54, kWindowHeight = 168, kTitleY = 32;
-void draw_window(int who, int x, int width) {
-    constexpr int kRows = 7, kRowHeight = 9;
-    const int y = kWindowY;
-    border(x, y, width, kWindowHeight);
+// the player's video of Metal Slug X (sonidos/02.mp4), pixel by pixel: the first window is at 19,51 of 304 by 224 with one player too, 130 by 155, and the second one's is 135 further on,
+// as in their picture with two. The border's cells have 3 empty columns and rows before it, and 2 after it.
+constexpr int kBorderEmpty = 3, kWindowY = 51 - kBorderEmpty, kWindowWidth = 135, kWindowHeight = 160, kTitleY = 32, kFirstWindow = 27 - kBorderEmpty, kSecondWindow = kFirstWindow + 135;
+// The steps before a count that the HUD's little prisoner takes to fly to the number.
+constexpr std::uint32_t kFliesFrom = 7u, kFliesFor = 8u;
+int g_icon_at[2][2] = {};  // Where the last one of each player's is.
+void draw_window(int who, int left) {
+    constexpr int kRows = 7, kRowHeight = 8;
+    const int x = left + kBorderEmpty, y = kWindowY + kBorderEmpty, right = x + 125;  // Of the numbers.
+    border(left, kWindowY, kWindowWidth, kWindowHeight);
     const std::uint32_t shown = msa::read32(kTally + 8u + static_cast<std::uint32_t>(who) * 4u), count = msa::read32(at(kCount, who));
     const std::uint32_t phase = msa::read32(kTally), steps = msa::read32(kTally + 4u), given = msa::read32(kTallyGiven);
     const std::uint32_t rode = msa::read32(at(kTallyRode, who));
@@ -636,7 +635,7 @@ void draw_window(int who, int x, int width) {
     if (phase == kBonus && rode != 0u && msa::read32(kTally + 0x18u + static_cast<std::uint32_t>(who) * 4u) != 0u && steps >= kAfterCount && steps < bonus_at &&
         msa::art_picture("vehicons", static_cast<int>((rode >> 8 & 0xFFu) - 1u), &picture)) {
         const int left = bonus_at - steps < kIconNarrows ? static_cast<int>(bonus_at - steps) : kIconNarrows;
-        put_narrowed(picture, x + 8, y + 91 - picture.height, picture.width * left / kIconNarrows, steps < kAfterCount + kIconFlat ? kIconFlatColor : 0u);
+        put_narrowed(picture, x + 7, y + 87 - picture.height, picture.width * left / kIconNarrows, steps < kAfterCount + kIconFlat ? kIconFlatColor : 0u);
     }
     if (count != 0u) {
         // Which one: the one counted last, or the first before any.
@@ -646,25 +645,29 @@ void draw_window(int who, int x, int width) {
         int frames = 0;
         while (msa::art_picture(set, frames, &picture)) ++frames;
         const int frame = phase == kCounting && shown != 0u ? std::min(static_cast<int>(steps), frames - 1) : frames - 1;
-        if (frames != 0 && msa::art_picture(set, frame, &picture)) put(picture, x + 6, y + 45 - picture.height);
+        if (frames != 0 && msa::art_picture(set, frame, &picture)) put(picture, x + 22 - picture.width / 2, y + 45 - picture.height, true);
     }
-    const int middle = x + width / 2 + 10;
-    text("big", who == 0 ? "1P" : "2P", middle - 16, y + 6);
+    text("bigyel", who == 0 ? "1P" : "2P", x + 53, y + 5);
     char digits[16];
     std::snprintf(digits, sizeof(digits), "%02u", shown);
-    big_digits(digits, middle + 16, y + 26);
-    if (phase == kCounting || (phase == kBonus && steps < kAfterCount)) text("white", "x10000", middle + 18, y + 34);
+    big_digits(digits, x + 77, y + 29);
+    if (phase == kCounting || (phase == kBonus && steps < kAfterCount)) text("thinyel", "*10000", x + 78, y + 37);  // Its cross is there, as the sheet has it among the signs.
+    if (phase == kCounting && shown < count && steps >= kFliesFrom && steps < kFliesFrom + kFliesFor && msa::art_picture("prison", 0, &picture)) {
+        const int done = static_cast<int>(steps - kFliesFrom) + 1, whole = static_cast<int>(kFliesFor);
+        put(picture, g_icon_at[who][0] + (x + 62 - g_icon_at[who][0]) * done / whole, g_icon_at[who][1] + (y + 32 - g_icon_at[who][1]) * done / whole);
+    }
     std::uint32_t bonuses = 0u;
     if ((given & kGivenVehicle) != 0u) bonuses += msa::read32(kTally + 0x18u + static_cast<std::uint32_t>(who) * 4u);
     if ((given & kGivenPrisoners) != 0u) bonuses += msa::read32(kTally + 0x10u + static_cast<std::uint32_t>(who) * 4u);
     std::snprintf(digits, sizeof(digits), "%u", shown * kPointsPrisoner + bonuses);
-    big_digits(digits, x + width - 10, y + 46);
-    if (bonuses != 0u && msa::read32(kStepCounter) / kGreatBlink % 2u == 0u) text("big", "GREAT!", x + width - 10 - number_width("big", "GREAT!"), y + 68);
-    fill(x + 10, y + 93, width - 20, 1, static_cast<std::uint16_t>(0xFED9u));
+    big_digits(digits, right, y + 53);
+    if (bonuses != 0u && msa::read32(kStepCounter) / kGreatBlink % 2u == 0u) text("bigyel", "GREAT!", right - number_width("bigyel", "GREAT!"), y + 69);
+    fill(x + 7, y + 88, 116, 1, static_cast<std::uint16_t>(0x8000u | 26u | 21u << 5 | 31u << 10));
+    fill(x + 7, y + 89, 116, 1, static_cast<std::uint16_t>(0x8000u | 13u | 9u << 5 | 22u << 10));
     const int first = std::max(0, static_cast<int>(shown) - kRows);
     for (int i = first; i < static_cast<int>(std::min<std::uint32_t>(shown, kListLength)); ++i) {
         const std::uint32_t name = msa::read16(kList + static_cast<std::uint32_t>(who) * kListLength * 2u + static_cast<std::uint32_t>(i) * 2u);
-        text("white", shown_name(name), x + 8, y + 97 + (i - first) * kRowHeight);
+        text("thinlet", shown_name(name), x + 5, y + 93 + (i - first) * kRowHeight);
     }
 }
 
@@ -726,7 +729,15 @@ void draw_hud(int who) {
     const int bar_x = left ? ox + 14 : kWidth - ox - 14 - kBarCells * 8, bar_y = 17 + oy;
     cells(who, 1, kBarFirstColumn, kBarCells, bar_x, bar_y, 0);
     // 1UP=n, in the game's letters as arcade.cpp writes them on the panel, without the panel's edge over them.
+    // The panel ends at their last row, so their shadow under it is made here, as the ammo's has it: under each pixel and the one to its right.
     cells(who, 0, kLivesColumn, kLivesCells, bar_x + 3, 26 + oy, 1);
+    const auto light = [](std::uint16_t color) { return (color & 31) + (color >> 5 & 31) + (color >> 10 & 31); };
+    const std::uint16_t* last = g_cells + 7 * kLivesCells * 8;
+    std::uint16_t shadow = 0u;  // The darkest of them.
+    for (const std::uint16_t* pixel = g_cells + kLivesCells * 8; pixel != last + kLivesCells * 8; ++pixel)
+        if ((*pixel & 0x8000u) != 0u && (shadow == 0u || light(*pixel) < light(shadow))) shadow = *pixel;
+    for (int column = 0; column < kLivesCells * 8; ++column)
+        if ((last[column] & 0x8000u) != 0u && last[column] != shadow) fill(bar_x + 3 + column, 26 + oy + 8, 2, 1, shadow);
     // The box: ARMS and the bombs' word over their numbers.
     const int box_x = left ? ox + 74 : kWidth - ox - 74 - 62, box_y = 9 + oy;
     if (art("hudlab", kLabelArms, &piece)) put(piece, box_x, box_y);
@@ -826,7 +837,7 @@ void draw_corner(int who, const msa::ArtPicture& icon, int count) {
     msa::ArtPicture letter{};
     for (int i = 0; words[i] != 0; ++i)
         if (art("hudnum", words[i] - '0', &letter)) put(letter, left + 18 + i * 8, line);
-    if (!msa::rush_on()) return;
+    if (!msa::rush_on() || (msa::read32(kTally) >= kCounting && msa::read32(kTally) < kCheer)) return;  // The tally's window goes over it.
     bool full = false;
     const int by = msa::rush_times(who, &full);
     const int over = line - 8;
@@ -850,13 +861,18 @@ void draw_corner(int who, const msa::ArtPicture& icon, int count) {
     put_letter(by, left + 50);
 }
 
-// The credits where nothing else is at the bottom: the right corner, or with two players between their boxes, in two lines.
+// The credits where nothing else is at the bottom: the right corner, or with two players between their boxes, in two lines, or in one under the windows of the count.
 void draw_credits_apart(bool second) {
     if (!second) {
         draw_credits(true);
         return;
     }
     const int credits = msa::credits_left();
+    if (const std::uint32_t tally = msa::read32(kTally); tally != kIdle && tally != kDone) {
+        const std::string line = credits < 0 ? "FREE PLAY" : "CREDITS " + std::to_string(credits);
+        text_as_score(line, (kWidth - number_width("white", line)) / 2, kHeight - g_hud_down - kCreditsHeight);
+        return;
+    }
     const std::string words = credits < 0 ? "FREE" : "CREDITS", count = credits < 0 ? "PLAY" : std::to_string(credits);
     const int bottom = kHeight - g_hud_down - kCreditsHeight;
     text_as_score(words, (kWidth - number_width("white", words)) / 2, bottom - kCreditsHeight - kCreditsGap);
@@ -966,9 +982,12 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         if (!has_icon) continue;
         const std::uint32_t phase = msa::read32(kTally);
         const std::uint32_t tallied = phase == kIdle ? 0u : msa::read32(kTally + 8u + static_cast<std::uint32_t>(who) * 4u);
-        const int icons = std::min(corner ? 99 : kMostIcons, static_cast<int>(msa::read32(at(kCount, who)) - std::min(tallied, msa::read32(at(kCount, who)))));
+        const bool flies = phase == kCounting && msa::read32(kTally + 4u) >= kFliesFrom && msa::read32(kTally + 4u) < kStepsEach;
+        const int icons = -(flies ? 1 : 0) + std::min(corner ? 99 : kMostIcons, static_cast<int>(msa::read32(at(kCount, who)) - std::min(tallied, msa::read32(at(kCount, who)))));
+        g_icon_at[who][0] = corner ? msa::corner_left(who, g_hud_left) + 3 : who == 0 ? g_hud_left + std::max(icons, 0) * icon.width : kWidth - g_hud_left - icon.width - std::max(icons, 0) * icon.width;
+        g_icon_at[who][1] = kHeight - g_hud_down - icon.height - (corner ? 0 : over_credits);
         if (corner) {
-            if (who != 0 || !msa::first_is_out()) draw_corner(who, icon, icons);
+            if (who != 0 || !msa::first_is_out()) draw_corner(who, icon, std::max(icons, 0));
             continue;
         }
         for (int i = 0; i < icons; ++i) {
@@ -980,10 +999,10 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if (phase >= kCounting && phase < kCheer) {
         text("tall", "RECAPTURED PRISONER", kWidth / 2 - 76, kTitleY);
         if (second_in_tally()) {
-            draw_window(0, 28, 130);
-            draw_window(1, 163, 130);
+            draw_window(0, kFirstWindow);
+            draw_window(1, kSecondWindow);
         } else {
-            draw_window(0, kWidth / 2 - 68, 136);
+            draw_window(0, kFirstWindow);
         }
     }
 }

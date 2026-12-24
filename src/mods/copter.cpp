@@ -41,6 +41,7 @@ constexpr std::uint32_t kThrown = 0x08015280u, kThrownAlong = 0x080152C8u;
 constexpr std::uint32_t kMakesHit = 0x0805D948u, kDead = 0xBCu, kDeadOrSafe = 0xC0u, kLife = 0xA8u, kType = 4u;
 constexpr std::uint32_t kSteers = 0x0801FEB0u, kMoves = 0x0801FE54u, kAfterHoverMoves = 0x0801F4D8u, kRiddenStep = 0x0801FAC8u, kIsFor = 0x0801C628u;
 constexpr std::uint32_t kGunPlaceByTilt = 0x08020110u, kGunPlaceByNumber = 0x08020148u, kGunX = 0x14u, kGunY = 0x15u, kJetX = 0x10u, kJetY = 0x11u;
+constexpr int kPlaneGunX = 11, kPlaneGunY = 18;  // What the plane's gun turns on as it is left behind, from the plane's place.
 constexpr std::uint32_t kGunStep = 0x0801B854u, kGunInterval = 5u, kGunShots = 7u, kGunKind = 4u, kPlaneGun = 1u, kGunFrames = 0x08588368u, kLostGunFrame = 4u;
 constexpr std::uint32_t kBulletStep = 0x08018664u, kBulletOf = 0xEu, kOfThePlane = 0x15u;
 constexpr std::uint32_t kMissileMade = 0x0802007Cu, kMissile = 0x080206D5u, kMissileSpeeds = 0x080207B0u, kMissileEnds = 0x080208C0u, kScaleAcross = 0x22u, kScaleUp = 0x24u, kSways = 0x18u;
@@ -87,9 +88,17 @@ constexpr int kOffLit = 3, kOffHotFrom = 10;  // The same, of one left to go off
 // The seat: how fast it goes up, straight, how much slower each step, and how many steps until they leave it.
 constexpr double kSeatUp = 13.9, kSeatSlows = 0.75;
 constexpr std::uint32_t kSeatSteps = 25u;
+// Held by the top of the view, as in the clip of the Slug Flyer (2026-12-22, 20:33): it stays there, sinks as anything that falls, and they leave it sooner. Its step goes on from
+// kSeatHeld then.
+constexpr std::uint32_t kSeatHeld = 64u, kSeatHeldSteps = 13u;
+constexpr double kSeatSinks = 0.32, kSeatPushes = 4.0;
 // Its end: the screen white for two steps, the large explosion, and after five steps two rows of small ones, one every two steps, by the middle of each from the gun's ball.
 constexpr int kEndWhite = 2, kRowsFrom = 5, kRowsEvery = 2;
-constexpr int kRows[2][8][2] = {{{-23, 71}, {-34, 84}, {-45, 94}, {-56, 99}, {-67, 99}, {-78, 95}, {-89, 90}, {-100, 82}}, {{48, 54}, {61, 60}, {74, 63}, {87, 62}, {100, 57}, {113, 48}, {126, 36}, {139, 20}}};
+constexpr int kRowLong = 11, kRows[2][kRowLong][2] = {{{-23, 71}, {-34, 84}, {-45, 94}, {-56, 99}, {-67, 99}, {-78, 95}, {-89, 90}, {-100, 82}, {}, {}, {}}, {{48, 54}, {61, 60}, {74, 63}, {87, 62}, {100, 57}, {113, 48}, {126, 36}, {139, 20}, {}, {}, {}}};
+// The plane's, by its place, from its own clip: they start with the large one, one goes back over it and down again, and the other falls. The last six of that one are past the clip's edge,
+// so they go on as the ones before.
+constexpr int kPlaneRowsFrom = 0, kPlaneRows[2][kRowLong][2] = {{{0, 15}, {-13, 35}, {-26, 52}, {-40, 68}, {-52, 80}, {-67, 88}, {-81, 91}, {-95, 91}, {-106, 89}, {-117, 81}, {-129, 68}},
+                                                                {{0, 14}, {10, 5}, {17, -4}, {24, -16}, {32, -29}, {39, -43}, {46, -58}, {53, -74}, {60, -91}, {67, -109}, {74, -128}}};
 constexpr int kLeans = 1, kLeansAll = 9, kTurnsBack = 3;  // Steps going one way until the first tilt and the second one, and how many it takes off each step of going the other way.
 constexpr int kWide = 104, kTall = 84, kMiddleX = 52, kMiddleY = 48;  // The canvas of its picture, and the ball on it.
 const std::vector<std::string> kSets = {"fly", "free", "hatch", "walter", "tyra", "whatch", "thatch", "bomb", "shot", "lost", "light", "glow", "seat", "blast"};
@@ -116,6 +125,7 @@ struct End {
     std::uint32_t step = 0u;
     int age = 0, x = 0, y = 0, priority = 0;
     std::uint32_t depth = 0u;
+    bool plane = false;  // The game's own.
 };
 std::vector<End> g_ends;
 bool g_stood[2] = {false, false};  // Whether each one has stood on the bridge since the part started.
@@ -289,22 +299,28 @@ void bomb_ends(std::uint32_t) {
     write16(actor + kScaleUp, 0x200u);
 }
 
+// The game's plane leaves its pilot in the seat and ends as this one, the player's word of 2026-12-24 and their clip's, with the smoke and the canopy that slugs.cpp gives it then: by the
+// same rule as those. Not the submarine, which is a plane as well.
+bool ends_so(std::uint32_t hull) { return is_one(hull) || (g_loaded && msa::actor_number(hull) >= 0 && is_hull(hull) && !msa::is_mariner(hull) && msa::arcade_enemies()); }
+
 // Neither its bomb nor its end has the plane's rows of fragments.
 bool fragments(std::uint32_t, ArmCpuState* cpu) {
     const std::uint32_t from = cpu->R[14] & ~1u;
     const bool bombs = (from == kFragmentsUp || from == kFragmentsAhead) && is_bomb(cpu->R[0]);
-    if (!bombs && !(std::find(std::begin(kEndFragments), std::end(kEndFragments), from) != std::end(kEndFragments) && is_one(cpu->R[0]))) return false;
+    if (!bombs && !(std::find(std::begin(kEndFragments), std::end(kEndFragments), from) != std::end(kEndFragments) && ends_so(cpu->R[0]))) return false;
     msa::guest_return(cpu);
     return true;
 }
 
 // ---- Being one.
 
-// Its gun does not go with it, and tumbles.
+// Its gun does not go with it, and tumbles. The plane's does it too, by the same clip, from behind it: the game only takes it away.
 void left_alone(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0], body = msa::read32(actor + kBody);
-    if (!is_one(actor)) return;
-    msa::sheet_effect(g_sheet, "lost", s16(body + kPlaceX + 2u) + kBallX, s16(body + kPlaceY + 2u) + kBallY, msa::read8(actor + kPriority) & 3, msa::read16(actor + kDepth) + 1u, 1, true);
+    if (!ends_so(actor)) return;
+    const bool one = is_one(actor);
+    msa::sheet_effect(g_sheet, "lost", s16(body + kPlaceX + 2u) + (one ? kBallX : kPlaneGunX), s16(body + kPlaceY + 2u) + (one ? kBallY : kPlaneGunY), msa::read8(actor + kPriority) & 3,
+                      one ? msa::read16(actor + kDepth) + 1u : msa::read16(actor + kDepth) - 1u, 1, true);
 }
 
 // The enemies' soldiers, by their types, not what they ride, a shield, prisoners or friends.
@@ -360,20 +376,21 @@ void hit_taken(std::uint32_t) {
 // With no life left it falls, straight down, as in the clip and as the GBA's plane but for the speed it had, and the seat throws out whoever is in it a little before the end.
 void no_life(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0];
-    if (!is_one(actor)) return;
-    msa::write32(actor + kSpeedKept, 0u);
+    if (msa::actor_number(actor) < 0 || !ends_so(actor)) return;
+    if (is_one(actor)) msa::write32(actor + kSpeedKept, 0u);
     if (rider_of(actor) < 0) return;
     if (msa::read8(msa::read32(actor + kData) + kNoLifeLeft) <= static_cast<std::uint32_t>(kSeatLeaves)) {
         guest_call(kThrowsOut, actor, 0u);
         return;
     }
-    rotor(actor);
+    if (is_one(actor)) rotor(actor);
 }
 
 int who_is(std::uint32_t actor) { return actor == kFirst ? 0 : actor != 0u && actor == msa::second_soldier() ? 1 : -1; }
 
 void throws_out(std::uint32_t) {
-    const int who = is_one(g_cpu.R[0]) ? rider_of(g_cpu.R[0]) : -1;
+    const std::uint32_t hull = g_cpu.R[0];
+    const int who = msa::actor_number(hull) >= 0 && ends_so(hull) ? rider_of(hull) : -1;
     if (who < 0) return;
     write8(kSeat + static_cast<std::uint32_t>(who), 1u);
     if (g_log) std::fprintf(stderr, "[copter] step %u: the seat takes player %d out\n", msa::read16(kStep), who + 1);
@@ -384,23 +401,39 @@ void in_the_seat(std::uint32_t) {
     if (!g_loaded || who < 0) return;
     const std::uint32_t at = kSeat + static_cast<std::uint32_t>(who), steps = msa::read8(at);
     if (steps == 0u) return;
-    write8(at, steps > kSeatSteps ? 0u : steps + 1u);
+    write8(at, (steps > kSeatSteps && steps < kSeatHeld) || steps >= kSeatHeld + kSeatHeldSteps ? 0u : steps + 1u);
 }
 void seat_goes_straight(std::uint32_t) {
     const int who = who_is(g_cpu.R[5]);
-    const std::uint32_t steps = g_loaded && who >= 0 ? msa::read8(kSeat + static_cast<std::uint32_t>(who)) : 0u, body = msa::read32(g_cpu.R[5] + kBody);
+    const std::uint32_t body = msa::read32(g_cpu.R[5] + kBody);
+    std::uint32_t steps = g_loaded && who >= 0 ? msa::read8(kSeat + static_cast<std::uint32_t>(who)) : 0u;
     if (steps < 2u) return;
+    const double last = kSeatUp - kSeatSlows * (static_cast<int>(steps) - 3), rose = fixed(body + kPlaceY) - fixed(body + kLastY);
+    if (g_log) std::fprintf(stderr, "[copter] step %u: seat %u of player %d at %.1f,%.1f, rose %.2f\n", msa::read16(kStep), steps, who + 1, fixed(body + kPlaceX), fixed(body + kPlaceY), rose);
+    if (steps > 2u && steps < kSeatHeld && last > kSeatPushes && rose < last / 4.0) {
+        steps = kSeatHeld;
+        write8(kSeat + static_cast<std::uint32_t>(who), steps);
+    }
     write_fixed(body + kSpeedX, 0.0);
-    write_fixed(body + kSpeedY, kSeatUp - kSeatSlows * (steps - 2u));
+    write_fixed(body + kSpeedY, steps >= kSeatHeld ? -kSeatSinks * (steps - kSeatHeld) : kSeatUp - kSeatSlows * (steps - 2u));
+}
+
+int rows_of(const End& end) { return end.plane ? kRowLong : 8; }
+void rows_go_on(const End& end) {
+    const int since = end.age - (end.plane ? kPlaneRowsFrom : kRowsFrom), n = since / kRowsEvery;
+    if (since < 0 || since % kRowsEvery != 0 || n >= rows_of(end)) return;
+    for (const auto& row : end.plane ? kPlaneRows : kRows) msa::sheet_effect(g_sheet, "blast", end.x + row[n][0], end.y + row[n][1], end.priority, end.depth, 1, true);
 }
 
 // The game has just made the explosion of its end, in r0, for the hull in r4: the fire bomb's large one, golden.
 void blows_up(std::uint32_t) {
     const std::uint32_t hull = g_cpu.R[4], blast = g_cpu.R[0];
-    if (msa::actor_number(hull) < 0 || !is_one(hull)) return;
+    if (msa::actor_number(hull) < 0 || !ends_so(hull)) return;
+    const bool plane = !is_one(hull);
     if (msa::actor_number(blast) >= 0) msa::write32(blast + kState, kGoldenBlast);
     const std::uint32_t body = msa::read32(hull + kBody);
-    g_ends.push_back({msa::read32(kStep), 0, s16(body + kPlaceX + 2u) + kBallX, s16(body + kPlaceY + 2u) + kBallY, msa::read8(hull + kPriority) & 3, 0xE0ECu});
+    g_ends.push_back({msa::read32(kStep), 0, s16(body + kPlaceX + 2u) + (plane ? 0 : kBallX), s16(body + kPlaceY + 2u) + (plane ? 0 : kBallY), msa::read8(hull + kPriority) & 3, 0xE0ECu, plane});
+    if (plane) rows_go_on(g_ends.back());
     msa::flash_white();
 }
 
@@ -409,11 +442,9 @@ void ends_go_on() {
         const std::uint32_t now = msa::read32(kStep);
         end.age = now - end.step > 60u ? 1000 : static_cast<int>(now - end.step);  // A state or a rewind takes them away.
         if (end.age < kEndWhite) msa::flash_white();
-        const int n = (end.age - kRowsFrom) / kRowsEvery;
-        if (end.age < kRowsFrom || (end.age - kRowsFrom) % kRowsEvery != 0 || n >= static_cast<int>(std::size(kRows[0]))) continue;
-        for (const auto& row : kRows) msa::sheet_effect(g_sheet, "blast", end.x + row[n][0], end.y + row[n][1], end.priority, end.depth, 1, true);
+        if (end.age > 0) rows_go_on(end);
     }
-    g_ends.erase(std::remove_if(g_ends.begin(), g_ends.end(), [](const End& end) { return end.age > kRowsFrom + kRowsEvery * static_cast<int>(std::size(kRows[0])); }), g_ends.end());
+    g_ends.erase(std::remove_if(g_ends.begin(), g_ends.end(), [](const End& end) { return end.age > kRowsFrom + kRowsEvery * rows_of(end); }), g_ends.end());
 }
 
 // A vehicle from the last part, for the first one or the second one.
@@ -700,6 +731,7 @@ bool msa::copter_seats(std::uint32_t actor) {
     const int who = g_loaded ? who_is(actor) : -1;
     return who >= 0 && msa::read8(kSeat + static_cast<std::uint32_t>(who)) != 0u && (msa::read32(actor + kState) & ~1u) == kThrown;
 }
+bool msa::seat_throws_out(std::uint32_t hull) { return g_loaded && msa::actor_number(hull) >= 0 && ends_so(hull); }
 bool msa::copter_waits() { return g_on && g_loaded && msa::feature_on("arcade_tanks"); }
 void msa::copter_is_for(int who, bool copter) {
     if (g_loaded) write8(kKept + static_cast<std::uint32_t>(who), copter && msa::copter_waits() ? 1u : 0u);

@@ -117,6 +117,10 @@ KINDS = {
     "helicopter": kind("vehicles", "Masknell", "Masknell", 0x55, [0x96, 1, 0x2328, 2, 0, 0], MOVES | FLIES),
     "bomber": kind("vehicles", "R-Shobu", "R-Shobu", 0x4D, [0, 1, 0x96, 0, 0, 3, 0, 0], MOVES | FLIES),
     "plane": kind("vehicles", "Eaca-B", "Eaca-B", 0x3B, [60, 900, 0x100, 60, 150, 1, 3, 0, 0, 0], MOVES | FLIES),
+    # The two waters' own, which need no floor: the mine waits until someone is near and goes after them, and the rock closes the way until it is shot.
+    "squid": kind("sea", "Calamar", "Squid", 0xCC, [0, 200], FLIES),
+    "seamine": kind("sea", "Mina marina", "Sea Mine", 0xCD, [60, 30, 100, 5, 0], FLIES),
+    "rock": kind("sea", "Roca suelta", "Loose Rock", 0xB7, [], FLIES),
     "hidden": giver("Escondite", "Hidden place", 0x62, "hmg", FLIES, sizes=True),
     "hiddenold": giver("Escondite con prisionero", "Hidden prisoner", 0x64, "hmg", FLIES, sizes=True),
     "hiddenrookie": giver("Escondite con recluta", "Hidden rookie", 0x66, "hmg", FLIES, sizes=True),

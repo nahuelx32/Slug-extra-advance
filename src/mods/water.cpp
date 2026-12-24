@@ -229,13 +229,56 @@ void changed(bool on) {
 // The loose rocks of Mission 3's water, once broken, stay so while the part lasts. The game puts a whole one again each time its place comes into view, which closed the cave
 // behind whoever had opened it. A bit for each, in memory that a state brings, by the place in their record.
 constexpr std::uint32_t kBrokenRocks = 0x0200FB88u, kLooseRock = 0xB7u, kRockBreaks = 0x0802FF90u, kPartLoads = 0x08009090u;
-constexpr int kFirstRockX = 464;
+constexpr int kRockX[] = {464, 1014};  // Any other is one of the player's, from the editor, whose file says when it is made.
 
-std::uint32_t rock_bit(int x) { return x == kFirstRockX ? 1u : 2u; }
+std::uint32_t rock_bit(int x) { return x == kRockX[0] ? 1u : x == kRockX[1] ? 2u : 0u; }
+
+constexpr std::uint32_t kReturnsHere = 0xF0000001u;
+std::uint32_t guest_call(std::uint32_t target, std::uint32_t r0, std::uint32_t r1 = 0u, std::uint32_t r2 = 0u, std::uint32_t r3 = 0u) {
+    const ArmCpuState saved = g_cpu;
+    g_cpu.R[0] = r0;
+    g_cpu.R[1] = r1;
+    g_cpu.R[2] = r2;
+    g_cpu.R[3] = r3;
+    g_cpu.R[14] = kReturnsHere;
+    g_cpu.R[15] = target;
+    runtime_call_push_return(kReturnsHere);
+    runtime_dispatch(target);
+    runtime_call_cancel_return(kReturnsHere);
+    const std::uint32_t result = g_cpu.R[0];
+    g_cpu = saved;
+    return result;
+}
+
+// Shot, it blinks in the red of what drives when it is hit: the game counts the hits for the blink of any actor, but this one has no palette for it and lets the count be. And it
+// breaks with an explosion, in place of going away at once: the player's word of 2026-12-24.
+constexpr std::uint32_t kRockSteps = 0x0802FF74u, kGetPalette = 0x08003DBCu, kLitPalette = 0x039u, kSlotNow = 0x26u, kLitSlot = 0x28u, kBlink = 0x29u, kSlots = 0x2Au, kSlotCount = 0x2Eu;
+constexpr std::uint32_t kNew = 0x080041E0u, kPlaced = 0x0800750Cu, kNoActor = 0x020004E0u, kSmallBlast = 0x0802C679u, kBigBlast = 0x0802C6D1u;
+constexpr struct {
+    std::uint32_t kind;
+    int x, up;
+} kRockBlasts[] = {{kBigBlast, 32, -56}, {kSmallBlast, 8, -34}, {kSmallBlast, 56, -38}, {kSmallBlast, 18, -62}, {kSmallBlast, 48, -66}};  // From its place, its top left corner.
+
+void rock_steps(std::uint32_t) {
+    const std::uint32_t actor = g_cpu.R[0];
+    if (msa::read16(actor + kType) != kLooseRock) return;
+    if (msa::read8(actor + kSlotCount) != 1u) return;
+    // The count it has is 0xFF, for never. Asking for a palette makes it the one that the actor is drawn with.
+    gba::GbaBus* bus = gbarecomp::active_bus();
+    const std::uint8_t own = msa::read8(actor + kSlotNow);
+    guest_call(kGetPalette, actor, kLitPalette, 0u);
+    bus->write8(actor + kSlotNow, own);
+    bus->write8(actor + kBlink, 0u);
+    bus->write8(actor + kLitSlot, msa::read8(actor + kSlotCount) == 2u ? msa::read8(actor + kSlots + 1u) : own);
+}
 
 void rock_breaks(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0];
     if (msa::read16(actor + 4u) != kLooseRock) return;
+    for (const auto& blast : kRockBlasts) {
+        const std::uint32_t made = guest_call(kNew, actor, blast.kind, 0x10u);
+        if (made != kNoActor) guest_call(kPlaced, actor, made, static_cast<std::uint32_t>(blast.x), static_cast<std::uint32_t>(blast.up));
+    }
     const int x = static_cast<std::int16_t>(msa::read16(msa::read32(actor + 0xA4u) + 0x16u));
     msa::write32(kBrokenRocks, msa::read32(kBrokenRocks) | rock_bit(x));
 }
@@ -244,6 +287,7 @@ void part_loads(std::uint32_t) { msa::write32(kBrokenRocks, 0u); }
 
 void install() {
     g_log = std::getenv("MSA_WATER_LOG") != nullptr;
+    msa::before(kRockSteps, rock_steps);
     msa::before(kRockBreaks, rock_breaks);
     msa::before(kPartLoads, part_loads);
     msa::before(kUpdateButtons, step);

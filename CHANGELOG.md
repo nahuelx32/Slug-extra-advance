@@ -33,7 +33,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - The slugs: the smoke of the cannon, the dust and the bursts of the bullets are not in saved states, so they are gone after loading one or a rewind, and a shell in the air then starts white again.
 - Under water: the turn, the kick and the helmet of a dead one are not in a saved state, so they start again after loading one or a rewind. Nor are the submarine's tilt, its bubbles and how far the scene at the shore is.
 - The submarine: with two players, one who stays still in theirs keeps the other one from going on, as with the tanks.
-- The Slug Copter: how it leans, its glass, how red it is once lost and the explosions around its last one are not in a saved state, so they start again or are gone after loading one or a rewind, and its lost gun is gone. As the plane, it can go half out of the view at the sides.
+- The Slug Copter and the end of the Slug Flyer: how the copter leans, its glass, how red either one is, the gun left behind and the explosions around the last one are not in a saved state, so they start again or are gone after loading one or a rewind, and its lost gun is gone. As the plane, it can go half out of the view at the sides.
 - Fat soldiers: what they do by themselves is not in a saved state, so it starts again after loading one, as does the smoke behind their rockets. With two players, only one of two lasers fired at once shows its beam, as with thin soldiers: the game has one for everyone.
 - The Di-Cokka: on a ground that moves, as a platform, and with two players, it was not tried. It does not go up or down a step of more than 14 rows: it stops and fires from there.
 - Natives: the torch in the air is the GBA's, as the sheet's has no more than that one. Their deaths have the same limits as the soldiers', below, and the blood of some, as of the Japanese soldiers', goes with `Soldier deaths` on.
@@ -43,6 +43,53 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
 ## 2026-12-24
+
+### Mission 4's boss: a pass with nowhere to stand, faster shots, a closing attack that crosses the middle, and a missile that explodes
+
+- With the arcade's difficulty, all that its guns fire flies 25% faster, and the attack that aims one gun at the soldier fires seven shots each time, 8 steps apart, where it fired four, 12 apart. The player asked for at least 1.2 times as fast and 1.5 times as many. The sweep from side to side has two shots between each two volleys, where it had one.
+- In its second half its two guns close in from the sides. They ended firing straight down, with nothing in the 144 pixels between them, which is where one stood. Now they go on past the middle, one across the other, for two aims more, and fire twice as often. The left one's ends at about x 243, just past where CREDITS starts (x 232), and the right one's at 154.
+- Its flight from one side of the room to the other, the player's mark "de punta a punta". Both guns fired at once, 47 pixels from one column of bullets to the next, and as the guns are three of those apart the second one's columns fell on the first one's: whoever stood between two was safe for all of the pass. Now each gun fires every 32 pixels, the second one halfway between the first one's, so one falls every 16.
+- And it goes on further: each gun fires up to a tenth of the screen from the end, where both stopped as the first one was a fifth from it. Flying to the right the last column is at x 271 to 287 of 320, where it was at 239 to 273. What is left is the corner, against the side. All of it is in `arcade_difficulty.ini`, `[boss4]`: `pass_every` takes the place of `pass_faster`, and `pass_free`.
+- The missile it drops blows up with the largest explosion where it breaks, in place of only coming apart. It is a picture: what hurts is what hurt before (from reading the code).
+- Measured with no window, from the player's three marks with their own buttons: seven shots 8 steps apart, up to 19 bullets in the air as it closes in, the guns back to straight down before the missile, and the explosion in pictures. With the arcade's difficulty off the attacks go as before.
+- Measured too: the pass in both directions, column by column, and a soldier standing still at six places of it: hit at the five in the way, and not at the one in the corner. With the game's own rhythm, one of the two places tried was left alone.
+
+### The count of prisoners stays inside its window
+
+- The window, the prisoner, the numbers and the names go where Metal Slug X has them, measured pixel by pixel in the player's video (`sonidos/02.mp4`). Its `x10000` went over the window's side. The numbers are yellow and the names thinner, as there, and each prisoner of the corner flies to the number as it is counted.
+- With one player the window is at the left, as in the video, and no longer in the middle. The gauge under it goes away meanwhile. With two, the credits go in one line under the windows, as in two they touched them.
+- Measured with no window, in pictures: one player next to the video, and two with 14 prisoners each.
+
+### Under water: the rock blinks and explodes, and its creatures are in the editor
+
+- The loose rocks blink red as they are shot, as a vehicle does, and break with an explosion, in place of going away at once. They are the water's blue explosions, until there is a sheet of rocks breaking.
+- The level editor has a group of its own for the water: the squid, the sea mine and the loose rock, by the wiki's names. They come from nearer than the rest, as the game takes them away 208 pixels to a side. The game's own rocks of Mission 3 are on the map too.
+- A mine placed inside the rock blows up at once, which is the game's rule.
+- Checked with no window: the rock hit and broken in pictures, the page of the editor in a browser on copies of the files, and the three of them placed by hand, coming, beaten and broken.
+- Fixed, the player's bug mark: pressing buttons as the submarine comes up moved it 2 pixels to a side and 7 up for a step. Measured from the mark, with the same buttons: it stays in its place.
+
+### A helicopter seen from the front no longer shakes
+
+- The player's bug mark in Mission 3. It is so in the GBA's game too: over the soldier it hovers by less than a pixel, so its picture went one up and down every four steps. The pictures between steps, at 180 Hz, made it two. Now it stays at its pixel until it is clearly past it, and nothing that moves a single pixel and stops is moved ahead between steps.
+- Measured with no window at 180 Hz, 330 pictures in a row from the mark: it does not move at all, where with the game's own pictures it goes up and down a pixel every 20 or so.
+
+### Smaller ones
+
+- Mission 5 starts with the voice that says it is the final mission, the player's `final mision start.wav`. Measured by the sounds asked for at its briefing.
+- `1UP=2` has the dark shadow under it, as the ammo and the bombs.
+- Mission 2's boss: the soldier who jumped around on the tank, which this port had added, is out (`grenadier = 0`, `[boss2]` of `arcade_difficulty.ini`). Measured over the first 11 seconds of the fight from the player's mark, with it on and off: with it on he comes in from above, and with it off nobody does.
+- Checked besides: five random games of 5,000 frames each in Missions 2, 3 and 4 on the windowed path, with no window, end well.
+
+### The Slug Flyer leaves its pilot in the ejection seat and ends as in Metal Slug 3
+
+- Throwing the plane at the enemy with L, or losing it, sends its pilot straight up in the seat, as the Slug Copter does: the player's word, and their clip of 2026-12-22 (20.33) has it. Getting out on the ground is as it was, and so is the submarine. It goes with `Arcade enemies`, as the smoke and the canopy of that moment.
+- Then it goes red, in place of the GBA's flat red blink, but for one step of every three, when it is itself with a light on one of its colors, from the darkest to the lightest and over again. The screen turns white for two steps, and it blows up in the large golden explosion, with two rows of eleven small ones: one goes back in an arc and the other falls. With no life left it does the same as it falls, and the seat leaves 14 steps before the end, with the canopy.
+- Left to go off by itself, its gun stays behind and tumbles in the air, where the GBA only takes it away: up, slower and slower, and then down. The Slug Copter's goes the same way now, as its fall was by eye.
+- The seat stops at the top of the view, as in that clip, and now it also sinks from there and lets go of its pilot 13 steps later, where it stayed against the edge until its time was over. That is the copter's too.
+- Measured in the clip, picture by picture: the seat rises about 12 pixels a step, stops at the top, sinks 13 in the next 10 and is gone at about 18. Here it leaves at 14 a step, the copter's, and is gone 13 steps after it stops.
+- Measured too: the way of the gun over 52 steps, within half a pixel, and which of its pictures on each one, the plane's nine colors and its dark one on each step, one by one, the white and the place of each small explosion. The last six of the row that falls are past the clip's edge, so they go on as the ones before. The large one starts a step later than in the clip.
+- By choice, as that clip only has the plane left to go off: one with no life left has the same colors, and its seat leaves when the copter's does.
+- Checked with no window: L in the plane and in the copter, both lost with no life left and the plane left before its end with the jump button, with Walter and with Tyra, two players leaving at once, each in a different one, with the way on by parachute, a state saved and loaded in the seat, the submarine and `Arcade enemies` off, which are as before, `Slug effects` off, where the plane keeps the GBA's flat red but has the rest, and four random games of 7,000 and 8,000 frames. L in the plane over the bridge was not tried. Not played.
 
 ### The Slug Copter gets in, is hit and is lost as in Metal Slug 3, and its rotor cuts soldiers to pieces
 

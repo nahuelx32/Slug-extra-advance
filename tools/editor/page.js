@@ -536,7 +536,7 @@ function showHint() {
   $("hint").hidden = !text;
 }
 function showList() {
-  for (const group of ["soldiers", "vehicles", "others", "givers"]) {
+  for (const group of ["soldiers", "vehicles", "others", "sea", "givers"]) {
     const grid = make("div", { className: "grid" });
     for (const kind of data.kinds.filter(k => k.group === group)) {
       const face = make("canvas", { width: 96, height: 66 }), button = make("button", { className: "kind", "aria-pressed": "false" }, face, make("span", {}, kind[LANG]));

@@ -280,6 +280,13 @@ void hovers(std::uint32_t actor, std::uint32_t body) {
 void moves(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0], body = msa::read32(actor + kBody);
     if (!here() || !is_hull(actor)) return;
+    // In its two scenes it is where they put it: the plane's way off the ground, as someone has just got in, took it 7 up and 2 to a side for a step (the player's bug mark).
+    const std::uint32_t scene = msa::read32(msa::read32(actor + kData) + kSceneMark) & 0xFFFF0000u;
+    if (scene == kIsWaiting || scene == kRiseMark) {
+        msa::write32(body + kSpeedX, 0u);
+        msa::write32(body + kSpeedY, 0u);
+        return;
+    }
     if ((g_cpu.R[14] & ~1u) == kAfterHoverMoves) hovers(actor, body);
     if (!goes_by_rock(actor) || msa::read32(kScript) != 0u) return;
     double vx = fixed(body + kSpeedX), vy = fixed(body + kSpeedY);

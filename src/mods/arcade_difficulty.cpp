@@ -39,13 +39,17 @@
 // Mission 4's boss, the plane (type 0x79, code from 0x0806B368). Its main actor is always in state 0x0806B734, a machine by its data +0x22, with +0x24
 // a step of it and +0x26, +0x28 and +0x2A counts. Its two guns are a record of 4 bytes each at its data +0 and +4 (flags: 1 turn, 2 fire, 4 firing;
 // the aim asked for and the aim now, 0 to 6), with two actors each, one that turns it and one that fires: a bullet is 0x0806CCC8, whose first state
-// takes its speed by the aim. Four of its attacks are changed, each from a mark of the player's.
+// takes its speed by the aim: here a quarter faster in all of them. Its attacks are changed, each from a mark of the player's.
 // - Both guns sweep (states 4 to 6): eleven volleys, one aim on from the last each time, 27 steps apart, which land 59 pixels from each other. Here
-//   each gun fires again between two volleys, at the aim in between.
-// - One gun at a time aims at the soldier (states 2 and 3), four times, and fires twice each time: here four times.
+//   each gun fires twice more between two volleys, at the aims in between.
+// - One gun at a time aims at the soldier (states 2 and 3), four times, and fires twice each time, 12 steps apart: here seven
+//   times, 8 apart.
 // - Its hatch lets soldiers out (states 7 and 8), eight times, each time one if under four are alive: here two more of both.
+// - In its second half its guns close in from the two sides, five volleys at each of four aims, and end firing straight down, which leaves the 144
+//   pixels between them free (states 9 to 11). Here they go on past the middle for two aims more, across each other, and fire twice as often.
+// - Its missile (state 12, its bay's record at data +8) falls and breaks on the ground with nothing but its pieces: here with the largest explosion.
 // - In its second half it leaves by the top and crosses the room from one side to the other at y 152 firing down (state 13): here higher, with only
-//   its lower half in view, firing twice as often, and not over the last fifth of the screen, at the far side.
+//   its lower half in view, each gun firing by itself, so that one's bullets fall between the other's, up to near the far side of the screen.
 //
 // The final boss (type 0x7A, code from 0x0806E060), in the fight with the platforms: its main actor is always in state 0x0806E160, a machine by its
 // data +0x10, with +0xD not 0 once it is hurt, under a third of its life.
@@ -176,13 +180,22 @@ constexpr std::uint32_t kAimedFires = 0x0806B9C2u, kHatchCounted = 0x0806BCEAu, 
 constexpr std::uint32_t kAimedShots = 2u, kHatchRounds = 8u, kHatchesRounds = 16u;
 // A hatch asks how many soldiers are alive, and lets one out under four: where that count comes back, in r0.
 constexpr std::uint32_t kHatchAsked = 0x0806D65Eu, kSoldiersAlive = 4u;
-// The pass: where it is about to count for a volley, with the boss in r7, and where r3 has how long it counts, 4 steps or 8 in Hard. A gun is busy
-// for 5 steps after it fires, and the two guns are 72 to each side of the plane.
-constexpr std::uint32_t kPassCounts = 0x0806C3A4u, kPassWait = 0x0806C3C6u;
-constexpr int kPassBusy = 5, kPassHeight = 0x98, kGunAway = 72;
-constexpr std::uint32_t kPassRaised = 1u, kPassLastAsked = 2u, kPassFiresNow = 0x100u;
+// Where it is about to count the steps to the aimed gun's next shot, 8 of them, and how many of those go by at once so many percent faster.
+constexpr std::uint32_t kAimedWaits = 0x0806B9B0u;
+constexpr int kAimedWait = 8, kAimedEvery = 12;
+// The guns that close in: turning to the next aim, firing at it, and then the missile, whose first steps still have them firing. Where it is about to count an
+// aim done, three of them, by the count at +0x28. A gun's second state as it fires, and the step of its five that the shot between two goes on.
+constexpr std::uint32_t kStateClosingTurns = 10u, kStateClosing = 11u, kStateMissile = 12u, kClosingAimDone = 0x0806BF20u, kPlaneCount2 = 0x28u, kClosingAims = 3u;
+constexpr std::uint32_t kGunFiring = 0x0806CC85u, kStraightDown = 3u, kGunTurns = 1u, kGunBusy = 4u, kBetweenShots = 3u;
+// The missile as it is about to break on the ground, with it in r0, and the game's explosion of a grenade, which nothing else but a Japanese soldier makes.
+constexpr std::uint32_t kMissileBreaks = 0x0806D3D0u, kGrenadeBlast = 0x0802C5EDu, kScaleX = 0x22u, kScaleY = 0x24u, kTwice = 0x200u;
+// The pass: where it is about to count for a volley, with the boss in r7. The two guns are 72 to each side of the plane, which crosses at 8 pixels a step, so
+// one is this many steps behind the other. And the state of a gun that has just fired.
+constexpr std::uint32_t kPassCounts = 0x0806C3A4u, kGunFired = 0x0806CB09u;
+constexpr int kPassHeight = 0x98, kGunsApart = 18;
+constexpr std::uint32_t kPassRaised = 1u, kPassStep = 0x100u;
 constexpr std::uint32_t kKeptSweepAim = kKeptMore + 0x10u, kKeptSweepDone = kKeptMore + 0x14u, kKeptAimedMore = kKeptMore + 0x18u, kKeptHatchMore = kKeptMore + 0x1Cu;
-constexpr std::uint32_t kKeptPassOn = kKeptMore + 0x20u;
+constexpr std::uint32_t kKeptPassOn = kKeptMore + 0x20u, kKeptClosingMore = kKeptMore + 0x2Cu, kKeptClosingSteps = kKeptMore + 0x30u;
 
 // Where the other bosses' lives are written, with the life in r0, and where the life that a second half starts under is about to be compared.
 // The tanks: the main actor as it is made, its cannon, and the main actor again for each tank, where r0 has the life's place, just written.
@@ -288,7 +301,7 @@ Boss1 g_boss1;
 struct Boss2 {
     std::vector<int> shots;  // Where the first tank's shells land, from the cannon.
     int row_volley = 3, row_shots = 4, row_high = 200, row_pause = 25, fire_steps = 40;
-    int grenadier = 1, grenadier_back = 300, grenadier_x = 26;
+    int grenadier = 0, grenadier_back = 300, grenadier_x = 26;
     int soldiers_every = 300, soldiers_most = 2;
     std::vector<int> soldier_types;
 };
@@ -303,10 +316,12 @@ Boss3 g_boss3;
 bool g_train_set = false;
 
 struct Boss4 {
-    int sweep_between = 1;   // Shots between two volleys of the sweep.
-    int aimed_shots = 4;     // Of the gun that aims, each time.
+    int bullets_faster = 25;  // Percent, for all that its guns fire.
+    int sweep_between = 2;   // Shots between two volleys of the sweep.
+    int aimed_shots = 7, aimed_faster = 50;  // Of the gun that aims, each time, and percent more often.
+    int closing_further = 2, closing_double = 1;  // Aims past the middle, and whether it fires twice as often.
     int soldiers_more = 2;   // Alive at once, and times that the hatch lets one out.
-    int pass_up = 72, pass_faster = 100, pass_free = 20;  // Rows higher, percent more often, and percent of the view at the far side with no fire.
+    int pass_up = 72, pass_every = 4, pass_free = 10;  // Rows higher, steps between two shots of each gun, and percent of the view at the far side with no fire.
 };
 Boss4 g_boss4;
 
@@ -448,11 +463,16 @@ void read_file() {
     g_boss3 = train;
     g_train_set = false;
     Boss4 plane;
+    plane.bullets_faster = number("boss4.bullets_faster", plane.bullets_faster, 0, 200);
+    plane.aimed_faster = number("boss4.aimed_faster", plane.aimed_faster, 0, 200);
+    plane.closing_further = number("boss4.closing_further", plane.closing_further, 0, 3);
+    plane.closing_double = number("boss4.closing_double", plane.closing_double, 0, 1);
     plane.sweep_between = number("boss4.sweep_between", plane.sweep_between, 0, 3);
     plane.aimed_shots = number("boss4.aimed_shots", plane.aimed_shots, 2, 10);
     plane.soldiers_more = number("boss4.soldiers_more", plane.soldiers_more, 0, 6);
     plane.pass_up = number("boss4.pass_up", plane.pass_up, 0, 120);
-    plane.pass_faster = number("boss4.pass_faster", plane.pass_faster, 0, 300);
+    plane.pass_every = number("boss4.pass_every", plane.pass_every, 0, 12);
+    if (plane.pass_every == 1) plane.pass_every = 2;
     plane.pass_free = number("boss4.pass_free", plane.pass_free, 0, 60);
     g_boss4 = plane;
     Boss5 last;
@@ -1019,7 +1039,7 @@ std::int32_t between(std::int32_t from, std::int32_t to, int part, int parts) {
 
 // A bullet from a gun at an aim between two, so many parts of the way from one to the other: placed and sped by the game's tables for both, and the
 // gun shows its fire.
-void fire_between(std::uint32_t gun, std::uint32_t from, std::uint32_t to, int part, int parts) {
+void fire_between(std::uint32_t gun, std::uint32_t from, std::uint32_t to, int part, int parts, bool shows = true) {
     const std::uint32_t bullet = guest_call(kNewActor, gun, kPlaneBullet, 0u);
     if (bullet == 0u || bullet == kNoActor) return;
     const auto place = [](std::uint32_t aim, std::uint32_t axis) { return static_cast<std::int32_t>(static_cast<std::int16_t>(msa::read16(kBulletPlaces + aim * 4u + axis * 2u))); };
@@ -1034,21 +1054,80 @@ void fire_between(std::uint32_t gun, std::uint32_t from, std::uint32_t to, int p
     write16(data + kBulletMark, kMineMarked);
     msa::write32(data + kBulletSpeedX, static_cast<std::uint32_t>(between(speed(from, 0u), speed(to, 0u), part, parts) / 5 * hard));
     msa::write32(data + kBulletSpeedY, static_cast<std::uint32_t>(between(speed(from, 1u), speed(to, 1u), part, parts) / 5 * hard));
-    msa::write32(gun + kActorState, kGunFires);
+    if (shows) msa::write32(gun + kActorState, kGunFires);
 }
 
-// A marked bullet's first state gave it the speed of the gun's aim: it takes its own.
+// A marked bullet's first state gave it the speed of the gun's aim: it takes its own. And all of them go faster.
 void plane_bullet_starts(std::uint32_t) {
     const std::uint32_t bullet = g_cpu.R[6], data = msa::read32(bullet + kActorData), body = msa::read32(bullet + kActorBody);
-    if (msa::read16(data + kBulletMark) != kMineMarked) return;
-    write16(data + kBulletMark, 0u);
-    msa::write32(body + 8u, msa::read32(data + kBulletSpeedX));
-    msa::write32(body + 0xCu, msa::read32(data + kBulletSpeedY));
+    if (msa::read16(data + kBulletMark) == kMineMarked) {
+        write16(data + kBulletMark, 0u);
+        msa::write32(body + 8u, msa::read32(data + kBulletSpeedX));
+        msa::write32(body + 0xCu, msa::read32(data + kBulletSpeedY));
+    }
+    if (!g_on) return;
+    for (const std::uint32_t at : {8u, 0xCu}) msa::write32(body + at, static_cast<std::uint32_t>(static_cast<std::int32_t>(msa::read32(body + at)) / 100 * (100 + g_boss4.bullets_faster)));
 }
+
+// The guns that close in, each step: a shot more of each, at its own aim, halfway through each of its volleys. And once they are done, past the middle, back to straight down,
+// as they go on firing while the missile gets ready.
+void closing_step(std::uint32_t plane, std::uint32_t data, std::uint32_t state) {
+    if (state == kStateMissile && g_on) {
+        for (const std::uint32_t gun : {data, data + 4u}) {
+            if (msa::read8(gun + kGunAsked) == kStraightDown) continue;
+            write8(gun + kGunAsked, kStraightDown);
+            write8(gun, msa::read8(gun) | kGunTurns);
+        }
+    }
+    const bool closing = state == kStateClosing || state == kStateClosingTurns, busy = closing && ((msa::read8(data) | msa::read8(data + 4u)) & kGunBusy) != 0u;
+    const std::uint32_t last = msa::read32(kKeptClosingSteps), steps = busy ? last + 1u : 0u;
+    if (steps != last) msa::write32(kKeptClosingSteps, steps);
+    if (!g_on || g_boss4.closing_double == 0 || steps != kBetweenShots) return;
+    for (std::uint32_t index = 0u; index < kPoolSize; ++index) {
+        const std::uint32_t gun = kPool + index * kActorSize, gun_state = msa::read32(gun + kActorState);
+        if ((gun_state != kGunFires && gun_state != kGunFiring) || msa::read32(gun + kActorParent) != plane) continue;
+        const std::uint32_t aim = std::min<std::uint32_t>(msa::read8(msa::read32(msa::read32(gun + kActorData)) + kGunAim), 6u);
+        fire_between(gun, aim, aim, 0, 1, false);
+    }
+}
+
+// An aim done, of the three after the first: the count is held back for as many as are added past the middle.
+void closing_aim_done(std::uint32_t) {
+    const std::uint32_t data = g_cpu.R[6], count = msa::read16(data + kPlaneCount2);
+    if (count == 0u) {
+        msa::write32(kKeptClosingMore, 0u);
+        return;
+    }
+    const std::uint32_t more = msa::read32(kKeptClosingMore);
+    if (!g_on || count != kClosingAims || static_cast<int>(more) >= g_boss4.closing_further) return;
+    msa::write32(kKeptClosingMore, more + 1u);
+    write16(data + kPlaneCount2, count - 1u);
+}
+
+// The steps between two shots of the gun that aims: some of them go by at once.
+void aimed_waits(std::uint32_t) {
+    const std::uint32_t data = g_cpu.R[6];
+    if (!g_on || msa::read16(data + kPlaneState) != kStateAimedFires || msa::read16(data + kPlaneWait) != 0u) return;
+    write16(data + kPlaneWait, static_cast<std::uint32_t>(std::clamp(kAimedEvery - kAimedEvery * 100 / (100 + g_boss4.aimed_faster), 0, kAimedWait - 1)));
+}
+
+// The missile breaks on the ground.
+void missile_breaks(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t missile = g_cpu.R[0], blast = guest_call(kNewActor, missile, kGrenadeBlast, 0x30u);
+    if (blast == 0u || blast == kNoActor) return;
+    guest_call(kPlaceFrom, missile, blast, 0u, 0u);
+    write16(blast + kScaleX, kTwice);
+    write16(blast + kScaleY, kTwice);
+}
+
+void pass_fires(std::uint32_t plane, std::uint32_t data);
 
 // The sweep, each step: after a volley its aim is kept, and as the boss counts to the next one both guns fire in between, at the aims in between.
 void plane_step(std::uint32_t) {
     const std::uint32_t plane = g_cpu.R[0], data = msa::read32(plane + kActorData), state = msa::read16(data + kPlaneState);
+    closing_step(plane, data, state);
+    if (g_on && g_boss4.pass_every != 0 && state == kStatePass && msa::read16(data + kPlaneSub) == kPassCrossing) pass_fires(plane, data);
     if (state == kStateSweepFired) {
         msa::write32(kKeptSweepAim, msa::read8(data + kGunAim) + 1u);
         msa::write32(kKeptSweepDone, 0u);
@@ -1126,37 +1205,30 @@ void plane_tail(std::uint32_t) {
     msa::write32(msa::read32(plane + kActorBody) + 4u, static_cast<std::uint32_t>(kPassHeight + g_boss4.pass_up) << 16);
 }
 
-// No volley while its leading gun is over the far side's share of the view: its count stays at 0. But for one as it gets there, by a count that is
-// over at once, unless its last one was under half a round ago, so that its fire ends within 16 pixels of that line whatever the step of its volleys.
-void pass_counts(std::uint32_t) {
-    if (!g_on || g_boss4.pass_free == 0) return;
-    const std::uint32_t data = g_cpu.R[6], plane = g_cpu.R[7], body = msa::read32(plane + kActorBody);
-    if (msa::read16(data + kPlaneState) != kStatePass) return;
-    const bool wide = msa::feature_on("view");
-    const int left = static_cast<std::int16_t>(msa::read16(kCameraX)) - (wide ? gba::g_ws_native_view_left : 0), width = wide ? 320 : 240;
-    const int x = static_cast<std::int32_t>(msa::read32(body + kBodyX)) >> 16, free_width = width * g_boss4.pass_free / 100;
-    const bool right = static_cast<std::int32_t>(msa::read32(data + kPlaneToX)) > static_cast<std::int32_t>(msa::read32(body + kBodyX));
-    // The steps since its last volley, while its guns are still busy with it, in the second byte of what is kept.
+// Its guns fire here and not by the game's count, which had both of them at once every 6 steps: 48 pixels from one column of bullets to the next, and as the
+// guns are three of those apart, the second one's fell on the first one's, so whoever stood between two was safe for all of the pass (the player's bug mark
+// of 2026-12-24). Each has its own steps, the second one's halfway between the first one's, and its own end, at the far side's share of the view.
+void pass_fires(std::uint32_t plane, std::uint32_t data) {
     const std::uint32_t kept = msa::read32(kKeptPassOn);
-    const bool busy = ((msa::read8(data) | msa::read8(data + 4u)) & 4u) != 0u;
-    const std::uint32_t steps = busy ? std::min<std::uint32_t>((kept >> 8 & 0xFFu) + 1u, 0xFFu) : 0u;
-    std::uint32_t now = (kept & 0xFFu) | steps << 8;
-    if (right ? x + kGunAway >= left + width - free_width : x - kGunAway <= left + free_width) {
-        if ((kept & kPassLastAsked) == 0u) {
-            now |= kPassLastAsked;
-            write16(data + kPlaneWait, !busy || steps > static_cast<std::uint32_t>(kPassBusy / 2) ? kPassFiresNow : 0u);
-        } else if (msa::read16(data + kPlaneWait) < kPassFiresNow) {
-            write16(data + kPlaneWait, 0u);
-        }
+    const int step = static_cast<int>(kept / kPassStep), every = g_boss4.pass_every;
+    msa::write32(kKeptPassOn, kept + kPassStep);
+    const bool wide = msa::feature_on("view");
+    const int left = static_cast<std::int16_t>(msa::read16(kCameraX)) - (wide ? gba::g_ws_native_view_left : 0), width = wide ? 320 : 240, free_width = width * g_boss4.pass_free / 100;
+    const int plane_x = static_cast<std::int32_t>(msa::read32(msa::read32(plane + kActorBody) + kBodyX)) >> 16;
+    const bool right = (static_cast<std::int32_t>(msa::read32(data + kPlaneToX)) >> 16) > plane_x;
+    for (std::uint32_t index = 0u; index < kPoolSize; ++index) {
+        const std::uint32_t gun = kPool + index * kActorSize, gun_state = msa::read32(gun + kActorState);
+        if ((gun_state != kGunAtRest && gun_state != kGunFires && gun_state != kGunFiring && gun_state != kGunFired) || msa::read32(gun + kActorParent) != plane) continue;
+        const int x = static_cast<std::int32_t>(msa::read32(msa::read32(gun + kActorBody) + kBodyX)) >> 16;
+        const bool ahead = (x > plane_x) == right;
+        if ((ahead ? step : step + every * kGunsApart - kGunsApart - every / 2) % every != 0) continue;
+        if (right ? x >= left && x < left + width - free_width : x <= left + width && x > left + free_width) fire_between(gun, kStraightDown, kStraightDown, 0, 1);
     }
-    if (now != kept) msa::write32(kKeptPassOn, now);
 }
 
-// And its volleys come so many percent more often, by the steps it counts between two.
-void pass_wait(std::uint32_t) {
-    if (!g_on || g_boss4.pass_faster == 0) return;
-    const int wait = static_cast<int>(g_cpu.R[3]);
-    g_cpu.R[3] = static_cast<std::uint32_t>(std::max((wait + kPassBusy) * 100 / (100 + g_boss4.pass_faster) - kPassBusy, 1));
+void pass_counts(std::uint32_t) {
+    const std::uint32_t data = g_cpu.R[6];
+    if (g_on && g_boss4.pass_every != 0 && msa::read16(data + kPlaneState) == kStatePass) write16(data + kPlaneWait, 0u);
 }
 
 // ----- The other bosses' lives.
@@ -1587,12 +1659,14 @@ void install() {
     msa::before(kPlaneStep, plane_step);
     msa::before(kPlaneBulletStarts, plane_bullet_starts);
     msa::before(kAimedFires, aimed_fires);
+    msa::before(kAimedWaits, aimed_waits);
+    msa::before(kClosingAimDone, closing_aim_done);
+    msa::before(kMissileBreaks, missile_breaks);
     msa::before(kHatchCounted, hatch_counted);
     msa::before(kHatchesCounted, hatch_counted);
     msa::before(kHatchAsked, hatch_asked);
     msa::before(kPlaneTail, plane_tail);
     msa::before(kPassCounts, pass_counts);
-    msa::before(kPassWait, pass_wait);
     msa::before(kTanksLife, tanks_life);
     msa::before(kTankCannonLife, tanks_life);
     msa::before(kTankLifeAgain, tank_life_again);

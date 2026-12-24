@@ -1361,8 +1361,8 @@ void sorted_to_oam_buffer(std::uint32_t) {
                 const bool hatch = msa::is_mariner(actor);
                 const bool copter = msa::is_copter(actor);
                 add_sign(g_in, step, x + (hatch ? 0 : copter ? kCopterCabin : ahead), y - (hatch ? kOverAHatch : copter ? kOverACopter : free_one->height), actor);
-            } else if (!msa::is_copter(actor) || msa::read16(kVehicle) == (actor & 0xFFFFu) || msa::second_vehicle() == (actor & 0xFFFFu)) {
-                // The helicopter goes on falling a little after its seat has thrown them out.
+            } else if (!msa::seat_throws_out(actor) || msa::read16(kVehicle) == (actor & 0xFFFFu) || msa::second_vehicle() == (actor & 0xFFFFu)) {
+                // The helicopter and the plane go on falling a little after the seat has thrown them out.
                 add_sign(g_out, step, x, y - kVehicleHeight - kOutHigher, actor);
             }
         }

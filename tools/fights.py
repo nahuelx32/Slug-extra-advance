@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = 0x08000000
 LEVELS, MISSIONS = 0x0809CB04, 0x083CD2D0
 SCRIPTS, SCRIPTS_END = 0x083D0000, 0x083E1000
-LOCK, SPAWNS, WAITS = 0x6B, 8, 5
+LOCK, SPAWNS, WAITS, LOOSE_ROCK = 0x6B, 8, 5, 0xB7  # The rock of Mission 3's water, whose record has no words of its own.
 GROUPS = 12  # The counts, at 0x030047D0.
 _rom = None
 
@@ -61,7 +61,7 @@ def records(level):
     end, found = next(start for start in starts if start > at), []
     while at < end - 10:
         length = u8(at + 1)
-        if u8(at) == SPAWNS and 0x0C <= length <= 0x40 and u16(at + 8) in range(1, 0xE0) and -64 <= s16(at + 4) < 3100 and -64 <= s16(at + 6) < 2100:
+        if u8(at) == SPAWNS and (0x0C <= length <= 0x40 and u16(at + 8) in range(1, 0xE0) or length == 0x0A and u16(at + 8) == LOOSE_ROCK) and -64 <= s16(at + 4) < 3100 and -64 <= s16(at + 6) < 2100:
             found.append((at, u8(at + 2), u16(at + 8), s16(at + 4), s16(at + 6), [u16(at + 10 + 2 * k) for k in range((length - 10) // 2)]))
             at += length
         else:

@@ -44,7 +44,11 @@ BOMBS = ((10, 827, 25, 15), (40, 826, 25, 17), (70, 825, 24, 19), (99, 826, 23, 
 SHOT_ROWS, SHOT_TURNS = ((619, 631), (636, 650), (655, 673), (678, 698), (703, 725), (730, 754)), 16
 LOST = ((600, 1306, 37, 37), (647, 1305, 33, 38), (690, 1306, 37, 37), (737, 1312, 39, 31), (786, 1314, 33, 29), (829, 1304, 32, 39), (871, 1304, 24, 39), (905, 1305, 30, 38),
         (945, 1309, 39, 34), (994, 1314, 39, 29), (1043, 1308, 40, 35))
-LOST_STEPS = 44
+LOST_STEPS = 130
+# Where each of those has its middle, from the point it turns on, and the way of that point: how far to the right, up, and less up each step. Measured on the plane's, in the player's clip
+# of 2026-12-22, over 52 steps: within half a pixel.
+LOST_PLACES = ((4, 1), (5, 1), (3, 2), (2, 3), (1, 4), (-1, 2), (-4, 1), (-8, -1), (-3, -3), (1, -6), (4, -1))
+LOST_AHEAD, LOST_UP, LOST_FALLS = 0.444, 3.423, 0.0387
 EXTRA, CELL, EXTRA_BALL = os.path.join(ROOT, "art", "sprites", "vehiculos", "slug copter del video.png"), 64, (22, 50)
 SMALL_BLAST = "normal_small"
 
@@ -220,9 +224,13 @@ def main():
         # From lying to standing, going down to the right: turned the other way, the rest of half a turn.
         shots += row + [picture[:, ::-1] for picture in row[-2:0:-1]]
     add("shot", [(-(picture.shape[1] // 2), -(picture.shape[0] // 2), picture) for picture in shots])
-    # As it goes off by itself the gun stays and tumbles, a picture a step, up from where it was, and then falls: the way up is the submarine's, from a clip, and the way down by eye.
+    # As it goes off by itself the gun stays and tumbles, a picture a step, up from where it was, and then falls.
     lost = [centered(box) for box in LOST]
-    add("lost", [(lost[n % len(lost)][0], lost[n % len(lost)][1] - round(34 * (1 - 0.86 ** n) - max(0, n - 14) ** 2 * 0.16), lost[n % len(lost)][2]) for n in range(LOST_STEPS)])
+    tumbling = []
+    for n in range(LOST_STEPS):
+        (left, top, picture), (ahead, under) = lost[n % len(lost)], LOST_PLACES[n % len(lost)]
+        tumbling.append((left + ahead + round(LOST_AHEAD * n), top + under - round(LOST_UP * n - LOST_FALLS * n * n), picture))
+    add("lost", tumbling)
     sets["lost"].insert(0, sets["lost"][0])  # msa::sheet_effect goes on to the second as it shows the first time.
     extra = np.array(Image.open(EXTRA).convert("RGBA")) if os.path.exists(EXTRA) else None
 
