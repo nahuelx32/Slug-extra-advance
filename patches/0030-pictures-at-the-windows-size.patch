@@ -1,0 +1,231 @@
+diff --git a/src/runtime/host_layer.h b/src/runtime/host_layer.h
+new file mode 100644
+index 0000000..3ca66eb
+--- /dev/null
++++ b/src/runtime/host_layer.h
+@@ -0,0 +1,35 @@
++// A layer of pictures over the game's own, drawn by the window's renderer at the window's own size and not at the game's. For what a game shows at
++// another size than its pictures have, as a menu with small copies of them: at the game's resolution such a copy loses pixels, and here it keeps
++// them all, as the window has several for each of the game's.
++//
++// The game's thread fills g_host_layer, and each present draws it as it is then. Its places are on a canvas of width by height, which covers the
++// game's picture whatever its size in the window. Pixel art stays so: a picture's pixels are all of one size, with hard edges.
++#pragma once
++
++#include <cstdint>
++#include <vector>
++
++struct HostLayerPicture {
++    const std::uint32_t* pixels = nullptr;  // 0xAARRGGBB, width by height. They have to stay there while a piece names it.
++    int width = 0, height = 0;
++    unsigned version = 0;  // Another number when what they hold changes.
++};
++
++struct HostLayerPiece {
++    int picture = -1;  // Of g_host_layer.pictures, or none, for a plain color.
++    float from_x = 0, from_y = 0, from_width = 0, from_height = 0;  // The part of the picture.
++    float x = 0, y = 0, width = 0, height = 0;                      // Where it goes, on the canvas.
++    std::uint32_t color = 0xFFFFFFFFu;                              // 0xAARRGGBB: what a picture is multiplied by, or the plain color.
++    bool adds = false;                                              // Its light on what is there, and not over it.
++};
++
++struct HostLayer {
++    int width = 0, height = 0;
++    float scale = 0;  // How many of the window's pixels each of the canvas's is wide, as last shown: the window writes it.
++    std::vector<HostLayerPicture> pictures;
++    std::vector<HostLayerPiece> pieces;  // The farthest first. With none there is no layer.
++};
++
++extern HostLayer g_host_layer;
++// Whether there is a window that draws it. With none, as in tests by the debug port, the game has to show the same in its own picture.
++extern "C" int g_host_layer_ready;
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index c07513c..8e7b44e 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -20,6 +20,7 @@
+ 
+ #include "color_lut.h"
+ #include "hd_gpu_renderer.h"
++#include "host_layer.h"
+ #include "host_overlay.h"
+ #include "presentation_layout.h"
+ #include "touch_input.h"
+@@ -58,6 +59,9 @@ int g_host_backdrop = 1;
+ int g_host_backdrop_dim = 0;
+ int g_host_backdrop_frame = 1;
+ }
++// See host_layer.h.
++HostLayer g_host_layer;
++extern "C" { int g_host_layer_ready = 0; }
+ // How loud all that the game sends to the device is, in percent, 100 as it is made: the game's own setting, apart from the host's volume.
+ extern "C" { int g_host_master_volume = 100; }
+ // The kind of that pad, for the game's own menus to show its buttons: 0 with none, 1 with the names of an Xbox pad, 2 a PlayStation's, 3 a Switch's.
+@@ -420,6 +424,15 @@ struct Backend {
+     std::shared_ptr<const gba::GbaNativeDrawFrame> native_frame;
+ #endif
+     SDL_Texture* resident_frame = nullptr;
++    // The layer's pictures as they are, for the nearest pixel, and 2 and 4 times as large. See draw_layer.
++    struct LayerTextures {
++        SDL_Texture* sizes[3] = {};
++        const std::uint32_t* pixels = nullptr;
++        unsigned version = 0;
++        int width = 0, height = 0;
++    };
++    std::vector<LayerTextures> layer_textures;
++    SDL_Renderer* layer_renderer = nullptr;
+     Uint32        texture_format = SDL_PIXELFORMAT_RGB24;
+     std::vector<uint32_t> packed_upload;
+     unsigned      presentation_source_w = 0, presentation_source_h = 0;
+@@ -1715,6 +1728,122 @@ void draw_backdrop(Backend* b, const PresentationLayout& layout, int drawable_w,
+     }
+ }
+ 
++#if SDL_VERSION_ATLEAST(2, 0, 18)
++// A picture of the layer as a texture, each of its pixels a square of times by times. What does not draw takes the color of a pixel next to it, or the
++// black under it would show around the edges as they are smoothed.
++SDL_Texture* layer_texture(Backend* b, const HostLayerPicture& picture, int times) {
++    const int width = picture.width, height = picture.height;
++    std::vector<std::uint32_t> source(picture.pixels, picture.pixels + static_cast<size_t>(width) * height);
++    for (int y = 0; y < height; ++y) {
++        for (int x = 0; x < width; ++x) {
++            if (picture.pixels[y * width + x] >> 24) continue;
++            static const int kBeside[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
++            source[y * width + x] = 0u;
++            for (const auto& beside : kBeside) {
++                const int from_x = x + beside[0], from_y = y + beside[1];
++                if (from_x < 0 || from_y < 0 || from_x >= width || from_y >= height) continue;
++                const std::uint32_t color = picture.pixels[from_y * width + from_x];
++                if ((color >> 24) == 0u) continue;
++                source[y * width + x] = color & 0xFFFFFFu;
++                break;
++            }
++        }
++    }
++    // Written where the renderer takes it from: a picture of 640 by 448 is 18 MB at 4 times its size, which is worth no copy more.
++    SDL_Texture* texture = SDL_CreateTexture(b->renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width * times, height * times);
++    if (texture == nullptr) return nullptr;
++    void* pixels = nullptr;
++    int pitch = 0;
++    if (SDL_LockTexture(texture, nullptr, &pixels, &pitch) != 0) {
++        SDL_DestroyTexture(texture);
++        return nullptr;
++    }
++    const size_t row_length = static_cast<size_t>(width) * times;
++    std::vector<std::uint32_t> row(row_length);
++    for (int y = 0; y < height; ++y) {
++        for (int x = 0; x < width; ++x) std::fill_n(row.data() + static_cast<size_t>(x) * times, times, source[y * width + x]);
++        for (int again = 0; again < times; ++again) std::memcpy(static_cast<std::uint8_t*>(pixels) + static_cast<size_t>(y * times + again) * pitch, row.data(), row_length * 4u);
++    }
++    SDL_UnlockTexture(texture);
++    SDL_SetTextureScaleMode(texture, times == 1 ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
++    return texture;
++}
++
++// The layer over the game's picture, at the window's size. Pixel art at a size that is no whole number of times its own comes out with some of its
++// pixels wider than others, which shows while they are small. So those up to 6 of the window's pixels wide come from a copy 2 or 4 times larger, brought
++// to its size by the renderer, and all are alike, with an edge of about one of the window's pixels; and larger ones as they are, where one more
++// pixel does not show.
++void draw_layer(Backend* b, const PresentationLayout& layout) {
++    const HostLayer& layer = g_host_layer;
++    if (layer.width > 0) g_host_layer.scale = static_cast<float>(layout.width) / layer.width;
++    if (layer.pieces.empty() || layer.width <= 0 || layer.height <= 0 || layout.width <= 0 || layout.height <= 0 || g_host_typing != 0) return;
++    if (b->layer_renderer != b->renderer) {
++        b->layer_textures.clear();
++        b->layer_renderer = b->renderer;
++    }
++    if (b->layer_textures.size() < layer.pictures.size()) b->layer_textures.resize(layer.pictures.size());
++    const float across = static_cast<float>(layout.width) / layer.width, down = static_cast<float>(layout.height) / layer.height;
++    static std::vector<SDL_Vertex> corners;
++    static std::vector<int> order;
++    SDL_Texture* texture = nullptr;
++    bool adds = false;
++    const auto draw_all = [&] {
++        if (order.empty()) return;
++        const SDL_BlendMode mode = adds ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_BLEND;
++        if (texture != nullptr) SDL_SetTextureBlendMode(texture, mode);
++        else SDL_SetRenderDrawBlendMode(b->renderer, mode);
++        SDL_RenderGeometry(b->renderer, texture, corners.data(), static_cast<int>(corners.size()), order.data(), static_cast<int>(order.size()));
++        corners.clear();
++        order.clear();
++    };
++    for (const HostLayerPiece& piece : layer.pieces) {
++        if (piece.width <= 0.0f || piece.height <= 0.0f || (piece.color >> 24) == 0u) continue;
++        SDL_Texture* of = nullptr;
++        float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;
++        if (piece.picture >= 0) {
++            if (static_cast<size_t>(piece.picture) >= layer.pictures.size() || piece.from_width <= 0.0f || piece.from_height <= 0.0f) continue;
++            const HostLayerPicture& picture = layer.pictures[static_cast<size_t>(piece.picture)];
++            if (picture.pixels == nullptr || picture.width <= 0 || picture.height <= 0) continue;
++            Backend::LayerTextures& textures = b->layer_textures[static_cast<size_t>(piece.picture)];
++            if (textures.pixels != picture.pixels || textures.version != picture.version || textures.width != picture.width || textures.height != picture.height) {
++                draw_all();
++                for (SDL_Texture*& old : textures.sizes) {
++                    if (old != nullptr) SDL_DestroyTexture(old);
++                    old = nullptr;
++                }
++                textures.pixels = picture.pixels;
++                textures.version = picture.version;
++                textures.width = picture.width;
++                textures.height = picture.height;
++            }
++            // By its height: a card that turns around gets narrower and is the same picture all along.
++            const float shown = piece.height * down / piece.from_height;
++            const int size = shown >= 6.0f ? 0 : shown > 2.0f ? 2 : 1;
++            if (textures.sizes[size] == nullptr) textures.sizes[size] = layer_texture(b, picture, 1 << size);
++            of = textures.sizes[size];
++            if (of == nullptr) continue;
++            left = piece.from_x / picture.width;
++            top = piece.from_y / picture.height;
++            right = (piece.from_x + piece.from_width) / picture.width;
++            bottom = (piece.from_y + piece.from_height) / picture.height;
++        }
++        if (of != texture || piece.adds != adds) draw_all();
++        texture = of;
++        adds = piece.adds;
++        const float x0 = layout.x + piece.x * across, y0 = layout.y + piece.y * down, x1 = x0 + piece.width * across, y1 = y0 + piece.height * down;
++        const SDL_Color color{static_cast<Uint8>(piece.color >> 16), static_cast<Uint8>(piece.color >> 8), static_cast<Uint8>(piece.color), static_cast<Uint8>(piece.color >> 24)};
++        const int first = static_cast<int>(corners.size());
++        corners.push_back({{x0, y0}, color, {left, top}});
++        corners.push_back({{x1, y0}, color, {right, top}});
++        corners.push_back({{x1, y1}, color, {right, bottom}});
++        corners.push_back({{x0, y1}, color, {left, bottom}});
++        for (const int corner : {0, 1, 2, 0, 2, 3}) order.push_back(first + corner);
++    }
++    draw_all();
++    SDL_SetRenderDrawBlendMode(b->renderer, SDL_BLENDMODE_NONE);
++}
++#endif
++
+ // GBARECOMP_PRESENT_DUMP=file.bmp writes what one present drew, the window's own picture, for tests with no window: the present whose number is
+ // GBARECOMP_PRESENT_DUMP_AT, 600 if it is not said. GBARECOMP_PRESENT_DUMP_COUNT=n writes n in a row, each with its number before the extension.
+ void dump_present(Backend* b, int drawable_w, int drawable_h) {
+@@ -2273,6 +2402,9 @@ bool HostWindow::open(int scale, int base_w, int base_h, const char* title,
+         log_display_mode(b->window, "open");
+     }
+     b->cadence.init();
++#if SDL_VERSION_ATLEAST(2, 0, 18)
++    g_host_layer_ready = b->expanded_view || b->resize_driven_view ? 1 : 0;
++#endif
+ #if defined(__ANDROID__)
+     // Mobile presentation owns the whole drawable: a centered integer-scaled
+     // game viewport plus dedicated side rails for touch controls.
+@@ -2778,6 +2910,8 @@ void HostWindow::close() {
+     runtime_imgui_shutdown(b);
+ #endif
+     destroy_sharp_texture(b);
++    g_host_layer_ready = 0;
++    b->layer_textures.clear();  // The renderer takes its textures with it.
+     b->hd_gpu.reset();
+     if (b->texture)   SDL_DestroyTexture(b->texture);
+     if (b->renderer)  SDL_DestroyRenderer(b->renderer);
+@@ -3123,6 +3257,9 @@ void HostWindow::present(const uint8_t* rgb888, unsigned sampled_w, unsigned sam
+             }
+         }
+     }
++#endif
++#if SDL_VERSION_ATLEAST(2, 0, 18)
++    if (b->expanded_view || b->resize_driven_view) draw_layer(b, layout);
+ #endif
+     render_host_layers(b);
+     ++b->presents;

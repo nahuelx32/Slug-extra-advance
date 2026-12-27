@@ -965,13 +965,22 @@ MENU_BACKS = {
     "backmenu": ("menu de stages y de antes de menu principal.png", 224, 1.0),
     # The options' own screen: its title, a bar of five cells for the tabs' names, and a box for the rows and their help.
     "backopts": ("option menu.png", 224, 1.0),
+    # The game modes': its title, a box for the four of them and one for their rules.
+    "backmode": ("game mode.png", 224, 1.0),
+    # The cards' own screen: its title on a plate and a wall for all of them.
+    "backcard": ("cards.png", 224, 1.0),
     # All of Mission Failed's screen, not a back: nothing of the game's is shown with it.
     "backover": ("game over.png", 224, 1.0),
     # Behind the final result and the records: the player's two blueprints, 564 by 203 in a picture of 600 by 269, with the canvas from 8, 22 of it,
     # so that the left one is whole and the right one starts at its right side, as the arcade's screen has them. Without it the map's, darker.
     "backrec": ("pantalla de creditos.png", 224, 1.0, (8, 22)),
 }
-CANVAS_WIDTH = 320
+CANVAS_WIDTH, CANVAS_HEIGHT = 320, 224
+# A back can have twice the canvas's size, 640 by 448, as the player's of 2026-12-27. All of it goes to build/menu_backs.bin, in its own colors and not
+# the GBA's, for the screens that are drawn at the window's size (interface.cpp, back_of_the_screen), and half its size to the canvas, for the rest.
+BACKS_TARGET = os.path.join(ROOT, "build", "menu_backs.bin")
+# Of those, the ones so dark that the low bits dropped show: their colors go to the nearest of the GBA's 5 bits and not to the one under.
+ROUNDED_BACKS = {"backcard", "backopts", "backmode"}
 
 # Soldier Select, whole: the player's picture of the screen, which goes over all, with a hole for each soldier's face, and their sheet of the faces,
 # a column for each soldier and a row for each way it is shown: not chosen, in gray; with the cursor on it; and once chosen, smiling. They are the
@@ -984,8 +993,18 @@ MENU_PIECES = {"camptitl": "base camp titulo.png"}
 FACE_NOT_CHOSEN, FACE_CURSOR, FACE_CHOSEN = 0, 1, 2
 
 
+def write_large_backs(backs):
+    """"MSBK", u32 pictures. A picture: 8 bytes of name, u16 width, u16 height, then a u32 a pixel, 0xFFRRGGBB."""
+    with open(BACKS_TARGET, "wb") as f:
+        f.write(b"MSBK" + struct.pack("<I", len(backs)))
+        for name, rgb in backs.items():
+            rgb = rgb.astype(np.uint32)
+            f.write(name.encode().ljust(8, b"\0") + struct.pack("<HH", rgb.shape[1], rgb.shape[0]))
+            f.write((0xFF000000 | rgb[:, :, 0] << 16 | rgb[:, :, 1] << 8 | rgb[:, :, 2]).astype("<u4").tobytes())
+
+
 def back_sets():
-    sets = {}
+    sets, large = {}, {}
     for name, (sheet, rows, times, *window) in MENU_BACKS.items():
         # In art/sprites, or in art.
         path = os.path.join(ART, sheet)
@@ -995,6 +1014,11 @@ def back_sets():
             continue
         rgba = np.array(Image.open(path).convert("RGBA"))
         rgba[:, :, 3] = 255
+        if rgba.shape[:2] == (CANVAS_HEIGHT * 2, CANVAS_WIDTH * 2):
+            large[name] = rgba[:, :, :3]
+            rgba = (rgba.reshape(CANVAS_HEIGHT, 2, CANVAS_WIDTH, 2, 4).astype(int).sum(axis=(1, 3)) // 4).astype(np.uint8)
+        if name in ROUNDED_BACKS:
+            rgba[:, :, :3] = np.minimum(rgba[:, :, :3].astype(int) + 4, 255)
         if window:
             # A window of the canvas's size, from that corner.
             left, top = window[0]
@@ -1011,6 +1035,7 @@ def back_sets():
             rgba = rgba[:, -side:-side + CANVAS_WIDTH]
         picture = codes_of(rgba)
         sets[name] = (picture.shape[1], picture.shape[0], [picture])
+    write_large_backs(large)
     return sets
 
 
