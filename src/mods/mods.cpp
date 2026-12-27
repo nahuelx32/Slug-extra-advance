@@ -1,6 +1,7 @@
 #include "mods.h"
 
 #include <algorithm>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -8,7 +9,10 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "gba_bus.h"
@@ -89,8 +93,41 @@ Feature* find_feature(const char* name) {
     return nullptr;
 }
 
-// The line of that key in its section changes, and all the rest stays, comments and line ends. If it is not there, it goes at the end of the section, or of the file with a new one.
-void write_setting(const std::filesystem::path& path, const std::string& section, const std::string& name, const std::string& value) {
+// A line of settings.ini or keybinds.ini to change.
+struct Change {
+    std::filesystem::path path;
+    std::string section, name, value;
+};
+
+// The line of that key in its section changes, and all the rest stays, comments too. If it is not there, it goes at the end of the section, or of the file with a new one.
+void change_line(std::vector<std::string>& lines, const Change& change) {
+    std::string current;
+    std::size_t last_in_section = std::string::npos;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const std::string bare = trimmed(lines[i].substr(0, lines[i].find('#')));
+        if (bare.size() > 2 && bare.front() == '[' && bare.back() == ']') {
+            current = bare.substr(1, bare.size() - 2);
+            if (current == change.section) last_in_section = i;
+        } else if (current == change.section) {
+            if (!bare.empty() || (!lines[i].empty() && lines[i].find('#') != std::string::npos)) last_in_section = i;
+            const std::size_t equals = bare.find('=');
+            if (equals != std::string::npos && trimmed(bare.substr(0, equals)) == change.name) {
+                lines[i] = change.name + " = " + change.value;
+                return;
+            }
+        }
+    }
+    if (last_in_section != std::string::npos) {
+        lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(last_in_section) + 1, change.name + " = " + change.value);
+    } else {
+        lines.push_back("");
+        lines.push_back("[" + change.section + "]");
+        lines.push_back(change.name + " = " + change.value);
+    }
+}
+
+// All the changes of one file, in their order, with the file read and written once. Its line ends stay.
+void write_changes(const std::filesystem::path& path, const std::vector<Change>& changes) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return;
     const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -105,38 +142,62 @@ void write_setting(const std::filesystem::path& path, const std::string& section
         if (stop == std::string::npos) break;
         at = stop + 1u;
     }
-    std::string current;
-    std::size_t last_in_section = std::string::npos;
-    bool done = false;
-    for (std::size_t i = 0; i < lines.size() && !done; ++i) {
-        const std::string bare = trimmed(lines[i].substr(0, lines[i].find('#')));
-        if (bare.size() > 2 && bare.front() == '[' && bare.back() == ']') {
-            current = bare.substr(1, bare.size() - 2);
-            if (current == section) last_in_section = i;
-        } else if (current == section) {
-            if (!bare.empty() || (!lines[i].empty() && lines[i].find('#') != std::string::npos)) last_in_section = i;
-            const std::size_t equals = bare.find('=');
-            if (equals != std::string::npos && trimmed(bare.substr(0, equals)) == name) {
-                lines[i] = name + " = " + value;
-                done = true;
-            }
-        }
-    }
-    if (!done) {
-        if (last_in_section != std::string::npos) {
-            lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(last_in_section) + 1, name + " = " + value);
-        } else {
-            lines.push_back("");
-            lines.push_back("[" + section + "]");
-            lines.push_back(name + " = " + value);
-        }
-    }
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    for (const Change& change : changes)
+        if (change.path == path) change_line(lines, change);
+    std::string out;
     for (std::size_t i = 0; i < lines.size(); ++i) {
-        out << lines[i];
-        if (i + 1u < lines.size() || text.empty() || text.back() == '\n') out << end;
+        out += lines[i];
+        if (i + 1u < lines.size() || text.empty() || text.back() == '\n') out += end;
     }
+    if (out == text) return;
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << out;
 }
+
+// Writes those files in a thread of its own, all that was asked for meanwhile at once. In the game's own thread, a change of mode read and wrote two files about 25
+// times, about 2 ms each, and the picture stopped for up to a tenth of a second (measured). What is left is written before the game ends.
+class Saver {
+public:
+    ~Saver() { finish(); }
+    void add(Change change) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        waiting_.push_back(std::move(change));
+        if (!thread_.joinable()) {
+            stop_ = false;
+            thread_ = std::thread([this] { run(); });
+        }
+        wake_.notify_one();
+    }
+    void finish() {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stop_ = true;
+            wake_.notify_one();
+        }
+        if (thread_.joinable()) thread_.join();
+    }
+
+private:
+    void run() {
+        std::unique_lock<std::mutex> lock(mutex_);
+        for (;;) {
+            wake_.wait(lock, [this] { return stop_ || !waiting_.empty(); });
+            if (waiting_.empty()) return;
+            const std::vector<Change> changes = std::exchange(waiting_, {});
+            lock.unlock();
+            std::vector<std::filesystem::path> files;
+            for (const Change& change : changes)
+                if (std::find(files.begin(), files.end(), change.path) == files.end()) files.push_back(change.path);
+            for (const std::filesystem::path& file : files) write_changes(file, changes);
+            lock.lock();
+        }
+    }
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    std::vector<Change> waiting_;
+    std::thread thread_;
+    bool stop_ = false;
+};
+Saver g_saver;
 
 // The runtime clears its seams when it starts, so hooks go in from its callbacks.
 void install_features() {
@@ -225,7 +286,11 @@ void save_setting(const char* key, const std::string& value) {
     const std::string whole(key);
     const std::size_t dot = whole.find('.');
     if (dot == std::string::npos) return;
-    for (const std::filesystem::path& path : g_settings_files) write_setting(path, whole.substr(0, dot), whole.substr(dot + 1u), value);
+    for (const std::filesystem::path& path : g_settings_files) g_saver.add({path, whole.substr(0, dot), whole.substr(dot + 1u), value});
+}
+
+void finish_saving() {
+    g_saver.finish();
 }
 
 unsigned settings_version() {
@@ -234,10 +299,10 @@ unsigned settings_version() {
 
 void save_keybind(const char* section, const char* name, const std::string& value) {
     if (const char* chosen = std::getenv("MSA_KEYBINDS")) {
-        write_setting(chosen, section, name, value);
+        g_saver.add({chosen, section, name, value});
     } else if (!std::getenv("MSA_SETTINGS")) {
-        write_setting(g_exe_folder / "keybinds.ini", section, name, value);
-        write_setting(g_exe_folder.parent_path() / "keybinds.ini", section, name, value);
+        g_saver.add({g_exe_folder / "keybinds.ini", section, name, value});
+        g_saver.add({g_exe_folder.parent_path() / "keybinds.ini", section, name, value});
     }
 }
 

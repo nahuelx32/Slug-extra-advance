@@ -51,6 +51,8 @@ constexpr std::uint32_t kJumpSong = 51u, kGetsIn[] = {0x0801D0E9u, 0x08020CCDu, 
 // The iron lizard as it leaves, which asks for its own sound and in the arcade has the rocket launcher's shot too.
 constexpr std::uint32_t kLizardSong = 87u, kLizardLeaves = 0x08019795u;
 // The game's explosion with its large sound, and the fire bomb's palette, which is the player's.
+// A soldier's hand grenade as it goes off, right after the call that makes its explosion, which is in r0.
+constexpr std::uint32_t kGrenadeBlows = 0x0802CE72u;
 constexpr std::uint32_t kExplosion = 0x0802C951u, kParent = 0x14u, kSlotNow = 0x26u, kFireBomb = 0x03Cu, kFreeActor = 0x080040A9u;
 // The helicopters as they fly: their states, not as they fall, nor their parts', which have their type. 0x56 and 0x57, two more of the Masknell's code, are
 // in no level, and subs.cpp has its submarines there.
@@ -91,6 +93,13 @@ unsigned g_volume_version = ~0u;
 unsigned g_frames = 0u;
 unsigned g_asked[kSongs] = {};
 bool g_shell_blows = false;
+// The explosions of soldiers' grenades that have not asked for their sound yet, with the frame each was made on: they do on their first step.
+struct GrenadeBlast {
+    std::uint32_t actor;
+    unsigned made;
+};
+constexpr unsigned kBlastAsksWithin = 10u;
+std::vector<GrenadeBlast> g_grenade_blasts;
 unsigned g_knife_on_metal = ~0u;
 std::uint32_t g_last_step = 0xFFFFFFFFu, g_chance = 0x2545F491u;
 
@@ -148,6 +157,16 @@ bool shell_landed(std::uint32_t actor, std::uint32_t state, bool by_animation) {
     return msa::actor_number(maker) >= 0 && msa::read32(maker + kState) == kFreeActor && event("enemy shell hits") != nullptr;
 }
 
+// If that explosion is a soldier's grenade's, once.
+bool grenade_landed(std::uint32_t actor) {
+    const auto old = [](const GrenadeBlast& blast) { return g_frames - blast.made > kBlastAsksWithin; };
+    g_grenade_blasts.erase(std::remove_if(g_grenade_blasts.begin(), g_grenade_blasts.end(), old), g_grenade_blasts.end());
+    const auto found = std::find_if(g_grenade_blasts.begin(), g_grenade_blasts.end(), [actor](const GrenadeBlast& blast) { return blast.actor == actor; });
+    if (found == g_grenade_blasts.end()) return false;
+    g_grenade_blasts.erase(found);
+    return true;
+}
+
 bool is_tyra(std::uint32_t soldier) { return msa::read8(msa::read32(soldier + kData)) == 1u; }
 
 bool song_asked(std::uint32_t, ArmCpuState* cpu) {
@@ -171,6 +190,7 @@ bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     const bool players = state == kRocketBlows || state == kLizardBlows || state == kChaserBlows;
     if (song == kLargeBlast && g_on && players && event("rocket hits") != nullptr) uses = event("rocket hits");
     if (song == kLargeBlast && g_on && uses == nullptr && made && shell_landed(actor, state, cpu->R[14] == kAfterAnimationSound)) uses = event("enemy shell hits");
+    if (song == kLargeBlast && g_on && made && state == kExplosion && grenade_landed(actor) && event("soldier grenade hits") != nullptr) uses = event("soldier grenade hits");
     if (const char* const its = song == kLargeBlast && g_on && made && state == kExplosion ? msa::subs_blast(actor) : nullptr; its != nullptr) {
         if (*its == '\0' && event("minisub breaks") != nullptr) {
             msa::guest_return(cpu);
@@ -231,6 +251,10 @@ void knife_hits(std::uint32_t pc) {
 
 void shell_blows(std::uint32_t) {
     g_shell_blows = true;
+}
+
+void grenade_blows(std::uint32_t) {
+    if (msa::actor_number(g_cpu.R[0]) >= 0) g_grenade_blasts.push_back({g_cpu.R[0], g_frames});
 }
 
 void bomb_starts(std::uint32_t) {
@@ -336,6 +360,7 @@ void install_arcade() {
     for (const std::uint32_t pc : kKnifeHits) msa::before(pc, knife_hits);
     msa::before(kShellBlows, shell_blows);
     msa::before(kBombStarts, bomb_starts);
+    msa::before(kGrenadeBlows, grenade_blows);
     msa::before(kStepDrawn, step_drawn);
 }
 

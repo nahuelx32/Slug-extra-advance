@@ -95,7 +95,7 @@ FRAMES = {
     # The two-handed weapons.
     0x34: ("blast", 0), 0x35: ("blast", 1), 0x36: ("blast", 2), 0x37: ("blastup", 0), 0x38: ("blastup", 1), 0x39: ("blastup", 2), 0x3A: ("lowblast", 0),
     0x3B: ("lowblast", 1), 0x3C: ("lowblast", 2), 0x3E: ("blastdown", 0), 0x3F: ("blastdown", 1), 0x40: ("blastdown", 2), 0x52: ("heavy", 0), 0x53: ("heavy", 1),
-    0x54: ("heavyup", 0), 0x55: ("heavyup", 1), 0x56: ("heavyarc", 0), 0x57: ("guntilt", 1), 0x58: ("heavyarc", 1), 0x59: ("heavyarc", 3),
+    0x54: ("heavyup", 0), 0x55: ("heavyup", 1), 0x56: ("guntilt", 0), 0x57: ("guntilt", 1), 0x58: ("heavyarc", 1), 0x59: ("heavyarc", 3),
     0x5F: ("pump", 0), 0x68: ("pump", 1), 0x69: ("pump", 2), 0x6A: ("pump", 3), 0x6B: ("pumpup", 0), 0x6C: ("pumpup", 1), 0x6D: ("pumpup", 4), 0x6E: ("pump", 0),
     0x6F: ("rocket", 2), 0x70: ("rocket", 4), 0x71: ("pumpup", 0), 0x72: ("rocketup", 1), 0x73: ("rocketup", 2), 0x74: ("rocketup", 4), 0x75: ("rocketup", 6),
     0x79: ("gun", 0), 0x7A: ("gun", 1), 0x7B: ("gun", 2), 0x7C: ("gun", 3), 0x7D: ("gunup", 0), 0x7E: ("gunup", 1), 0x7F: ("gunup", 2), 0x80: ("lowgun", 0),

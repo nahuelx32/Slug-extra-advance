@@ -8,5 +8,7 @@ int main(int argc, char** argv) {
     msa::load_settings(argc > 0 ? argv[0] : "");
     msa::configure_features(opts);
     std::vector<char*> arguments = msa::arguments_with_settings(argc, argv);
-    return gbarecomp::run_game(static_cast<int>(arguments.size()) - 1, arguments.data(), opts);
+    const int result = gbarecomp::run_game(static_cast<int>(arguments.size()) - 1, arguments.data(), opts);
+    msa::finish_saving();
+    return result;
 }

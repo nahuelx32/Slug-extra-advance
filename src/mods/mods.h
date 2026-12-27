@@ -53,6 +53,8 @@ std::string setting(const char* key);
 // Changes a line of settings.ini, for what reads it from now on and in the file, keeping the rest of the file as it is. That is the file
 // the game read, and the one in the folder above it if it is there, as the play scripts copy that one over it at each start.
 void save_setting(const char* key, const std::string& value);
+// Waits for what save_setting and save_keybind write, in a thread of theirs. From main(), as the game ends.
+void finish_saving();
 // Counts those changes, for what keeps a setting in a variable.
 unsigned settings_version();
 // The same for a line of keybinds.ini, which the host only reads when the game starts. A test, with MSA_SETTINGS, does not write the player's: MSA_KEYBINDS=path says which file it may.

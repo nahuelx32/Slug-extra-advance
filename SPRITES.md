@@ -162,6 +162,13 @@ Tyra, from `aliados/tyra full.png`, in batches (`tools/tyra.py`, `src/mods/playe
 | 6 | Under water: rows 6270 to 9882 (`tools/scuba.py`, `src/mods/scuba.cpp`). Not used: fishing, 6777 to 6868, and the second row of the helmet, 9904. Walter's is `aliados/walter agua.png` | Done, 2026-12-23 |
 | 7 | What the game has no place for yet: the mummy. The Slug Mariner and the Slug Copter are done, and the squid (CC) and the mine (CD) of the two waters, with `sea_art.cpp` | With the content to be brought back, below |
 
+To correct in Tyra's sheet, by the player, later (their mark of 2026-12-24, on how she sits as a mission ends; the game draws it as the sheet has it). Counting pictures from 1, from the left:
+
+- Row 2490, sitting: she nods by pictures 9, 10, 11, 10, 9 again and again. In 10, at x 392, 10 pixels of her cheek have the color of the clothes, against 3 in 9 and 4 in 11, so the face blinks. That one is what shows the most. By eye, also the arm in front of her chest in 14 to 16, from x 534, which has pieces of the shirt's color in it.
+- Row 2531, the V sign: in 1, at x 10, there is a small dark block next to her chest where Fio has nothing, and the hand on her knee looks apart from its arm.
+
+The pictures have to stay where they are in the sheet, as `tools/tyra.py` cuts them at fixed places. With the sheet saved, the next start of the game makes them again.
+
 Walter, from `aliados/walter full.png` (`tools/walter.py`, the same `player_art.cpp`, feature `walter_art`), with the player's clips of Marco of 2026-12-23: `unknown_2026.12.23-13.44.mp4` on foot, with the ten deaths, and `13.48.mp4` with the slugs. The tool's rows have the names of Tyra's.
 
 | Batch | What | State |

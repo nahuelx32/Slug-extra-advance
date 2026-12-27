@@ -1,0 +1,64 @@
+diff --git a/src/runtime/runtime.cpp b/src/runtime/runtime.cpp
+index 515f00b..8e7cc00 100644
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -4726,6 +4726,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+     // slowest 9.2). One number for all frames, though those that draw anew the frame the game repeats take longer, so that each frame's
+     // refresh goes by the game's clock alone.
+     int64_t frame_run_ns = 7000000;
++    const int64_t gba_frame_ns = static_cast<int64_t>(1e9 / FramePacer::kGbaFrameHz + 0.5);
+     std::array<int64_t, 32> recent_runs{};
+     size_t runs_count = 0;
+     // The refresh the frame being run is planned to show at, 0 for none, with what the wait before its present needs. A frame that ran faster
+@@ -4744,11 +4745,13 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+         const auto now = std::chrono::steady_clock::now();
+         if (frame_began.time_since_epoch().count() != 0) {
+             const int64_t run = steady_ns(now) - steady_ns(frame_began);
+-            if (run > 0 && run < 100000000) {
++            // One that took longer than a frame lasts is a stall, as a file being written, and says nothing of the next ones: planned by it, each
++            // of the 32 after one of 90 ms waited as long as that one took, and the game went slow for 1.2 seconds (measured).
++            if (run > 0 && run <= gba_frame_ns) {
+                 recent_runs[runs_count++ % recent_runs.size()] = run;
+                 if (runs_count >= 8) frame_run_ns = most_of(recent_runs, runs_count, kRunShare);
+-                if (extra_log) runs_seen.push_back(run);
+             }
++            if (extra_log && run > 0 && run < 100000000) runs_seen.push_back(run);
+         }
+         if (planned_shown != 0 && pacer) {
+             const int64_t hold = planned_shown - planned_period + planned_margin;
+@@ -4771,7 +4774,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+         // A picture each `every` refreshes, from the frame's own: 3 for 60 a second on 180 Hz, which is the frames of the game alone.
+         const int64_t asked = g_runtime_extra_presents;
+         const int64_t every = asked <= 60 ? 0 : std::max<int64_t>(1, (g_host_display_hz + asked / 2) / asked);
+-        const int64_t frame_ns = static_cast<int64_t>(1e9 / FramePacer::kGbaFrameHz + 0.5);
++        const int64_t frame_ns = gba_frame_ns;
+         if (period * 3 > frame_ns * 2) return;  // Under 90 Hz no refresh fits between two frames.
+         const int64_t presented = steady_ns(last_real_present), due = steady_ns(pacer->deadline(banked));
+         const bool blanks_known = vblank != 0;
+@@ -4786,10 +4789,14 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+         // for that refresh, so the last picture before it can take the time a frame of the game leaves.
+         // Never sooner than the refreshes a frame of the game always lasts, 3 at 180 Hz: as what frames take goes down after a slow one, the next
+         // would come a refresh early, and 4 refreshes and 2 showed by turns.
++        // But one refresh less while the game is late by over three quarters of a frame, or it never caught up: where presenting takes over a
++        // refresh, each frame lasted 4 and the game went at 45 frames a second (measured). And no plan is by a run of over that much, as the
++        // frame after it would be late.
+         constexpr int64_t kGuard = 300000;
+-        const int64_t next_shown = std::max(vblank + (refresh_of(due + frame_run_ns + kGuard) + 1) * period,
+-                                            frame_shown + (frame_ns / period) * period);
+-        const int64_t latest_start = std::max(due, next_shown - frame_run_ns - kGuard);
++        const int64_t most_late = frame_ns * 3 / 4, run = std::min(frame_run_ns, most_late);
++        const int64_t least = std::max<int64_t>(1, frame_ns / period - (presented - due > most_late ? 1 : 0));
++        const int64_t next_shown = std::max(vblank + (refresh_of(due + run + kGuard) + 1) * period, frame_shown + least * period);
++        const int64_t latest_start = std::max(due, next_shown - run - kGuard);
+         planned_shown = next_shown;
+         planned_period = period;
+         planned_margin = margin;
+@@ -4801,7 +4808,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+         }
+         if (extra_log >= 2)
+             std::fprintf(stderr, "[present] frame %llu: shown at %.2f, due %.2f, runs %.2f, next shown at %.2f, starts by %.2f, a picture takes %.2f\n",
+-                         static_cast<unsigned long long>(frame), (frame_shown - presented) / 1e6, (due - presented) / 1e6, frame_run_ns / 1e6,
++                         static_cast<unsigned long long>(frame), (frame_shown - presented) / 1e6, (due - presented) / 1e6, run / 1e6,
+                          (next_shown - presented) / 1e6, (latest_start - presented) / 1e6, extra_cost_ns / 1e6);
+         for (int64_t refresh = first + 1; refresh <= first + 8; ++refresh) {
+             const int64_t start = vblank + refresh * period + margin, shown = start - margin + period;

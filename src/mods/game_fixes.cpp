@@ -31,7 +31,14 @@
 // their parent, the second one mirrored sideways, each with frames 32 tall that sit 97 to 128 over its place: wisps from 105 to 168 over the train, with the
 // cannon's own under them. The view's top is 56 rows over that. So two more go over them, as the player asked, by mirrors: the third is the second one
 // upside down, starting where that one ends, and the fourth the second one again, over that.
+//
+// The Sarubia's engine. The tanks' engine is song 78, 4.8 seconds long, which each one starts as it sets off. The Girida-O and the Melty Honey stop it as they
+// brake (0x0804B4C2, 0x08055C22), and nothing in the Sarubia's code does, so it went on for seconds with the tank standing. Here it stops as the Sarubia starts
+// to brake, to turn or to die, unless another tank is on its way.
+
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "gba_bus.h"
 #include "mods.h"
@@ -70,6 +77,12 @@ constexpr std::uint32_t kEndLevel = 81u;
 constexpr std::uint32_t kEndStepTest = 0x08001C78u, kEndStepState = 0x03000A78u;
 // The end of 0x08000EC4, which reads the map: r7 has the word, r12 the x and r5 the row from the top.
 constexpr std::uint32_t kMapRead = 0x08000F64u;
+// The Sarubia's states as it starts to brake, going ahead and back, to turn and to die, and the engine's song.
+constexpr std::uint32_t kSarubiaEnds[] = {0x080575F0u, 0x08057774u, 0x080578B0u, 0x08057B10u};
+constexpr std::uint32_t kSongStops = 0x08072074u, kEngine = 78u, kActorState = 8u;
+// Those in which a tank drives: the Sarubia, the Girida-O and the Melty Honey.
+constexpr std::uint32_t kDrives[] = {0x08057409u, 0x08057515u, 0x08057551u, 0x08057581u, 0x08057699u, 0x080576D5u, 0x08057705u,
+                                     0x0804B591u, 0x0804B435u, 0x08055C8Du, 0x08055D0Du, 0x080559A5u, 0x08055A81u};
 // The way out's state, each step, with the actor in r0.
 constexpr std::uint32_t kWayOutStep = 0x0805AEACu;
 constexpr std::uint32_t kWayBoxX = 4u, kWayBoxY = 6u, kWayBoxWidth = 8u, kWayBoxHeight = 0xAu;
@@ -300,6 +313,16 @@ void item_starts(std::uint32_t) {
     }
 }
 
+void sarubia_stands(std::uint32_t) {
+    if (!g_on) return;
+    const std::uint32_t tank = g_cpu.R[0];
+    for (int number = 0; number < msa::actors_made(); ++number) {
+        const std::uint32_t actor = msa::actor_at(number);
+        if (actor != tank && std::find(std::begin(kDrives), std::end(kDrives), msa::read32(actor + kActorState)) != std::end(kDrives)) return;
+    }
+    guest_call(kSongStops, kEngine, 0u, 0u);
+}
+
 // Who has fallen down a shaft stays there, under the view. At the Dungeon's end the mission is won as the soldier falls, and the tally holds that end for
 // seconds: at 2000 under the world the fall was a pit, which with the arcade's lives brought the soldier back, standing inside, as the points were counted.
 void hold_under(std::uint32_t actor) {
@@ -329,6 +352,7 @@ void install() {
     msa::before(kItemStarts, item_starts);
     msa::before(kWayOutStep, way_out_steps);
     msa::before(kEndStepTest, end_step);
+    for (const std::uint32_t place : kSarubiaEnds) msa::before(place, sarubia_stands);
     msa::replace("game_fixes_pit", kPitHeight, pit_height);
 }
 

@@ -7,6 +7,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## Known problems
 
+- Tyra at the end of a mission, sitting: her cheek blinks between skin and the color of her clothes as she nods, from the player's mark of 2026-12-24. It is in her sheet, `aliados/tyra full.png`, and not in how it is drawn: the game shows each of those pictures as it is in the sheet, all their pixels the same (measured), and nothing breaks in the pictures between two steps. The player will correct the sheet later. What to look at is in `SPRITES.md`.
 - Recordings: with the camera on, replaying from a middle segment fails at its first checkpoint, as this file and `CLAUDE.md` already say of some, and with the interface on also the last one, which matched without it (Mission 1, 3 segments, not looked into). Without `view`, `sprite_art` and `interface` all match.
 - A few enemies are still seen from one step to the next: the helicopters that a fight brings show their first 17 pixels at once, at the side, and Allen comes in 38 rows into the view at the top, as he jumps. The bats of the hole in Mission 3
   part 1, the divers, and the soldiers at windows and behind doors come out in the middle of the view, as in the game.
@@ -41,7 +42,36 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Smooth motion above 60 Hz: the pictures between the game's frames move by whole pixels of the 320x224 picture, so a soldier walking at 3 pixels a step goes half a pixel a refresh at 180 Hz, which shows as a pixel every second refresh. Moving by less than a game pixel would need the picture put together on the GPU at the window's size (`ROADMAP.md`, item 12). About one frame in a hundred is not ready for its refresh, as the game took longer than usual, and shows a refresh late (measured with no window); and with the screen's own clock read from Windows' compositor, a full screen that is exclusive (mode 2) goes by the rate alone, which was not tried.
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
+## 2026-12-26
+
+### Tyra raises her gun with no fire at its end
+
+- Looking up with any weapon of both hands, Tyra showed the flash of a shot for a moment with nobody firing, from the player's two marks. The first picture of raising the gun, which all those weapons share, was the wrong one of her sheet: the heavy machine gun's shot on its way up in place of the same pose with no fire.
+- It was the only one: each picture of hers and of Walter's, in all their animations, was compared with the frame of the game it stands for, looking for fire where the game has none.
+- Measured, with no window: the player's two marks again, with their buttons, had the flash for a step before and have none now. Tyra with the pistol and 13 other weapons, both Walters and fat Tyra raise theirs with none, and the heavy machine gun fired on its way up still has its own. Not played yet.
+
+### No slow motion after changing the game's mode, nor after any stall
+
+- Changing the mode, or any option, no longer slows the game down, from the player's mark. Two things added up. Each rule of a mode was written to `settings.ini` by itself, in its two copies: about 50 times in one frame, which stopped the picture for up to a tenth of a second. And on a screen faster than 90 Hz, each of the 32 frames after a slow one waited as long as that one had taken, so the game went in slow motion for over a second.
+- The second one was there in any part of the game, not only in the menus: whatever made one frame slow, as Windows doing something else, was followed by that second of slow motion. Now only that frame is late.
+- Also, where showing a picture takes longer than a refresh of the screen, as with the PC very busy, the game stayed at 45 frames a second and never caught up. Now it does.
+- The options are saved in the background, all that changed at once, and what is left is written before the game closes.
+- Measured, with no window, at 180 Hz: the player's four changes of mode, by the buttons of their session, lost 1.8 seconds before and nothing now, and nothing either at 60 and 144 Hz. With one frame made 90 ms slow on purpose, 1.34 seconds lost before and 0.09 now. With four games at once at 1920 by 1080, 1.6 seconds lost in about 6 before and 0.2 now. The files saved are the same, byte for byte, also closing the game right after a change. 20 seconds of the player's Mission 1 go as evenly as before. Not played yet.
+
+### The soldiers' hand grenade has its own sound as it goes off
+
+- The player's new file, `impacto granada soldado.wav`, plays as a soldier's hand grenade goes off, in place of the one it shared with the shells and missiles of the enemies. The mines, the rolling bomb and the rockets of the soldiers, the bazooka's and the mortar's keep that one. It is `soldier grenade hits` in `sounds.ini`.
+- It is a little quieter than the shells', as the two files are between them.
+- Measured in the test room: the 25 grenades of one run and the 7 of another had it, and none of the others. How it sounds was not listened to.
+
 ## 2026-12-24
+
+### The Sarubia's engine stops as it brakes
+
+- The sound of the Sarubia's tracks is cut as soon as it starts to brake, to turn or to die, from the player's mark. Before, it went on for about 3 seconds more, with the tank standing still.
+- It came with the game: the tanks' engine is one sound of 4.8 seconds, which the Girida-O and the Melty Honey stop as they brake and the Sarubia never does. With two tanks on their way, it goes on until the last one stops.
+- It is one of the `Game fixes` of the options, so it is there with the arcade's sounds and with the game's own.
+- Measured, with no window, on the player's mark: the engine ends one step after the tank starts to brake, where it went on for 100 steps more. Also with one that dies on its way, with two at once, and with the fix off, which is as before. Not played yet.
 
 ### Marine Diver plays in the two levels under water
 
