@@ -16,6 +16,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -219,6 +220,325 @@ void layer_fill(double x, double y, double width, double height, std::uint32_t c
     g_host_layer.pieces.push_back({-1, 0.0f, 0.0f, 0.0f, 0.0f, static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height), color, false});
 }
 
+// ----- Moving, the player's wish of 2026-12-27: each menu puts itself together as it opens, as plates of metal that slide in from the sides of the picture and hit one another, with
+// sparks, and then its rows one after another, and comes apart as it closes. All of it on the layer, at places that are no whole pixels, so with no window that has it, or with the
+// feature menu_motion off, the menus come and go at once, as before. Only pictures: the game's steps, its fades and its buttons are what they were, and a menu takes the player's
+// buttons from its first frame, however far it is.
+//
+// What is drawn while a Moving is there goes along with it. On the layer those are its pieces; what a menu draws on the canvas goes to a plane, a canvas apart, and from there to the
+// layer, while its screen moves (g_on_planes), and to the canvas as always once all is in its place. A slab is a part of the picture that goes by a way of its own.
+
+std::uint16_t (*g_canvas)[kWidth] = g_picture;  // Where the drawing below goes: the canvas, or a plane.
+constexpr std::uint16_t kShade = 1u;            // On a plane, black that is seen through.
+
+enum class Ease { Settle, Slam, Pop };  // Slower and slower; faster and faster until it hits, with a small jump back; past its place and back.
+struct Way {
+    double x = 0.0, y = 0.0, wide = 1.0, tall = 1.0, alpha = 1.0;  // Where it starts: how far from its place, at what size around its middle, and how much of it shows.
+    double at = 0.0, frames = 10.0;                                // When it goes, by its clock, and for how long.
+    Ease ease = Ease::Settle;
+};
+struct Slab {
+    double left, top, width, height;
+    Way way;
+};
+constexpr double kHitsAt = 0.72;  // Of a Slam's time.
+double hits(const Way& way) { return way.at + way.frames * kHitsAt; }
+
+constexpr int kBuilt = 10000;
+unsigned g_ticks = 0;       // Frames, for what blinks and the signs.
+int g_clock = kBuilt;       // Frames since the screen that is there came, or kBuilt if it was there from before.
+double g_leaves = 0.0;      // How far it is on its way out, 0 to 1.
+bool g_still = false;       // For a screen that is drawn behind another one: nothing of it moves.
+bool g_on_planes = false;   // What is a screen of the game's, on the canvas, goes by planes for now.
+bool g_own_screen = false;  // The screen is one of this port's own, which draws on the layer by itself.
+bool g_over_another = false;  // It comes over another one, or leaves it: that one is on the canvas, or under it on the layer.
+double g_shake_x = 0.0, g_shake_y = 0.0;
+bool g_moved = false;  // Something has moved in this frame.
+
+bool motion_on() { return has_layer() && msa::feature_on("menu_motion"); }
+
+void tick(int& clock) {
+    if (clock < kBuilt) ++clock;
+}
+
+// How much of its way something has left: 1 where it starts, 0 at its place. A screen that leaves goes the same ways back, all quicker: what is written on it first, as it goes out, and
+// then its plates, the last one that came before the others.
+double way_left(const Way& way, double clock) {
+    const double done = std::clamp((clock - way.at) / way.frames, 0.0, 1.0), rest = 1.0 - done;
+    double left = rest * rest * rest;
+    if (way.ease == Ease::Slam) left = done < kHitsAt ? 1.0 - (done / kHitsAt) * (done / kHitsAt) : 0.04 * std::sin(3.14159265358979 * (done - kHitsAt) / (1.0 - kHitsAt));
+    if (way.ease == Ease::Pop) left = rest * rest * (2.7 * rest - 1.7);
+    if (g_leaves > 0.0) {
+        const double starts = way.alpha == 0.0 ? 0.0 : 0.3 * (1.0 - std::min(way.at, 30.0) / 30.0), gone = std::clamp((g_leaves - starts) / (way.alpha == 0.0 ? 0.45 : 0.7), 0.0, 1.0);
+        left = std::max(left, gone * gone);
+    }
+    return left;
+}
+
+void go_along(HostLayerPiece& piece, const Way& way, double left, double middle_x, double middle_y) {
+    const double wide = std::max(0.0, 1.0 + (way.wide - 1.0) * left), tall = std::max(0.0, 1.0 + (way.tall - 1.0) * left);
+    piece.x = static_cast<float>(middle_x + (piece.x - middle_x) * wide + way.x * left);
+    piece.y = static_cast<float>(middle_y + (piece.y - middle_y) * tall + way.y * left);
+    piece.width = static_cast<float>(piece.width * wide);
+    piece.height = static_cast<float>(piece.height * tall);
+    const double shows = 1.0 - (1.0 - way.alpha) * std::clamp(left, 0.0, 1.0);
+    piece.color = (piece.color & 0xFFFFFFu) | static_cast<std::uint32_t>(std::lround((piece.color >> 24) * shows)) << 24;
+}
+
+// Only what of a piece is inside a box, and whether there is any.
+bool cut_piece(HostLayerPiece& piece, double left, double top, double right, double bottom) {
+    if (piece.x >= left && piece.y >= top && piece.x + piece.width <= right && piece.y + piece.height <= bottom) return true;
+    const double x0 = std::max<double>(piece.x, left), y0 = std::max<double>(piece.y, top), x1 = std::min<double>(piece.x + piece.width, right), y1 = std::min<double>(piece.y + piece.height, bottom);
+    if (x1 - x0 < 0.001 || y1 - y0 < 0.001) return false;
+    if (piece.picture >= 0) {
+        const double across = piece.from_width / piece.width, down = piece.from_height / piece.height;
+        piece.from_x += static_cast<float>((x0 - piece.x) * across);
+        piece.from_y += static_cast<float>((y0 - piece.y) * down);
+        piece.from_width = static_cast<float>((x1 - x0) * across);
+        piece.from_height = static_cast<float>((y1 - y0) * down);
+        // SDL draws nothing of a whole call if a place in it is past its texture, and what is cut can be, by a millionth.
+        const HostLayerPicture& of = g_host_layer.pictures[static_cast<std::size_t>(piece.picture)];
+        const auto keep_in = [](float& from, float& length, float whole) {
+            from = std::clamp(from, 0.0f, whole);
+            while (from + length > whole) length = std::nextafter(std::min(length, whole - from), 0.0f);
+        };
+        keep_in(piece.from_x, piece.from_width, static_cast<float>(of.width));
+        keep_in(piece.from_y, piece.from_height, static_cast<float>(of.height));
+    }
+    piece.x = static_cast<float>(x0);
+    piece.y = static_cast<float>(y0);
+    piece.width = static_cast<float>(x1 - x0);
+    piece.height = static_cast<float>(y1 - y0);
+    return true;
+}
+
+// What is drawn on the layer while it is there shows only inside a box, as what goes to its place in a frame from behind its side.
+struct Clipped {
+    const std::size_t start = g_host_layer.pieces.size();
+    const double left, top, right, bottom;
+    Clipped(double from_x, double from_y, double to_x, double to_y) : left(from_x), top(from_y), right(to_x), bottom(to_y) {}
+    ~Clipped() {
+        auto& pieces = g_host_layer.pieces;
+        std::size_t kept = start;
+        for (std::size_t i = start; i < pieces.size(); ++i) {
+            HostLayerPiece piece = pieces[i];
+            if (cut_piece(piece, left, top, right, bottom)) pieces[kept++] = piece;
+        }
+        pieces.resize(kept);
+    }
+    Clipped(const Clipped&) = delete;
+    Clipped& operator=(const Clipped&) = delete;
+};
+
+// A plane's picture on the layer is only as large as what there is on it, and is made again only when that changes: most of them do not while they move.
+struct Plane {
+    std::uint16_t canvas[kHeight][kWidth];
+    std::vector<std::uint32_t> pixels = std::vector<std::uint32_t>(static_cast<std::size_t>(kWidth) * kHeight), made;
+    int picture = -1;
+};
+std::deque<Plane> g_planes;
+std::size_t g_planes_used = 0u;
+
+Plane& next_plane() {
+    if (g_planes_used == g_planes.size()) g_planes.emplace_back();
+    Plane& plane = g_planes[g_planes_used++];
+    std::fill(&plane.canvas[0][0], &plane.canvas[0][0] + kWidth * kHeight, static_cast<std::uint16_t>(0u));
+    return plane;
+}
+
+void put_plane(Plane& plane) {
+    int left = kWidth, top = kHeight, right = 0, bottom = 0;
+    for (int y = 0; y < kHeight; ++y) {
+        const std::uint16_t* row = plane.canvas[y];
+        int first = 0, last = kWidth - 1;
+        while (first < kWidth && row[first] == 0u) ++first;
+        if (first == kWidth) continue;
+        while (row[last] == 0u) --last;
+        left = std::min(left, first);
+        right = std::max(right, last + 1);
+        top = std::min(top, y);
+        bottom = y + 1;
+    }
+    if (right <= left) return;
+    const int width = right - left, height = bottom - top;
+    std::vector<std::uint32_t>& made = plane.made;
+    made.resize(static_cast<std::size_t>(width) * height);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::uint16_t code = plane.canvas[top + y][left + x];
+            made[static_cast<std::size_t>(y) * width + x] = (code & kDraws) ? layer_color(code) : code == kShade ? 0xB0000000u : 0u;
+        }
+    }
+    if (plane.picture < 0) {
+        plane.picture = static_cast<int>(g_host_layer.pictures.size());
+        g_host_layer.pictures.push_back({plane.pixels.data(), 0, 0, 0u});
+    }
+    HostLayerPicture& picture = g_host_layer.pictures[static_cast<std::size_t>(plane.picture)];
+    if (picture.width != width || picture.height != height || !std::equal(made.begin(), made.end(), plane.pixels.begin())) {
+        std::copy(made.begin(), made.end(), plane.pixels.begin());
+        picture.width = width;
+        picture.height = height;
+        ++picture.version;
+    }
+    layer_put(plane.picture, left, top, width, height);
+}
+
+class Moving {
+  public:
+    // All of it by one way, around a middle.
+    Moving(const Way& way, double clock, double middle_x = kWidth / 2.0, double middle_y = kHeight / 2.0, bool on_the_layer = false)
+        : clock_(clock), middle_x_(middle_x), middle_y_(middle_y), whole_(true) {
+        slabs_.push_back({0, 0, 0, 0, way});
+        begin(on_the_layer);
+    }
+    // In slabs, each around its own. With on_the_layer it goes there also when it is still, as for what shakes.
+    Moving(std::vector<Slab> slabs, double clock, bool on_the_layer = false) : slabs_(std::move(slabs)), clock_(clock) { begin(on_the_layer); }
+    Moving(const Moving&) = delete;
+    Moving& operator=(const Moving&) = delete;
+    ~Moving() {
+        if (!moves_) return;
+        if (plane_ != nullptr) {
+            g_canvas = before_;
+            put_plane(*plane_);
+        }
+        auto& pieces = g_host_layer.pieces;
+        const std::vector<HostLayerPiece> drawn(pieces.begin() + static_cast<std::ptrdiff_t>(start_), pieces.end());
+        pieces.resize(start_);
+        for (const Slab& slab : slabs_) {
+            const double left = way_left(slab.way, clock_), x = whole_ ? middle_x_ : slab.left + slab.width / 2.0, y = whole_ ? middle_y_ : slab.top + slab.height / 2.0;
+            for (HostLayerPiece piece : drawn) {
+                if (!whole_ && !cut_piece(piece, slab.left, slab.top, slab.left + slab.width, slab.top + slab.height)) continue;
+                go_along(piece, slab.way, left, x, y);
+                if (piece.width > 0.0f && piece.height > 0.0f && (piece.color >> 24) != 0u) pieces.push_back(piece);
+            }
+        }
+        g_moved = true;
+    }
+
+  private:
+    void begin(bool on_the_layer) {
+        if (g_still || !motion_on()) return;
+        moves_ = on_the_layer || g_leaves > 0.0 || (g_on_planes && !g_own_screen);
+        for (const Slab& slab : slabs_) moves_ = moves_ || clock_ < slab.way.at + slab.way.frames;
+        if (!moves_) return;
+        start_ = g_host_layer.pieces.size();
+        if (g_own_screen) return;
+        plane_ = &next_plane();
+        before_ = g_canvas;
+        g_canvas = plane_->canvas;
+    }
+    std::vector<Slab> slabs_;
+    double clock_ = 0.0, middle_x_ = 0.0, middle_y_ = 0.0;
+    bool whole_ = false, moves_ = false;
+    std::size_t start_ = 0u;
+    Plane* plane_ = nullptr;
+    std::uint16_t (*before_)[kWidth] = nullptr;
+};
+
+double by_chance(unsigned seed) {
+    seed = (seed ^ 61u) ^ (seed >> 16);
+    seed *= 9u;
+    seed ^= seed >> 4;
+    seed *= 0x27D4EB2Du;
+    return ((seed ^ (seed >> 15)) & 0xFFFFu) / 65536.0;
+}
+
+// Two plates meet, at a frame of a clock: light along where they do, sparks that fly from there and fall, and a shake of all that is on the layer.
+void plates_meet(double at, double x0, double y0, double x1, double y1, double force = 1.0, double clock = g_clock) {
+    const double t = clock - at;
+    if (g_still || g_leaves > 0.0 || t < 0.0 || t >= 22.0 || !motion_on()) return;
+    g_moved = true;
+    const bool upright = std::abs(x1 - x0) < std::abs(y1 - y0);
+    const int turn = static_cast<int>(t);
+    const double shake = 2.2 * force * std::exp(-0.32 * t) * (turn % 2 != 0 ? -1.0 : 1.0);
+    (upright ? g_shake_x : g_shake_y) += shake;
+    (upright ? g_shake_y : g_shake_x) += shake * 0.4;
+    if (t < 7.0) {
+        const double left = 1.0 - t / 7.0, thick = 1.0 + 5.0 * force * left;
+        for (int i = 0; i < 2; ++i) {
+            const double wide = i == 0 ? thick : thick / 3.0;
+            HostLayerPiece light;
+            light.x = static_cast<float>(std::min(x0, x1) - (upright ? wide / 2.0 : 0.0));
+            light.y = static_cast<float>(std::min(y0, y1) - (upright ? 0.0 : wide / 2.0));
+            light.width = static_cast<float>(upright ? wide : std::abs(x1 - x0));
+            light.height = static_cast<float>(upright ? std::abs(y1 - y0) : wide);
+            light.color = static_cast<std::uint32_t>(std::lround(110.0 * left * std::min(force, 1.0))) << 24 | 0xFFD890u;
+            light.adds = true;
+            g_host_layer.pieces.push_back(light);
+        }
+    }
+    const int sparks = static_cast<int>(26 * force);
+    for (int i = 0; i < sparks; ++i) {
+        const unsigned seed = static_cast<unsigned>(i * 7 + static_cast<int>(at * 13.0) + static_cast<int>(x0 + 3.0 * y0) * 31);
+        const double life = 9.0 + 12.0 * by_chance(seed), old = t / life;
+        if (old >= 1.0) continue;
+        const double along = by_chance(seed + 1u), way = 6.2831853 * by_chance(seed + 2u), speed = 0.8 + 3.4 * by_chance(seed + 3u) * force;
+        const double slowed = (1.0 - std::exp(-0.13 * t)) / 0.13, size = 1.5 * (1.0 - old) + 0.4;
+        const double x = x0 + (x1 - x0) * along + std::cos(way) * speed * slowed, y = y0 + (y1 - y0) * along + std::sin(way) * speed * 0.8 * slowed + 0.075 * t * t;
+        const std::uint32_t color = old < 0.25 ? 0xFFF4C0u : old < 0.55 ? 0xFFB030u : 0xE05010u;
+        HostLayerPiece spark;
+        spark.x = static_cast<float>(x - size / 2.0);
+        spark.y = static_cast<float>(y - size / 2.0);
+        spark.width = spark.height = static_cast<float>(size);
+        spark.color = static_cast<std::uint32_t>(std::lround(255.0 * (1.0 - old * old))) << 24 | color;
+        spark.adds = true;
+        g_host_layer.pieces.push_back(spark);
+    }
+}
+
+// A band of light that crosses a picture that is on the layer, leaning, as over metal: its own pixels once more, added. How far it is goes from 0 to 1.
+void light_crosses(int picture, double x, double y, double width, double height, double far, double band = 26.0, unsigned strength = 0x60u) {
+    if (far <= 0.0 || far >= 1.0) return;
+    const HostLayerPicture& of = g_host_layer.pictures[static_cast<std::size_t>(picture)];
+    const double across = of.width / width, down = of.height / height, lean = 0.5, start = -band + far * (width + height * lean + band);
+    const int rows = static_cast<int>(height);
+    for (int row = 0; row < rows; ++row) {
+        const double from = std::clamp(start - row * lean, 0.0, width), to = std::clamp(start - row * lean + band, 0.0, width);
+        if (to <= from) continue;
+        g_host_layer.pieces.push_back({picture, static_cast<float>(from * across), static_cast<float>(row * down), static_cast<float>((to - from) * across), static_cast<float>(down),
+                                       static_cast<float>(x + from), static_cast<float>(y + row), static_cast<float>(to - from), 1.0f, strength << 24 | 0xFFFFFFu, true});
+    }
+}
+
+// A value on its way to another: some of what is left at each frame, or all at once with nothing to move.
+void glide(double& now, double to, double part = 0.38) {
+    now += (to - now) * part;
+    if (std::abs(to - now) < 0.01 || !motion_on()) now = to;
+}
+
+// At the end of a frame: the shake, and nothing past the canvas, which would show over what is around the game's picture.
+void finish_moving() {
+    if (!g_moved) return;
+    const double grown = 1.0 + (std::abs(g_shake_x) + std::abs(g_shake_y)) * 2.0 / kHeight;
+    auto& pieces = g_host_layer.pieces;
+    std::size_t kept = 0u;
+    for (std::size_t i = 0u; i < pieces.size(); ++i) {
+        HostLayerPiece piece = pieces[i];
+        if (grown > 1.0) {
+            piece.x = static_cast<float>(kWidth / 2.0 + (piece.x - kWidth / 2.0) * grown + g_shake_x);
+            piece.y = static_cast<float>(kHeight / 2.0 + (piece.y - kHeight / 2.0) * grown + g_shake_y);
+            piece.width = static_cast<float>(piece.width * grown);
+            piece.height = static_cast<float>(piece.height * grown);
+        }
+        if (cut_piece(piece, 0.0, 0.0, kWidth, kHeight)) pieces[kept++] = piece;
+    }
+    pieces.resize(kept);
+}
+
+// A picture's first time on the layer takes the window up to 15 ms, as it makes a copy of it at a larger size, and that would be in the middle of a screen's way in. So those that
+// are to come are shown before, one a frame, a pixel of theirs that is as good as not there, at the size they will have.
+bool g_shown_soon = false;  // In this frame.
+void show_soon(int picture, double height) {
+    static std::map<int, float> shown;
+    if (picture < 0 || !motion_on() || g_shown_soon) return;
+    float& at_scale = shown[picture];
+    if (at_scale == g_host_layer.scale || g_host_layer.scale <= 0.0f) return;
+    at_scale = g_host_layer.scale;
+    g_shown_soon = true;
+    const float size = static_cast<float>(height / g_host_layer.pictures[static_cast<std::size_t>(picture)].height);
+    g_host_layer.pieces.push_back({picture, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, size, size, 0x01FFFFFFu, false});
+}
+
 // ----- Drawing, on the canvas.
 
 void clear_picture() {
@@ -233,7 +553,7 @@ void fill(int x, int y, int width, int height, std::uint16_t color) {
     x += static_cast<int>(g_from_x);
     y += static_cast<int>(g_from_y);
     for (int row = std::max(y, 0); row < std::min(y + height, kHeight); ++row) {
-        for (int column = std::max(x, 0); column < std::min(x + width, kWidth); ++column) g_picture[row][column] = color;
+        for (int column = std::max(x, 0); column < std::min(x + width, kWidth); ++column) g_canvas[row][column] = color;
     }
 }
 
@@ -259,7 +579,7 @@ void draw_cell(const std::uint16_t* cell, int cell_width, int cell_height, int x
             const int to_x = x + column;
             const std::uint16_t color = cell[row * cell_width + column];
             if ((color & kDraws) == 0u || to_x < 0 || to_x >= kWidth) continue;
-            g_picture[to_y][to_x] = colors ? (*colors)[color & 0x7FFFu] : color;
+            g_canvas[to_y][to_x] = colors ? (*colors)[color & 0x7FFFu] : color;
         }
     }
 }
@@ -281,7 +601,7 @@ void menu_back(const char* name) {
     }
     for (int row = 0; row < kHeight; ++row) {
         const std::uint16_t* from = back->pixels.data() + static_cast<std::size_t>(std::min(row, back->height - 1)) * back->width;
-        for (int column = 0; column < kWidth; ++column) g_picture[row][column] = from[std::min(column, back->width - 1)];
+        for (int column = 0; column < kWidth; ++column) g_canvas[row][column] = from[std::min(column, back->width - 1)];
     }
 }
 
@@ -296,9 +616,19 @@ void layer_back(const char* name, unsigned alpha = 255u) {
 
 // The back of a screen that is drawn on the layer, all that comes after it too. Where there is none, all of it goes to the canvas.
 void back_of_the_screen(const char* name) {
-    menu_back(name);
+    if (!g_over_another) menu_back(name);
     g_to_layer = has_layer();
     if (g_to_layer) layer_back(name);
+}
+
+// Once its plates are together, light crosses all of a screen's metal, some frames after a clock's 0.
+void light_on_the_back(const char* name, double clock) {
+    constexpr double kFrames = 34.0;
+    if (g_still || g_leaves > 0.0 || clock < 0.0 || clock > kFrames || !motion_on()) return;
+    const auto large = g_large_backs.find(name);
+    if (large == g_large_backs.end()) return;
+    g_moved = true;
+    light_crosses(large->second, 0, 0, kWidth, kHeight, clock / kFrames, 44.0, 0x50u);
 }
 
 // What is there seen through black: so much of each color is left, in 16ths.
@@ -308,13 +638,18 @@ std::uint16_t seen_through(unsigned color) {
     return static_cast<std::uint16_t>(kDraws | ((color & 31u) * kShowsThrough >> 4) | ((color >> 5 & 31u) * kShowsThrough >> 4) << 5 | ((color >> 10 & 31u) * kShowsThrough >> 4) << 10);
 }
 
+// On a plane there may be nothing yet, and what is behind it shows through.
+void shade(std::uint16_t& pixel) {
+    pixel = (pixel & kDraws) || g_canvas == g_picture ? seen_through(pixel) : kShade;
+}
+
 void see_through(int x, int y, int width, int height) {
     if (g_to_layer) {
         layer_fill(x, y, width, height, static_cast<std::uint32_t>((16 - kShowsThrough) * 255 / 16) << 24);
         return;
     }
     for (int row = std::max(y, 0); row < std::min(y + height, kHeight); ++row) {
-        for (int column = std::max(x, 0); column < std::min(x + width, kWidth); ++column) g_picture[row][column] = seen_through(g_picture[row][column]);
+        for (int column = std::max(x, 0); column < std::min(x + width, kWidth); ++column) shade(g_canvas[row][column]);
     }
 }
 
@@ -354,8 +689,8 @@ void window(int x, int y, int width, int height, bool filled = true) {
         for (int row = 0; row < 8; ++row) {
             for (int column = 0; column < shown; ++column) {
                 const std::uint16_t top = piece(0)[row * 8 + column], bottom = piece(1)[row * 8 + column];
-                if (top & kDraws) g_picture[std::clamp(y + row, 0, kHeight - 1)][std::clamp(x + at + column, 0, kWidth - 1)] = top;
-                if (bottom & kDraws) g_picture[std::clamp(y + height - 8 + row, 0, kHeight - 1)][std::clamp(x + at + column, 0, kWidth - 1)] = bottom;
+                if (top & kDraws) g_canvas[std::clamp(y + row, 0, kHeight - 1)][std::clamp(x + at + column, 0, kWidth - 1)] = top;
+                if (bottom & kDraws) g_canvas[std::clamp(y + height - 8 + row, 0, kHeight - 1)][std::clamp(x + at + column, 0, kWidth - 1)] = bottom;
             }
         }
     }
@@ -364,8 +699,8 @@ void window(int x, int y, int width, int height, bool filled = true) {
         for (int row = 0; row < shown; ++row) {
             for (int column = 0; column < 8; ++column) {
                 const std::uint16_t left = piece(2)[row * 8 + column], right = piece(3)[row * 8 + column];
-                if (left & kDraws) g_picture[std::clamp(y + at + row, 0, kHeight - 1)][std::clamp(x + column, 0, kWidth - 1)] = left;
-                if (right & kDraws) g_picture[std::clamp(y + at + row, 0, kHeight - 1)][std::clamp(x + width - 8 + column, 0, kWidth - 1)] = right;
+                if (left & kDraws) g_canvas[std::clamp(y + at + row, 0, kHeight - 1)][std::clamp(x + column, 0, kWidth - 1)] = left;
+                if (right & kDraws) g_canvas[std::clamp(y + at + row, 0, kHeight - 1)][std::clamp(x + width - 8 + column, 0, kWidth - 1)] = right;
             }
         }
     }
@@ -492,10 +827,10 @@ void each_pixel_of_frame(std::uint32_t frame, const Put& put) {
     }
 }
 
-void frame_to_sheet(std::uint32_t frame, std::uint32_t id, Sheet* sheet) {
+void frame_to_sheet(std::uint32_t frame, std::uint32_t id, Sheet* sheet, bool over_another = false) {
     std::uint16_t colors[16];
     colors_of(id, colors);
-    sheet->clear();
+    if (!over_another) sheet->clear();
     each_pixel_of_frame(frame, [&](int x, int y, std::uint32_t value) {
         if (x < 0 || x >= kGameWidth || y < 0 || y >= kGameHeight) return;
         sheet->pixels[y][x] = colors[value];
@@ -513,7 +848,7 @@ void put(const Sheet& sheet, int from_x, int from_y, int width, int height, int 
             const int to_x = x + column, source_x = from_x + (added == 0 || column < at ? column : column < at + added ? at : column - added);
             if (to_x < 0 || to_x >= kWidth || source_x < 0 || source_x >= kGameWidth) continue;
             const std::uint16_t color = sheet.pixels[source_y][source_x];
-            if (color & kDraws) g_picture[to_y][to_x] = color;
+            if (color & kDraws) g_canvas[to_y][to_x] = color;
         }
     }
 }
@@ -543,7 +878,7 @@ void put_frame(int x, int y, int width, int height) {
             const int to_x = x + column, side = std::min(column, width - 1 - column);
             if (to_x < 0 || to_x >= kWidth || (side >= kPanelEdge && up >= kPanelEdge && side + up >= kPanelCorner)) continue;
             const std::uint16_t color = sheet.pixels[kPanelY + along(row, height - 1 - row, height, kPanelHeight)][kPanelX + along(column, width - 1 - column, width, kPanelWidth)];
-            if (color & kDraws) g_picture[to_y][to_x] = color;
+            if (color & kDraws) g_canvas[to_y][to_x] = color;
         }
     }
 }
@@ -556,7 +891,7 @@ void put_panel(int x, int y, int width, int height) {
             // Not past the frame's cut corners.
             if (std::min(column, width - 1 - column) + std::min(row, height - 1 - row) < kPanelCorner - 1) continue;
             if (x + column < 0 || x + column >= kWidth || y + row < 0 || y + row >= kHeight) continue;
-            g_picture[y + row][x + column] = seen_through(g_picture[y + row][x + column]);
+            shade(g_canvas[y + row][x + column]);
         }
     }
     put_frame(x, y, width, height);
@@ -564,9 +899,17 @@ void put_panel(int x, int y, int width, int height) {
 
 // The game's own picture, where it is, in the panel's frame, on the back of the other menus.
 void draw_framed(const char* back) {
-    menu_back(back);
-    fill(kGameX, kGameY, kGameWidth, kGameHeight, 0u);
-    put_frame(kGameX - kPanelEdge, kGameY - kPanelEdge, kGameWidth + 2 * kPanelEdge, kGameHeight + 2 * kPanelEdge);
+    constexpr int kLeft = kGameX - kPanelEdge, kTop = kGameY - kPanelEdge, kTall = kGameHeight + 2 * kPanelEdge;
+    const Way over = {0, -1.0 * kTop, 1, 1, 1, 6, 12, Ease::Slam}, under = {0, 1.0 * kTop, 1, 1, 1, 6, 12, Ease::Slam}, left = {-1.0 * kLeft, 0, 1, 1, 1, 1, 12, Ease::Slam}, right = {1.0 * kLeft, 0, 1, 1, 1, 1, 12, Ease::Slam};
+    {
+        const Moving plates({{0, kTop, kLeft + 3, kTall, left}, {kWidth - kLeft - 3, kTop, kLeft + 3, kTall, right}, {0, 0, kWidth, kTop + 3, over}, {0, kTop + kTall - 3, kWidth, kTop + 3, under}}, g_clock);
+        menu_back(back);
+        fill(kGameX, kGameY, kGameWidth, kGameHeight, 0u);
+        put_frame(kLeft, kTop, kGameWidth + 2 * kPanelEdge, kTall);
+    }
+    if (g_on_planes) fill(kGameX, kGameY, kGameWidth, kGameHeight, 0u);
+    plates_meet(hits(over), kLeft, kTop, kWidth - kLeft, kTop, 0.6);
+    plates_meet(hits(under), kLeft, kTop + kTall, kWidth - kLeft, kTop + kTall, 0.6);
 }
 
 // ----- What the game has written on its layers.
@@ -936,15 +1279,19 @@ std::string plays_with(int player) {
 
 // ----- The options menu.
 
-enum class Kind { Section, OnOff, Number, Choice, Control, Action, Player, Device, Hidden };
+// A sound of the game that a screen of this port's asks for, by its song: one of the game's steps plays it, Base Camp's, File Select's or the pause's.
+constexpr std::uint32_t kCursorSound = 0x51u, kChosenSound = 0x50u, kDeniedSound = 0x54u;
+std::uint32_t g_menu_song = 0u;
+
+enum class Kind { Section, OnOff, Number, Choice, Control, Action, Player, Device, Modes, Hidden };
 enum class When { Now, NextMission, Restart };
 
 constexpr const char* kWindowModes[] = {"WINDOW", "BORDER", "FULL"};
 constexpr const char* kIconChoices[] = {"AUTO", "XBOX", "PLAYSTATION", "SWITCH", "KEYBOARD"};
 constexpr const char* kDifficulties[] = {"NORMAL", "HARD"};
 // The game's mode, the player's wish of 2026-12-13, so that nobody has to set the arcade's rules one by one: ARCADE puts them all at once (one hit,
-// 3 lives, 3 credits, the harder bosses, Soldier Select each time), ORIGINAL the GBA's, and CUSTOM leaves each to its own row. Only the rules: the
-// pictures and the sounds stay in VIDEO and AUDIO, as they will be mods. The rows of the rules show the mode's values and do not change but in
+// 3 lives, 3 credits, the harder bosses, Soldier Select each time), ORIGINAL the GBA's, and CUSTOM leaves each to the player. Only the rules: the
+// pictures and the sounds stay in VIDEO and AUDIO, as they will be mods. The rules are only in GAME MODE, since 2026-12-27, and do not change but in
 // CUSTOM, whose own values are kept apart in [custom] when the mode leaves it and come back with it. With no line, CUSTOM, so that a settings file
 // from before keeps what it had. MS6-MS7, the player's wish of 2026-12-15, is ARCADE with what Metal Slug 6 and 7 add to it, their two weapons
 // carried at once (weapon_slots.cpp) and their gauge of points (rush_blaster.cpp). It is the number after CUSTOM, as those were there first, and next to ARCADE, as the row goes round.
@@ -976,7 +1323,7 @@ constexpr Preset kPresets[] = {
     {"features.arcade_enemies", 1, 0, 1},
     {"features.soldier_deaths", 1, 0, 1},
     {"features.open_paths", 1, 0, 1},
-    {"features.water_paths", 1, 0, 1},  // Not in the list of MODES, which has no room for more.
+    {"features.water_paths", 1, 0, 1},
     // The arcade's modes are always in Hard, the player's word of 2026-12-23.
     {"game.difficulty", 1, kLeftToThePlayer, 1},
 };
@@ -1041,30 +1388,12 @@ Row g_rows[] = {
     {"Button icons", "game.button_icons", Kind::Choice, When::Now, 0, 4, 0, "Which buttons the menus show. AUTO goes by what was touched last.", kIconChoices},
     {"Default controls", "", Kind::Action, When::Now, 0, 0, 0, "Jump, fire, grenade and the menu buttons of the player shown as they came, on the pad and the keyboard."},
     {"GAMEPLAY", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
-    {"Arcade rules", "features.arcade_life", Kind::OnOff, When::Now, 0, 1, 1, "One hit kills, lives, continues and the signs on vehicles. Off, the game's life bar."},
-    {"Difficulty", kDifficultyKey, Kind::Choice, When::Now, 0, 1, 0, "Normal or Hard: how often enemies attack. Kept for every file until it is changed here.", kDifficulties},
-    {"Arcade difficulty", "features.arcade_difficulty", Kind::OnOff, When::Now, 0, 1, 1, "Harder attacks, as the arcade's, with their numbers in arcade_difficulty.ini."},
-    {"Lives", "arcade.lives", Kind::Number, When::NextMission, 1, 9, 3, "How many lives a mission starts with."},
-    {"Credits", "arcade.continues", Kind::Number, When::NextMission, -1, 99, 3, "How many continues a whole game has, shown at the bottom as it is played. INF is free play."},
-    {"Soldier Select", "arcade.soldier_select", Kind::OnOff, When::Now, 0, 1, 1, "With arcade rules, choose Walter or Tyra each time before the map of the missions."},
-    {"Two weapons", "features.weapon_slots", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: carry two, change with Switch weapon, and Throw the one in hand."},
-    {"Rush Blaster", "features.rush_blaster", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: quick hits fill a gauge, kills give up to 16 times, and coins at MAX."},
-    {"Big weapons", "features.big_weapons", Kind::OnOff, When::Now, 0, 1, 1, "The large H, S, R, F and L in six places of the missions: larger shots that reach further."},
-    {"Big weapon power", "features.big_damage", Kind::OnOff, When::Now, 0, 1, 1, "Big weapons hurt half as much again, as in Metal Slug 6. OFF: as the normal ones, as in the arcade."},
-    {"Without cards", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "The game gives no cards, and those you have give no ammo, power, armor or other tanks."},
-    {"Open paths", "features.open_paths", Kind::OnOff, When::Now, 0, 1, 1, "The other ways that cards open, open without them: in Missions 1 and 3, and the Dungeon after Mission 5."},
-    {"Water paths", "features.water_paths", Kind::OnOff, When::Now, 0, 1, 1, "Two roads under water that the game has closed: from the low cave of Mission 3 and a ledge of Mission 4."},
-    {"Tanks by mission", "features.arcade_tanks", Kind::OnOff, When::Now, 0, 1, 1, "Red in Mission 2, walker in 3, black in 4, either in 5, two for two players. And the Slug Copter."},
-    {"More Japanese", "features.more_japanese", Kind::OnOff, When::Now, 0, 1, 1, "One more by each in Mission 2 and the Dungeon, that does not blow up. Strong weapons and fire stop the fuse."},
-    {"Arcade enemies", "features.arcade_enemies", Kind::OnOff, When::Now, 0, 1, 1, "Shields follow your jumps and fire up and down. Mortar shells smoke. Riflemen take cover. They laugh at you."},
-    {"Arcade deaths", "features.soldier_deaths", Kind::OnOff, When::Now, 0, 1, 1, "Soldiers, natives and bats die by what killed them, with the arcade's blood and deaths."},
-    {"Soldier abilities", "features.soldier_abilities", Kind::OnOff, When::Now, 0, 1, 1, "Walter takes a hit and has strong grenades. Tyra has fire bombs, and hits harder up close."},
-    {"Getting fat", "features.fat_mode", Kind::OnOff, When::Now, 0, 1, 1, "Eat too much and they swell: slower, wider, with a fork and a belt. It goes away with time."},
-    {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
-    {"Game fixes", "features.game_fixes", Kind::OnOff, When::Now, 0, 1, 1, "Mission 5's stairs, the Dungeon's holes, and the final boss's balls reach the floor."},
+    {"Game mode", nullptr, Kind::Modes, When::Now, 0, 0, 0, "ARCADE, MS6-MS7, ORIGINAL or your own, and each of its rules, in a screen of their own."},
     {"Two players (test)", "features.two_players", Kind::OnOff, When::Now, 0, 1, 0, "A second soldier joins with Start on another control. With one pad, player one has the keys."},
     {"Bubble", "features.bubble", Kind::OnOff, When::Now, 0, 1, 1, "Whoever the camera leaves out shows in a little bubble, with the ground they are on."},
     {"Comes down after", "two_players.come_down", Kind::Number, When::Now, 0, 30, 8, "Seconds until who the camera left out drops to the other player. 0 is only by Start."},
+    {"Tank on the steps", "features.tank_steps", Kind::OnOff, When::Now, 0, 1, 1, "The tank climbs the steps of Mission 3 part 0 with one jump."},
+    {"Game fixes", "features.game_fixes", Kind::OnOff, When::Now, 0, 1, 1, "Mission 5's stairs, the Dungeon's holes, and the final boss's balls reach the floor."},
     {"Test menu on Select", "features.cheats", Kind::OnOff, When::Now, 0, 1, 1, "Invincible, weapons, hit boxes and going to any part."},
     {"VIDEO", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
     {"Arcade camera", "features.view", Kind::OnOff, When::Restart, 0, 1, 1, "320x224. Off, 240x160 and no menus: settings.ini turns it on."},
@@ -1105,6 +1434,7 @@ Row g_rows[] = {
     {"Slug effects", "features.slug_art", Kind::OnOff, When::Now, 0, 1, 1, "The four slugs with the arcade's pictures: bodies, guns, cannons, missiles and smoke."},
     {"Shadows", "features.shadows", Kind::OnOff, When::Now, 0, 1, 1, "A shadow on the ground under soldiers, enemies and vehicles, as the sun at noon, whatever their height."},
     {"Frame rate", kFrameRateKey, Kind::Number, When::Now, 0, 1000, 0, "ORIGINAL as the GBA. Higher: moves drawn between the game's steps, that many a second, up to the screen's."},
+    {"Menu animations", "features.menu_motion", Kind::OnOff, When::Now, 0, 1, 1, "The menus put themselves together as they open, plate by plate, and come apart as they close."},
     {"HUD down", "hud.down", Kind::Number, When::Now, 0, 40, 7, "How far the HUD is from the top of the screen."},
     {"HUD panel down", "hud.panel_down", Kind::Number, When::Now, 0, 20, 4, "How much lower the panel goes than the soldier's picture."},
     {"HUD left", "hud.left", Kind::Number, When::Now, 0, 40, 7, "How far the HUD is from the left of the screen."},
@@ -1122,13 +1452,32 @@ Row g_rows[] = {
     {"Less input lag", "features.low_lag", Kind::OnOff, When::Now, 0, 1, 1, "Less time from a button to the picture. Works best with the faster CPU."},
     {"Window mode", "window.fullscreen", Kind::Choice, When::Now, 0, 2, 0, "Window, borderless or exclusive full screen. Alt+Return also changes it, and it stays for the next time.", kWindowModes},
     {"Window size", "window.scale", Kind::Number, When::Now, 1, 8, 3, "How many times the game's size, in a window."},
-    // Not in a tab: Base Camp's MODES is where it is chosen, as the player asked.
+    // Not in a tab: the screen of the modes has them, the mode at its left and its rules at its right, as the player asked. Their help is that screen's too, of two lines of 46 letters.
     {"Game mode", kModeKey, Kind::Hidden, When::Now, 0, 3, kModeCustom, "", kModes},
+    {"One hit kills", "features.arcade_life", Kind::OnOff, When::Now, 0, 1, 1, "One hit kills, lives, continues and signs on vehicles. Off, the game's life bar."},
+    {"Lives", "arcade.lives", Kind::Number, When::NextMission, 1, 9, 3, "How many lives a mission starts with. From the next mission."},
+    {"Credits", "arcade.continues", Kind::Number, When::NextMission, -1, 99, 3, "How many continues a whole game has. INF is free play. From the next mission."},
+    {"Difficulty", kDifficultyKey, Kind::Choice, When::Now, 0, 1, 0, "How often enemies attack. It is kept for every file until it is changed here.", kDifficulties},
+    {"Harder bosses", "features.arcade_difficulty", Kind::OnOff, When::Now, 0, 1, 1, "Harder attacks, as the arcade's. Their numbers are in arcade_difficulty.ini."},
+    {"Soldier Select", "arcade.soldier_select", Kind::OnOff, When::Now, 0, 1, 1, "With One hit kills on, choose Walter or Tyra each time before the map."},
+    {"Two weapons", "features.weapon_slots", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: carry two. Switch weapon changes them, Throw lets one go."},
+    {"Rush Blaster", "features.rush_blaster", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: quick hits fill a gauge for more points, and coins at MAX."},
+    {"Big weapons", "features.big_weapons", Kind::OnOff, When::Now, 0, 1, 1, "The large H, S, R, F and L in six places. X1.5 hurts half as much again, as in MS6."},
+    {"Big weapon power", "features.big_damage", Kind::OnOff, When::Now, 0, 1, 1, ""},  // With the one before, in one line.
+    {"Abilities", "features.soldier_abilities", Kind::OnOff, When::Now, 0, 1, 1, "Walter takes a hit and has strong grenades. Tyra has fire bombs and hits harder."},
+    {"Getting fat", "features.fat_mode", Kind::OnOff, When::Now, 0, 1, 1, "Eat too much and they swell: slower, wider, with a fork and a belt, for a while."},
+    {"Without cards", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "No cards are given, and those you have give no ammo, power, armor or tanks."},
+    {"Tanks by mission", "features.arcade_tanks", Kind::OnOff, When::Now, 0, 1, 1, "Red in Mission 2, walker in 3, black in 4, either in 5. And the Slug Copter."},
+    {"Open paths", "features.open_paths", Kind::OnOff, When::Now, 0, 1, 1, "The ways that cards open, open without them: in Missions 1 and 3, and the Dungeon."},
+    {"Water paths", "features.water_paths", Kind::OnOff, When::Now, 0, 1, 1, "Two roads under water: from the low cave of Mission 3 and a ledge of Mission 4."},
+    {"Arcade enemies", "features.arcade_enemies", Kind::OnOff, When::Now, 0, 1, 1, "Shields follow your jumps, riflemen take cover, mortars smoke, and they laugh."},
+    {"Arcade deaths", "features.soldier_deaths", Kind::OnOff, When::Now, 0, 1, 1, "Soldiers, natives and bats die by what killed them, with the arcade's blood."},
+    {"More Japanese", "features.more_japanese", Kind::OnOff, When::Now, 0, 1, 1, "One more by each, that does not blow up. Strong weapons and fire stop the fuse."},
 };
 constexpr int kRowCount = static_cast<int>(std::size(g_rows));
 constexpr int kRowsShown = 8, kRowHeight = 16, kFirstRowY = 42, kTabsY = 28, kTabsApart = 8, kHelpY = 172, kOptionHintsY = 198;
 
-bool g_options_open = false;
+bool g_options_open = false, g_records_open = false, g_modes_open = false, g_cards_open = false;
 int g_section = 0, g_option = 1;  // Rows of g_rows: the section whose tab is open, and the row chosen in it.
 
 // Where a tab's rows end: at the next section.
@@ -1347,6 +1696,32 @@ std::vector<std::string> wrapped(const std::string& text, std::size_t width) {
     return lines;
 }
 
+// One of this port's own screens on its way out: it is there, and takes no buttons, for the frames that it takes.
+enum class Own { None, Options, Modes, Records, Cards };
+constexpr int kLeaveFrames = 11;
+Own g_leaving = Own::None;
+int g_leave_left = 0;
+
+void gone(Own screen) {
+    (screen == Own::Options ? g_options_open : screen == Own::Modes ? g_modes_open : screen == Own::Records ? g_records_open : g_cards_open) = false;
+    g_leaving = Own::None;
+    g_leave_left = 0;
+    g_until_released = g_wait_release = true;  // Nor is that button for what is behind.
+}
+
+void leave(Own screen) {
+    if (!motion_on()) {
+        gone(screen);
+        return;
+    }
+    g_leaving = screen;
+    g_leave_left = kLeaveFrames;
+}
+
+// What changes in the options as they are used: another tab, whose rows come in from the side it is at, a value, and where the band of light and the rows are.
+int g_tab_clock = kBuilt, g_tab_side = 1, g_value_clock = kBuilt;
+double g_band_row = 0.0, g_rows_scroll = 0.0, g_line_middle = 0.0, g_line_width = 0.0;
+
 void open_options() {
     read_rows();
     keep_mode();
@@ -1354,17 +1729,28 @@ void open_options() {
     g_listening = -1;
     g_options_open = true;
     g_capture = true;
+    g_tab_clock = g_value_clock = kBuilt;
+    g_line_width = 0.0;
 }
 
 void close_options() {
-    g_options_open = false;
-    g_until_released = true;
+    leave(Own::Options);
+    g_menu_song = kChosenSound;
 }
+
+void open_modes();
 
 void options_step() {
     if (g_listening >= 0) {
         listen_step();
         return;
+    }
+    tick(g_tab_clock);
+    tick(g_value_clock);
+    if (g_pressed & (kL | kR)) {
+        g_tab_clock = 0;
+        g_tab_side = (g_pressed & kR) ? 1 : -1;
+        g_menu_song = kChosenSound;
     }
     if (g_pressed & kR) {
         const int next = section_end(g_section);
@@ -1377,8 +1763,13 @@ void options_step() {
     const int first = g_section + 1, count = section_end(g_section) - first;
     if (g_repeated & kDown) g_option = first + (g_option - first + 1) % count;
     if (g_repeated & kUp) g_option = first + (g_option - first + count - 1) % count;
+    if (g_repeated & (kUp | kDown)) g_menu_song = kCursorSound;
     Row& row = g_rows[g_option];
     const int side = (g_repeated & kRight) ? 1 : (g_repeated & kLeft) ? -1 : (g_pressed & kA) ? 1 : 0;
+    if (((g_repeated & (kLeft | kRight)) && row.kind != Kind::Control && row.kind != Kind::Action) || (g_pressed & kA)) {
+        g_value_clock = 0;
+        g_menu_song = kChosenSound;
+    }
     if (row.kind == Kind::Player) {
         if (side != 0) g_controls_player = 1 - g_controls_player;
     } else if (row.kind == Kind::Device) {
@@ -1394,6 +1785,8 @@ void options_step() {
             g_listen_left = kListenFrames;
             g_listen_armed = false;
         }
+    } else if (row.kind == Kind::Modes) {
+        if ((g_pressed & kA) || (g_repeated & kRight)) open_modes();
     } else if (row.kind == Kind::Action) {
         if (g_pressed & kA) {
             default_controls();
@@ -1421,12 +1814,45 @@ constexpr OptionsLayout kOwnOptions = {6, 64, 21, 31, 236, 240, 297, 19, 172, 20
 constexpr OptionsLayout kFinePlainOptions = {kRowsShown, 44, 14, 24, 251, 258, 300, 14, kHelpY, kOptionHintsY, 15.6, 0.72, 3.0, 9.0, 48};
 constexpr OptionsLayout kFineOwnOptions = {7, 65, 22, 31, 244, 252, 296, 22, 176, 209, 15.5, 0.72, 3.0, 8.2, 47};
 constexpr int kOwnTabLines[] = {8, 79, 153, 206, 254, 311}, kOwnTabsMiddle = 44, kOwnPlateLeft = 123, kOwnPlateRight = 198, kOwnTabButtonsMiddle = 21;
+constexpr Way kHintsWay = {0, 12, 1, 1, 0, 26, 9};  // The buttons' hints, on all the screens.
 constexpr double kFineTabs = 0.85, kFineHints = 0.85, kFineTabButtons = 0.75;
+
+// The hints of a row that changes, around a middle. A number only goes with the sides, which on a pad are one icon.
+void draw_change_hints(bool number, const char* word) {
+    const bool both_sides = number && family_shown() == Family::Keyboard;
+    const Hint set = {number ? (both_sides ? kBitRight : kBitLeft) : kBitA, word}, back = {kBitB, "BACK"};
+    const int sides = both_sides ? button_width(kBitLeft) + kHintGap : 0;
+    int x = -(sides + hint_width(set) + kHintsApart + hint_width(back)) / 2;
+    if (both_sides) draw_button(kBitLeft, x, 0);
+    x += sides;
+    draw_hint(set, x, 0);
+    draw_hint(back, x + hint_width(set) + kHintsApart, 0);
+}
+
+// What the row chosen does, under the rows.
+void draw_options_help(const OptionsLayout& at, bool waiting) {
+    const Moving moving({0, 8, 1, 1, 0, 24, 9}, g_clock);
+    const Row& row = g_rows[g_option];
+    const char* applies = row.when == When::Now ? "Changes now." : row.when == When::NextMission ? "Changes from the next mission." : "Changes when the game starts again.";
+    const std::string asked = "Press the new button or key for " + std::string(row.label) + ". This ends in " + std::to_string((g_listen_left + 59) / 60) + ".";
+    // With a change waiting for it the last line says so, and there is no room for both.
+    std::string help = waiting && row.when == When::Restart ? std::string(row.help) : std::string(row.help) + " " + applies;
+    if (row.kind == Kind::Modes) help = row.help;
+    // Who plays with what, as it is now, with the pads connected: the two lines of the device row.
+    if (row.kind == Kind::Device) help = "P1: " + plays_with(0) + ". P2: " + plays_with(1) + ". " + std::to_string(host_pad_count()) + " pads connected.";
+    const std::vector<std::string> lines = wrapped(g_listening >= 0 ? asked : help, at.help_letters);
+    for (std::size_t i = 0; i < lines.size() && i < (waiting ? 2u : 3u); ++i) write_from(g_small, at.help_x, at.help_y + static_cast<double>(i) * at.help_height, at.size, lines[i], &g_gray);
+    // 36 letters, as wide as the help's lines.
+    if (waiting) write_from(g_small, at.help_x, at.help_y + 2.0 * at.help_height, at.size, "Restart the game to apply changes.", &g_yellow);
+}
 
 void draw_options() {
     const bool own = back_set("backopts") != nullptr;
     const bool fine = has_fine_layer();
     const OptionsLayout& at = fine ? (own ? kFineOwnOptions : kFinePlainOptions) : own ? kOwnOptions : kPlainOptions;
+    // How far the menus' help and hints come from, and the rows, one after another, from a side: the right as the screen opens, or that of the tab gone to.
+    const bool new_tab = g_tab_clock < 40;
+    const double rows_clock = new_tab ? g_tab_clock : g_clock;
     int tabs = 0, tabs_width = -kTabsApart;
     for (const Row& row : g_rows) {
         if (row.kind != Kind::Section) continue;
@@ -1436,8 +1862,18 @@ void draw_options() {
     // The picture's cells are for the tabs there are: with another number of them, the names in a row as on the plain back.
     const bool in_cells = own && tabs + 1 == static_cast<int>(std::size(kOwnTabLines));
     if (own) {
-        back_of_the_screen("backopts");
+        // Three plates: the box, from below, the tabs' bar, from the left, and the title's, from above.
+        const Way box = {0, 166, 1, 1, 1, 0, 11, Ease::Slam}, bar = {-322, 0, 1, 1, 1, 3, 12, Ease::Slam}, plate = {0, -30, 1, 1, 1, 11, 8, Ease::Slam};
+        {
+            const Moving plates({{0, 60, kWidth, kHeight - 60, box}, {0, 28, kWidth, 32, bar}, {0, 0, kWidth, 28, plate}}, g_clock);
+            back_of_the_screen("backopts");
+        }
+        if (g_to_layer) light_on_the_back("backopts", g_clock - 18);
+        plates_meet(hits(box), 0, 60, kWidth, 60, 0.7);
+        plates_meet(hits(bar), kWidth, 30, kWidth, 60, 0.9);
+        plates_meet(hits(plate), 118, 28, 203, 28, 0.6);
         // What changes the tabs, at the sides of the title's plate.
+        const Moving moving({0, 0, 0.3, 0.3, 0, 17, 9, Ease::Pop}, g_clock, kWidth / 2.0, kOwnTabButtonsMiddle);
         const double size = fine ? kFineTabButtons : 1.0;
         const Placed left(kOwnPlateLeft - 5, kOwnTabButtonsMiddle, size);
         draw_button(kBitL, -button_width(kBitL), -kIconSize / 2);
@@ -1459,23 +1895,28 @@ void draw_options() {
         if (g_rows[index].kind != Kind::Section) continue;
         const int width = static_cast<int>(std::string(g_rows[index].label).size()) * g_small.width;
         const double middle = in_cells ? (kOwnTabLines[tab] + 1 + kOwnTabLines[tab + 1]) / 2.0 : tab_x + width / 2.0;
-        const Placed placed(middle, own ? kOwnTabsMiddle : kTabsY + 4, own && fine ? kFineTabs : 1.0);
-        write(g_small, -width / 2, -4, g_rows[index].label, index == g_section ? &g_yellow : &g_gray);
-        if (index == g_section) fill(-width / 2, 5, width, 1, rgb(0xF8B800u));
+        const double size = own && fine ? kFineTabs : 1.0, row = own ? kOwnTabsMiddle : kTabsY + 4;
+        {
+            const Moving moving({0, -9, 1, 1, 0, 14.0 + 2 * tab, 8}, g_clock);
+            const Placed placed(middle, row, size);
+            write(g_small, -width / 2, -4, g_rows[index].label, index == g_section ? &g_yellow : &g_gray);
+            if (index == g_section && !g_to_layer) fill(-width / 2, 5, width, 1, rgb(0xF8B800u));
+        }
+        // The line under the tab that is open, which goes from one to another.
+        if (index == g_section && g_to_layer) {
+            if (g_line_width == 0.0) g_line_middle = middle, g_line_width = width * size;
+            glide(g_line_middle, middle);
+            glide(g_line_width, width * size);
+            const Moving moving({0, 0, 0, 1, 0, 22, 10}, g_clock, g_line_middle, row);
+            layer_fill(g_line_middle - g_line_width / 2.0, row + 5 * size, g_line_width, size, layer_color(rgb(0xF8B800u)));
+        }
         tab_x += width + kTabsApart;
         ++tab;
     }
     if (g_listening < 0) {
-        // A number only goes with the sides, which on a pad are one icon.
-        const bool number = g_rows[g_option].kind == Kind::Number, both_sides = number && family_shown() == Family::Keyboard;
-        const Hint set = {number ? (both_sides ? kBitRight : kBitLeft) : kBitA, "SET"}, back = {kBitB, "BACK"};
-        const int sides = both_sides ? button_width(kBitLeft) + kHintGap : 0;
-        int x = -(sides + hint_width(set) + kHintsApart + hint_width(back)) / 2;
+        const Moving moving(kHintsWay, g_clock);
         const Placed placed(kWidth / 2, at.hints_y, own && fine ? kFineHints : 1.0);
-        if (both_sides) draw_button(kBitLeft, x, 0);
-        x += sides;
-        draw_hint(set, x, 0);
-        draw_hint(back, x + hint_width(set) + kHintsApart, 0);
+        draw_change_hints(g_rows[g_option].kind == Kind::Number, g_rows[g_option].kind == Kind::Modes ? "OPEN" : "SET");
     }
     bool waiting = false;
     for (const Row& row : g_rows) {
@@ -1484,19 +1925,43 @@ void draw_options() {
     const int rows_end = section_end(g_section);
     // More rows than fit scroll with the one chosen.
     const int scroll = std::max(0, g_option - (g_section + 1) - (at.rows - 1));
+    const bool glides = g_to_layer && motion_on() && !g_still;
+    if (!glides || g_clock == 0 || g_tab_clock == 0) {
+        g_rows_scroll = scroll;
+        g_band_row = g_option;
+    }
+    glide(g_rows_scroll, scroll);
+    glide(g_band_row, g_option, 0.45);
     // Past the tags of the rows, in a column of their own on the picture, whose box starts 3 over its first row.
+    std::optional<Moving> arrows;
+    arrows.emplace(Way{0, 0, 1, 1, 0, 24, 9}, g_clock);
     if (scroll > 0) write(g_small, at.scroll, at.first_row - (own ? 3 : 6), "^", &g_gray);
     if (g_section + 1 + scroll + at.rows < rows_end) write(g_small, at.scroll, static_cast<int>(at.first_row + at.rows * at.row_height) - 10, "v", &g_gray);
-    for (int i = 0; i < at.rows && g_section + 1 + scroll + i < rows_end; ++i) {
-        const int index = g_section + 1 + scroll + i;
+    arrows.reset();
+    std::optional<Clipped> clipped;
+    clipped.emplace(own ? 17.0 : 6.0, at.first_row - 3.0, own ? 306.0 : kWidth - 6.0, at.first_row + at.rows * at.row_height + 1.0);
+    // Behind the one chosen, a band of light, which the room between the rows leaves a place for.
+    if (fine) {
+        const double y = at.first_row + (g_band_row - (g_section + 1) - g_rows_scroll) * at.row_height;
+        const Moving moving({0, 0, 0, 1, 0, new_tab ? 0.0 : 16.0, 9}, rows_clock, at.cursor, y);
+        layer_fill(at.cursor - 4, y - (at.row_height - 15.0 * at.size) / 2.0 + 0.5, at.scroll - 3 - (at.cursor - 4), at.row_height - 1.0, 0x24FFD060u);
+    }
+    const int first = static_cast<int>(g_rows_scroll);
+    for (int i = 0; i <= at.rows && g_section + 1 + first + i < rows_end; ++i) {
+        const int index = g_section + 1 + first + i;
         const Row& row = g_rows[index];
-        const double y = at.first_row + i * at.row_height;
+        const double y = at.first_row + (first + i - g_rows_scroll) * at.row_height;
+        if (i == at.rows && first == scroll) break;
+        const Moving moving(new_tab ? Way{38.0 * g_tab_side, 0, 1, 1, 0, 0.8 * i, 9} : Way{70, 0, 1, 1, 0, 14 + 1.6 * i, 12}, rows_clock);
         const bool chosen = index == g_option;
         const Colors* colors = chosen ? &g_yellow : nullptr;
         const auto tag = [&](const char* word, const Colors* in) { write_from(g_small, at.tag, y + at.beside, at.size, word, in); };
-        const auto value = [&](const std::string& text, const Colors* in) { write_up_to(g_tall, at.value_right, y, at.size, text, in); };
-        // Behind the one chosen, a band of light, which the room between the rows leaves a place for.
-        if (chosen && fine) layer_fill(at.cursor - 4, y - (at.row_height - 15.0 * at.size) / 2.0 + 0.5, at.scroll - 3 - (at.cursor - 4), at.row_height - 1.0, 0x24FFD060u);
+        const auto value = [&](const std::string& text, const Colors* in) {
+            // One that has just changed is larger for a moment.
+            const double width = static_cast<double>(text.size()) * g_tall.width * at.size;
+            const Moving pop({0, 0, 1.4, 1.4, 1, 0, 9}, chosen ? g_value_clock : kBuilt, at.value_right - width / 2.0, y + 8.0 * at.size);
+            write_up_to(g_tall, at.value_right, y, at.size, text, in);
+        };
         if (chosen) write_from(g_tall, at.cursor, y, at.size, ">", &g_yellow);
         write_from(g_tall, at.label, y, at.size, row.label, colors);
         if (row.kind == Kind::Action) continue;
@@ -1515,26 +1980,19 @@ void draw_options() {
                 draw_controls_of(row.low, 0, 0);
             } else if (g_listen_left / 8 % 2 == 0) value("PRESS", &g_yellow);
         } else {
-            const bool gray = set_by_mode(row) || (row.kind == Kind::OnOff && row.value == 0 && !chosen);
-            value(value_text(row), gray ? &g_gray : colors);
+            const bool gray = row.kind == Kind::OnOff && row.value == 0 && !chosen;
+            value(row.kind == Kind::Modes ? kModes[game_mode()] : value_text(row), gray ? &g_gray : colors);
         }
-        // A rule the game's mode sets says so in place of when it changes.
-        const char* when = set_by_mode(row) ? "MODE" : row.when == When::Now ? "NOW" : row.when == When::NextMission ? "NEXT" : "RESTART";
+        if (row.kind == Kind::Modes) {
+            tag("OPEN", chosen ? &g_yellow : &g_gray);
+            continue;
+        }
+        const char* when = row.when == When::Now ? "NOW" : row.when == When::NextMission ? "NEXT" : "RESTART";
         const bool pending = row.when == When::Restart && row.value != row.at_start;
         tag(when, pending ? &g_yellow : &g_gray);
     }
-    const Row& row = g_rows[g_option];
-    const char* applies = row.when == When::Now ? "Changes now." : row.when == When::NextMission ? "Changes from the next mission." : "Changes when the game starts again.";
-    const std::string asked = "Press the new button or key for " + std::string(row.label) + ". This ends in " + std::to_string((g_listen_left + 59) / 60) + ".";
-    // With a change waiting for it the last line says so, and there is no room for both.
-    std::string help = waiting && row.when == When::Restart ? std::string(row.help) : std::string(row.help) + " " + applies;
-    if (set_by_mode(row)) help = std::string("Set by the game mode, ") + kModes[game_mode()] + ". Choose CUSTOM in Base Camp's MODES to change it.";
-    // Who plays with what, as it is now, with the pads connected: the two lines of the device row.
-    if (row.kind == Kind::Device) help = "P1: " + plays_with(0) + ". P2: " + plays_with(1) + ". " + std::to_string(host_pad_count()) + " pads connected.";
-    const std::vector<std::string> lines = wrapped(g_listening >= 0 ? asked : help, at.help_letters);
-    for (std::size_t i = 0; i < lines.size() && i < (waiting ? 2u : 3u); ++i) write_from(g_small, at.help_x, at.help_y + static_cast<double>(i) * at.help_height, at.size, lines[i], &g_gray);
-    // 36 letters, as wide as the help's lines.
-    if (waiting) write_from(g_small, at.help_x, at.help_y + 2.0 * at.help_height, at.size, "Restart the game to apply changes.", &g_yellow);
+    clipped.reset();
+    draw_options_help(at, waiting);
     g_to_layer = false;
 }
 
@@ -1545,15 +2003,21 @@ bool g_pause_open = false;
 int g_pause_item = 0;
 int g_pause_order = -1;  // What the game has to do next, as its own cursor: 0 go on, 1 back to camp.
 
+void play_menu_song();
+
 void pause_step() {
     if (g_repeated & kDown) g_pause_item = (g_pause_item + 1) % 3;
     if (g_repeated & kUp) g_pause_item = (g_pause_item + 2) % 3;
+    if (g_repeated & (kUp | kDown)) g_menu_song = kCursorSound;
     if (g_pressed & (kB | kStart)) {
         g_pause_order = 0;
     } else if (g_pressed & kA) {
         if (g_pause_item == 0) g_pause_order = 0;
         else if (g_pause_item == 2) g_pause_order = 1;
-        else open_options();
+        else {
+            g_menu_song = kChosenSound;
+            open_options();
+        }
     }
     // Still held when the game goes on, it would take it as new: the player jumped on leaving the pause with A.
     if (g_pause_order >= 0) g_until_released = true;
@@ -1562,19 +2026,25 @@ void pause_step() {
 void draw_pause() {
     constexpr int width = 176, height = 124;
     const int x = (kWidth - width) / 2, y = (kHeight - height) / 2;
-    window(x, y, width, height);
-    write_centered(g_big, kWidth / 2, y + 10, "PAUSE");
+    {
+        const Moving moving({0, 0, 0.35, 0.1, 0.2, 0, 9, Ease::Pop}, g_clock);
+        window(x, y, width, height);
+        write_centered(g_big, kWidth / 2, y + 10, "PAUSE");
+    }
     for (int i = 0; i < 3; ++i) {
+        const Moving moving({-26, 0, 1, 1, 0, 5.0 + 2 * i, 8}, g_clock);
         const bool chosen = i == g_pause_item;
         const std::string item = kPauseItems[i];
         write_centered(g_tall, kWidth / 2, y + 34 + i * 20, item, chosen ? &g_yellow : nullptr);
         if (chosen) write(g_tall, kWidth / 2 - static_cast<int>(item.size()) * 4 - 12, y + 34 + i * 20, ">", &g_yellow);
     }
+    const Moving moving({0, 6, 1, 1, 0, 11, 7}, g_clock);
     draw_hints(kWidth / 2, y + 96, {{kBitA, "OK"}, {kBitB, "BACK"}});
 }
 
 // The game takes it as its own button on its next step.
 void pause_runs(std::uint32_t) {
+    play_menu_song();
     if (g_pause_order < 0) return;
     write_byte(kPauseCursor, static_cast<std::uint32_t>(g_pause_order));
     msa::write32(kNewButtons, msa::read32(kNewButtons) | static_cast<std::uint32_t>(kA));
@@ -1594,6 +2064,7 @@ constexpr int kAlwaysHardY = 171, kHintsY = 206;  // On the screens with nothing
 
 // With OPTIONS chosen, LEFT and RIGHT would change auto fire unseen, with its sound, and that belongs to the options menu now.
 void file_rows(std::uint32_t) {
+    play_menu_song();
     if (msa::read8(msa::read32(g_cpu.R[0] + kActorData) + kFileCursor) != kFileOption) return;
     msa::write32(kNewButtons, msa::read32(kNewButtons) & ~static_cast<std::uint32_t>(kLeft | kRight));
 }
@@ -1619,55 +2090,27 @@ void cursor_box(int x, int y, int width, int height) {
     }
 }
 
-void draw_file_select(std::uint32_t state, std::uint32_t data) {
-    menu_back("backfile");
-    read_sprites();
-    Layer text, prompts;
-    read_layer(1, &text);
-    read_layer(0, &prompts);
-    // With its bar of DELETE and COPY, or a question in a box that reaches the bottom, which goes with the rows.
-    bool bar = false;
-    for (const std::string& row : prompts.rows) bar = bar || (row.find("DELETE") != std::string::npos && row.find("COPY") != std::string::npos);
-    const int rows_end = bar ? kFilesBar : kGameHeight;
-    // Its rows and its bar are behind the rest, whatever OAM's order says of their palette as a whole.
-    std::vector<const Sheet*> sheets = sheets_far_to_near();
-    std::stable_partition(sheets.begin(), sheets.end(), [](const Sheet* sheet) { return sheet->id == kFilesRowsId; });
-    for (const Sheet* sheet : sheets) {
-        if (sheet->id == kFilesTitleId) {
-            put(*sheet, 0, 0, kGameWidth, kFilesRows, kFilesMiddle, kFilesTitleY);
-            continue;
-        }
-        const int rows = rows_end - kFilesRows, y = kFilesRows + kFilesRowsDown;
-        put(*sheet, 0, kFilesRows, kFilesSplit, rows, 0, y, kFilesSplit + kFilesMiddle, kFilesSeamLeft);
-        put(*sheet, kFilesSplit, kFilesRows, kGameWidth - kFilesSplit, rows, kFilesSplit + kFilesMiddle, y, kGameWidth - kFilesSplit + kFilesMiddle, kFilesSeamRight);
-        if (bar) put(*sheet, 0, kFilesBar, kGameWidth, kGameHeight - kFilesBar, kFilesMiddle, kFilesBar + kFilesBarDown);
-    }
+std::string upper(std::string words) {
+    for (char& c : words) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return words;
+}
+
+// What the game writes there, on its bar of DELETE and COPY or in all the rest.
+void draw_file_texts(const Layer& text, const Layer& prompts, std::uint32_t state, std::uint32_t data, bool bar, bool on_the_bar) {
     // OPTION's row has the game's one option, auto fire, which is in the options menu now, as its A opens that.
     const bool options = state == kFileList && msa::read8(data + kFileCursor) == kFileOption;
     int options_rows = 0, options_y = 0;
     const std::string difficulty = state != kDifficulty ? "" : msa::read8(data + kDifficultyCursor) == 0u ? "NORMAL" : "HARD";
-    // The game names its buttons in only one question, at 0x080849A2. They go as what they are on this pad.
-    std::string on_a, on_b;
-    const auto upper = [](std::string words) {
-        for (char& c : words) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        return words;
-    };
     for (const Layer* layer : {&text, &prompts}) {
         for (int row = 0; row < kLayerRows; ++row) {
             const std::string& whole = layer->rows[row];
             const std::string line = trimmed(whole);
             if (line.empty()) continue;
-            if (line.rfind("A Button : ", 0) == 0) {
-                on_a = upper(line.substr(11));
-                continue;
-            }
-            if (line.rfind("B Button : ", 0) == 0) {
-                on_b = upper(line.substr(11));
-                continue;
-            }
+            if (line.rfind("A Button : ", 0) == 0 || line.rfind("B Button : ", 0) == 0) continue;
             bool label = false;
             for (const char* name : kFileLabels) label = label || line == name;
             const bool at_bar = bar && row * 8 >= kFilesBar - 2;
+            if (at_bar != on_the_bar) continue;
             const int x = label ? 0 : kFilesMiddle, y = row * 8 + (at_bar ? kFilesBarDown : kFilesRowsDown);
             if (options && !label && !at_bar) {
                 ++options_rows;
@@ -1681,8 +2124,59 @@ void draw_file_select(std::uint32_t state, std::uint32_t data) {
         }
     }
     if (options_rows != 0) write_centered(*g_white, kWidth / 2, options_y / options_rows, "Sound, picture, controls and more");
+}
+
+void draw_file_select(std::uint32_t state, std::uint32_t data) {
+    menu_back("backfile");
+    read_sprites();
+    Layer text, prompts;
+    read_layer(1, &text);
+    read_layer(0, &prompts);
+    // With its bar of DELETE and COPY, or a question in a box that reaches the bottom, which goes with the rows.
+    bool bar = false;
+    for (const std::string& row : prompts.rows) bar = bar || (row.find("DELETE") != std::string::npos && row.find("COPY") != std::string::npos);
+    const int rows_end = bar ? kFilesBar : kGameHeight;
+    // Its rows and its bar are behind the rest, whatever OAM's order says of their palette as a whole.
+    std::vector<const Sheet*> sheets = sheets_far_to_near();
+    std::stable_partition(sheets.begin(), sheets.end(), [](const Sheet* sheet) { return sheet->id == kFilesRowsId; });
+    {
+        const Moving moving({0, -42, 1, 1, 1, 6, 12, Ease::Slam}, g_clock);
+        for (const Sheet* sheet : sheets) {
+            if (sheet->id == kFilesTitleId) put(*sheet, 0, 0, kGameWidth, kFilesRows, kFilesMiddle, kFilesTitleY);
+        }
+    }
+    if (bar) {
+        const Moving moving({0, 52, 1, 1, 1, 12, 13, Ease::Slam}, g_clock);
+        for (const Sheet* sheet : sheets) {
+            if (sheet->id != kFilesTitleId) put(*sheet, 0, kFilesBar, kGameWidth, kGameHeight - kFilesBar, kFilesMiddle, kFilesBar + kFilesBarDown);
+        }
+        draw_file_texts(text, prompts, state, data, bar, true);
+    }
+    {
+        // In strips, each a little after the one over it: they come as one that leans.
+        std::vector<Slab> strips;
+        for (int y = kFilesRows + kFilesRowsDown - 8; y < kHeight; y += 4) strips.push_back({0, 1.0 * y, kWidth, 4, {-kWidth - 24.0, 0, 1, 1, 1, 2 + (y - 38) * 0.11, 15}});
+        const Moving moving(strips, g_clock);
+        for (const Sheet* sheet : sheets) {
+            if (sheet->id == kFilesTitleId) continue;
+            const int rows = rows_end - kFilesRows, y = kFilesRows + kFilesRowsDown;
+            put(*sheet, 0, kFilesRows, kFilesSplit, rows, 0, y, kFilesSplit + kFilesMiddle, kFilesSeamLeft);
+            put(*sheet, kFilesSplit, kFilesRows, kGameWidth - kFilesSplit, rows, kFilesSplit + kFilesMiddle, y, kGameWidth - kFilesSplit + kFilesMiddle, kFilesSeamRight);
+        }
+        draw_file_texts(text, prompts, state, data, bar, false);
+    }
     const Row* const hard = row_of(kDifficultyKey);
     if (state == kDifficulty && hard != nullptr && set_by_mode(*hard)) write_centered(*g_white, kWidth / 2, kAlwaysHardY, std::string("Always ") + kDifficulties[hard->value] + " in " + kModes[game_mode()]);
+    // The game names its buttons in only one question, at 0x080849A2. They go as what they are on this pad.
+    std::string on_a, on_b;
+    for (const Layer* layer : {&text, &prompts}) {
+        for (const std::string& row : layer->rows) {
+            const std::string line = trimmed(row);
+            if (line.rfind("A Button : ", 0) == 0) on_a = upper(line.substr(11));
+            if (line.rfind("B Button : ", 0) == 0) on_b = upper(line.substr(11));
+        }
+    }
+    const Moving moving(kHintsWay, g_clock);
     // In the list of files and in Difficulty, B does nothing.
     if (!on_a.empty()) draw_hints(kWidth / 2, kHintsY, {{kBitA, on_a.c_str()}, {kBitB, on_b.c_str()}});
     else if (state == kFileList || state == kDifficulty || state == kMenuLeaves) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
@@ -1814,7 +2308,7 @@ void draw_cube_back(int frames) {
         return;
     }
     // On the layer, with what goes over it, as a face that turns is narrower than its picture and here would lose its lines.
-    fill(0, 0, kWidth, kHeight, kDraws);
+    if (!g_over_another) fill(0, 0, kWidth, kHeight, kDraws);
     g_to_layer = has_layer();
     fill(0, 0, kWidth, kHeight, kDraws);
     const int width = faces->width, height = faces->height, top = (kHeight - height) / 2;
@@ -1849,7 +2343,6 @@ void draw_cube_back(int frames) {
 // The list, from Base Camp: its rows come one by one from the first, each kRecordEvery frames.
 constexpr int kRecordsTitleY = 8, kRecordsFirstY = 32, kRecordsApart = 17, kRecordEvery = 5;
 constexpr int kRecordsPlaceRight = 74, kRecordsScoreRight = 232, kRecordsInitialsX = 248;
-bool g_records_open = false;
 int g_records_frames = 0;
 int g_records_turn = 0;  // Frames since it opened, for its back, which turns as the result's does.
 
@@ -1870,28 +2363,37 @@ void records_step() {
         g_records_frames = kRecordCount * kRecordEvery;
         return;
     }
-    g_records_open = false;
-    g_until_released = g_wait_release = true;  // Nor is that button for the game's list, behind.
+    leave(Own::Records);
+    g_menu_song = kChosenSound;
 }
 
 void draw_records() {
-    draw_cube_back(g_records_turn);
-    write_centered(g_big, kWidth / 2, kRecordsTitleY, kRecordsTitle);
+    {
+        const Moving moving({0, 0, 1.5, 1.5, 0, 0, 16}, g_clock);
+        draw_cube_back(g_records_turn);
+    }
+    {
+        const Moving moving({0, -34, 1, 1, 1, 3, 11, Ease::Slam}, g_clock);
+        write_centered(g_big, kWidth / 2, kRecordsTitleY, kRecordsTitle);
+    }
     const int shown = std::min(kRecordCount, g_records_frames / kRecordEvery + 1);
     for (int i = 0; i < shown; ++i) {
         const Record& record = g_records[static_cast<std::size_t>(i)];
         const int y = kRecordsFirstY + i * kRecordsApart;
         // The one just written blinks in yellow.
         const Colors* colors = i == g_newest_record && (g_records_frames / 16) % 2 == 0 ? &g_yellow : nullptr;
+        const Moving moving({i % 2 == 0 ? 150.0 : -150.0, 0, 1, 1, 0, 0, 13}, g_records_frames - i * kRecordEvery);
         draw_place(i, kRecordsPlaceRight, y, colors);
         draw_digits_right(g_big, kRecordsScoreRight, y, std::to_string(record.score), colors);
         write(g_big, kRecordsInitialsX, y, initials_of(record.initials), colors);
     }
+    const Moving moving(kHintsWay, g_clock);
     draw_hints(kWidth / 2, kHintsY, {{kBitB, "BACK"}});
 }
 
 // ----- The game's modes, the player's wish of 2026-12-15: a screen of their own in Base Camp, beside the cards and the records, and not a row of the options. The four at the
-// left, and at the right the rules of the one pointed at, CUSTOM's being the player's own, which the options change.
+// left, and at the right the rules of the one pointed at, CUSTOM's being the player's own: choosing it goes
+// into them, to change each one there (2026-12-27).
 struct ModeShown {
     int mode;
     const char* help;
@@ -1900,55 +2402,126 @@ constexpr ModeShown kModesShown[] = {
     {kModeArcade, "One hit, lives, credits, and a tank of its own in each mission."},
     {kModeSixSeven, "ARCADE with two weapons, Rush Blaster and soldier abilities."},
     {kModeOriginal, "The game as it came out on the GBA, with its life bar and its cards."},
-    {kModeCustom, "Your own rules. Change each one in OPTION, GAMEPLAY."},
+    {kModeCustom, "Your own rules. Choose it to change them, one by one."},
 };
 constexpr int kModeCount = static_cast<int>(std::size(kModesShown));
+// The rules, by what they are about. Big weapons are two of them in one line: whether there are any, and if they hurt more.
 struct RuleShown {
-    const char* label;
     const char* key;
+    const char* also = nullptr;
+    bool starts = false;  // The first one of what it is about.
 };
 constexpr RuleShown kRulesShown[] = {
-    {"One hit kills", "features.arcade_life"},       {"Lives, credits", "arcade.lives"},
-    {"Difficulty", kDifficultyKey},
-    {"Harder bosses", "features.arcade_difficulty"}, {"Soldier Select", "arcade.soldier_select"}, {"Without cards", "features.no_cards"},
-    {"Tanks by mission", "features.arcade_tanks"},   {"Two weapons", "features.weapon_slots"},    {"Rush Blaster", "features.rush_blaster"},
-    {"Abilities", "features.soldier_abilities"},     {"More Japanese", "features.more_japanese"},
-    {"Arcade enemies", "features.arcade_enemies"},     {"Arcade deaths", "features.soldier_deaths"},   {"Big weapons", "features.big_weapons"},
-    {"Open paths", "features.open_paths"},           {"Getting fat", "features.fat_mode"},
+    {"features.arcade_life"}, {"arcade.lives"}, {"arcade.continues"}, {kDifficultyKey}, {"features.arcade_difficulty"}, {"arcade.soldier_select"},
+    {"features.weapon_slots", nullptr, true}, {"features.rush_blaster"}, {"features.big_weapons", "features.big_damage"}, {"features.soldier_abilities"}, {"features.fat_mode"},
+    {"features.no_cards", nullptr, true}, {"features.arcade_tanks"}, {"features.open_paths"}, {"features.water_paths"},
+    {"features.arcade_enemies", nullptr, true}, {"features.soldier_deaths"}, {"features.more_japanese"},
 };
+constexpr int kRuleCount = static_cast<int>(std::size(kRulesShown));
 constexpr int kModesTitleY = 5, kModesTop = 23, kModesHeight = 157, kModesLeft = 10, kModesWidth = 106, kRulesLeft = 122, kRulesWidth = 188;
 constexpr int kModesFirst = 50, kModesApart = 26, kRulesFirst = 32, kRulesApart = 9, kModesHelpY = 184;
-// With smaller letters, on a window with room for them, there is more room between the 16 rules, and a band of light under every other one leads
+// With smaller letters, on a window with room for them, there is more room between the 18 rules, and a band of light under every other one leads
 // from its name to what it is. The player's picture of the screen, of 640 by 448, has, in the canvas's pixels, the title, a box from 18,32 to 109,174
 // for the modes and one from 130,32 to 305,174 for the rules, and the wall under them for the help and the buttons' hints.
 struct ModesLayout {
     double modes_x, modes_first, modes_apart, band_x, band_width, rules_x, rules_right, rules_first, rules_apart, stripe_x, stripe_width, help_x, help_y, help_apart, size;
     std::size_t help_letters;
     double hints_y, hints_size;
+    int rules_shown;  // More than those go by with the one chosen.
 };
-constexpr ModesLayout kPlainModes = {18, kModesFirst, kModesApart, 14, 98, 134, 298, kRulesFirst, kRulesApart, 127, 178, 16, kModesHelpY, 9, 1.0, 36, 206, 1.0};
-constexpr ModesLayout kFinePlainModes = {18, 38, 35, 14, 98, 134, 298, 32, 8.8, 127, 178, 16, 186, 9, 0.75, 47, 206, 1.0};
-constexpr ModesLayout kOwnModes = {23, 41, 35, 19, 90, 140, 296, 33, 8.8, 131, 174, 16, 183, 9, 1.0, 36, 205, 1.0};
-constexpr ModesLayout kFineOwnModes = {23, 41, 35, 19, 90, 141, 295, 35.6, 8.6, 131, 174, 18, 184, 9, 0.78, 45, 206, 0.85};
-bool g_modes_open = false;
+constexpr ModesLayout kPlainModes = {18, kModesFirst, kModesApart, 14, 98, 134, 298, kRulesFirst, kRulesApart, 127, 178, 16, kModesHelpY, 8, 1.0, 36, 208, 1.0, 16};
+constexpr ModesLayout kFinePlainModes = {18, 38, 35, 14, 98, 134, 298, 30.6, 8.1, 127, 178, 16, 186, 9, 0.75, 47, 206, 1.0, kRuleCount};
+constexpr ModesLayout kOwnModes = {23, 41, 35, 19, 90, 140, 296, 33, 8.8, 131, 174, 16, 182, 8, 1.0, 36, 207, 1.0, 16};
+constexpr ModesLayout kFineOwnModes = {23, 41, 35, 19, 90, 143, 295, 33.7, 7.86, 131, 174, 18, 184, 9, 0.76, 46, 206, 0.85, kRuleCount};
 int g_mode_cursor = 0;
+int g_flip_clock = kBuilt;                       // Since another mode was pointed at: what changes of its rules turns over, from the first one down.
+std::string g_words_before[kRuleCount];          // And what they said before.
+double g_mode_band = 0.0, g_rule_band = 0.0;
+int g_rule = -1;  // Of kRulesShown, the one being changed, or none, with the modes to choose from.
 
 void open_modes() {
     read_rows();
     keep_mode();
     g_modes_open = true;
+    g_rule = -1;
+    g_flip_clock = g_value_clock = kBuilt;
     for (int i = 0; i < kModeCount; ++i) {
         if (kModesShown[i].mode == game_mode()) g_mode_cursor = i;
     }
+    g_mode_band = g_mode_cursor;
 }
 
+// Whether the mode there is leaves a rule to the player: all of them in CUSTOM, and the difficulty in ORIGINAL.
+bool rule_changes(int rule) {
+    const Row* const row = row_of(kRulesShown[rule].key);
+    return row != nullptr && !set_by_mode(*row);
+}
+
+int next_rule(int from, int by) {
+    for (int i = 1; i <= kRuleCount; ++i) {
+        const int rule = ((from + by * i) % kRuleCount + kRuleCount) % kRuleCount;
+        if (rule_changes(rule)) return rule;
+    }
+    return -1;
+}
+
+void change_rule(int rule, int by) {
+    Row* const row = row_of(kRulesShown[rule].key);
+    if (kRulesShown[rule].also == nullptr) {
+        change_row(*row, by);
+        return;
+    }
+    Row* const more = row_of(kRulesShown[rule].also);
+    const int now = ((row->value != 0 ? 1 + (more->value != 0 ? 1 : 0) : 0) + by + 3) % 3;
+    row->value = now != 0 ? 1 : 0;
+    more->value = now == 2 ? 1 : 0;
+    store_row(*row);
+    store_row(*more);
+}
+
+void rules_step() {
+    if (g_repeated & (kDown | kUp)) {
+        g_rule = next_rule(g_rule, (g_repeated & kDown) ? 1 : -1);
+        g_menu_song = kCursorSound;
+    }
+    const bool number = row_of(kRulesShown[g_rule].key)->kind == Kind::Number;
+    const int by = (g_repeated & kRight) ? 1 : (g_repeated & kLeft) ? -1 : (g_pressed & kA) && !number ? 1 : 0;
+    if (by != 0) {
+        change_rule(g_rule, by);
+        g_value_clock = 0;
+        g_menu_song = kChosenSound;
+    }
+    if (g_pressed & (kB | kStart)) {
+        g_rule = -1;
+        g_menu_song = kChosenSound;
+    }
+}
+
+std::string rule_words(const RuleShown& rule, int mode);
+
 void modes_step() {
-    if (g_repeated & kDown) g_mode_cursor = (g_mode_cursor + 1) % kModeCount;
-    if (g_repeated & kUp) g_mode_cursor = (g_mode_cursor + kModeCount - 1) % kModeCount;
-    if (g_pressed & (kA | kStart)) choose_mode(kModesShown[g_mode_cursor].mode);
+    tick(g_flip_clock);
+    tick(g_value_clock);
+    if (g_rule >= 0) {
+        rules_step();
+        return;
+    }
+    if (g_repeated & (kDown | kUp)) {
+        for (int i = 0; i < kRuleCount; ++i) g_words_before[i] = rule_words(kRulesShown[i], kModesShown[g_mode_cursor].mode);
+        g_flip_clock = 0;
+        g_mode_cursor = (g_mode_cursor + ((g_repeated & kDown) ? 1 : kModeCount - 1)) % kModeCount;
+        g_menu_song = kCursorSound;
+    }
+    const int mode = kModesShown[g_mode_cursor].mode;
+    const bool chosen = mode == game_mode(), a = (g_pressed & (kA | kStart)) != 0;
+    if (a) choose_mode(mode);
+    // CUSTOM goes on to its rules as it is chosen, and any mode with something to change once it is the one there is.
+    const int first = a || (g_repeated & kRight) ? next_rule(-1, 1) : -1;
+    if (first >= 0 && (chosen || (a && mode == kModeCustom))) g_rule = first;
+    if (a || g_rule >= 0) g_menu_song = a && chosen && g_rule < 0 ? kDeniedSound : kChosenSound;
     if (g_pressed & kB) {
-        g_modes_open = false;
-        g_until_released = g_wait_release = true;
+        leave(Own::Modes);
+        g_menu_song = kChosenSound;
     }
 }
 
@@ -1963,16 +2536,35 @@ int rule_in_mode(const char* key, int mode) {
     return kept.empty() ? row->otherwise : std::atoi(kept.c_str());
 }
 
+std::string rule_words(const RuleShown& rule, int mode) {
+    const int value = rule_in_mode(rule.key, mode);
+    const std::string key(rule.key);
+    // Lives and credits are of the arcade's rules: with the game's own there are none.
+    if ((key == "arcade.lives" || key == "arcade.continues") && rule_in_mode("features.arcade_life", mode) == 0) return "-";
+    if (key == kDifficultyKey) return kDifficulties[value != 0 ? 1 : 0];
+    if (key == "arcade.lives" || key == "arcade.continues") return value < 0 ? "INF" : std::to_string(value);
+    if (rule.also != nullptr && value != 0 && rule_in_mode(rule.also, mode) != 0) return "X1.5";
+    return value != 0 ? "ON" : "OFF";
+}
+
 void draw_modes() {
     const bool own = back_set("backmode") != nullptr, fine = has_fine_layer();
     const ModesLayout& at = own ? (fine ? kFineOwnModes : kOwnModes) : fine ? kFinePlainModes : kPlainModes;
     if (own) {
-        back_of_the_screen("backmode");
-        // Its bricks a little darker in the boxes, for what is off, in gray.
-        if (g_to_layer) {
-            layer_fill(18, 32, 92, 142, 0x48000000u);
-            layer_fill(130.5, 32, 175, 142, 0x48000000u);
+        // Four plates: the two boxes, one from each side, the title's from above, and what is under them.
+        const Way left = {-122, 0, 1, 1, 1, 0, 12, Ease::Slam}, right = {204, 0, 1, 1, 1, 0, 12, Ease::Slam}, title = {0, -26, 1, 1, 1, 8, 9, Ease::Slam}, under = {0, 44, 1, 1, 1, 3, 11, Ease::Slam};
+        {
+            const Moving plates({{0, 23, 119.5, 159, left}, {119.5, 23, kWidth - 119.5, 159, right}, {0, 0, kWidth, 23, title}, {0, 182, kWidth, kHeight - 182, under}}, g_clock);
+            back_of_the_screen("backmode");
+            // Its bricks a little darker in the boxes, for what is off, in gray.
+            if (g_to_layer) {
+                layer_fill(18, 32, 92, 142, 0x48000000u);
+                layer_fill(130.5, 32, 175, 142, 0x48000000u);
+            }
         }
+        if (g_to_layer) light_on_the_back("backmode", g_clock - 16);
+        plates_meet(hits(left), 119.5, 23, 119.5, 182, 1.0);
+        plates_meet(hits(title), 60, 23, 260, 23, 0.5);
     } else {
         menu_back("backfile");
         see_through(kModesLeft, kModesTop, kModesWidth, kModesHeight);
@@ -1984,38 +2576,66 @@ void draw_modes() {
         write_centered(g_big, kWidth / 2, kModesTitleY, "GAME MODE");
     }
     const int now = game_mode();
+    if (g_still) g_mode_band = g_mode_cursor;
+    glide(g_mode_band, g_mode_cursor, 0.45);
+    std::optional<Clipped> box;
+    box.emplace(at.band_x, 0, at.band_x + at.band_width, kHeight);
+    if (g_to_layer) {
+        const Moving moving({0, 0, 0, 1, 0, 16, 9}, g_clock, at.band_x);
+        layer_fill(at.band_x, at.modes_first + g_mode_band * at.modes_apart - 5.0, at.band_width, 27.0, g_rule < 0 ? 0x30FFD060u : 0x18FFD060u);
+    }
     for (int i = 0; i < kModeCount; ++i) {
+        const Moving moving({-80, 0, 1, 1, 0, 10.0 + 2.5 * i, 12}, g_clock);
         const double y = at.modes_first + i * at.modes_apart;
         const bool pointed = i == g_mode_cursor;
-        if (pointed && g_to_layer) layer_fill(at.band_x, y - 5.0, at.band_width, 27.0, 0x30FFD060u);
-        if (pointed) write_from(g_tall, at.modes_x, y, 1.0, ">", &g_yellow);
+        if (pointed && g_rule < 0) write_from(g_tall, at.modes_x, y, 1.0, ">", &g_yellow);
         write_from(g_tall, at.modes_x + 12, y, 1.0, kModes[kModesShown[i].mode], pointed ? &g_yellow : nullptr);
         if (kModesShown[i].mode == now) write_from(g_small, at.modes_x + 12, y + (fine ? 15.5 : 15.0), fine ? 0.75 : 1.0, "NOW", &g_yellow);
     }
+    box.reset();
+    box.emplace(at.stripe_x, 0, at.stripe_x + at.stripe_width + 2, kHeight);
     const ModeShown& shown = kModesShown[g_mode_cursor];
-    const bool one_hit = rule_in_mode("features.arcade_life", shown.mode) != 0;
-    int line = 0;
-    for (const RuleShown& rule : kRulesShown) {
-        const double y = at.rules_first + line * at.rules_apart;
-        const int value = rule_in_mode(rule.key, shown.mode);
-        if (fine && line % 2 == 0) layer_fill(at.stripe_x, y - (at.rules_apart - 7.0 * at.size) / 2.0, at.stripe_width, at.rules_apart, 0x12FFFFFFu);
-        ++line;
-        const std::string key(rule.key);
-        const bool number = key == "arcade.lives";
-        const int credits = number ? rule_in_mode("arcade.continues", shown.mode) : 0;
-        // Lives and credits are of the arcade's rules: with the game's own there are none.
-        std::string words = number ? (!one_hit ? "-" : std::to_string(value) + "/" + (credits < 0 ? "FREE" : std::to_string(credits))) : value != 0 ? "ON" : "OFF";
-        // There is no room for a line of its own.
-        if (key == "features.big_weapons" && value != 0 && rule_in_mode("features.big_damage", shown.mode) != 0) words = "X1.5";
-        if (key == kDifficultyKey) words = kDifficulties[value != 0 ? 1 : 0];
+    const int skipped = std::clamp(g_rule - at.rules_shown + 2, 0, kRuleCount - at.rules_shown);
+    if (g_rule < 0 || at.rules_shown < kRuleCount) g_rule_band = std::max(g_rule, 0);
+    glide(g_rule_band, g_rule, 0.45);
+    if (g_to_layer && g_rule >= 0) layer_fill(at.stripe_x, at.rules_first + (g_rule_band - skipped) * at.rules_apart - (at.rules_apart - 7.0 * at.size) / 2.0, at.stripe_width, at.rules_apart, 0x48FFD060u);
+    for (int i = 0; i < at.rules_shown; ++i) {
+        const Moving moving({90, 0, 1, 1, 0, 12 + 0.7 * i, 12}, g_clock);
+        const int index = skipped + i;
+        const RuleShown& rule = kRulesShown[index];
+        const double y = at.rules_first + i * at.rules_apart, band = y - (at.rules_apart - 7.0 * at.size) / 2.0;
+        const bool chosen = index == g_rule;
+        if (fine && index % 2 == 0) layer_fill(at.stripe_x, band, at.stripe_width, at.rules_apart, 0x12FFFFFFu);
+        if (fine && rule.starts) layer_fill(at.stripe_x, band - 0.25, at.stripe_width, 0.5, 0x90FFD060u);
+        std::string words = rule_words(rule, shown.mode);
+        // One that another mode has otherwise turns over, half of the way with what it said.
+        const double turns = std::clamp((g_flip_clock - 0.45 * i) / 10.0, 0.0, 1.0);
+        const bool flips = turns < 1.0 && g_to_layer && motion_on() && words != g_words_before[index];
+        if (flips && turns < 0.5) words = g_words_before[index];
         const bool off = words == "OFF" || words == "-";
-        write_from(*g_white, at.rules_x, y, at.size, rule.label, off ? &g_gray : nullptr);
-        write_up_to(*g_white, at.rules_right, y, at.size, words, off ? &g_gray : &g_white_yellow);
+        if (chosen) write_from(*g_white, at.rules_x - 9.0 * at.size, y, at.size, ">", &g_white_yellow);
+        write_from(*g_white, at.rules_x, y, at.size, row_of(rule.key)->label, chosen ? &g_white_yellow : off ? &g_gray : nullptr);
+        const double middle = y + 3.5 * at.size, wide = static_cast<double>(words.size()) * g_white->width * at.size;
+        const std::size_t start = g_host_layer.pieces.size();
+        {
+            const Moving pop({0, 0, 1.5, 1.5, 1, 0, 9}, chosen ? g_value_clock : kBuilt, at.rules_right - wide / 2.0, middle);
+            write_up_to(*g_white, at.rules_right, y, at.size, words, off && !chosen ? &g_gray : &g_white_yellow);
+        }
+        for (std::size_t piece = start; flips && piece < g_host_layer.pieces.size(); ++piece) go_along(g_host_layer.pieces[piece], {0, 0, 1, std::abs(1.0 - 2.0 * turns)}, 1.0, 0.0, middle);
     }
-    const std::vector<std::string> help = wrapped(shown.help, at.help_letters);
-    for (std::size_t i = 0; i < help.size() && i < 2u; ++i) write_from(g_small, at.help_x, at.help_y + static_cast<double>(i) * at.help_apart, at.size, help[i], nullptr);
+    // More than fit, in a small window.
+    if (skipped > 0) write_from(g_small, at.rules_right + 1, at.rules_first, 1.0, "^", &g_gray);
+    if (skipped + at.rules_shown < kRuleCount) write_from(g_small, at.rules_right + 1, at.rules_first + (at.rules_shown - 1) * at.rules_apart, 1.0, "v", &g_gray);
+    box.reset();
+    const std::vector<std::string> help = wrapped(g_rule >= 0 ? row_of(kRulesShown[g_rule].key)->help : shown.help, at.help_letters);
+    for (std::size_t i = 0; i < help.size() && i < (fine ? 2u : 3u); ++i) {
+        const Moving moving({0, 8, 1, 1, 0, 22.0 + 2 * static_cast<double>(i), 9}, g_clock);
+        write_from(g_small, at.help_x, at.help_y + static_cast<double>(i) * at.help_apart, at.size, help[i], nullptr);
+    }
+    const Moving moving(kHintsWay, g_clock);
     const Placed placed(kWidth / 2, at.hints_y, at.hints_size);
-    draw_hints(0, 0, {{kBitA, "CHOOSE"}, {kBitB, "BACK"}});
+    if (g_rule >= 0) draw_change_hints(row_of(kRulesShown[g_rule].key)->kind == Kind::Number, "CHANGE");
+    else draw_hints(0, 0, {{kBitA, shown.mode == now && next_rule(-1, 1) >= 0 ? "RULES" : "CHOOSE"}, {kBitB, "BACK"}});
     g_to_layer = false;
 }
 
@@ -2259,6 +2879,7 @@ constexpr int kCampBarX = 104, kCampBarY = 144, kCampBarHalf = 64, kCampBarHeigh
 constexpr int kCampCursorX = 104, kCampCursorY = 20, kCampCursorWidth = 128, kCampCursorHeight = 24, kCampCursorSeam = 170;
 // On the canvas. The player's back has a frame around its machinery, 6 thick, from 1,38 to 317,189, under a dark band for the title: the buttons go
 // inside it, and the panel takes its top, its right side and its bottom, with its own frame over the picture's.
+constexpr int kCampButtonsUp = 8;  // How far up the first one's frame is drawn from its actor's place.
 constexpr int kCampLeft = 8, kCampTitleY = 6, kCampFirstButton = 45, kCampButtonsApart = 17;
 constexpr int kCampPanelX = kCampLeft + kPanelX, kCampPanelY = 38, kCampPanelWidth = kWidth - 2 - kCampPanelX, kCampPanelHeight = 152;
 constexpr int kCampPanelMiddle = kCampPanelX + kCampPanelWidth / 2;
@@ -2268,11 +2889,10 @@ constexpr int kCampListFirst = 30, kCampListApart = 22;
 // sound 0x51, and A opens the item. Before it: on the way from SAVE down or from QUIT up, the move is held back and this port's rows are what is chosen,
 // MODES, OPTION and RECORDS, and from the last of them the game gets its move only if its cursor is not yet on the row gone to. A on one opens it, and the game's
 // item gets no button.
-constexpr std::uint32_t kCampList = 0x08025320u, kCampWait = 0xEu, kPlaySong = 0x08071FA8u, kCursorSound = 0x51u, kChosenSound = 0x50u, kReturnsHere = 0xF0000001u;
+constexpr std::uint32_t kCampList = 0x08025320u, kCampWait = 0xEu, kPlaySong = 0x08071FA8u, kReturnsHere = 0xF0000001u;
 constexpr int kCampCards = 1, kCampSave = 3, kCampQuit = 4, kCampMoveWait = 4;
 int g_camp_extra = 0, g_camp_asks = 0;  // Which of this port's rows is chosen, 1 MODES, 2 OPTION and 3 RECORDS, or 0; and which one A opens, or kAsksCards.
 constexpr int kAsksCards = 4;
-std::uint32_t g_camp_song = 0u;  // A sound of the game for a screen of this port's, which only this step can play.
 
 void write_half(std::uint32_t addr, std::uint32_t value) {
     const std::uint32_t word = addr & ~3u, shift = (addr & 2u) * 8u;
@@ -2290,11 +2910,16 @@ void play_song(std::uint32_t song) {
     g_cpu = saved;
 }
 
+void play_menu_song() {
+    const std::uint32_t song = g_menu_song;
+    g_menu_song = 0u;
+    if (song != 0u) play_song(song);
+}
+
 void camp_list(std::uint32_t) {
     const std::uint32_t data = msa::read32(g_cpu.R[0] + kActorData);
     const int cursor = msa::read16(data + kCampCursor), held = static_cast<int>(msa::read16(kHeldButtons));
-    if (g_camp_song != 0u) play_song(g_camp_song);
-    g_camp_song = 0u;
+    play_menu_song();
     const bool free_to_move = msa::read16(data + kCampWait) == 0u, up = (held & kUp) != 0, down = !up && (held & kDown) != 0;
     // The game does nothing but count down from this, and the cursor's sound is this one's to make.
     const auto moved_here = [&]() {
@@ -2307,12 +2932,15 @@ void camp_list(std::uint32_t) {
             moved_here();
         } else if (cursor == kCampCards && (msa::read16(kNewButtons) & kA)) {
             g_camp_asks = kAsksCards;
-            g_camp_song = kChosenSound;
+            g_menu_song = kChosenSound;
             msa::write32(kNewButtons, msa::read32(kNewButtons) & ~static_cast<std::uint32_t>(kA));
         }
         return;
     }
-    if (msa::read16(kNewButtons) & kA) g_camp_asks = g_camp_extra;
+    if (msa::read16(kNewButtons) & kA) {
+        g_camp_asks = g_camp_extra;
+        g_menu_song = kChosenSound;
+    }
     msa::write32(kNewButtons, msa::read32(kNewButtons) & ~static_cast<std::uint32_t>(kA | kB | kLeft | kRight));
     if (!free_to_move || (!up && !down)) return;
     const int next = g_camp_extra + (down ? 1 : -1);
@@ -2369,8 +2997,41 @@ void draw_camp_title() {
     else put(sheet_of(kCampTitleId), 0, 0, kCampButtonWidth, kCampButtonsY, kCampLeft, kCampTitleY - kPanelY);
 }
 
+// Now and then light crosses the title's gold.
+void light_on_the_title() {
+    constexpr int kEvery = 420, kFrames = 40;
+    const Font* title = back_set("camptitl");
+    const int clock = (g_clock < kBuilt ? g_clock : static_cast<int>(g_ticks)) % kEvery - 34;
+    if (title == nullptr || g_still || g_leaves > 0.0 || clock < 0 || clock > kFrames || !motion_on()) return;
+    light_crosses(layer_picture(title->pixels.data(), title->width, title->height), (kWidth - title->width) / 2, (kCampPanelY - title->height) / 2, title->width, title->height, 1.0 * clock / kFrames, 14.0, 0xA0u);
+}
+
+// Its buttons, from the ROM: the game's own come in by themselves, in steps of a thirtieth of a second, and these go by the screen's clock. One that is not chosen, and the one that
+// is, in two frames.
+constexpr std::uint32_t kCampButtonFrame = 0x083F24FEu, kCampChosenFrame = 0x083F211Cu, kCampChosenEnd = 0x083F2476u;
+
+const Sheet& camp_button(bool chosen) {
+    static Sheet sheets[2];
+    static bool made = false;
+    if (!made) {
+        frame_to_sheet(kCampButtonFrame, kCampButtonsId, &sheets[0]);
+        frame_to_sheet(kCampChosenFrame, kCampButtonsId, &sheets[1]);
+        frame_to_sheet(kCampChosenEnd, kCampButtonsId, &sheets[1], true);
+        made = true;
+    }
+    return sheets[chosen ? 1 : 0];
+}
+
+int g_panel_clock = 0;  // Since what is open beside the list came.
+bool g_panel_is_list = false;  // The prisoners', which stays written for two frames past its actor's state.
+
 void draw_base_camp(std::uint32_t list) {
-    menu_back("backcamp");
+    const Way left = {-162, 0, 1, 1, 1, 0, 12, Ease::Slam}, right = {162, 0, 1, 1, 1, 0, 12, Ease::Slam};
+    {
+        const Moving plates({{0, 0, kWidth / 2.0, kHeight, left}, {kWidth / 2.0, 0, kWidth / 2.0, kHeight, right}}, g_clock);
+        menu_back("backcamp");
+    }
+    plates_meet(hits(left), kWidth / 2.0, 36, kWidth / 2.0, 191, 1.0);
     read_sprites();
     std::uint32_t state = 0u;
     const std::uint32_t data = camp_panel(&state);
@@ -2380,30 +3041,39 @@ void draw_base_camp(std::uint32_t list) {
     for (const std::string& row : text.rows) {
         if (!trimmed(row).empty()) lines.push_back(row);
     }
-    if (sheet_of(kPanelPalette).any) put_panel(kCampPanelX, kCampPanelY, kCampPanelWidth, kCampPanelHeight);
-    draw_camp_title();
-    const Sheet& buttons = sheet_of(kCampButtonsId);
-    // Each button is the game's own of its row, and the one chosen the game's chosen one, whichever row it is on: OPTION and RECORDS have none of their
-    // own, and while one of them is the one chosen the game's is drawn as one that is not.
-    const int cursor = std::min<int>(msa::read16(list + kCampCursor), kCampGameRows - 1), not_chosen = (cursor + 1) % kCampGameRows;
+    const bool panel = sheet_of(kPanelPalette).any;
+    g_panel_clock = panel ? std::min(g_panel_clock + 1, kBuilt) : 0;
+    if (!panel || state != 0u) g_panel_is_list = panel && state == kPrisonerList;
+    {
+        // It opens from the list.
+        const Moving moving({0, 0, 0, 1, 1, 0, 10}, panel ? g_panel_clock : kBuilt, kCampPanelX);
+        if (panel) put_panel(kCampPanelX, kCampPanelY, kCampPanelWidth, kCampPanelHeight);
+        const Sheet& bar = sheet_of(kCampBarId);
+        if (g_panel_is_list) {
+            draw_list(text, bar);
+        } else {
+            // A question, with YES and NO on the bar, or what is not known by its state, as "Game data saved", which has only text.
+            write_block(g_tall, kCampPanelMiddle, kCampPanelY + 44, lines, 18);
+        }
+        draw_camp_bar(bar);
+    }
+    {
+        const Moving moving({0, -40, 1, 1, 1, 9, 12, Ease::Slam}, g_clock);
+        draw_camp_title();
+    }
+    light_on_the_title();
+    const int cursor = std::min<int>(msa::read16(list + kCampCursor), kCampGameRows - 1);
     for (int i = 0; i < kCampShown; ++i) {
         const int y = kCampFirstButton + i * kCampButtonsApart;
         const int own = i < kCampOptionRow ? i : i < kCampOptionRow + kCampExtras ? -1 : i - kCampExtras;
         const bool chosen = g_camp_extra != 0 ? i == kCampOptionRow + g_camp_extra - 1 : own == cursor;
-        const int from = chosen ? cursor : own >= 0 && own != cursor ? own : not_chosen;
-        put(buttons, 0, kCampButtonsY + from * kCampButtonsEvery, kCampButtonWidth, kCampButtonHeight, kCampLeft, y);
-        if (buttons.any) write_centered(*g_white, kCampLeft + kCampLabelMiddle, y + 4, kCampItems[i]);
+        const Moving moving({-126, 0, 1, 1, 1, 9 + 2.2 * i, 13, Ease::Slam}, g_clock);
+        put(camp_button(chosen), 0, kCampButtonsY - kCampButtonsUp, kCampButtonWidth, kCampButtonHeight, kCampLeft, y);
+        write_centered(*g_white, kCampLeft + kCampLabelMiddle, y + 4, kCampItems[i]);
     }
+    const Moving moving(kHintsWay, g_clock);
     if (data != 0u || !lines.empty()) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
     else draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
-    const Sheet& bar = sheet_of(kCampBarId);
-    if (state == kPrisonerList) {
-        draw_list(text, bar);
-    } else {
-        // A question, with YES and NO on the bar, or what is not known by its state, as "Game data saved", which has only text.
-        write_block(g_tall, kCampPanelMiddle, kCampPanelY + 44, lines, 18);
-    }
-    draw_camp_bar(bar);
 }
 
 // ----- The cards, the player's wish of 2026-12-27: a screen of their own, as the options have, that opens from CARD in place of the game's list of names, five at a time. All 100 on the
@@ -2434,15 +3104,13 @@ constexpr int kCardViewX = 22, kCardViewY = 41, kCardViewLeft = 180, kCardViewMi
 
 const CardsLayout& cards_layout() { return has_fine_layer() ? kFineCards : kCoarseCards; }
 constexpr int kCardZoomFrames = 12, kCardFlipFrames = 12, kCardShineEvery = 220, kCardShineSpeed = 5, kCardShineWide = 18, kNoShine = -1000;
-constexpr std::uint32_t kDeniedSound = 0x54u;
 
-unsigned g_ticks = 0;  // Frames, for what blinks and the signs.
 
 struct CardArt {
     std::vector<std::uint16_t> whole, half;  // kCardBoxWidth by kCardBoxHeight, with the card from kCardOver of both, and half of that.
 };
 std::vector<CardArt> g_cards;  // One more at the end: the empty one.
-bool g_cards_open = false, g_card_viewed = false;
+bool g_card_viewed = false;
 int g_card = 0, g_card_zoom = 0, g_card_flip = 0, g_card_flip_from = 0, g_card_view_frames = 0;
 double g_cards_scroll = 0.0;  // In rows.
 
@@ -2564,7 +3232,7 @@ void cards_step() {
     if (g_card_viewed) {
         if (g_pressed & (kB | kStart)) {
             g_card_viewed = false;
-            g_camp_song = kChosenSound;
+            g_menu_song = kChosenSound;
         } else if (g_repeated & (kLeft | kRight)) {
             const int by = (g_repeated & kRight) ? 1 : kCardCount - 1;
             int next = g_card;
@@ -2575,23 +3243,22 @@ void cards_step() {
             g_card_flip = kCardFlipFrames;
             g_card = next;
             g_card_view_frames = 0;
-            g_camp_song = kCursorSound;
+            g_menu_song = kCursorSound;
         } else if (g_pressed & kA) {
             if (card_switches(g_card)) switch_card(g_card, !card_is_on(g_card));
-            g_camp_song = card_switches(g_card) ? kChosenSound : kDeniedSound;
+            g_menu_song = card_switches(g_card) ? kChosenSound : kDeniedSound;
         }
         return;
     }
     if (g_pressed & (kB | kStart)) {
-        g_cards_open = false;
-        g_until_released = g_wait_release = true;
-        g_camp_song = kChosenSound;
+        leave(Own::Cards);
+        g_menu_song = kChosenSound;
         return;
     }
     if (g_pressed & kA) {
         g_card_viewed = card_found(g_card);
         g_card_view_frames = 0;
-        g_camp_song = g_card_viewed ? kChosenSound : kDeniedSound;
+        g_menu_song = g_card_viewed ? kChosenSound : kDeniedSound;
         return;
     }
     const int page = kCardColumns * kCardRowsShown;
@@ -2602,7 +3269,7 @@ void cards_step() {
     if ((g_repeated & kL) && g_card >= kCardColumns) next = std::max(g_card - page, g_card % kCardColumns);
     if (next == g_card) return;
     g_card = next;
-    g_camp_song = kCursorSound;
+    g_menu_song = kCursorSound;
 }
 
 // Between two rows of the canvas.
@@ -2665,7 +3332,14 @@ std::string card_number(int card) {
 
 void draw_cards_wall() {
     const char* const back = back_set("backcard") != nullptr ? "backcard" : "backfile";
-    back_of_the_screen(back);
+    const Way left = {-162, 0, 1, 1, 1, 0, 12, Ease::Slam}, right = {162, 0, 1, 1, 1, 0, 12, Ease::Slam}, title = {0, -24, 1, 1, 1, 7, 9, Ease::Slam};
+    {
+        const Moving plates({{0, 20, kWidth / 2.0, kHeight - 20, left}, {kWidth / 2.0, 20, kWidth / 2.0, kHeight - 20, right}, {0, 0, kWidth, 20, title}}, g_clock);
+        back_of_the_screen(back);
+    }
+    if (g_to_layer) light_on_the_back(back, g_clock - 15);
+    plates_meet(hits(left), kWidth / 2.0, 20, kWidth / 2.0, kHeight, 1.0);
+    plates_meet(hits(title), 60, 20, 260, 20, 0.5);
     if (back_set("backcard") == nullptr) write_centered(g_big, kWidth / 2, 2, "CARDS");
 }
 
@@ -2715,21 +3389,38 @@ void draw_card_pane() {
     write_around(*g_white, middle, at.state_y, at.letters, state, colors == &g_yellow ? &g_white_yellow : colors);
 }
 
+// A card in its place in the rows, to which it is dealt from the right as the screen opens, small and turning over.
+void deal_card(int card) {
+    const CardsLayout& at = cards_layout();
+    const double row = card / kCardColumns - g_cards_scroll;
+    if (row <= -1.5 || row >= kCardRowsShown + 0.5) return;
+    const double x = card_left(card) + kCardWidth * at.size / 2.0, y = card_top(card) + kCardHeight * at.size / 2.0;
+    const Moving moving({kWidth - 20 - x, kHeight + 48 - y, 0.1, 1.4, 1, 11 + 1.3 * (card % kCardColumns) + 2.4 * std::max(row, 0.0), 13}, g_clock, x, y);
+    draw_card_in_rows(card);
+}
+
 void draw_card_rows() {
     const CardsLayout& at = cards_layout();
     int found = 0;
     for (int card = 0; card < kCardCount; ++card) {
         found += card_found(card) ? 1 : 0;
-        if (card != g_card) draw_card_in_rows(card);
+        if (card != g_card) deal_card(card);
     }
-    draw_card_in_rows(g_card);
+    deal_card(g_card);
     // How far down the rows are.
     const double length = (kCardRowsShown - 1) * at.down + kCardHeight * at.size, part = length * kCardRowsShown / kCardRows;
     const double down = at.top + g_cards_scroll * (length - part) / (kCardRows - kCardRowsShown);
-    see_through(static_cast<int>(at.bar_x), static_cast<int>(at.top), 3, static_cast<int>(length));
-    if (g_to_layer) layer_fill(static_cast<int>(at.bar_x), down, 3, part, layer_color(rgb(0xF8B800u)));
-    else fill(static_cast<int>(at.bar_x), static_cast<int>(std::lround(down)), 3, static_cast<int>(part), rgb(0xF8B800u));
-    draw_card_pane();
+    {
+        const Moving moving({0, 0, 1, 0, 0, 20, 10}, g_clock, 0, at.top);
+        see_through(static_cast<int>(at.bar_x), static_cast<int>(at.top), 3, static_cast<int>(length));
+        if (g_to_layer) layer_fill(static_cast<int>(at.bar_x), down, 3, part, layer_color(rgb(0xF8B800u)));
+        else fill(static_cast<int>(at.bar_x), static_cast<int>(std::lround(down)), 3, static_cast<int>(part), rgb(0xF8B800u));
+    }
+    {
+        const Moving moving({110, 0, 1, 1, 0, 11, 13}, g_clock);
+        draw_card_pane();
+    }
+    const Moving moving(kHintsWay, g_clock);
     write_from(g_tall, kCardsCountX, at.hints_y, at.count_size, std::to_string(found) + "/" + std::to_string(kCardCount), found == kCardCount ? &g_yellow : nullptr);
     const Placed placed(kCardsHintsMiddle, at.hints_y, at.hints_size);
     if (card_found(g_card)) draw_hints(0, 0, {{kBitA, "VIEW"}, {kBitB, "BACK"}, {kBitL, ""}, {kBitR, "PAGE"}});
@@ -2831,6 +3522,9 @@ struct SecondSelect {
 };
 SecondSelect g_second_select;
 bool g_was_in_soldier_select = false;
+// What moves there: the face that a cursor has just come to, and the stamp on the one chosen.
+int g_face_pointed = -1, g_face_last = 0, g_face_clock = kBuilt, g_stamp_clock = 0;
+bool g_face_taken = false;
 
 bool two_choose() {
     return msa::feature_on("two_players") && g_second_select.joined;
@@ -2842,6 +3536,7 @@ void soldier_select_step(std::uint32_t data) {
     const bool first_chose = msa::read16(data + kSoldierChosen) != 0u;
     SecondSelect& second = g_second_select;
     if (!g_was_in_soldier_select) {
+        g_face_pointed = -1;
         second = SecondSelect{};
         second.joined = msa::second_in_game();
         second.cursor = 1 - first_cursor;
@@ -2911,20 +3606,68 @@ bool draw_soldier_select() {
         }
         screen = every->pixels.data() + static_cast<std::size_t>(look[0] * 3 + look[1]) * kScreen;
     }
-    std::copy(screen, screen + kScreen, &g_picture[0][0]);
+    // Three plates: the title's, from above, and a soldier from each side.
+    const Way over = {0, -66, 1, 1, 1, 6, 12, Ease::Slam}, left = {-162, 0, 1, 1, 1, 0, 12, Ease::Slam}, right = {162, 0, 1, 1, 1, 0, 12, Ease::Slam};
+    if (chosen) read_sprites();
+    const Sheet& stamp = chosen ? sheet_of(kSoldierStampId) : g_no_sheet;
+    if (stamp.any) tick(g_stamp_clock);
+    else g_stamp_clock = 0;
+    // While the stamp falls all of it is on the layer too, as it shakes.
+    const bool stamped = stamp.any && g_stamp_clock < 32;
+    {
+        const Moving plates({{0, 0, kWidth, 63, over}, {0, 63, kWidth / 2.0, kHeight - 63, left}, {kWidth / 2.0, 63, kWidth / 2.0, kHeight - 63, right}}, g_clock, stamped);
+        std::copy(screen, screen + kScreen, &g_canvas[0][0]);
+    }
+    plates_meet(hits(left), kWidth / 2.0, 63, kWidth / 2.0, kHeight, 1.0);
+    plates_meet(hits(over), 0, 63, kWidth, 63, 0.7);
+    // The face that a cursor has just come to is larger for a moment.
+    const int pointed = cursor + (two ? 2 * g_second_select.cursor : 0) + (chosen ? 4 : 0) + (two && g_second_select.chosen ? 8 : 0);
+    if (pointed != g_face_pointed) {
+        const int changed = pointed ^ std::max(g_face_pointed, 0);
+        g_face_clock = g_face_pointed < 0 ? kBuilt : 0;
+        g_face_last = (changed & 5) != 0 ? cursor : g_second_select.cursor;
+        g_face_taken = (changed & 12) != 0;
+        g_face_pointed = pointed;
+    } else tick(g_face_clock);
+    // What goes over either of those has to be on the layer with it.
+    const bool pressed = g_face_clock < 14, layered = stamped || pressed;
+    if (pressed) {
+        constexpr int kFaceLeft[] = {44, 171}, kFaceTop = 64, kAllWidth = 106, kAllHeight = 135;
+        const Way presses = {0, 0, 1.1, 1.1, 1, 0, 14};
+        const double middle_x = kFaceLeft[g_face_last] + kAllWidth / 2.0, middle_y = kFaceTop + kAllHeight / 2.0;
+        std::optional<Moving> face;
+        face.emplace(presses, g_face_clock, middle_x, middle_y);
+        for (int y = kFaceTop; y < kFaceTop + kAllHeight; ++y) std::copy(screen + y * kWidth + kFaceLeft[g_face_last], screen + y * kWidth + kFaceLeft[g_face_last] + kAllWidth, &g_canvas[y][kFaceLeft[g_face_last]]);
+        // And white for an instant as it is chosen.
+        if (g_face_taken && g_face_clock < 12 && motion_on() && !g_still) {
+            face.emplace(presses, g_face_clock, middle_x, middle_y);
+            layer_fill(kSoldierFaceX[g_face_last] + 4, kSoldierFaceY + 6, 82, 98, static_cast<std::uint32_t>(std::lround(200.0 * (1.0 - g_face_clock / 12.0))) << 24 | 0xFFFFFFu);
+        }
+    }
     if (two) {
         // Over the middle of the face, their arrows down to the top of its frame, which is at row 65 in the player's picture. Both on one face, side by side.
         constexpr int kFaceWidth = 88, kFrameTop = 65, kSignsApart = 16;
         const int second = g_second_select.cursor, apart = cursor == second ? kSignsApart : 0;
+        const Moving moving({0, -50, 1, 1, 0, 17, 12, Ease::Slam}, g_clock, kWidth / 2.0, kHeight / 2.0, layered);
         draw_sign("p1sign", kSoldierFaceX[cursor] + kFaceWidth / 2 - apart, kFrameTop);
         draw_sign("p2sign", kSoldierFaceX[second] + kFaceWidth / 2 + apart, kFrameTop);
     }
-    draw_second_prompt(kHintsY);
+    {
+        const Moving moving(kHintsWay, g_clock, kWidth / 2.0, kHeight / 2.0, layered);
+        draw_second_prompt(kHintsY);
+    }
     if (chosen) {
-        read_sprites();
-        const Sheet& stamp = sheet_of(kSoldierStampId);
-        if (stamp.any) put(stamp, 0, 0, kGameWidth, kGameHeight, kSoldierFaceX[cursor] - kGameFaceX[cursor], kSoldierFaceY - kGameFaceY);
+        // It falls on the face from in front.
+        constexpr double kStampX = 51.0, kStampY = 56.0;  // Its middle, from the face's corner.
+        const double middle_x = kSoldierFaceX[cursor] + kStampX - 7.0, middle_y = kSoldierFaceY + kStampY;
+        const Way falls = {0, 0, 3.2, 3.2, 0, 0, 12, Ease::Slam};
+        {
+            const Moving moving(falls, g_stamp_clock, middle_x, middle_y, stamped);
+            if (stamp.any) put(stamp, 0, 0, kGameWidth, kGameHeight, kSoldierFaceX[cursor] - kGameFaceX[cursor], kSoldierFaceY - kGameFaceY);
+        }
+        if (stamp.any) plates_meet(hits(falls), middle_x - 40, middle_y + 9, middle_x + 40, middle_y - 9, 0.8, g_stamp_clock);
     } else {
+        const Moving moving(kHintsWay, g_clock, kWidth / 2.0, kHeight / 2.0, layered);
         draw_hints(kWidth / 2, kSoldierHintY, {{kBitA, "OK"}});
     }
     return true;
@@ -2946,9 +3689,17 @@ void write_failed_choices(std::uint32_t data, int y, int apart) {
     }
 }
 
+int g_failed_frames = 0, g_failed_quiet = 0;
+
+// It comes from nearer, slower and slower.
+void draw_over_back() {
+    const Moving moving({0, 0, 1.5, 1.5, 0, 0, 44}, g_clock);
+    menu_back("backover");
+}
+
 // The screen as its letters come and on its way out: nothing to choose.
 void draw_failed_scene() {
-    if (back_set("backover") != nullptr) menu_back("backover");
+    if (back_set("backover") != nullptr) draw_over_back();
     else draw_framed("backfile");
 }
 
@@ -2958,7 +3709,6 @@ void draw_failed_scene() {
 constexpr std::uint32_t kFailedMenuStep = 0x080058E4u, kFailedBackToCamp = 1u;
 // The game over's picture stays until its music, song 14, has ended, the file's if it has one, and a moment more, or at most kGameOverLongest.
 constexpr int kGameOverHold = 60, kGameOverQuiet = 30, kGameOverLongest = 20 * 60;  // Frames in the menu's state, after the 64 steps of its letters.
-int g_failed_frames = 0, g_failed_quiet = 0;
 
 bool arcade_game_over() {
     return msa::feature_on("arcade_life") && msa::feature_on("score");
@@ -2978,8 +3728,9 @@ void failed_menu(std::uint32_t) {
 
 void draw_mission_failed(std::uint32_t data) {
     if (back_set("backover") != nullptr) {
-        menu_back("backover");
+        draw_over_back();
         if (arcade_game_over()) return;
+        const Moving moving({0, -30, 1, 1, 0, 0, 16}, g_failed_frames);
         write_failed_choices(data, kOverChoicesY, kOverChoicesApart);
         draw_hints(kWidth / 2, kOverHintY, {{kBitA, "OK"}});
         return;
@@ -3018,6 +3769,94 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
         span->levels = g_use_fade && g_faded ? g_levels : nullptr;
     }
     return 1;
+}
+
+// ----- The title. The game has its logo in layers, which come one after another: the red of its letters, from in front, their metal over it, and ADVANCE from a side. Once they are
+// together it is the game's own picture again, over the player's back, and now and then light crosses it.
+
+// A layer of the game's with 16 colors, of 256 by 256 and where it starts, with the colors its palettes come from, whatever the game's fade is at.
+void read_picture_layer(int bg, Sheet* sheet) {
+    constexpr std::uint32_t kPaletteSources = 0x03001C58u;
+    const gba::GbaBus* bus = gbarecomp::active_bus();
+    const std::uint8_t *video = bus->vram_ptr(), *shown = bus->pal_ptr();
+    const std::uint16_t control = gbarecomp::active_bus()->io().read16(gba::IoReg::BG0CNT + static_cast<std::uint32_t>(bg) * 2u);
+    const std::uint32_t tiles = ((control >> 2) & 3u) * 0x4000u, map = ((control >> 8) & 31u) * 0x800u;
+    std::uint16_t colors[16][16];
+    for (std::uint32_t slot = 0u; slot < 16u; ++slot) {
+        const std::uint32_t source = msa::read32(kPaletteSources + slot * 4u);
+        const bool known = source >= 0x08000000u && source < 0x08800000u;
+        for (std::uint32_t i = 0u; i < 16u; ++i) {
+            const std::uint32_t at = slot * 32u + i * 2u;
+            colors[slot][i] = static_cast<std::uint16_t>(kDraws | ((known ? msa::read16(source + i * 2u) : shown[at] | shown[at + 1u] << 8) & 0x7FFFu));
+        }
+    }
+    sheet->clear();
+    for (int y = 0; y < kGameHeight; ++y) {
+        for (int x = 0; x < kGameWidth; ++x) {
+            const std::uint32_t cell = map + static_cast<std::uint32_t>((y / 8) * 32 + x / 8) * 2u, entry = video[cell] | video[cell + 1u] << 8;
+            const int column = (entry & 0x400u) ? 7 - x % 8 : x % 8, row = (entry & 0x800u) ? 7 - y % 8 : y % 8;
+            const unsigned value = video[(tiles + (entry & 0x3FFu) * 32u + static_cast<std::uint32_t>(row * 4 + column / 2)) & 0xFFFFu] >> ((column & 1) * 4) & 15u;
+            if (value == 0u) continue;
+            sheet->pixels[y][x] = colors[entry >> 12][value];
+            sheet->any = true;
+        }
+    }
+}
+
+void draw_title() {
+    constexpr int kLogoRows = 95, kLogoMiddle = kGameY + 52, kTextLayer = 0, kMetalLayer = 1, kRedLayer = 2, kEvery = 400, kLightFrames = 46;
+    static Sheet layer;
+    {
+        const Moving moving({0, 0, 1.25, 1.25, 0, 0, 24}, g_clock);
+        menu_back("backtitl");
+    }
+    const auto part = [&](int bg, int top, int bottom) {
+        read_picture_layer(bg, &layer);
+        put(layer, 0, top, kGameWidth, bottom - top, kGameX, kGameY + top);
+    };
+    if (g_on_planes) {
+        const Way red = {0, 0, 4, 4, 0, 4, 14, Ease::Slam}, metal = {0, 0, 2.2, 2.2, 0, 14, 12, Ease::Slam}, advance = {250, 0, 1, 1, 1, 22, 14, Ease::Slam};
+        {
+            const Moving moving(red, g_clock, kWidth / 2.0, kLogoMiddle);
+            part(kRedLayer, 0, kGameHeight);
+        }
+        {
+            const Moving moving(metal, g_clock, kWidth / 2.0, kLogoMiddle);
+            part(kMetalLayer, 0, kLogoRows);
+        }
+        {
+            const Moving moving(advance, g_clock);
+            part(kMetalLayer, kLogoRows, kGameHeight);
+        }
+        {
+            const Moving moving({0, 0, 1, 1, 0, 34, 8}, g_clock);
+            read_sprites();
+            for (const Sheet* sheet : sheets_far_to_near()) put(*sheet, 0, 0, kGameWidth, kGameHeight, kGameX, kGameY);
+        }
+        {
+            const Moving moving({0, 14, 1, 1, 0, 34, 12}, g_clock);
+            part(kTextLayer, 0, kGameHeight);
+        }
+        plates_meet(hits(red), 90, kLogoMiddle, 230, kLogoMiddle, 0.6);
+        plates_meet(hits(metal), 90, kLogoMiddle, 230, kLogoMiddle, 1.3);
+        plates_meet(hits(advance), 92, kGameY + 105, 228, kGameY + 105, 0.8);
+        // White for an instant as the metal hits.
+        const double lit = 1.0 - (g_clock - hits(metal)) / 9.0;
+        if (lit > 0.0 && lit <= 1.0 && g_leaves <= 0.0) layer_fill(0, 0, kWidth, kHeight, static_cast<std::uint32_t>(std::lround(170.0 * lit)) << 24 | 0xFFFFFFu);
+        return;
+    }
+    const int clock = static_cast<int>(g_ticks % kEvery);
+    if (clock >= kLightFrames || !motion_on() || g_still) return;
+    Plane& logo = next_plane();
+    g_canvas = logo.canvas;
+    part(kRedLayer, 0, kGameHeight);
+    part(kMetalLayer, 0, kGameHeight);
+    g_canvas = g_picture;
+    const std::size_t before = g_host_layer.pieces.size();
+    put_plane(logo);
+    if (g_host_layer.pieces.size() == before) return;
+    const HostLayerPiece all = g_host_layer.pieces.back();
+    light_crosses(logo.picture, all.x, all.y, all.width, all.height, 1.0 * clock / kLightFrames, 22.0, 0x90u);
 }
 
 // The logos at the start, by the scene's state: from "Licensed by Nintendo" to the last one's fade, before the title's scene (0x08004CF5). The game's
@@ -3094,10 +3933,60 @@ void difficulty_asked(std::uint32_t) {
     for (const std::uint32_t buttons : {kNewButtons, kHeldButtons, kRepeatedButtons}) msa::write32(buttons, msa::read32(buttons) & ~static_cast<std::uint32_t>(kDirections));
 }
 
-void frame(const gbarecomp::ExtendedViewFrameInfo&) {
-    g_host_layer.width = kWidth;
-    g_host_layer.height = kHeight;
-    g_host_layer.pieces.clear();
+// The screens, by how far in they are, in tens: one that comes over another builds itself, and the one it leaves is there already.
+constexpr int kNoScreen = 0, kStillScreen = 1, kTitleScreen = 10, kFilesScreen = 11, kSoldiersScreen = 12, kCampScreen = 13, kMapScreen = 14, kMissionScreen = 15, kFailedScreen = 16;
+constexpr int kPauseScreen = 20, kOptionsScreen = 30, kRecordsScreen = 31, kCardsScreen = 32, kModesScreen = 40, kResultScreen = 50;
+constexpr int kBuildFrames = 50, kOverFrames = 22, kPauseLeaves = 8;
+int g_screen = kNoScreen, g_pause_out = 0;
+bool g_was_light = false;  // The game's fade has let the screen be seen: from then on, going dark is its way out.
+
+int screen_of(Screen menu, std::uint32_t state) {
+    switch (menu) {
+        case Screen::Title: return kTitleScreen;
+        case Screen::FileSelect: return kFilesScreen;
+        case Screen::SoldierSelect: return back_set("soldsel") != nullptr ? kSoldiersScreen : kStillScreen;
+        case Screen::BaseCamp: return kCampScreen;
+        case Screen::MissionFailed: return kFailedScreen;
+        case Screen::Framed:
+            if (state == kSceneFailed || state == kSceneFailedEnd) return kFailedScreen;
+            if (state >= kSceneMissionFirst && state <= kSceneMissionLast) return kMissionScreen;
+            return state >= kSceneEndingFirst && state <= kSceneEndingLast ? kStillScreen : kMapScreen;
+        case Screen::Logos: return kStillScreen;
+        default: return kNoScreen;
+    }
+}
+
+// Where the screen that shows is on its way in or out. This port's own leave by their own count, and the game's as its fade takes them to the dark.
+void follow_screen(int screen) {
+    if (screen != g_screen) {
+        g_clock = screen / 10 >= g_screen / 10 ? 0 : kBuilt;
+        g_was_light = g_clock == kBuilt;
+        g_leaves = 0.0;
+        g_screen = screen;
+    } else tick(g_clock);
+    const bool own = screen >= kOptionsScreen && screen < kResultScreen, game = screen >= kTitleScreen && screen < kPauseScreen;
+    if (own) {
+        g_leaves = g_leave_left > 0 ? 1.0 - (g_leave_left - 1.0) / kLeaveFrames : 0.0;
+    } else if (game) {
+        double dark = 0.0;
+        bool to_the_dark = true;
+        for (std::uint32_t channel = 0u; channel < 3u; ++channel) {
+            const auto level = [&](std::uint32_t at) { return static_cast<std::int16_t>(msa::read16(kFade + at + channel * 2u)) / 256.0; };
+            dark += std::clamp(-level(0u) / 31.0, 0.0, 1.0) / 3.0;
+            to_the_dark = to_the_dark && level(6u) <= -30.0;
+        }
+        if (dark < 0.01) g_was_light = true;
+        const double to = g_was_light && to_the_dark ? dark : 0.0;
+        g_leaves += std::clamp(to - g_leaves, -0.07, 0.07);
+    } else g_leaves = 0.0;
+    g_on_planes = game && motion_on() && (g_clock < kBuildFrames || !g_was_light || g_leaves > 0.0);
+    g_own_screen = own || screen == kResultScreen;
+    // Without the player's picture of it a screen's back is on the canvas, where the other one would be, and only what it says moves.
+    const char* const back = screen == kOptionsScreen ? "backopts" : screen == kModesScreen ? "backmode" : screen == kRecordsScreen ? "recfaces" : nullptr;
+    g_over_another = own && motion_on() && (back == nullptr || back_set(back) != nullptr) && (g_clock < kOverFrames || g_leaves > 0.0);
+}
+
+void menus_frame() {
     g_to_layer = false;
     const std::uint32_t auto_fire = msa::setting("game.auto_fire") == "1" ? 1u : 0u;
     if (msa::read8(kAutoFire) != auto_fire) write_byte(kAutoFire, auto_fire);
@@ -3121,6 +4010,9 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         // The game sees a button before this does: this one has just opened it.
         g_pressed = g_repeated = 0;
     }
+    // Its window closes over the game, which goes on.
+    if (g_pause_out > 0) --g_pause_out;
+    if (!paused && g_pause_open && in_level && motion_on()) g_pause_out = kPauseLeaves;
     if (!paused) g_pause_open = false;
     // In the menus OK and BACK are their own, and in play the game's. What is held means another thing from now on, so it does not count until it is let go.
     const int in_menus = !in_level || paused ? 1 : 0;
@@ -3129,7 +4021,9 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         g_until_released = g_wait_release = true;
     }
     if (g_options_open && !paused && menu != Screen::FileSelect && menu != Screen::BaseCamp) g_options_open = false;
-    if (menu != Screen::BaseCamp) g_camp_extra = g_camp_asks = 0, g_records_open = g_modes_open = g_cards_open = false;
+    if (menu != Screen::BaseCamp) g_camp_extra = g_camp_asks = 0, g_records_open = g_cards_open = false;
+    if (menu != Screen::BaseCamp && menu != Screen::FileSelect && !paused) g_menu_song = 0u;
+    if (menu != Screen::BaseCamp && !g_options_open) g_modes_open = false;
     // The final result, while the ending's start waits for it. A state loaded from somewhere else ends it.
     const std::uint32_t scene = msa::read32(kSceneActor + kActorState);
     const bool in_failed = scene >= kSceneFailed && scene <= kSceneFailedEnd;
@@ -3151,20 +4045,24 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     g_was_in_soldier_select = menu == Screen::SoldierSelect;
     if (map_screen && msa::feature_on("two_players") && (g_pressed2 & kStart)) msa::second_joins();
 
+    if (g_leave_left > 0 && !(g_leaving == Own::Options ? g_options_open : g_leaving == Own::Modes ? g_modes_open : g_leaving == Own::Records ? g_records_open : g_cards_open)) g_leave_left = 0;
     if (result_up) {
         result_step();
         if (result_over()) g_result = Result::Done;
+    } else if (g_leave_left > 0) {
+        if (--g_leave_left == 0) gone(g_leaving);
+    } else if (g_modes_open) {
+        modes_step();
     } else if (g_options_open) {
         options_step();
     } else if (g_records_open) {
         records_step();
-    } else if (g_modes_open) {
-        modes_step();
     } else if (g_cards_open) {
         cards_step();
     } else if (g_pause_open && g_pause_order < 0) {
         pause_step();
     } else if (menu == Screen::FileSelect && state == kFileList && (g_pressed & kA) && msa::read8(data + kFileCursor) == kFileOption) {
+        g_menu_song = kChosenSound;
         open_section(0);
         open_options();
     } else if (g_camp_asks != 0) {
@@ -3191,32 +4089,66 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     g_use_fade = !g_pause_open && !own_screen && !continuing && menu != Screen::Logos;
     // These have art of their own all over, and the rest of the canvas stays as it is around it.
     msa::set_canvas_open(menu != Screen::None || result_up || result_dark);
-    if (!g_showing) return;
+    const int screen = result_up || result_dark ? kResultScreen : g_modes_open ? kModesScreen : g_options_open ? kOptionsScreen : g_records_open ? kRecordsScreen : g_cards_open ? kCardsScreen :
+                       g_pause_open ? kPauseScreen : screen_of(menu, state);
+    follow_screen(screen);
+    if (!g_showing) {
+        if (g_pause_out > 0) {
+            g_leaves = 1.0 - (g_pause_out - 1.0) / kPauseLeaves;
+            draw_pause();
+        }
+        return;
+    }
     // Out of the levels a screen can come with no fade, as the map of the missions does, on a step that sends no colors: the fade is read as it is now.
     if (!in_level) palettes_sent(0u);
     clear_picture();
     bool whole_soldier_select = false;  // The player's picture of that screen, in front of all the game's.
+    const auto draw_menu = [&] {
+        if (menu == Screen::FileSelect) draw_file_select(state, data);
+        else if (menu == Screen::BaseCamp) draw_base_camp(data);
+        else if (menu == Screen::MissionFailed) draw_mission_failed(data);
+        else if (menu == Screen::Framed && (state == kSceneFailed || state == kSceneFailedEnd)) draw_failed_scene();
+        else if (menu == Screen::Framed) draw_framed("backmap");
+        else if (menu == Screen::Logos) draw_logos();
+        else if (menu == Screen::Title) draw_title();
+        else if (menu == Screen::SoldierSelect && draw_soldier_select()) whole_soldier_select = true;
+        else if (menu != Screen::None) menu_back("backfile");
+    };
+    if (g_over_another) {
+        // What it comes over, as it is, and darker the more of this one there is.
+        g_still = true;
+        if (g_pause_open) draw_pause();
+        else draw_menu();
+        if (g_modes_open && g_options_open) {
+            g_over_another = false;
+            draw_options();
+            g_over_another = true;
+        }
+        g_still = false;
+        const double most = screen == kRecordsScreen ? 255.0 : 150.0;
+        layer_fill(0, 0, kWidth, kHeight, static_cast<std::uint32_t>(std::lround(most * std::min(1.0, g_clock / 9.0) * (1.0 - g_leaves))) << 24);
+        g_moved = true;
+    }
+    if (g_on_planes) fill(0, 0, kWidth, kHeight, kDraws);
     if (result_up) draw_result();
     else if (result_dark) fill(0, 0, kWidth, kHeight, kDraws);
+    else if (g_modes_open) draw_modes();
     else if (g_options_open) draw_options();
     else if (g_records_open) draw_records();
-    else if (g_modes_open) draw_modes();
     else if (g_cards_open) draw_cards();
     else if (g_pause_open) draw_pause();
-    else if (menu == Screen::FileSelect) draw_file_select(state, data);
-    else if (menu == Screen::BaseCamp) draw_base_camp(data);
-    else if (menu == Screen::MissionFailed) draw_mission_failed(data);
-    else if (menu == Screen::Framed && (state == kSceneFailed || state == kSceneFailedEnd)) draw_failed_scene();
-    else if (menu == Screen::Framed) draw_framed("backmap");
-    else if (menu == Screen::Logos) draw_logos();
-    else if (menu == Screen::SoldierSelect && draw_soldier_select()) whole_soldier_select = true;
-    else if (menu != Screen::None) menu_back(menu == Screen::Title ? "backtitl" : "backfile");
+    else draw_menu();
+    // The large pictures of the screens that can come next.
+    if (g_clock > 6 && !g_own_screen && (g_pause_open || menu == Screen::FileSelect || menu == Screen::BaseCamp)) {
+        for (const auto& [name, picture] : g_large_backs) show_soon(picture, kHeight);
+    }
     // Without that picture Soldier Select's art is at the back, with the game's faces and frames over it. The title's logo is part of its art.
-    g_key = own_screen || whole_soldier_select ? 0 : menu == Screen::SoldierSelect ? kKeyOverTheBack : menu == Screen::Title ? kKeyBehindAll : 0;
+    g_key = own_screen || whole_soldier_select ? 0 : menu == Screen::SoldierSelect ? kKeyOverTheBack : menu == Screen::Title && !g_on_planes ? kKeyBehindAll : 0;
     if (own_screen || g_pause_open) return;
     // Beside the arcade's PUSH START, which goes from 120 to 198 and from row 150 to 163.
     if (continuing) draw_button(kBitStart, 202, 149);
     if (menu == Screen::SoldierSelect && !whole_soldier_select) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
+    const Moving moving(kHintsWay, g_clock);
     if (menu == Screen::Title) draw_hints(kWidth / 2, kHintsY, {{kBitStart, "START"}});
     if (menu == Screen::Framed && state == kSceneMap) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
     if (map_screen && msa::feature_on("two_players")) {
@@ -3300,6 +4232,18 @@ void install() {
     gba::g_ws_obj_paint_row = paint_row;
 }
 
+void frame(const gbarecomp::ExtendedViewFrameInfo&) {
+    g_host_layer.width = kWidth;
+    g_host_layer.height = kHeight;
+    g_host_layer.pieces.clear();
+    g_canvas = g_picture;
+    g_planes_used = 0u;
+    g_shake_x = g_shake_y = 0.0;
+    g_moved = g_shown_soon = g_still = false;
+    menus_frame();
+    finish_moving();
+}
+
 void guarded_frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     if (g_art && g_next_painter != nullptr) frame(info);
 }
@@ -3335,3 +4279,4 @@ bool msa::art_picture(const char* set, int index, ArtPicture* picture) {
 }
 
 MSA_FEATURE(interface, "interface", nullptr, install, guarded_frame);
+MSA_LIVE_FEATURE(menu_motion, "menu_motion", nullptr, nullptr, nullptr, nullptr);

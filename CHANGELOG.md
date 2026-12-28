@@ -44,6 +44,28 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-27
 
+### The menus put themselves together
+
+- Every menu now comes in piece by piece where it used to be there from one picture to the next, asked by the player, who liked how the cards moved. What is a plate in the pictures comes as a heavy plate: it slides in, hits the next one with a line of light and some sparks, the picture shakes a little, and then what is written comes in, row after row.
+  - The title: its letters, their outline and `ADVANCE` come one after another and end in a flash, and a light crosses them now and then.
+  - File Select, Base Camp, Soldier Select, the map, a mission's picture and Mission Failed, each its own way: Base Camp's wall closes from both sides and its buttons come one by one, each soldier comes from their side and the stamp falls on the one chosen, and the map's frame closes around it.
+  - The options, GAME MODE, CARDS and HIGH SCORES come over the screen that was there, and on closing go away and leave it behind them. The cards are dealt one by one, and fall as the screen closes.
+  - Also the smaller things: the band over the row chosen glides to the next one, the tabs slide, a value jumps as it changes, the rules of GAME MODE turn over on pointing at another mode, and the pause opens and closes.
+- The buttons work from the first picture of a menu that opens, so nobody has to wait for it. The four screens of this port's take none for the 11 pictures, 0.18 seconds, that they take to close. The menus of the game itself leave during its own fade, which lasts what it did.
+- `Menu animations`, in VIDEO, turns them off, and then all is as before.
+- They are drawn over the game's picture at the window's resolution, so they move smoothly, and the pixel art is not touched. Without the player's pictures of a menu, only what it says moves.
+- The options, GAME MODE, HIGH SCORES and the pause have the sounds of the game's menus as one moves, chooses and goes back. Most of that was silent.
+- Fixed on the way: closing PRISONER in Base Camp showed its names out of place for two pictures. It was there before, also with the animations off.
+- Measured, on the video card with its window hidden: each menu coming and going, picture by picture, at 960 by 672, with one player and with two in Soldier Select, and the options and Soldier Select also at 320 by 224. At 2560 by 1440, the player's screen, Base Camp is the same pixel by pixel when its pieces end in their places; at 1920 by 1080, where one of the game's pixels is not a whole number of the screen's, 1% of the screen changes at its edges in that one picture. Showing a picture takes 0.25 to 0.5 ms, and 3.2 at most, under a fifth of a picture's time. 2,200 pictures of random buttons in each of ten games, one of them without the player's pictures and one at 2560 by 1440, left it standing. The sounds were read in the log. Played by the player on 2026-12-27, who called it spectacular.
+
+### The rules are all in GAME MODE, and GAMEPLAY has only the rest
+
+- GAMEPLAY had 19 rows that the game's mode sets, which could not be changed there but in CUSTOM. They are gone from there, asked by the player, and its 7 rows left all do something. The first one, `Game mode`, says which one is on and opens GAME MODE, also from the pause of a level. BACK returns to the options.
+- In GAME MODE, choosing `CUSTOM` goes into its rules: UP and DOWN go from one to the next, LEFT, RIGHT or OK change it, with what it does written under, and BACK returns to the modes. In `ORIGINAL` only the difficulty can be changed, as before, and `ARCADE` and `MS6-MS7` stay as they are.
+- `Lives` and `Credits` have a line each, the two of the big weapons are one, `OFF`, `ON` or `X1.5`, and `Water paths`, which was only in the options, is there. A thin line parts the rules by what they are about.
+- What was set stays: the names in `settings.ini` are the same.
+- Measured, in the same way: pictures of both screens at 320 by 224, 960 by 672, 1920 by 1080 and 2560 by 1440; what is written in a copy of `settings.ini` after changing rules that are on or off, the lives and the difficulty of ORIGINAL, and after going from CUSTOM to another mode and back; and the way from GAMEPLAY and back, in Base Camp and in the pause. The player tried it with the menus above and found nothing wrong.
+
 ### Menus drawn at the screen's own resolution
 
 - The small cards of the new screen keep all their pixels, and so does one as it comes to the front, turns over or stands there at any size. The player saw them lose pixels and go out of shape as they shrank, and asked for the game to use 1080p, 2K or 4K with the pixel art as it is. The game's picture is 320 by 224, where a card at half its size has room for a quarter of its pixels; now those are drawn over it at the window's own size, where on a screen of 1440 rows each of the canvas's pixels is 6 wide. Their names can be read in the rows. Nothing is smoothed or redrawn, and it goes by the window by itself, with nothing to set.
