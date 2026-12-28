@@ -101,6 +101,11 @@ Measured in the player's three clips of 2026-12-24 (16.22 the mines, 16.24 and 1
 - The U25U: 37 bullets and three torpedoes. An attack every 119 steps, and every 74 near its end. Its first spread attack has five balls, and its first one over the player too; all the later ones have four. The player says four, always.
 - The rock covers the ends of its hull. It lets go of a doll, an object, which the player does not want here.
 
+## Rumi's things (Metal Slug X, the player's clip of 2026-12-27)
+
+- From the first shot she lets go of one thing about every second, each another one: apple, bread, can. Emptied so, she salutes, and as she turns to run gives one more, an apple, from the height of her head.
+- Touched, she falls, gets up and tosses one, a can the first time, before she salutes. The wiki of Metal Slug says that her pack drops several kinds of food when it is damaged.
+
 ## The count of prisoners (Metal Slug X)
 
 From the player's video `sonidos/02.mp4`, 304 by 224, one player: the window of the count at 19,51, 130 by 155, a second player's 135 further on. A prisoner every 16 steps, and the corner's little prisoner takes about 8 of them to fly to the number. The names are thin, 8 rows apart, and the numbers yellow.

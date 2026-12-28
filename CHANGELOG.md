@@ -46,6 +46,14 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-28
 
+### Rumi and Madoka give different things
+
+- For whoever plays: each thing that Rumi or Madoka of the editor lets go of is another one, at random, and none comes again until all have. Before, they gave the one thing chosen every time. As they leave they also give one more by hand: getting up, if they were touched, or after their salute, if shots emptied them.
+- For the editor: what they carry is now as many things as one marks, up to 16, and they begin with bananas, canned food, bread and apples. The sign over them shows up to four. A place written before with one thing goes on giving that one alone.
+- Why: the player saw that they repeated, and both the GBA's Rumi and the arcade's do not: the one of Mission 5's bridge takes canned food, bread or bananas at random (read from the ROM), and in the player's clip of Metal Slug X she lets go of an apple, a loaf, a can and an apple. That clip also has the last one by hand, both ways. The ROM has a function for it that nothing calls (read from the ROM), and what the editor's page said of her, that she gave the last one when touched, was wrong.
+- The last one by hand goes with the arcade's rules, for the game's own Rumi too. In ORIGINAL she is as she was, but for the pictures.
+- Measured, with no window: both of them shot until empty, touched with no shot and after one, turned back by a wall, with 1, 4 and 16 things to give, with the big weapons off, and saved and loaded in the middle; the game's own Rumi in the test room, one by hand each; the 30,000 still counted; and the editor's page on copies of the player's files. Not played yet.
+
 ### The title says its name
 
 - Asked by the player, with a sound of theirs, `metal slug titulo`: a voice says "Metal Slug" a tenth of a second after the letters of the title land, over the end of their hit. It is there each time the title comes, also past the logos with Start, and with the menus' animations off. `title voice` in `sounds.ini`.

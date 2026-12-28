@@ -84,8 +84,14 @@ constexpr std::uint32_t kNotYet[] = {0x0804F641u, 0x0804F749u, 0x0804F859u, 0x08
 // A prisoner thanks: it sets bit n, its number, in a map of this part's, clears the one of its place in the list of those shown (data + 0x10, 0 to 31), and
 // sets bit n - 1 of the file's prisoners by the last call. One of the player's has no number, so none of the 100 has to count for it.
 // Rumi. The game has six lists of what she gives, and one of hers takes one of the list in her second word at random (0x08052010, with her data in r7 and the kind in r5 by the next
-// block). One of the player's gives what her place says, kept past what the game uses of her data. She has given nothing while she walks with all she carries.
-constexpr std::uint32_t kRumi = 0x60u, kRumiGives = 0x08052044u, kRumiMark = 0x70u, kRumiItem = 0x72u, kIsOurRumi = 0xA5E2u, kIsOurMadoka = 0xA5E3u, kRumiWalks[] = {0x08051A59u, 0x08051AE5u};
+// block): the one of the levels has canned food, bread and bananas. One of the player's has a list of her own, up to 16, that her place says, kept past what the game uses of her data with
+// a bit for each one gone and the last one. She lets go of all of them before one comes again, as in the arcade each one is another. She has given nothing while she walks with all she carries.
+constexpr std::uint32_t kRumi = 0x60u, kRumiGives = 0x08052044u, kRumiMark = 0x70u, kRumiGone = 0x72u, kRumiLast = 0x74u, kRumiItems = 0x40u, kIsOurRumi = 0xA5E2u, kIsOurMadoka = 0xA5E3u, kRumiWalks[] = {0x08051A59u, 0x08051AE5u};
+constexpr std::size_t kRumiWords = 7u, kMostRumiItems = 16u;  // The words of her record that the game has. After them, if she is Madoka and what she carries.
+// And one more by hand, by the player's clip of Metal Slug X: as she gets up from being touched, or after her salute if it was shots that emptied her. The ROM has 0x08051FBC for it, which nothing calls.
+constexpr std::uint32_t kRumiTouched = 0x08051F5Cu, kRumiIsUp = 0x08051C3Cu, kRumiRunsOff = 0x08051D2Cu, kRumiArrives = 0x08051C5Cu, kRumiLetsGo = 0x08052010u, kRumiLeft = 4u, kRumiHeight = 0x14u, kRumiIsLight = 0x17u;
+constexpr std::uint32_t kRumiHand = 0x76u, kWasTouched = 1u, kHasGivenLast = 2u, kFromTheGround = 24u, kFromHerHead = 40u;
+constexpr std::uint32_t kNextNoise = 0x03002B14u;  // Where the game's next random number is, by 0x08000708.
 constexpr std::uint32_t kPrisonerThanks = 0x0804FBF4u, kPrisonerNumber = 0xEu, kPrisonerShown = 0x10u, kShownMap = 0x03004960u, kMostShown = 32u, kPrisonerSaved = 0x08007CD8u;
 
 struct Wave {
@@ -340,7 +346,43 @@ void gives(const Giver& giver, std::uint32_t data, int item) {
 
 void rumi_gives(std::uint32_t) {
     const std::uint32_t data = g_cpu.R[7];
-    if (const std::uint32_t mark = msa::read16(data + kRumiMark); mark == kIsOurRumi || mark == kIsOurMadoka) g_cpu.R[5] = static_cast<std::uint32_t>(with_big_weapons_off(static_cast<int>(msa::read16(data + kRumiItem))));
+    if (const std::uint32_t mark = msa::read16(data + kRumiMark); mark != kIsOurRumi && mark != kIsOurMadoka) return;
+    std::uint32_t count = 0u;
+    while (count < kMostRumiItems && msa::read16(data + kRumiItems + count * 2u) != 0u) ++count;
+    if (count == 0u) return;
+    std::uint32_t gone = msa::read16(data + kRumiGone);
+    if (gone + 1u == 1u << count) gone = count > 1u ? 1u << msa::read16(data + kRumiLast) : 0u;  // All again, but not the same one twice in a row.
+    std::vector<std::uint32_t> left;
+    for (std::uint32_t i = 0u; i < count; ++i) {
+        if ((gone >> i & 1u) == 0u) left.push_back(i);
+    }
+    const std::uint32_t which = left[msa::read16(msa::read32(kNextNoise)) % left.size()];
+    write16(data + kRumiGone, gone | 1u << which), write16(data + kRumiLast, which);
+    g_cpu.R[5] = static_cast<std::uint32_t>(with_big_weapons_off(static_cast<int>(msa::read16(data + kRumiItems + which * 2u))));
+    if (g_log) std::fprintf(stderr, "[spawns] Rumi at %08X lets go of %u, the %u of %u\n", g_cpu.R[6], g_cpu.R[5] & 0xFFFFu, which + 1u, count);
+}
+
+// The game's own too, with the arcade's rules.
+void rumi_gives_by_hand(std::uint32_t actor, std::uint32_t height) {
+    const std::uint32_t data = msa::read32(actor + kData), hand = msa::read16(data + kRumiHand), before = msa::read16(data + kRumiHeight);
+    if (!on() || msa::read8(data + kRumiIsLight) != 0u || (hand & kHasGivenLast) != 0u) return;
+    write16(data + kRumiHand, hand | kHasGivenLast), write16(data + kRumiHeight, height);
+    guest_call(kRumiLetsGo, actor);
+    write16(data + kRumiHeight, before);
+    if (g_log) std::fprintf(stderr, "[spawns] step %u: Rumi at %08X, in %08X, gives the last one\n", msa::read16(0x03002B00u), actor, msa::read32(actor + kState));
+}
+void rumi_touched(std::uint32_t) {
+    const std::uint32_t hand = msa::read32(g_cpu.R[0] + kData) + kRumiHand;
+    write16(hand, msa::read16(hand) | kWasTouched);
+}
+void rumi_is_up(std::uint32_t) {
+    if ((msa::read16(msa::read32(g_cpu.R[0] + kData) + kRumiHand) & kWasTouched) != 0u) rumi_gives_by_hand(g_cpu.R[0], kFromTheGround);
+}
+void rumi_runs_off(std::uint32_t) { rumi_gives_by_hand(g_cpu.R[0], kFromHerHead); }
+// Where her way ends the game itself has her give one if she has some left.
+void rumi_arrives(std::uint32_t) {
+    const std::uint32_t data = msa::read32(g_cpu.R[0] + kData);
+    if (msa::read16(data + kRumiLeft) != 0u) write16(data + kRumiHand, msa::read16(data + kRumiHand) | kHasGivenLast);
 }
 
 // What one of the game's own gives now, by its record. In place of a card, only without cards: with them on it has its card again, but in the editor, which shows what it says.
@@ -391,10 +433,15 @@ void make(std::size_t i, int x, int y, Kept now) {
     const std::uint32_t actor = msa::spawn_enemy(static_cast<std::uint32_t>(place.type), x, y);
     if (actor == 0u) return;
     const std::uint32_t data = msa::read32(actor + kData);
-    const bool rumi = place.type == static_cast<int>(kRumi) && (place.flags & kGives) != 0 && place.words.size() > 2u;
-    for (std::size_t word = 0; word < place.words.size() - (rumi ? 2u : 0u); ++word) write16(data + static_cast<std::uint32_t>(word) * 2u, static_cast<std::uint32_t>(place.words[word]));
-    // Her last two words, which the game has not: what she gives, and if she is Madoka, who is Rumi for the game.
-    if (rumi) write16(data + kRumiMark, place.words.back() != 0 ? kIsOurMadoka : kIsOurRumi), write16(data + kRumiItem, static_cast<std::uint32_t>(place.words[place.words.size() - 2u]));
+    const bool rumi = place.type == static_cast<int>(kRumi) && (place.flags & kGives) != 0 && place.words.size() > kRumiWords + 1u;
+    for (std::size_t word = 0; word < (rumi ? kRumiWords : place.words.size()); ++word) write16(data + static_cast<std::uint32_t>(word) * 2u, static_cast<std::uint32_t>(place.words[word]));
+    if (rumi) {
+        write16(data + kRumiMark, place.words[kRumiWords] != 0 ? kIsOurMadoka : kIsOurRumi), write16(data + kRumiGone, 0u), write16(data + kRumiLast, 0u), write16(data + kRumiHand, 0u);
+        for (std::size_t i = 0u; i < kMostRumiItems; ++i) {
+            const std::size_t word = kRumiWords + 1u + i;
+            write16(data + kRumiItems + static_cast<std::uint32_t>(i) * 2u, word < place.words.size() ? static_cast<std::uint32_t>(place.words[word]) : 0u);
+        }
+    }
     if (const Giver* const giver = (place.flags & kGives) != 0 ? giver_of(static_cast<std::uint32_t>(place.type)) : nullptr; giver != nullptr) gives(*giver, data, place.words[giver->item]);
     const bool right = place.right != 0;
     write8(actor + kFlip, (msa::read8(actor + kFlip) & ~kLooksRight) | (right ? kLooksRight : 0u));
@@ -651,6 +698,10 @@ void install() {
     msa::before(kRecordCopied, made_by_script);
     msa::before(kPrisonerThanks, prisoner_thanks);
     msa::before(kRumiGives, rumi_gives);
+    msa::before(kRumiTouched, rumi_touched);
+    msa::before(kRumiIsUp, rumi_is_up);
+    msa::before(kRumiRunsOff, rumi_runs_off);
+    msa::before(kRumiArrives, rumi_arrives);
     msa::replace("spawns.prisoner_saved", kPrisonerSaved, prisoner_saved);
     msa::before(kCounted, counted);
     msa::before(kScriptWaits, script_waits);

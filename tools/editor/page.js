@@ -42,6 +42,7 @@ function drawThing(c, one, x, y, scale, flip, moves) {
 const HIDDENWHO = [0x64, 0x66];  // The hidden places with someone in them.
 const CARD = 34, itemNamed = name => data.items.find(i => i.name === name), itemNumbered = number => data.items.find(i => i.number === number);
 const swapOf = one => swaps.find(s => s.type === one.type && s.x === one.x && s.y === one.y);
+const thingsOf = place => place.gives.split(",");  // What one of the player's has, by name: only Rumi and Madoka can have several.
 const inside = one => { const swap = swapOf(one); return swap ? itemNamed(swap.gives).number : one.gives; };
 // ----- The game's own of the two waters, which can be somewhere else or not be there: a "moved" of the places says which, by where the game has it.
 const GONE = "gone", moveOf = one => moved.find(m => m.type === one.type && m.x === one.x && m.y === one.y), isGone = one => { const move = moveOf(one); return !!move && move.to === GONE; };
@@ -64,19 +65,22 @@ function itemTitle(number) {
   const item = itemNumbered(number);
   return item ? item[LANG] : number >= CARD && data.cards[number - CARD] ? T.card(data.cards[number - CARD]) : T.other;
 }
-// What one has, over it: a small sign with its picture, or an empty one for a card.
-function drawInside(number, x, y, back, ratio, shown, many = 1) {
-  const one = icon(`i${number}`), side = 24 * ratio, top = y - side - 5 * ratio;
-  ctx.fillStyle = back; ctx.beginPath(); ctx.roundRect(x - side / 2, top, side, side, 5 * ratio); ctx.fill();
+// What one has, over it: a small sign with its picture, or an empty one for a card. With several, up to four of them side by side.
+function drawInside(numbers, x, y, back, ratio, shown, many = 1) {
+  const shows = [].concat(numbers).slice(0, 4), side = 24 * ratio, top = y - side - 5 * ratio, wide = side + (shows.length - 1) * 21 * ratio;
+  ctx.fillStyle = back; ctx.beginPath(); ctx.roundRect(x - wide / 2, top, wide, side, 5 * ratio); ctx.fill();
   ctx.beginPath(); ctx.moveTo(x - 5 * ratio, top + side - 1); ctx.lineTo(x + 5 * ratio, top + side - 1); ctx.lineTo(x, y); ctx.fill();
-  if (one) {
-    const { x: ox, y: oy, face: [l, t, r, b] } = one.how, scale = Math.min(20 * ratio / (r - l), 20 * ratio / (b - t));
-    drawThing(ctx, one, x + (ox - (l + r) / 2) * scale, top + side / 2 + (oy - (t + b) / 2) * scale, scale, false, false);
-  } else {
-    ctx.strokeStyle = shown ? "#fff" : "#8fa0ac"; ctx.lineWidth = 1.5 * ratio; ctx.setLineDash([3 * ratio, 2 * ratio]);
-    ctx.strokeRect(x - 5 * ratio, top + 5 * ratio, 10 * ratio, 14 * ratio); ctx.setLineDash([]);
-  }
-  if (many > 1) tag(`×${many}`, x + side / 2 + 12 * ratio, top + side / 2 + 7 * ratio, back, back === MINE ? "#04222c" : "#fff", ratio);
+  shows.forEach((number, i) => {
+    const one = icon(`i${number}`), middle = x - (wide - side) / 2 + i * 21 * ratio;
+    if (one) {
+      const { x: ox, y: oy, face: [l, t, r, b] } = one.how, scale = Math.min(20 * ratio / (r - l), 20 * ratio / (b - t));
+      drawThing(ctx, one, middle + (ox - (l + r) / 2) * scale, top + side / 2 + (oy - (t + b) / 2) * scale, scale, false, false);
+    } else {
+      ctx.strokeStyle = shown ? "#fff" : "#8fa0ac"; ctx.lineWidth = 1.5 * ratio; ctx.setLineDash([3 * ratio, 2 * ratio]);
+      ctx.strokeRect(middle - 5 * ratio, top + 5 * ratio, 10 * ratio, 14 * ratio); ctx.setLineDash([]);
+    }
+  });
+  if (many > 1) tag(`×${many}`, x + wide / 2 + 12 * ratio, top + side / 2 + 7 * ratio, back, back === MINE ? "#04222c" : "#fff", ratio);
 }
 
 // The box of a thing around its feet, with Y down.
@@ -294,7 +298,7 @@ function drawMine(ratio) {
     const one = iconOf(place), flip = place.look === "right", x = toX(place.x), y = toY(place.y);
     if (one) drawThing(ctx, one, x, y, z, flip, place === chosen || (pointer && pointer.over === place));
     ctx.fillStyle = MINE; ctx.fillRect(x - 7 * ratio, y + Math.max(0, kinds[place.kind].sizes.length ? boxOf(one).b * z : 0) + 2, 14 * ratio, 4 * ratio);
-    if (place.gives) drawInside(itemNamed(place.gives).number, x, y + boxOf(one, flip).t * z, MINE, ratio, false, place.amount);
+    if (place.gives) drawInside(thingsOf(place).map(name => itemNamed(name).number), x, y + boxOf(one, flip).t * z, MINE, ratio, false, place.amount);
     const way = place.fight && stays(place) ? "" : place.from === "left" ? "→" : place.from === "right" ? "←" : place.from === "sky" || kinds[place.kind].falls ? "↓" : "";
     const note = [way, place.times === 0 ? "∞" : place.times > 1 ? `×${place.times}` : "", place.fight ? T.waveof(place.wave) : ""].filter(Boolean).join(" ");
     if (note) tag(note, x, y + boxOf(one, flip).t * z - 6 * ratio, MINE, "#04222c", ratio);
@@ -682,17 +686,22 @@ function showGiver(side, place, kind, set) {
   if (kind.looks) side.append(row(T.look, segment([["left", T.left], ["right", T.right]], place.look, set("look"))));
   if (kind.ropes.length) side.append(row(T.rope, segment(kind.ropes.map(r => [r, T.ropes[r]]), place.rope, set("rope"))));
   if (kind.always) return side.append(make("p", {}, T.joins), buttonsOf(place));
-  if (place.kind === "rumi" || place.kind === "madoka") side.append(make("p", {}, T.rumi));
-  side.append(row(T.gives, itemsToChoose(place.gives, set("gives"), kind.type)));
-  if (itemNamed(place.gives).number === data.joins) side.append(make("p", {}, T.joins));
-  else side.append(row(place.kind === "hiddenold" || place.kind === "hiddenrookie" ? T.howmanywho : T.howmany, segment(AMOUNTS.map(n => [n, String(n)]), place.amount, set("amount"))));
+  if (kind.several) {
+    const has = thingsOf(place), press = name => {
+      const now = has.includes(name) ? has.filter(one => one !== name) : [...has, name];
+      if (now.length > kind.several) say(T.toomany(kind.several), true); else if (now.length) set("gives")(now.join(","));
+    };
+    side.append(make("p", {}, T.rumi), row(T.carries, itemsToChoose(place.gives, press, kind.type)));
+  } else side.append(row(T.gives, itemsToChoose(place.gives, set("gives"), kind.type)));
+  if (!kind.several && itemNamed(place.gives).number === data.joins) side.append(make("p", {}, T.joins));
+  else side.append(row(kind.several ? T.howmanyshot : place.kind === "hiddenold" || place.kind === "hiddenrookie" ? T.howmanywho : T.howmany, segment(AMOUNTS.map(n => [n, String(n)]), place.amount, set("amount"))));
   side.append(buttonsOf(place));
 }
-// All that can be in one, each a button with its picture.
+// All that can be in one, each a button with its picture. What it has now is a name, or several with commas.
 function itemsToChoose(now, set, type) {
   return make("div", { className: "items" }, ...data.items.filter(item => item.number !== data.joins || data.joiners.includes(type)).map(item => {
     const found = icon(`i${item.number}`), button = face(found, 1, null, item[LANG], () => set(item.name));
-    button.setAttribute("aria-pressed", item.name === now);
+    button.setAttribute("aria-pressed", (now || "").split(",").includes(item.name));
     return button;
   }));
 }

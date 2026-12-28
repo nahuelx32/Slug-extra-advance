@@ -20,7 +20,8 @@ of the level, with the feet there, a kind of KINDS, and what is not as usual:
 
 Prisoners, hidden places and crates come once, where they are put, and have only some of those and:
 
-  gives=ITEM           what is in it, one of ITEMS. hyakutaro, for an old prisoner, is that he is Hyakutaro, who stays with who frees him
+  gives=ITEM           what is in it, one of ITEMS. hyakutaro, for an old prisoner, is that he is Hyakutaro, who stays with who frees him.
+                       Rumi and Madoka can have several, with commas, as banana,can,bread,apple, and give another one each time
   amount=N             how many of it, up to 8. 1 if it is not said, and 3 for Rumi and Madoka. A hidden place with a prisoner has so many prisoners
   size=small|medium|large   how large a hidden place is, 16, 32 or 48 pixels a side, around its place. Nothing of it is seen: it goes over something drawn
   tough=weak|normal|strong  what it takes to break it: 50, 100 or 200, with 10 a bullet
@@ -93,6 +94,8 @@ GIVERS = {**{kind: 3 for kind in (0x5C, 0x5D, 0x5E, 0xBF, 0xC0, 0xC1, 0x62, 0x64
 LIES_FOR = 900  # Steps, 30 a second.
 MOST_GIVEN = 8  # The rest go in the top bits of the item's number, for src/mods/foods.cpp, but a hidden place's, which is a word of its record.
 HIDDEN = (0x62, 0x64, 0x66)
+MOST_CARRIED = 16  # Different things that Rumi and Madoka can have, as in src/mods/spawns.cpp.
+THEIR_FOOD = "banana,can,bread,apple"  # What they have to begin with: the ROM's own list for Rumi, the first three, and the apple, which the arcade's lets go of too.
 
 
 def grunt(name_es, name_en, kind, first=0, every=60, shots=900):
@@ -102,6 +105,14 @@ def grunt(name_es, name_en, kind, first=0, every=60, shots=900):
 def fits(gives, kind):
     """Whether one of the types that give something can have that in it."""
     return gives in ITEMS and (ITEMS[gives][0] != JOINS or kind in JOINERS)
+
+
+def carries(gives):
+    """What one who has several things has, each once and in the order of ITEMS: a name, or several with commas."""
+    names = set(gives.split(","))
+    if not names <= set(ITEMS) or any(ITEMS[name][0] == JOINS for name in names) or len(names) > MOST_CARRIED:
+        raise ValueError(f"gives={gives}")
+    return ",".join(name for name in ITEMS if name in names)
 
 
 def kind(group, name_es, name_en, number, words, flags=MOVES, **more):
@@ -167,8 +178,8 @@ KINDS = {
     "oldpost": giver("Prisionero en un poste", "Prisoner at a post", 0x5E, "hmg", looks=True),
     # Those of the arcade who are no prisoners for the count and give 30,000 at the end of the mission: src/mods/score.cpp. Rumi, and Madoka, who is the same in other colors, walks, gives one thing for each hit or two until so
     # many are gone, and one more as she is touched. He is an old one like the others until he is free, so the four of those can also be him, by what they give.
-    "rumi": giver("Rumi Aikawa", "Rumi Aikawa", 0x60, "can", looks=True, amount=3),
-    "madoka": giver("Madoka Aikawa", "Madoka Aikawa", 0x60, "can", looks=True, amount=3, icon="madoka", own=True),
+    "rumi": giver("Rumi Aikawa", "Rumi Aikawa", 0x60, THEIR_FOOD, looks=True, amount=3, several=True),
+    "madoka": giver("Madoka Aikawa", "Madoka Aikawa", 0x60, THEIR_FOOD, looks=True, amount=3, icon="madoka", own=True, several=True),
     "hyakutaro": giver("Hyakutaro Ichimonji", "Hyakutaro Ichimonji", 0x5C, "hyakutaro", looks=True, always=True, icon="hyakutaro"),
     "rookie": giver("Recluta atado", "Rookie, tied", 0xBF, "hmg", looks=True),
     "rookiehangs": giver("Recluta colgado", "Rookie, hanging", 0xC0, "hmg", FLIES, looks=True, ropes=True),
@@ -243,13 +254,17 @@ def clean(given):
         place["amount"] = max(1, min(MOST_GIVEN, int(given.get("amount") or kind.get("amount", 1))))
         if not kind.get("looks"):
             place["look"] = "left"
-        for name, there_is, allowed, usual in (("gives", True, ITEMS, kind["gives"]), ("size", kind.get("sizes"), SIZES, "medium"), ("tough", kind.get("sizes"), TOUGH, "normal"), ("rope", kind.get("ropes"), ROPES, "short")):
+        if kind.get("several"):
+            place["gives"] = carries(given.get("gives") or kind["gives"])
+        for name, there_is, allowed, usual in (("gives", not kind.get("several"), ITEMS, kind["gives"]), ("size", kind.get("sizes"), SIZES, "medium"), ("tough", kind.get("sizes"), TOUGH, "normal"), ("rope", kind.get("ropes"), ROPES, "short")):
             if there_is:
                 place[name] = given.get(name) or usual
                 if place[name] not in allowed:
                     raise ValueError(f"{name}={place[name]}")
         if kind.get("always"):
             place["gives"] = kind["gives"]
+        if kind.get("several"):
+            return place
         if not fits(place["gives"], kind["type"]):
             raise ValueError(f"gives={place['gives']}")
         if ITEMS[place["gives"]][0] == JOINS:
@@ -329,9 +344,9 @@ def big_weapons():
 
 
 def giver_words(place, kind):
+    if kind.get("several"):  # Which of the game's lists, how many, what she weighs as those of the game, two of no use, and what the game has no words for: if she is Madoka, and all she has.
+        return [int(place["look"] == "left"), 3, place["amount"], 1000, 1, 0, 0, int(place["kind"] == "madoka"), *(ITEMS[name][0] for name in place["gives"].split(","))]
     item, amount = ITEMS[place["gives"]][0], place["amount"]
-    if kind["type"] == 0x60:  # Which of the game's lists, how many, what she weighs as those of the game, two of no use, and what the game has no word for: what she gives, and if she is Madoka.
-        return [int(place["look"] == "left"), 3, amount, 1000, 1, 0, 0, item, int(place["kind"] == "madoka")]
     if not kind.get("sizes") and item != JOINS:
         item |= amount - 1 << 12
     if kind["type"] in (0x69, 0x6A):
