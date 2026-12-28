@@ -44,6 +44,13 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-27
 
+### The menus' plates are heard, and Start goes past the logos
+
+- The three sounds the player left for the menus that put themselves together. `al impactar la transicion` as the first plates of a screen meet, once for each screen: File Select, Base Camp, Soldier Select, the map, a mission's picture, the options, GAME MODE, CARDS and HIGH SCORES. `al despedir la transision` as one goes away. `impacto del titulo` only in the title, as the player asked, as its metal lands with the flash. In HIGH SCORES and File Select, which have no two plates that meet, it is their title that lands.
+- They go with `Menu animations`: with that off, none is heard. In `sounds.ini` they are `title hits`, `menu hits` and `menu leaves`, and `[volumes]` there makes any of them louder or quieter.
+- Start, during the logos at the start, goes to the title, asked by the player. The game has this in its versions for other regions, by its code, and not in the European one. The title begins to come in a third of a second later, in place of up to nine and a half.
+- Measured, with the window hidden: Start pressed at 20 moments of the logos, from the second picture of the game to the last fade, reaches the title each time, whole and with its music, and a second Start goes on to File Select. In the log, each screen has one sound as it comes and one as it goes, also with the options and GAME MODE opened from the pause. In the game's sound as recorded, the plates are at 2,050 against 840 to 2,300 of what else is heard then, under the voice that says the mission, at 2,600, and the title at 2,900; the highest peak is 9,086 of 32,767. Random buttons from the first picture in each of four games left it standing. Played by the player on 2026-12-27, who found all of it very good.
+
 ### The menus put themselves together
 
 - Every menu now comes in piece by piece where it used to be there from one picture to the next, asked by the player, who liked how the cards moved. What is a plate in the pictures comes as a heavy plate: it slides in, hits the next one with a line of light and some sparks, the picture shakes a little, and then what is written comes in, row after row.

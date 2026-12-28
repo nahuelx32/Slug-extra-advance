@@ -254,6 +254,8 @@ bool g_own_screen = false;  // The screen is one of this port's own, which draws
 bool g_over_another = false;  // It comes over another one, or leaves it: that one is on the canvas, or under it on the layer.
 double g_shake_x = 0.0, g_shake_y = 0.0;
 bool g_moved = false;  // Something has moved in this frame.
+bool g_struck = true;  // The plates of the screen that is there have been heard, or it was there from before.
+bool g_title_there = false;
 
 bool motion_on() { return has_layer() && msa::feature_on("menu_motion"); }
 
@@ -443,11 +445,20 @@ double by_chance(unsigned seed) {
     return ((seed ^ (seed >> 15)) & 0xFFFFu) / 65536.0;
 }
 
+// The player's sounds: one for each screen, as the first of its plates hits, at a frame of a clock, and the title's own, for the title alone, as its metal lands with the flash.
+void strikes(double at, double force = 1.0, double clock = g_clock) {
+    const double t = clock - at;
+    if (g_struck || g_still || g_leaves > 0.0 || t < 0.0 || t >= 1.0 || !motion_on() || (g_title_there && force <= 1.0)) return;
+    g_struck = true;
+    msa::play_sound(g_title_there ? "title hits" : "menu hits", true);
+}
+
 // Two plates meet, at a frame of a clock: light along where they do, sparks that fly from there and fall, and a shake of all that is on the layer.
 void plates_meet(double at, double x0, double y0, double x1, double y1, double force = 1.0, double clock = g_clock) {
     const double t = clock - at;
     if (g_still || g_leaves > 0.0 || t < 0.0 || t >= 22.0 || !motion_on()) return;
     g_moved = true;
+    strikes(at, force, clock);
     const bool upright = std::abs(x1 - x0) < std::abs(y1 - y0);
     const int turn = static_cast<int>(t);
     const double shake = 2.2 * force * std::exp(-0.32 * t) * (turn % 2 != 0 ? -1.0 : 1.0);
@@ -2140,7 +2151,9 @@ void draw_file_select(std::uint32_t state, std::uint32_t data) {
     std::vector<const Sheet*> sheets = sheets_far_to_near();
     std::stable_partition(sheets.begin(), sheets.end(), [](const Sheet* sheet) { return sheet->id == kFilesRowsId; });
     {
-        const Moving moving({0, -42, 1, 1, 1, 6, 12, Ease::Slam}, g_clock);
+        const Way lands = {0, -42, 1, 1, 1, 6, 12, Ease::Slam};
+        const Moving moving(lands, g_clock);
+        strikes(hits(lands));
         for (const Sheet* sheet : sheets) {
             if (sheet->id == kFilesTitleId) put(*sheet, 0, 0, kGameWidth, kFilesRows, kFilesMiddle, kFilesTitleY);
         }
@@ -2373,7 +2386,9 @@ void draw_records() {
         draw_cube_back(g_records_turn);
     }
     {
-        const Moving moving({0, -34, 1, 1, 1, 3, 11, Ease::Slam}, g_clock);
+        const Way lands = {0, -34, 1, 1, 1, 3, 11, Ease::Slam};
+        const Moving moving(lands, g_clock);
+        strikes(hits(lands));
         write_centered(g_big, kWidth / 2, kRecordsTitleY, kRecordsTitle);
     }
     const int shown = std::min(kRecordCount, g_records_frames / kRecordEvery + 1);
@@ -3862,6 +3877,29 @@ void draw_title() {
 // The logos at the start, by the scene's state: from "Licensed by Nintendo" to the last one's fade, before the title's scene (0x08004CF5). The game's
 // picture as it is, and around it its backdrop, white under two of them, as the colors have it now, with the game's fade already in it.
 constexpr std::uint32_t kSceneLogosFirst = 0x08004700u, kSceneLogosEnd = 0x08004B00u;
+// Start goes past them to the title, the player's wish of 2026-12-27. The game has this for other versions of the cartridge, any button but in the first two logos, by a byte
+// (0x03002B08, 2 there and 1 in the European one). Here the scene is taken to the last step of the last logo, with one of its count left: it takes the logo's pictures away and
+// starts the fade to the dark, which is made shorter, and from there the game comes to its title by itself.
+constexpr std::uint32_t kSceneLastLogo = 0x08004979u, kSceneLogosFade = 0x080049E1u, kSceneCount = 4u, kFadeStep = 0xCu, kFadeLeft = 0x12u;
+constexpr int kShortFade = 6;
+bool g_past_the_logos = false;
+
+void skip_logos() {
+    const std::uint32_t scene = msa::read32(kMissionFailedActor + kActorState);
+    if (g_pressed & kStart) g_past_the_logos = true;
+    if (!g_past_the_logos) return;
+    if (scene != kSceneLogosFade) {
+        write_half(kMissionFailedActor + kSceneCount, 1u);
+        msa::write32(kMissionFailedActor + kActorState, kSceneLastLogo);
+        return;
+    }
+    if (static_cast<std::int16_t>(msa::read16(kFade + kFadeLeft)) <= kShortFade) return;
+    for (std::uint32_t channel = 0u; channel < 6u; channel += 2u) {
+        const int now = static_cast<std::int16_t>(msa::read16(kFade + channel)), goal = static_cast<std::int16_t>(msa::read16(kFade + 6u + channel));
+        write_half(kFade + kFadeStep + channel, static_cast<std::uint16_t>((goal - now) / kShortFade));
+    }
+    write_half(kFade + kFadeLeft, static_cast<std::uint32_t>(kShortFade));
+}
 
 void draw_logos() {
     const std::uint8_t* colors = gbarecomp::active_bus()->pal_ptr();
@@ -3960,10 +3998,12 @@ int screen_of(Screen menu, std::uint32_t state) {
 void follow_screen(int screen) {
     if (screen != g_screen) {
         g_clock = screen / 10 >= g_screen / 10 ? 0 : kBuilt;
-        g_was_light = g_clock == kBuilt;
+        g_was_light = g_struck = g_clock == kBuilt;
+        g_title_there = screen == kTitleScreen;
         g_leaves = 0.0;
         g_screen = screen;
     } else tick(g_clock);
+    const bool was_leaving = g_leaves > 0.0;
     const bool own = screen >= kOptionsScreen && screen < kResultScreen, game = screen >= kTitleScreen && screen < kPauseScreen;
     if (own) {
         g_leaves = g_leave_left > 0 ? 1.0 - (g_leave_left - 1.0) / kLeaveFrames : 0.0;
@@ -3979,6 +4019,7 @@ void follow_screen(int screen) {
         const double to = g_was_light && to_the_dark ? dark : 0.0;
         g_leaves += std::clamp(to - g_leaves, -0.07, 0.07);
     } else g_leaves = 0.0;
+    if (!was_leaving && g_leaves > 0.0 && motion_on()) msa::play_sound("menu leaves", true);
     g_on_planes = game && motion_on() && (g_clock < kBuildFrames || !g_was_light || g_leaves > 0.0);
     g_own_screen = own || screen == kResultScreen;
     // Without the player's picture of it a screen's back is on the canvas, where the other one would be, and only what it says moves.
@@ -4044,6 +4085,8 @@ void menus_frame() {
     if (menu == Screen::SoldierSelect) soldier_select_step(soldier_menu_data());
     g_was_in_soldier_select = menu == Screen::SoldierSelect;
     if (map_screen && msa::feature_on("two_players") && (g_pressed2 & kStart)) msa::second_joins();
+    if (menu == Screen::Logos) skip_logos();
+    else g_past_the_logos = false;
 
     if (g_leave_left > 0 && !(g_leaving == Own::Options ? g_options_open : g_leaving == Own::Modes ? g_modes_open : g_leaving == Own::Records ? g_records_open : g_cards_open)) g_leave_left = 0;
     if (result_up) {

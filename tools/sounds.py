@@ -49,7 +49,7 @@ LEVELS[44] = LEVELS[45] = 2400
 DEATH = 2300
 # And of the events, as loud as they were before they came from here, or as what they go with.
 EVENTS = {"death": DEATH, "death blast": DEATH, "death fire": DEATH, "knife on metal": 2950, "cannon": 3169, "rocket hits": 3268, "lizard leaves": 2974, "super grenade leaves": LEVELS[41], "super grenade hits": LEVELS[56], "enemy shell hits": 3268, "soldier grenade hits": 2400, "stone": LEVELS[119], "stone hits": LEVELS[34], "butt": LEVELS[34], "water bomb hits": 3268, "swells": 2200, "diver in": 1984, "diver throws": 2203, "bradley charges": 2203, "bomb falls": 900, "slug boards": 2200, "copter takes off": 1800, "copter bomb hits": 3169, "helicopter": 800,
-          "torpedo leaves": 2050, "torpedo hits": 3268, "minisub breaks": 3268, "u25u throws": 1750, "u25u splits": 3268, "u25u ends": 3268, "mariner sails": 1700,
+          "torpedo leaves": 2050, "torpedo hits": 3268, "minisub breaks": 3268, "u25u throws": 1750, "u25u splits": 3268, "u25u ends": 3268, "mariner sails": 1700, "title hits": 2900, "menu hits": 2000, "menu leaves": 1600,
           "coin": 1906, "food": 1906, "continue": 3285, "prisoner counted": 1552, "vehicle counted": 1534, "vehicle bonus": 3291, "prisoners bonus": 1894}
 FADE = 2600  # Samples over which a loop's end goes into what comes before its start.
 
