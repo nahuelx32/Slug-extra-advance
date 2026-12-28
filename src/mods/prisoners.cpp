@@ -7,6 +7,8 @@
 // second one, and moves her by what both would, up to 12 pixels at once: the same 44 pixels in the same time. So here each picture is shown when and where the arcade has it, up to
 // 7 pixels from her place, and the game has her where it had her.
 //
+// And Madoka, who is Rumi in other colors, those that the sheet has beside hers, for one that spawns.cpp marks as her: also with the feature off, as the game has no picture of her.
+//
 // MSA_SHEETS_LOG=1 prints, once each, the places of the animations that the sheet has nothing for.
 #include "enemy_sheets.h"
 
@@ -43,12 +45,12 @@ struct Ahead {
 };
 std::unordered_map<std::uint32_t, Ahead> g_ahead;  // Of each one's place, to where she looks.
 
-msa::Sheet g_sheet;
+msa::Sheet g_sheet, g_madoka;
 bool g_on = true, g_loaded = false, g_log = false;
 std::set<std::uint32_t> g_missing;
 
 // Which picture of the arcade's walk she shows and how far ahead of her place, or null if she is not walking.
-const msa::SheetCel* walks(std::uint32_t record, int* pixels) {
+const msa::SheetCel* walks(msa::Sheet& sheet, std::uint32_t record, int* pixels) {
     const std::uint32_t at = msa::read32(record);
     for (const Walk& walk : kWalks) {
         if (at < walk.start || at > walk.loops) continue;
@@ -59,13 +61,13 @@ const msa::SheetCel* walks(std::uint32_t record, int* pixels) {
             which = past / kPictureBytes + 1u;
         }
         if (which >= std::size(walk.from)) return nullptr;
-        const auto slot = g_sheet.slots.find(at);
-        if (slot == g_sheet.slots.end()) return nullptr;
+        const auto slot = sheet.slots.find(at);
+        if (slot == sheet.slots.end()) return nullptr;
         const int length = static_cast<int>(slot->second.length), left = static_cast<std::int16_t>(msa::read16(record + kWaitLeft));
         const int now = walk.from[which] + (left <= 0 ? 0 : std::clamp(length - (left + 0xFF >> 8), 0, length - 1));
         const std::size_t shown = static_cast<std::size_t>(std::upper_bound(std::begin(walk.shown), std::end(walk.shown), now) - std::begin(walk.shown)) - 1u;
         *pixels = walk.at[shown] - kWalked[which];
-        return msa::sheet_cel(g_sheet, walk.set, shown);
+        return msa::sheet_cel(sheet, walk.set, shown);
     }
     return nullptr;
 }
@@ -83,13 +85,16 @@ bool goes_back(std::uint32_t actor, int* pixels) {
 }
 
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
-    if (!g_on || !g_loaded || msa::actor_number(actor) < 0 || msa::read32(actor + kFrames) != kPrisonerFrames) return false;
+    if (!g_loaded || msa::actor_number(actor) < 0 || msa::read32(actor + kFrames) != kPrisonerFrames) return false;
+    const bool madoka = msa::is_madoka(actor);
+    if (!g_on && !madoka) return false;
+    msa::Sheet& sheet = madoka ? g_madoka : g_sheet;
     const std::uint32_t at = msa::read32(msa::read32(actor + kAnimation));
     int ahead = 0;
-    const msa::SheetCel* cel = walks(msa::read32(actor + kAnimation), &ahead);
+    const msa::SheetCel* cel = walks(sheet, msa::read32(actor + kAnimation), &ahead);
     const bool leaps = cel != nullptr || goes_back(actor, &ahead);
     if (cel != nullptr) g_ahead[actor] = {msa::read32(kSteps), ahead};
-    else cel = msa::sheet_cel(g_sheet, actor);
+    else cel = msa::sheet_cel(sheet, actor);
     if (cel == nullptr) {
         if (g_log && g_missing.insert(at).second) std::fprintf(stderr, "[prisoners] nothing for %08X, state %08X\n", at, msa::read32(actor + 8u));
         return false;
@@ -104,13 +109,29 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     return true;
 }
 
+// The set "madoka" is one picture of two rows, Rumi's colors and under each one hers.
+void make_madoka() {
+    g_madoka = g_sheet;
+    const msa::SheetCel& colors = g_sheet.cels[g_sheet.sets["madoka"].front()];
+    std::unordered_map<std::uint16_t, std::uint16_t> hers;
+    for (int i = 0; i < colors.width; ++i) hers[colors.pixels[0][static_cast<std::size_t>(i)]] = colors.pixels[0][static_cast<std::size_t>(colors.width + i)];
+    for (msa::SheetCel& cel : g_madoka.cels) {
+        for (auto& pixels : cel.pixels) {
+            for (std::uint16_t& pixel : pixels) {
+                if (const auto found = hers.find(pixel); found != hers.end()) pixel = found->second;
+            }
+        }
+    }
+}
+
 void changed(bool on) { g_on = on; }
 
 void install() {
     g_log = std::getenv("MSA_SHEETS_LOG") != nullptr;
-    g_loaded = msa::load_sheet("prisoners.bin", kPalette, {"ball", "special", "rumiwalk", "rumilite"}, &g_sheet) && g_sheet.sets["ball"].size() == 2u && g_sheet.sets["special"].size() == 2u &&
+    g_loaded = msa::load_sheet("prisoners.bin", kPalette, {"ball", "special", "rumiwalk", "rumilite", "madoka"}, &g_sheet) && g_sheet.sets["ball"].size() == 2u && g_sheet.sets["special"].size() == 2u &&
                g_sheet.sets["rumiwalk"].size() == 16u && g_sheet.sets["rumilite"].size() == 16u;
     if (!g_loaded) return;
+    make_madoka();
     msa::install_sheets();
     msa::actor_art(art);
 }
@@ -119,7 +140,7 @@ void install() {
 
 bool msa::special_picture(Special which, ArtPicture* picture) {
     if (!g_loaded) return false;
-    const SheetCel* const cel = sheet_cel(g_sheet, "special", static_cast<std::size_t>(which));
+    const SheetCel* const cel = which == Special::Madoka ? sheet_cel(g_madoka, "special", static_cast<std::size_t>(Special::Rumi)) : sheet_cel(g_sheet, "special", static_cast<std::size_t>(which));
     if (cel == nullptr) return false;
     *picture = {cel->pixels[0].data(), cel->width, cel->height};
     return true;

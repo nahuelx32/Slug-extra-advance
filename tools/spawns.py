@@ -21,7 +21,7 @@ of the level, with the feet there, a kind of KINDS, and what is not as usual:
 Prisoners, hidden places and crates come once, where they are put, and have only some of those and:
 
   gives=ITEM           what is in it, one of ITEMS. hyakutaro, for an old prisoner, is that he is Hyakutaro, who stays with who frees him
-  amount=N             how many of it, up to 8. 1 if it is not said, and 3 for Rumi. A hidden place with a prisoner has so many prisoners
+  amount=N             how many of it, up to 8. 1 if it is not said, and 3 for Rumi and Madoka. A hidden place with a prisoner has so many prisoners
   size=small|medium|large   how large a hidden place is, 16, 32 or 48 pixels a side, around its place. Nothing of it is seen: it goes over something drawn
   tough=weak|normal|strong  what it takes to break it: 50, 100 or 200, with 10 a bullet
   rope=none|short|long      what one who hangs is seen hanging from
@@ -71,11 +71,18 @@ ITEMS = {
     "bigflame": (13, "Big Flame Shot", "Big Flame Shot"), "biglaser": (14, "Big Laser", "Big Laser"),
     "stone": (23, "Piedras", "Stones"), "bombs": (16, "Granadas", "Grenades"), "firebombs": (17, "Bombas de fuego", "Fire Bombs"), "crate": (21, "Caja de granadas", "Box of Grenades"),
     "ammo": (20, "Balas", "Ammo"), "gas": (22, "Nafta", "Gas"),
+    # For who is in a tank: ten shells, which from then on go straight or fall, as they do until one is taken. The game has both and puts them nowhere.
+    "ap": (19, "Armor Piercer (tanque, tiro recto)", "Armor Piercer (tank, straight)"), "norm": (18, "Normal (tanque, tiro curvo)", "Normal (tank, curved)"),
     "banana": (24, "Banana", "Bananas"), "turkey": (25, "Pavo", "Turkey"), "can": (26, "Lata de comida", "Canned Food"), "bread": (27, "Pan", "Bread"), "fish": (28, "Pescado", "Fish"),
     # Those that the GBA has not, from the arcade's sheet: turkey for the game, or canned food for what goes bad, and in the high byte which, as kFoods in src/mods/foods.cpp has them.
     **{name: ((26 if name == "basket" else 25) | which << 8, es, en) for which, (name, es, en) in enumerate((("apple", "Manzana", "Apple"), ("carrot", "Zanahoria", "Carrot"), ("single", "Una banana", "Banana, one"), ("pear", "Pera", "Pear"),
         ("cabbage", "Repollo", "Cabbage"), ("radish", "Rábano", "Radish"), ("melon", "Sandía", "Watermelon"), ("meat", "Carne", "Meat"), ("basket", "Cesta de frutas", "Fruit"), ("dimsum", "Dim sum", "Dim Sum"),
         ("diet", "Frasco de dieta (adelgaza)", "Diet Pills")), 1)},
+    # To pick up for its points, as kFoods has it too: the game's own that it uses nowhere, and the rest, which are its chest with which one in the same high byte.
+    "coin": (29, "Moneda de oro (de 10 a 6.400)", "Gold Coin (10 to 6,400)"), "bluegem": (30, "Gema azul (100)", "Blue Gem (100)"), "redgem": (31, "Gema roja (100)", "Red Gem (100)"),
+    "yellowgem": (32, "Gema amarilla (100)", "Yellow Gem (100)"), "chest": (33, "Cofre del tesoro (1.000)", "Treasure Chest (1,000)"),
+    **{name: (33 | which << 8, es, en) for which, (name, es, en) in enumerate((("medalcase", "Medalla en su estuche (10)", "Medal in its Case (10)"), ("letter", "Carta (300)", "Letter (300)"),
+        ("bear", "Oso de peluche (5.000)", "Teddy Bear (5,000)"), ("medal", "Medalla (500)", "Medal (500)"), ("doll", "Muñeca (5.000)", "Doll (5,000)"), ("poop", "Caca (10)", "Poop (10)")), 1)},
     # No thing: a prisoner whose gift is -1 stays with who frees him and fights. Only of the old ones, as the game has no pictures of it for the recruits.
     "hyakutaro": (0xFFFF, "Hyakutaro (se une)", "Hyakutaro (joins)"),
 }
@@ -127,6 +134,8 @@ KINDS = {
     "native": kind("others", "Nativo (antorcha)", "Native (Torch)", 0x71, [0, 200, 1, 40, 200]),
     "axe": kind("others", "Nativo (hacha)", "Native (Axe)", 0x72, [0, 200, 1, 150, 200]),
     "bats": kind("others", "Murciélagos", "Bats", 0x33, [0, 1, 1, 0], FLIES),
+    # One of the bats that hurts nobody and gives 30,000 to who touches it: src/mods/golden_bat.cpp, which goes by the last word.
+    "goldenbat": kind("others", "Murciélago dorado (30.000)", "Golden Bat (30,000)", 0x33, [0, 1, 1, 0, 0, 0xA5E8], FLIES, icon="goldenbat", own=True),
     "maggots": kind("others", "Poison Maggot", "Poison Maggot", 0xC7, [3, 0, 0, 0], 0),
     "tank": kind("vehicles", "Girida-O", "Girida-O", 0x43, [0, 1, 0], MOVES | ROLLS),
     "tank2": kind("vehicles", "Girida-O (mortero)", "Girida-O (Mortar)", 0x45, [0, 1, 0], MOVES | ROLLS),
@@ -151,9 +160,10 @@ KINDS = {
     "old": giver("Prisionero atado", "Prisoner, tied", 0x5C, "hmg", looks=True),
     "oldhangs": giver("Prisionero colgado", "Prisoner, hanging", 0x5D, "hmg", FLIES, looks=True, ropes=True),
     "oldpost": giver("Prisionero en un poste", "Prisoner at a post", 0x5E, "hmg", looks=True),
-    # The two of the arcade who are no prisoners for the count and give 30,000 at the end of the mission: src/mods/score.cpp. She walks, gives one thing for each hit or two until so
+    # Those of the arcade who are no prisoners for the count and give 30,000 at the end of the mission: src/mods/score.cpp. Rumi, and Madoka, who is the same in other colors, walks, gives one thing for each hit or two until so
     # many are gone, and one more as she is touched. He is an old one like the others until he is free, so the four of those can also be him, by what they give.
     "rumi": giver("Rumi Aikawa", "Rumi Aikawa", 0x60, "can", looks=True, amount=3),
+    "madoka": giver("Madoka Aikawa", "Madoka Aikawa", 0x60, "can", looks=True, amount=3, icon="madoka", own=True),
     "hyakutaro": giver("Hyakutaro Ichimonji", "Hyakutaro Ichimonji", 0x5C, "hyakutaro", looks=True, always=True, icon="hyakutaro"),
     "rookie": giver("Recluta atado", "Rookie, tied", 0xBF, "hmg", looks=True),
     "rookiehangs": giver("Recluta colgado", "Rookie, hanging", 0xC0, "hmg", FLIES, looks=True, ropes=True),
@@ -315,8 +325,8 @@ def big_weapons():
 
 def giver_words(place, kind):
     item, amount = ITEMS[place["gives"]][0], place["amount"]
-    if kind["type"] == 0x60:  # Which of the game's lists, how many, what she weighs as those of the game, two of no use, and what the game has no word for: what she gives.
-        return [int(place["look"] == "left"), 3, amount, 1000, 1, 0, 0, item]
+    if kind["type"] == 0x60:  # Which of the game's lists, how many, what she weighs as those of the game, two of no use, and what the game has no word for: what she gives, and if she is Madoka.
+        return [int(place["look"] == "left"), 3, amount, 1000, 1, 0, 0, item, int(place["kind"] == "madoka")]
     if not kind.get("sizes") and item != JOINS:
         item |= amount - 1 << 12
     if kind["type"] in (0x69, 0x6A):

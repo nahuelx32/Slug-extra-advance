@@ -3,6 +3,10 @@
 // fall. And food that the GBA has not, which only comes where spawns.txt says: for the game it is a turkey, or canned food if it goes bad, with which one it
 // is in the high byte of its kind. The prisoner, the hidden place or the crate it comes from hands that word on as it is, and the item's first state, 0x0805878C, gets it here, before
 // the game looks the kind up in its table (0x083E0B1C). That byte's high half is how many more of it come, for a prisoner or a crate that gives several.
+//
+// And what the arcade has to pick up and not to eat, from the same sheet, which only comes where spawns.txt says too. The game has five of those in its table with their pictures and no
+// level with them, the gold coin (29), the gems (30 to 32) and the treasure chest (33), and the others are for it that chest, with which one in the same high byte. And the shell
+// that fires as usual, its kind 18, for which it has no picture: with the A.P. one, 19, it is what changes how a tank fires (abilities.cpp).
 #include <algorithm>
 #include <iterator>
 #include <string>
@@ -23,7 +27,8 @@ constexpr int kApart = 16, kTile = 8;
 // Left on the floor, fruit goes bad as canned food does: the step that plays it, and the kind it is from then on.
 constexpr std::uint32_t kGoesBad = 0x08059AA9u, kBadKind = 135u, kPointsBad = 10u, kBadSteps = 2u, kFlies = 5u;  // The last pictures go around.
 
-// A picture's steps as it falls and as it lies, and its points, the arcade's by the wiki that the player gave (ARCADE_NOTES.md).
+// A picture's steps as it falls and as it lies, and its points, the arcade's by the wiki that the player gave (ARCADE_NOTES.md). First the food and then, by
+// their kinds, the chest and what goes by it, the coin, whose points are those of the first one (score.cpp), and the gems.
 struct Food {
     const char* name;
     std::uint32_t falls, lies, points;
@@ -31,8 +36,13 @@ struct Food {
 };
 constexpr Food kFoods[] = {{"apple", 1u, 1u, 100u},  {"carrot", 1u, 1u, 100u}, {"single", 2u, 1u, 10u}, {"pear", 1u, 1u, 100u}, {"cabbage", 1u, 1u, 300u}, {"radish", 2u, 3u, 300u, true},
                            {"melon", 1u, 1u, 300u}, {"meat", 2u, 1u, 300u},   {"basket", 1u, 1u, 1000u}, {"dimsum", 1u, 3u, 500u},
-                           {"diet", 1u, 2u, 1000u}};
+                           {"diet", 1u, 2u, 1000u},
+                           {"chest", 2u, 2u, 1000u}, {"case", 1u, 1u, 10u}, {"letter", 2u, 1u, 300u}, {"bear", 3u, 3u, 5000u}, {"medal", 3u, 3u, 500u}, {"doll", 3u, 3u, 5000u}, {"poop", 3u, 3u, 10u},
+                           {"coin", 1u, 1u, 10u}, {"gemblue", 2u, 2u, 100u}, {"gemred", 2u, 2u, 100u}, {"gemyel", 2u, 2u, 100u}};
 constexpr std::size_t kDietPills = 10u;  // Its place here: who takes them is thin again (fat.cpp).
+constexpr std::size_t kFirstThing = 11u, kChests = 7u, kCoin = kFirstThing + kChests;
+constexpr std::uint32_t kCoinKind = 29u, kChestKind = 33u;
+constexpr std::uint32_t kLetters = 0x08758628u, kNormalShell = 18u, kTaken = 0x0805A59Du, kShellRound = 30u;
 
 // For each actor, kept here and not in a state: how long it has fallen or lain, only for which picture shows.
 struct Seen {
@@ -47,6 +57,14 @@ bool g_on = true, g_loaded = false;
 const Food* food_of(std::uint32_t item) {
     const std::uint32_t which = msa::read16(msa::read32(item + kData) + kWhich) - kMark;
     return which >= 1u && which <= std::size(kFoods) ? &kFoods[which - 1u] : nullptr;
+}
+
+// Which of kFoods a kind that something gives is, from 1, or 0 for the game's own food and weapons.
+std::uint32_t which_is(std::uint32_t kind) {
+    const std::uint32_t base = kind & 0xFFu, which = kind >> 8 & 0xFu;
+    if (base == kChestKind) return which < kChests ? static_cast<std::uint32_t>(kFirstThing) + 1u + which : 0u;
+    if (base >= kCoinKind && base < kChestKind) return static_cast<std::uint32_t>(kCoin) + 1u + base - kCoinKind;
+    return which <= kFirstThing ? which : 0u;
 }
 
 bool is_bad(std::uint32_t item) { return msa::read32(item + kState) == kGoesBad || msa::read16(msa::read32(item + kData) + kKind) == kBadKind; }
@@ -103,9 +121,9 @@ void one_more(std::uint32_t item, std::uint32_t kind, int aside) {
 
 void item_starts(std::uint32_t) {
     const std::uint32_t item = g_cpu.R[0], data = msa::read32(item + kData), given = msa::read16(data), kind = given & 0xFFFu;
+    if (const std::uint32_t which = which_is(kind); which != 0u) write16(data + kWhich, kMark + which);
     if (given < 0x100u) return;
     write16(data, kind & 0xFFu);
-    if (kind >= 0x100u) write16(data + kWhich, kMark + (kind >> 8));
     for (std::uint32_t more = 1u; more <= given >> 12; ++more) one_more(item, kind, static_cast<int>((more + 1u) / 2u) * ((more & 1u) != 0u ? kApart : -kApart));
 }
 
@@ -122,14 +140,21 @@ const msa::SheetCel* shown(const Food& food, const Seen& seen, std::uint32_t age
         const std::uint32_t at = age / kBadSteps, first = bad - kFlies;
         return msa::sheet_cel(g_sheet, (name + "b").c_str(), at < bad ? at : first + (at - bad) % kFlies);
     }
-    if (!seen.lies) return msa::sheet_cel(g_sheet, (name + "f").c_str(), food.once ? std::min(age / food.falls, falling - 1u) : age / food.falls % falling);
+    if (!seen.lies && falling != 0u) return msa::sheet_cel(g_sheet, (name + "f").c_str(), food.once ? std::min(age / food.falls, falling - 1u) : age / food.falls % falling);
+    if (!seen.lies) return msa::sheet_cel(g_sheet, name.c_str(), age / food.lies % count(name));
     if (age < landing) return msa::sheet_cel(g_sheet, (name + "l").c_str(), age);
     return msa::sheet_cel(g_sheet, name.c_str(), (age - landing) / food.lies % count(name));
 }
 
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
-    if (!g_loaded || msa::read32(actor + kFrames) != kThings) return false;
+    const std::uint32_t frames = msa::read32(actor + kFrames);
+    if (!g_loaded || (frames != kThings && frames != kLetters)) return false;
     const std::uint32_t state = msa::read32(actor + kState), now = msa::read16(kSteps);
+    if (frames == kLetters) {
+        if (msa::actor_number(actor) < 0 || state < kItems || state >= kItemsEnd || msa::read16(msa::read32(actor + kData) + kKind) != kNormalShell) return false;
+        const msa::SheetCel* const shell = msa::sheet_cel(g_sheet, state == kTaken ? "normt" : "norm", state == kTaken ? 0u : now % kShellRound);
+        return shell != nullptr && (*picture = msa::sheet_picture(*shell, flipped), true);
+    }
     const int number = msa::actor_number(actor);
     if (number < 0 || state < kItems || state >= kItemsEnd) return false;
     const Food* const food = food_of(actor);
@@ -155,7 +180,7 @@ void changed(bool on) { g_on = on; }
 void install() {
     msa::before(kItemStarts, item_starts);  // Also with no sheet, as the kind has to be one of the game's.
     msa::before(kItemTaken, taken);
-    g_loaded = msa::load_sheet("foods.bin", kPalette, {"apple", "applef", "bananaf"}, &g_sheet);
+    g_loaded = msa::load_sheet("foods.bin", kPalette, {"apple", "applef", "bananaf", "coin", "chest", "gemblue", "norm", "normt"}, &g_sheet);
     if (!g_loaded) return;
     msa::install_sheets();
     msa::actor_art(art);
@@ -167,6 +192,13 @@ std::uint32_t msa::food_points(std::uint32_t item) {
     const Food* const food = food_of(item);
     return food == nullptr ? 0u : is_bad(item) ? kPointsBad : food->points;
 }
+
+bool msa::is_no_food(std::uint32_t item) {
+    const Food* const food = food_of(item);
+    return food != nullptr && static_cast<std::size_t>(food - kFoods) >= kFirstThing;
+}
+
+bool msa::is_gold_coin(std::uint32_t item) { return food_of(item) == &kFoods[kCoin]; }
 
 bool msa::are_diet_pills(std::uint32_t item) { return food_of(item) == &kFoods[kDietPills]; }
 

@@ -86,7 +86,7 @@ says of the wiki's pages, as it does not let a program read them. The Masknell's
 | Enemy | Types | Sheet | Code and tool | Feature |
 |---|---|---|---|---|
 | Uniformed soldiers, only their deaths and blood | 0x0B to 0x31, all 0x0C as they die | `muertes soldado/`, `sangre.png` | `soldier_deaths` | `soldier_deaths` |
-| Japanese soldiers | 0x36 to 0x3A | `soldado japones nuevo.png` | `japanese` | `japanese_art`, and `more_japanese` for the extra ones |
+| Japanese soldiers | 0x36 to 0x3A | `soldado japones nuevo.png` | `japanese` | `japanese_art`, and `more_japanese` for the extra ones. Red those that blow up, green the extra ones |
 | Natives with feathers | 0x71 to 0x73 | `nativos expandido.png` | `natives` | `native_art` |
 | Bats | 0x32 to 0x35, 0xD2 | `murcielago nuevas.png` | `bats` | `bat_art` |
 | Soldiers with a shield | 0x2D to 0x2F | `soldados/soldado escudo.png` | `shields` | `shield_art`, and `arcade_enemies` for what they do |

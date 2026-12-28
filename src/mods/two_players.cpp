@@ -57,7 +57,7 @@ constexpr std::uint32_t kItemsAskForTheFirst = 0x08059538u;
 
 constexpr std::uint32_t kPlayerButtons = 0x030019B0u, kWalkScript = 0x030019B8u, kActionMasks = 0x083CD040u, kAutoFire = 0x030019A8u;
 constexpr std::uint32_t kButtonNew = 0u, kButtonHeld = 2u, kButtonMask = 4u;
-constexpr std::uint32_t kRight = 0x10u, kLeft = 0x20u, kUp = 0x40u, kDown = 0x80u, kStart = 8u, kFireAction = 0x10u;
+constexpr std::uint32_t kRight = 0x10u, kLeft = 0x20u, kUp = 0x40u, kDown = 0x80u, kStart = 8u, kJump = 1u, kFireAction = 0x10u;
 
 // The first player's frames take less than 0x30 from 0. From 0x1F0 to 0x25F the game keeps the frames of the grenades' explosions (0x08017A0C), which sprite_art.cpp draws from its sheets: no sprite in 83 recorded states used them. Up from 0x210 leaves room for the big bullets, below.
 // With no view its frames go where the original game shows them over a grenade's explosion, in tiles the first one has no use for.
@@ -775,16 +775,21 @@ void second_goes_out(std::uint32_t second) {
     if (!can) second_expires();
 }
 
-// Its Start, to join or, if it ran out, as a continue while there is one. It only says so here: it comes in on the next step that can have it.
-void second_starts() {
-    const bool was_in = msa::read32(kKeptWasIn) != 0u;
-    if (was_in && !msa::take_continue(1)) return;
+// It is wanted: it comes in on the next step that can have it.
+void second_comes(bool was_in) {
     msa::write32(kKeptWanted, 1u);
     msa::write32(kKeptHasWeapons, 0u);
     msa::write32(kKeptLives, static_cast<std::uint32_t>(setting_number("arcade.lives", 3) - 1));
     msa::write32(kKeptComes, !msa::feature_on("arcade_life") ? kComesBesideFirst : was_in ? kComesByStart : kComesFirstTime);
     if (!was_in) msa::write32(kKeptCount, 0u);
     std::fprintf(stderr, "[msa] two players: the second one's Start, %s\n", was_in ? "a continue" : "to join");
+}
+
+// Its Start, to join or, if it ran out, as a continue while there is one. With the arcade's rules its soldier is chosen first (soldier_pick.cpp).
+void second_starts() {
+    const bool was_in = msa::read32(kKeptWasIn) != 0u;
+    if (was_in && !msa::take_continue(1)) return;
+    if (!msa::pick_starts(1, was_in ? msa::kPickOnTheGun : msa::kPickNoGun)) second_comes(was_in);
 }
 
 // If it can come in now, and where. Its own continue lands it on the gun it left, if its countdown had not ended. If someone took it, it has none. If it went with the view, or it could leave
@@ -981,7 +986,7 @@ void buttons_update(std::uint32_t) {
         write16(kKeptButtons + kButtonNew, actions_new & mask);
     }
 
-    const std::uint32_t count = msa::read32(kKeptCount);
+    const std::uint32_t count = msa::pick_on(1) ? 0u : msa::read32(kKeptCount);
     if (count != 0u) msa::write32(kKeptCount, count - 1u);
     if (count == 1u && msa::read32(kKeptWasIn) != 0u && msa::read32(kKeptWanted) == 0u) second_expires();
     msa::gun_step(kKeptGun);
@@ -1025,7 +1030,9 @@ void buttons_update(std::uint32_t) {
     msa::write32(kKeptLeftOut, 0u);
     // While the game waits, as a boss dies, its Start only says so: PLEASE WAIT, and it comes in with the next part's way in, or when the game plays again.
     const bool waits = msa::game_waits();
-    if ((playing || waits) && (fresh & kStart) != 0u && msa::read32(kKeptWanted) == 0u) second_starts();
+    if (msa::pick_on(1)) msa::pick_buttons(1, fresh);
+    else if ((playing || waits) && (fresh & kStart) != 0u && msa::read32(kKeptWanted) == 0u) second_starts();
+    else if (playing && !waits && (fresh & kJump) != 0u && msa::read32(kKeptCount) != 0u) msa::write32(kKeptCount, msa::countdown_skips(msa::read32(kKeptCount)));
     // Not in a part made for a vehicle, as under water or in the air (0x080138A8).
     if (playing && !waits && msa::read32(kKeptWanted) != 0u && (msa::read16(kLevelFlags) & kVehicleParts) == 0u) come_in_if_it_can();
 }
@@ -1518,16 +1525,23 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     else if ((~g_host_keyinput2 & kStart) == 0u) g_host_two_players = 2;
     if (second != 0u) write16(second + kTile, second_tile());
     // The logic stands still under the whole screen's continue, so its Start is looked at from here.
-    if (msa::continue_on_screen()) {
+    // So it does while nobody plays until one of the two has chosen its soldier.
+    if (msa::continue_on_screen() || msa::pick_still()) {
         const std::uint32_t held = (~g_host_keyinput2 & 0x3FFu) | msa::read32(kKeptTestKeys);
         const std::uint32_t fresh = held & ~msa::read32(kKeptKeys);
         msa::write32(kKeptKeys, held);
-        if ((fresh & kStart) != 0u && msa::read32(kKeptWanted) == 0u && msa::second_takes_big_continue()) {
-            // Already paid for, and the same as any Start from here on.
-            msa::write32(kKeptWanted, 1u);
-            msa::write32(kKeptHasWeapons, 0u);
-            msa::write32(kKeptLives, static_cast<std::uint32_t>(setting_number("arcade.lives", 3) - 1));
-            msa::write32(kKeptComes, kComesByStart);
+        if (msa::pick_on(1)) {
+            msa::pick_buttons(1, fresh);
+        } else if (msa::continue_on_screen()) {
+            if ((fresh & kStart) != 0u && msa::read32(kKeptWanted) == 0u && msa::second_takes_big_continue()) {
+                // Already paid for, and the same as any Start from here on.
+                if (msa::pick_starts(1, msa::kPickOnTheGun)) msa::picks_hold(true);
+                else second_comes(true);
+            } else if ((fresh & kJump) != 0u && msa::read32(kKeptWasIn) != 0u) {
+                msa::continue_skips();
+            }
+        } else if ((fresh & kStart) != 0u && msa::read32(kKeptWanted) == 0u) {
+            second_starts();
         }
     }
     if (g_hud_seen != msa::settings_version()) {
@@ -1542,10 +1556,12 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     // Only while the level plays: not over the mission's end. And between lives, on its way back, there is nothing to press.
     const bool playing = msa::read32(kLevelManager + kState) == kManagerPlays;
     if (second != 0u) build_hud(second);
+    else if (msa::pick_on(1)) g_sign_on[kSecondSign] = false;
     else if (msa::read32(kKeptWanted) != 0u && msa::game_waits()) please_wait(kSecondSign);
     else if (!playing || msa::read32(kKeptWanted) != 0u) g_sign_on[kSecondSign] = false;
     else build_sign(kSecondSign, static_cast<int>(msa::read32(kKeptCount)), msa::read32(kKeptWasIn) != 0u);
-    if (msa::first_is_out() && msa::first_waits()) please_wait(kFirstSign);
+    if (msa::pick_on(0)) g_sign_on[kFirstSign] = false;
+    else if (msa::first_is_out() && msa::first_waits()) please_wait(kFirstSign);
     else if (playing && msa::first_is_out()) build_sign(kFirstSign, msa::first_gone() ? 0 : msa::first_countdown(), !msa::first_gone());
     else g_sign_on[kFirstSign] = false;
 }
@@ -1620,6 +1636,21 @@ bool msa::second_is_the_player() {
     return g_on && g_second_runs;
 }
 
+void msa::as_the_second(std::uint32_t function, std::uint32_t r0, std::uint32_t r1, std::uint32_t r2) {
+    const std::uint32_t second = msa::read32(kKeptSecond);
+    if (!g_on || second == 0u) return;
+    g_second_now = second;
+    g_second_runs = true;
+    guest_call(function, r0, r1, r2);
+    g_second_runs = false;
+}
+
+// It has chosen its soldier, which is the one that the first one is not.
+void msa::second_picked(int how) {
+    msa::first_goes_on_choosing();
+    second_comes(how == kPickOnTheGun);
+}
+
 bool msa::second_in_game() {
     return g_on && (msa::read32(kKeptWanted) != 0u || msa::read32(kKeptSecond) != 0u);
 }
@@ -1632,6 +1663,11 @@ bool msa::second_plays() {
     if (!g_on || msa::read32(kKeptWanted) == 0u || (msa::read16(kLevelFlags) & kVehicleParts) != 0u) return false;
     const std::uint32_t second = msa::read32(kKeptSecond);
     return second == 0u || !is_dead(second) || static_cast<int>(msa::read32(kKeptLives)) > 0;
+}
+
+bool msa::second_dies_for_good() {
+    const std::uint32_t second = msa::second_soldier();
+    return second != 0u && is_dead(second) && !msa::second_plays() && (msa::read16(kLevelFlags) & kVehicleParts) == 0u;
 }
 
 bool msa::second_holds_start() {

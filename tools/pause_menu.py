@@ -1,10 +1,13 @@
-"""The pause's picture, art/sprites/pause menu.png, 640 by 448, see-through where the game shows: made once, of the player's own pictures of the other menus, and from then on theirs to
-paint over. sprite_art.py asks for it, and reads the file as any other menu's back.
+"""The pause's pictures, 640 by 448 as the other menus' and made once each, of the player's own pictures of those, and from then on theirs to paint over. sprite_art.py asks for them, and
+reads the files as any other menu's back.
 
-Two frames as those of game mode.png, at other sizes, with its bricks, and over them a plate as the one of CARDS with the word PAUSE in the same metal letters: P, S and E of
-PRISONERS, A of CARDS, and a U, which none of them has, from the bottom of an O and the stems of an N.
+pause bar.png is the pause itself, see-through where the game shows: a low frame at the bottom, under where anyone stands, as those of game mode.png and with its bricks, and over it
+a plate as the one of CARDS with the word PAUSE in the same metal letters: P, S and E of PRISONERS, A of CARDS, and a U, which none of them has, from the bottom of an O and the
+stems of an N. map menu.png is the map's own screen: cards.png with MAP on its plate, the M of GAME MODE.
 
---again makes it anew, over what is there.
+The first pause, of 2026-12-28, was pause menu.png, two frames over most of the picture, which nothing uses now.
+
+--again makes both anew, over what is there.
 """
 import os
 import sys
@@ -15,17 +18,17 @@ import numpy as np
 from PIL import Image
 
 ART = os.path.join(os.path.dirname(HERE), "art", "sprites")
-TARGET = os.path.join(ART, "pause menu.png")
+BAR, MAP = os.path.join(ART, "pause bar.png"), os.path.join(ART, "map menu.png")
 MODES, PRISONERS, CARDS = (os.path.join(ART, name) for name in ("game mode.png", "prisoners menu.png", "cards.png"))
 SIZE = (640, 448)
 
-# The larger frame of game mode.png, with its corners, and how thick its metal is. interface.cpp has where these two go, in the canvas's pixels, half of these.
+# The larger frame of game mode.png, with its corners, and how thick its metal is. interface.cpp has where this one goes, in the canvas's pixels, half of these.
 FRAME, CORNER, METAL = (246, 50, 626, 363), 30, 15
-LEFT, RIGHT = (20, 92, 282, 356), (288, 92, 620, 356)
-PLATE, PLATE_TO = (259, 4, 382, 39), (258, 68)
+LOW, WALL = (12, 380, 628, 444), (24, 212)  # And from where its bricks are, in cards.png.
+PLATE, PLATE_TO = (259, 4, 382, 39), (258, 360)
 # Where each letter is in its picture: the box around it.
 LETTERS = {"P": (PRISONERS, (225, 8, 247, 40)), "A": (CARDS, (286, 4, 311, 40)), "S": (PRISONERS, (284, 8, 307, 40)), "E": (PRISONERS, (350, 8, 368, 40)),
-           "O": (PRISONERS, (306, 8, 327, 40)), "N": (PRISONERS, (327, 8, 349, 40))}
+           "O": (PRISONERS, (306, 8, 327, 40)), "N": (PRISONERS, (327, 8, 349, 40)), "M": (MODES, (322, 10, 346, 43))}
 LINE, LIGHT = 10, 100  # The black line around a letter is no lighter than the first, and only its metal gets to the second.
 
 
@@ -45,14 +48,13 @@ def joined(first, last, size, fade, axis):
     return np.moveaxis(np.clip(np.round(out), 0, 255).astype(np.uint8), 0, axis)
 
 
-def frame(modes, width, height):
-    """The frame at another size: its corners as they are, its sides as long as it takes, and its bricks as they come."""
+def frame(modes, wall, width, height):
+    """The frame at another size: its corners as they are, its sides as long as it takes, and the bricks of a wall as wide as it is."""
     left, top, right, bottom = FRAME
     whole = modes[top:bottom, left:right]
     rows, columns = whole.shape[:2]
     out = np.zeros((height, width, 3), np.uint8)
-    inner_top, inner_left = (rows - height) // 2, (columns - width) // 2
-    out[:] = whole[inner_top:inner_top + height, inner_left:inner_left + width]
+    out[METAL:-METAL, METAL:-METAL] = wall[:height - 2 * METAL, :width - 2 * METAL]
     # The bricks darken to the frame, on all its sides, as they do in the picture.
     for depth in range(26):
         shade = 0.45 + 0.55 * depth / 26
@@ -143,10 +145,10 @@ def first_of(mask, _):
     return row[np.nonzero(np.diff(row) > 1)[0][-1] + 1]
 
 
-def word():
-    """PAUSE as RGBA: the letters, a black line around them and a dark edge under it, as the others have."""
-    letters = [letter_u() if name == "U" else metal(name) for name in "PAUSE"]
-    width, height = sum(mask.shape[1] for _, mask in letters) + 4 * 3 + 7, max(mask.shape[0] for _, mask in letters) + 7
+def word(text):
+    """A word as RGBA: the letters, a black line around them and a dark edge under it, as the others have."""
+    letters = [letter_u() if name == "U" else metal(name) for name in text]
+    width, height = sum(mask.shape[1] for _, mask in letters) + (len(letters) - 1) * 3 + 7, max(mask.shape[0] for _, mask in letters) + 7
     colors, mask = np.zeros((height, width, 3), np.uint8), np.zeros((height, width), bool)
     x = 2
     for i, (of, shape) in enumerate(letters):
@@ -182,44 +184,52 @@ def shadow(alpha, reach=9, strength=0.62):
     return out
 
 
-def make():
-    modes = opened(MODES)
+def lettered(sheet, text, x, y):
+    """The plate at a place, with a word on it."""
+    metal_plate, letters = plate(opened(CARDS)), word(text)
+    sheet[y:y + metal_plate.shape[0], x:x + metal_plate.shape[1], :3] = metal_plate
+    sheet[y:y + metal_plate.shape[0], x:x + metal_plate.shape[1], 3] = 255
+    left, top = x + (metal_plate.shape[1] - letters.shape[1]) // 2, y + (metal_plate.shape[0] - letters.shape[0]) // 2
+    part = sheet[top:top + letters.shape[0], left:left + letters.shape[1]]
+    part[letters[:, :, 3] > 0] = letters[letters[:, :, 3] > 0]
+
+
+def make_bar():
     sheet = np.zeros((SIZE[1], SIZE[0], 4), np.uint8)
-    for left, top, right, bottom in (LEFT, RIGHT):
-        sheet[top:bottom, left:right, :3] = frame(modes, right - left, bottom - top)
-        sheet[top:bottom, left:right, 3] = 255
+    left, top, right, bottom = LOW
+    sheet[top:bottom, left:right, :3] = frame(opened(MODES), opened(CARDS)[WALL[1]:, WALL[0]:], right - left, bottom - top)
+    sheet[top:bottom, left:right, 3] = 255
     under = shadow(sheet[:, :, 3])
     empty = sheet[:, :, 3] == 0
     sheet[empty, 3] = np.round(under[empty] * 255)
-    metal_plate = plate(opened(CARDS))
     x, y = PLATE_TO
+    rows, columns = PLATE[3] - PLATE[1], PLATE[2] - PLATE[0]
     behind = np.zeros(sheet.shape[:2], np.uint8)
-    behind[y + 3:y + 3 + metal_plate.shape[0], x + 1:x + 3 + metal_plate.shape[1]] = 255
+    behind[y + 3:y + 3 + rows, x + 1:x + 3 + columns] = 255
     dark = shadow(behind, 5, 0.7)
     dark[behind > 0] = 0.7
     solid = sheet[:, :, 3] == 255
     sheet[solid, :3] = np.round(sheet[solid, :3] * (1 - dark[solid])[:, None]).astype(np.uint8)
     sheet[~solid, 3] = np.maximum(sheet[~solid, 3], np.round(dark[~solid] * 255).astype(np.uint8))
-    sheet[y:y + metal_plate.shape[0], x:x + metal_plate.shape[1], :3] = metal_plate
-    sheet[y:y + metal_plate.shape[0], x:x + metal_plate.shape[1], 3] = 255
-    letters = word()
-    left, top = x + (metal_plate.shape[1] - letters.shape[1]) // 2, y + (metal_plate.shape[0] - letters.shape[0]) // 2
-    part = sheet[top:top + letters.shape[0], left:left + letters.shape[1]]
-    part[letters[:, :, 3] > 0] = letters[letters[:, :, 3] > 0]
-    Image.fromarray(sheet).save(TARGET)
-    print("pause: art/sprites/pause menu.png made, to be painted over")
+    lettered(sheet, "PAUSE", x, y)
+    return sheet
 
 
-def sheet():
-    """The picture's place, made if it is not there and can be, or None."""
-    if not os.path.exists(TARGET) and all(os.path.exists(path) for path in (MODES, PRISONERS, CARDS)):
-        if all(Image.open(path).size == SIZE for path in (MODES, PRISONERS, CARDS)):
-            make()
-    return TARGET if os.path.exists(TARGET) else None
+def make_map():
+    sheet = np.dstack([opened(CARDS), np.full((SIZE[1], SIZE[0]), 255, np.uint8)])
+    lettered(sheet, "MAP", PLATE[0], PLATE[1])
+    return sheet[:, :, :3]
+
+
+def sheets(again=False):
+    """The two pictures, each made if it is not there and can be."""
+    if not all(os.path.exists(path) and Image.open(path).size == SIZE for path in (MODES, PRISONERS, CARDS)):
+        return
+    for target, make in ((BAR, make_bar), (MAP, make_map)):
+        if again or not os.path.exists(target):
+            Image.fromarray(make()).save(target)
+            print("pause: art/sprites/%s made, to be painted over" % os.path.basename(target))
 
 
 if __name__ == "__main__":
-    if "--again" in sys.argv:
-        make()
-    else:
-        sheet()
+    sheets("--again" in sys.argv)

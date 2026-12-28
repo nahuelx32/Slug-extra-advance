@@ -37,7 +37,7 @@ FIRST = {"palettes_from_art": "palettes", "scenery": "scenery"}
 # The rest, those that take longest first, so that none of them is left alone at the end.
 STEPS = """music soldiers weapon_fx natives sounds sprite_art meltyhoney rifles shields slug_bodies black_hound bikers bazookas fat_fx soldier_deaths tyra walter fat scuba
 slugs slug_flyer slug_gunner slug_copter mariner sea foods prisoners prisoners_menu level_maps allen maggots recruits japanese bats masknell mortar girida sarubia eacab floaters bradley dicokka
-rshobu divers stone subs spawns backdrop""".split()
+rshobu divers stone subs golden_bat spawns backdrop""".split()
 # It has its own record of what it did, song by song, and doing all again takes minutes.
 KNOWS_BY_ITSELF = ("music",)
 # Not looked at: what is not the project's, and what the tools keep for themselves.

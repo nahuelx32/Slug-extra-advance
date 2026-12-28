@@ -1362,7 +1362,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     g_frame_count = info.frame_count;
     place_view();
     g_hud_panel_on = (msa::read16(kHudPanelCorner) & 0x3FFu) == kHudPanelCornerTile;
-    g_hud_panel_gone = g_hud_panel_on && msa::first_is_out();
+    g_hud_panel_gone = g_hud_panel_on && (msa::first_is_out() || msa::pick_on(0));
     bring_back_walkers();
 }
 

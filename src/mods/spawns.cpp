@@ -85,7 +85,7 @@ constexpr std::uint32_t kNotYet[] = {0x0804F641u, 0x0804F749u, 0x0804F859u, 0x08
 // sets bit n - 1 of the file's prisoners by the last call. One of the player's has no number, so none of the 100 has to count for it.
 // Rumi. The game has six lists of what she gives, and one of hers takes one of the list in her second word at random (0x08052010, with her data in r7 and the kind in r5 by the next
 // block). One of the player's gives what her place says, kept past what the game uses of her data. She has given nothing while she walks with all she carries.
-constexpr std::uint32_t kRumi = 0x60u, kRumiGives = 0x08052044u, kRumiMark = 0x70u, kRumiItem = 0x72u, kIsOurRumi = 0xA5E2u, kRumiWalks[] = {0x08051A59u, 0x08051AE5u};
+constexpr std::uint32_t kRumi = 0x60u, kRumiGives = 0x08052044u, kRumiMark = 0x70u, kRumiItem = 0x72u, kIsOurRumi = 0xA5E2u, kIsOurMadoka = 0xA5E3u, kRumiWalks[] = {0x08051A59u, 0x08051AE5u};
 constexpr std::uint32_t kPrisonerThanks = 0x0804FBF4u, kPrisonerNumber = 0xEu, kPrisonerShown = 0x10u, kShownMap = 0x03004960u, kMostShown = 32u, kPrisonerSaved = 0x08007CD8u;
 
 struct Wave {
@@ -340,7 +340,7 @@ void gives(const Giver& giver, std::uint32_t data, int item) {
 
 void rumi_gives(std::uint32_t) {
     const std::uint32_t data = g_cpu.R[7];
-    if (msa::read16(data + kRumiMark) == kIsOurRumi) g_cpu.R[5] = static_cast<std::uint32_t>(with_big_weapons_off(static_cast<int>(msa::read16(data + kRumiItem))));
+    if (const std::uint32_t mark = msa::read16(data + kRumiMark); mark == kIsOurRumi || mark == kIsOurMadoka) g_cpu.R[5] = static_cast<std::uint32_t>(with_big_weapons_off(static_cast<int>(msa::read16(data + kRumiItem))));
 }
 
 // What one of the game's own gives now, by its record. In place of a card, only without cards: with them on it has its card again, but in the editor, which shows what it says.
@@ -391,9 +391,10 @@ void make(std::size_t i, int x, int y, Kept now) {
     const std::uint32_t actor = msa::spawn_enemy(static_cast<std::uint32_t>(place.type), x, y);
     if (actor == 0u) return;
     const std::uint32_t data = msa::read32(actor + kData);
-    const bool rumi = place.type == static_cast<int>(kRumi) && (place.flags & kGives) != 0 && !place.words.empty();
-    for (std::size_t word = 0; word < place.words.size() - (rumi ? 1u : 0u); ++word) write16(data + static_cast<std::uint32_t>(word) * 2u, static_cast<std::uint32_t>(place.words[word]));
-    if (rumi) write16(data + kRumiMark, kIsOurRumi), write16(data + kRumiItem, static_cast<std::uint32_t>(place.words.back()));  // Her last word, which the game has not.
+    const bool rumi = place.type == static_cast<int>(kRumi) && (place.flags & kGives) != 0 && place.words.size() > 2u;
+    for (std::size_t word = 0; word < place.words.size() - (rumi ? 2u : 0u); ++word) write16(data + static_cast<std::uint32_t>(word) * 2u, static_cast<std::uint32_t>(place.words[word]));
+    // Her last two words, which the game has not: what she gives, and if she is Madoka, who is Rumi for the game.
+    if (rumi) write16(data + kRumiMark, place.words.back() != 0 ? kIsOurMadoka : kIsOurRumi), write16(data + kRumiItem, static_cast<std::uint32_t>(place.words[place.words.size() - 2u]));
     if (const Giver* const giver = (place.flags & kGives) != 0 ? giver_of(static_cast<std::uint32_t>(place.type)) : nullptr; giver != nullptr) gives(*giver, data, place.words[giver->item]);
     const bool right = place.right != 0;
     write8(actor + kFlip, (msa::read8(actor + kFlip) & ~kLooksRight) | (right ? kLooksRight : 0u));
@@ -657,6 +658,10 @@ void install() {
 }
 
 }  // namespace
+
+bool msa::is_madoka(std::uint32_t actor) {
+    return msa::actor_number(actor) >= 0 && (msa::read16(actor + kType) & ~1u) == kRumi && msa::read16(msa::read32(actor + kData) + kRumiMark) == kIsOurMadoka;
+}
 
 bool msa::contents_changed(std::uint32_t record) {
     return change_of(record) != nullptr;

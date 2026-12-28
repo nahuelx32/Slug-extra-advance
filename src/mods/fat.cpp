@@ -145,7 +145,7 @@ bool rides(int who) { return who == 0 ? msa::read16(kRidden) != 0u : msa::second
 void item_given(std::uint32_t) {
     const std::uint32_t kind = g_cpu.R[1] & 0xFFFFu, item = g_cpu.R[4];
     if (!g_on || msa::actor_number(item) < 0) return;
-    if (kind >= kSpoiledFirst && kind <= kSpoiledLast) return;
+    if ((kind >= kSpoiledFirst && kind <= kSpoiledLast) || msa::is_no_food(item)) return;
     if (msa::food_points(item) == 0u && (kind < kFoodFirst || kind > kFoodLast)) return;
     const int who = msa::second_is_the_player() ? 1 : 0;
     // The jar of diet pills makes the count nothing at once, also riding, so that they get off thin. Who is thin already loses what they had eaten.

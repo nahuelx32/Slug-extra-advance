@@ -32,16 +32,22 @@ constexpr std::uint32_t kFuse = 0u, kFallsBack = 3u, kMark = 0xA5C7u;
 // makes the bomb as that animation starts, with the soldier still standing there, and he lifts his clothes when it is long gone; in the arcade it comes
 // out of them, as the sheet's reference has it. So it waits, and does not come out if he is killed or falls before that.
 constexpr std::uint32_t kBombStands = 0x0803FC78u, kBombOnFours = 0x0803FC90u, kThrows = 0x0803E561u, kRemoveActor = 0x08004334u, kDataWaits = 0x72u;
-constexpr std::uint32_t kStandsWait = 17u, kOnFoursWait = 11u, kReturnsHere = 0xF0000001u;
-// The bomb's animation is one frame, and what turns it is its record's angle.
-constexpr std::uint32_t kBombAnimation = 0x08631724u, kBombAnimationEnd = 0x08631732u, kRecordAngle = 0x1Fu, kBombFrames = 12u;
+constexpr std::uint32_t kStandsWait = 21u, kOnFoursWait = 11u, kReturnsHere = 0xF0000001u;
+// The bomb's animation is one frame, turned by its record's angle. Its flight and its rolling are the arcade's, step by step (measured), but it turns
+// slower there than in the arcade, where it shows the next of its twelve pictures each step, or less often once its spin, data +0x24, goes down with it.
+constexpr std::uint32_t kBombAnimation = 0x08631724u, kBombAnimationEnd = 0x08631732u, kBombFrames = 12u, kDataSpin = 0x24u, kMostSpin = 0x1556u;
+// Right after its move in the bomb's step, with the actor in r6, its data in r7 and its speed up before that in r5. What this keeps in its data: how far
+// round it is, in 65536ths, whether it has been seen, and whether it came down on the last step, and where.
+constexpr std::uint32_t kBombMoved = 0x0803FDD2u, kDataTurned = 0x74u, kDataNow = 0x76u, kDataDownX = 0x78u, kDataDownY = 0x7Au, kSeen = 1u, kCameDown = 2u;
+constexpr std::uint32_t kPriority = 0x2Fu, kDepth = 0x34u, kPictureOfTheFuse = 7u;  // The one with the fuse under it.
+constexpr int kFallsHard = -0x10000;  // Faster than this it bounces, and leaves a puff.
 
 // Which of the levels' soldiers have had their other one, by where they come: kept in memory that a saved state brings. A count, then places.
 constexpr std::uint32_t kKept = 0x0200FC80u, kKeptPlaces = kKept + 4u, kMostPlaces = 40u;
 
 constexpr int kBackLies = 11;  // The first frame on the ground of his fall onto his back.
 
-msa::Sheet g_sheet;
+msa::Sheet g_sheet, g_red;
 bool g_art = true, g_loaded = false, g_more = true, g_log = false;
 
 int s16(std::uint32_t address) { return static_cast<std::int16_t>(msa::read16(address)); }
@@ -59,6 +65,12 @@ bool is_one(std::uint32_t actor) {
 
 // ----- The living.
 
+// The arcade's in red are the kamikazes, those that light their fuse as they are killed, and those in green just die. On the GBA they are all kamikazes, and
+// all green (the player's word, 2026-12-28, and so is the sheet, whose row of that death starts in the red one's colors). The one more by each does not blow up.
+msa::Sheet& sheet_of(std::uint32_t actor) { return msa::read16(msa::read32(actor + kData) + kDataMark) == kMark ? g_sheet : g_red; }
+
+std::uint32_t picture_of_bomb(std::uint32_t data) { return msa::read16(data + kDataTurned) * kBombFrames >> 16u; }
+
 // What an actor draws in place of its frame. Its animation's record keeps where the game reads from while it waits, and how much of the wait is left.
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_art || !g_loaded || !is_one(actor)) return false;
@@ -68,11 +80,13 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     const std::uint32_t record = msa::read32(actor + kAnimation), at = msa::read32(record);
     const msa::SheetCel* cel = nullptr;
     if (at >= kBombAnimation && at < kBombAnimationEnd) {
-        // Twelve frames drawn at each angle, so nothing turns them, and what the light comes from stays as it is.
-        cel = msa::sheet_cel(g_sheet, "bomb", msa::read8(record + kRecordAngle) * kBombFrames / 256u);
+        // Twelve frames drawn at each angle, so nothing turns them, and what the light comes from stays as it is. To the right they go the other way
+        // round, from the one with the fuse where it is in a mirror.
+        const std::uint32_t turned = picture_of_bomb(msa::read32(actor + kData));
+        cel = msa::sheet_cel(g_sheet, "bomb", (msa::read8(actor + kFlip) & 1u) != 0u ? (kBombFrames + 1u - turned) % kBombFrames : turned);
         flipped = false;
     } else {
-        cel = msa::sheet_cel(g_sheet, actor);
+        cel = msa::sheet_cel(sheet_of(actor), actor);
     }
     if (cel == nullptr) {
         // The sword one lets go of, and what else has no frames of its own in the sheet.
@@ -114,6 +128,30 @@ bool bomb_waits(std::uint32_t pc, ArmCpuState* cpu) {
     return true;
 }
 
+// It turns, and leaves a puff of dust where it comes down hard and sparks each time that its fuse goes by under it on the ground, as in the arcade.
+void bomb_moved(std::uint32_t) {
+    if (!g_art || !g_loaded) return;
+    const std::uint32_t bomb = g_cpu.R[6], data = g_cpu.R[7], body = msa::read32(bomb + kBody), now = msa::read16(data + kDataNow);
+    const bool down = (msa::read8(bomb + kFlip) & kOnGround) != 0u, right = (msa::read8(bomb + kFlip) & 1u) != 0u;
+    const std::uint32_t depth = msa::read16(bomb + kDepth) - 1u;
+    const int priority = msa::read8(bomb + kPriority) & 3;
+    if ((now & kCameDown) != 0u) msa::sheet_effect(g_sheet, "puff", s16(data + kDataDownX), s16(data + kDataDownY), priority, depth, 1, false, right);
+    if ((now & kSeen) != 0u) {
+        const std::uint32_t before = picture_of_bomb(data);
+        const std::uint32_t spin = std::min<std::uint32_t>(static_cast<std::uint32_t>(std::abs(s16(data + kDataSpin))), kMostSpin);
+        write16(data + kDataTurned, msa::read16(data + kDataTurned) + spin);
+        if (down && before != kPictureOfTheFuse && picture_of_bomb(data) == kPictureOfTheFuse) {
+            msa::sheet_effect(g_sheet, "sparks", s16(body + kBodyX), s16(body + kBodyY), priority, depth, 1, false, right);
+        }
+    }
+    const bool hard = down && static_cast<std::int32_t>(g_cpu.R[5]) < kFallsHard;
+    if (hard) {
+        write16(data + kDataDownX, msa::read16(body + kBodyX));
+        write16(data + kDataDownY, msa::read16(body + kBodyY));
+    }
+    write16(data + kDataNow, kSeen | (hard ? kCameDown : 0u));
+}
+
 // ----- The deaths.
 
 void start_death(std::uint32_t actor, msa::DeathKind kind) {
@@ -121,17 +159,18 @@ void start_death(std::uint32_t actor, msa::DeathKind kind) {
     // In the air, as one that leaps, only the fall onto his back, which waits for the ground: in the other one he is on his feet.
     const bool in_the_air = (msa::read8(actor + kFlip) & kOnGround) == 0u;
     const msa::SheetDeath back{"back", nullptr, false, true, false, msa::Scream::None, kBackLies};
-    msa::SheetDeath death{"burst", nullptr, false, false, false, msa::Scream::Blast};
+    // They cry with the game's own sound for them, song 98, which has files of the arcade's Japanese soldiers in sounds.ini, but for fire, which has one for all.
+    msa::SheetDeath death{"burst", nullptr, false, false, false, msa::Scream::None};
     switch (kind) {
         case msa::DeathKind::Shot: case msa::DeathKind::Knife: death = one && !in_the_air ? msa::SheetDeath{"shot"} : back; break;
         case msa::DeathKind::Clubbed: death = back; break;  // With no blood.
-        case msa::DeathKind::Thrown: death = back, death.thrown = true, death.scream = msa::Scream::Any; break;
+        case msa::DeathKind::Thrown: death = back, death.thrown = true; break;
         // It runs about and falls, or burns where it stands down to ashes.
         case msa::DeathKind::Burn: death = one ? msa::SheetDeath{"burnrun", "burnfall", true, true, false, msa::Scream::Fire} : msa::SheetDeath{"blaze", "char", false, false, false, msa::Scream::Fire}; break;
         default: break;
     }
     if (g_log) std::fprintf(stderr, "[japanese] step %u actor %08X dies, kind %d, set %s\n", msa::read16(kSteps), actor, static_cast<int>(kind), death.set);
-    msa::sheet_death(g_sheet, actor, death);
+    msa::sheet_death(sheet_of(actor), actor, death);
     // Of the sheet's two falls only this one has no blood drawn, so it gets the soldiers' (the player's word, 2026-12-16).
     if ((!one || in_the_air) && (kind == msa::DeathKind::Shot || kind == msa::DeathKind::Knife)) msa::splash_blood(actor, kind);
 }
@@ -213,12 +252,14 @@ void art_changed(bool on) {
 }
 
 void art_install() {
-    g_loaded = msa::load_sheet("japanese.bin", kPalette, {"bomb", "shot", "back", "burst", "burnrun", "burnfall", "blaze", "char"}, &g_sheet);
+    const std::vector<std::string> sets{"bomb", "puff", "sparks", "shot", "back", "burst", "burnrun", "burnfall", "blaze", "char"};
+    g_loaded = msa::load_sheet("japanese.bin", kPalette, sets, &g_sheet) && msa::load_sheet("japanese_red.bin", kPalette, sets, &g_red);
     if (!g_loaded) return;
     msa::install_sheets();
     msa::actor_art(art);
     msa::replace("japanese_bomb", kBombStands, bomb_waits);
     msa::replace("japanese_bomb_fours", kBombOnFours, bomb_waits);
+    msa::before(kBombMoved, bomb_moved);
 }
 
 void more_changed(bool on) { g_more = on; }

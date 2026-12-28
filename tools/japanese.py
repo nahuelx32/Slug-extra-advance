@@ -1,4 +1,5 @@
-"""The Japanese soldiers of Mission 2 and the Dungeon, from the player's rip of the arcade's, for src/mods/japanese.cpp: build/japanese.bin.
+"""The Japanese soldiers of Mission 2 and the Dungeon, from the player's rip of the arcade's, for src/mods/japanese.cpp: build/japanese.bin, in
+green, and build/japanese_red.bin, the same in the red of the kamikazes, those that light their fuse as they die.
 
 art/sprites/soldado japones nuevo.png is rows of frames under titles that say what each is (IDLE, SHUFFLING, RUNNING...), a soldier facing left, on an
 empty background, or on a flat one (TEAL) where each frame has a cell of the same size. The GBA's 96 frames (0x0863E49C) are the arcade's, one of
@@ -9,7 +10,7 @@ ANIMATIONS gives each animation of the GBA (0x08631774, by its number) the arcad
 animation plays in the time of the game's: nothing the game counts by an animation changes. What is drawn for a frame of an animation is found by
 the place of its command in the ROM. A title's (UNUSED) frames go only where the GBA's own animations have them, as going on all fours.
 
-  python -I tools/japanese.py [--preview OUT.png]
+  python -I tools/japanese.py [--preview OUT.png [--red]]
 """
 import os
 import struct
@@ -28,6 +29,7 @@ import sprites
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHEET = os.path.join(ROOT, "art", "sprites", "soldado japones nuevo.png")
 TARGET = os.path.join(ROOT, "build", "japanese.bin")
+TARGET_RED = os.path.join(ROOT, "build", "japanese_red.bin")
 TEAL = (60, 199, 182)
 GBA_FRAMES, GBA_ANIMATIONS = 0x0863E49C, 0x08631774
 
@@ -47,6 +49,14 @@ CELLS = {
     "burn1": (2072, 2136, 60, 56, 12), "burn2": (2144, 2208, 60, 56, 12), "burnfall": (2216, 2280, 60, 56, 15), "burnlie": (2284, 2348, 60, 56, 5),
     "blaze": (2356, 2420, 61, 57, 12), "char": (2428, 2492, 61, 57, 15), "crumble": (2496, 2560, 61, 57, 15), "ashes": (2564, 2628, 61, 57, 8),
 }
+# What the bomb leaves, under its row, in cells of 20 by 18: a puff where it comes down and sparks where its fuse touches the ground. Top, how many, and
+# where a cell's corner goes from the bomb's place, on the ground. The places and the steps of each frame were found in the arcade's picture, where
+# these cells are pixel by pixel (ARCADE_NOTES.md).
+LEFT_BEHIND = {"puff": (758, 12, -8, -16), "sparks": (784, 11, -6, -10)}
+LEFT_STEPS = {"puff": (1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3), "sparks": (1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2)}
+# The middle of the ball is this far over the bomb's place, as in the GBA's own frame and in the arcade.
+BALL_UP, BALL_RADIUS = 7, 7.5
+
 # A frame of the GBA and the arcade's that it is, found by their shapes (0.98 or more of them alike): the GBA's says where the arcade's goes.
 ANCHORS = {
     "idle": {0: 0, 2: 1, 3: 2}, "idle2": {5: 3}, "idle_sword": {5: 0x1C}, "shuffle": {0: 0x4C, 2: 0x4D, 3: 0x4E}, "shuffle_back": {0: 0x4C},
@@ -90,13 +100,16 @@ ANIMATIONS = {
 # The one that lies and lights its fuse, 0x26, is each frame of the arcade's from 12 on, then the last two by turns, with the smoke of the fuse.
 LIT = 0x26
 
-# The sets that japanese.cpp plays by itself: the deaths, and the bomb.
+# The sets that japanese.cpp plays by itself: the deaths, the bomb, and what it leaves.
 DEATHS = {"shot": r("shot", 0, 19), "back": r("back", 0, 17), "burst": r("burst", 0, 13), "burnrun": r("burn1", 0, 11) + r("burn2", 0, 11),
           "burnfall": r("burnfall", 0, 14) + r("burnlie", 0, 4), "blaze": r("blaze", 0, 11), "char": r("char", 0, 14) + r("crumble", 0, 14) + r("ashes", 0, 7)}
 
 # The colors of each frame of KAMIKAZE are in a small square under it, 4 by 4 colors of 2 by 2 pixels, which go redder one by one. The same square
 # beside the soldier at the bottom of the sheet has the colors the frames are drawn in.
 SQUARE_NOW, SQUARE_PLAIN = 1752, (21, 2644)
+# The kamikazes' own, in the square of the other soldier at the bottom, which is where KAMIKAZE's start too: only the clothes and the skin differ, and no smoke,
+# fire or dust of the sheet has those colors.
+SQUARE_RED = (58, 2644)
 
 
 def drawn(image):
@@ -127,6 +140,17 @@ def square_colors(image, x, y):
     return [tuple(int(v) for v in image[y + 2 * (i // 4), x + 2 * (i % 4), :3]) for i in range(16)]
 
 
+def solid(image, x, y):
+    return [image[y + 2 * (i // 4), x + 2 * (i % 4), 3] >= 128 for i in range(16)]
+
+
+def recolored(picture, changes):
+    out = picture.copy()
+    for old, new in changes:
+        out[picture == old] = new
+    return out
+
+
 def cut_rows(image, art, codes):
     """Every frame of every row as (left, top, codes) from the soldier's place."""
     cels = {}
@@ -134,10 +158,10 @@ def cut_rows(image, art, codes):
         boxes = soldier_deaths.pieces_of(art, top, bottom)
         pictures = [codes[y0:y1, x0:x1] for x0, y0, x1, y1 in boxes]
         if name == "bomb":
-            # Around the ball, which is the same in all: the middle of its box without the sparks of the fuse.
+            # Around the ball, which is the same in all, so that it does not go up and down as it rolls.
             for i, (x0, y0, x1, y1) in enumerate(boxes):
-                ball = np.nonzero(dull(image[y0:y1, x0:x1], art[y0:y1, x0:x1]))
-                cels[name, i] = (-int(round((ball[1].min() + ball[1].max() + 1) / 2)), -int(round((ball[0].min() + ball[0].max() + 1) / 2)), pictures[i])
+                x, y = ball_middle(dull(image[y0:y1, x0:x1], art[y0:y1, x0:x1]))
+                cels[name, i] = (-x, -y - BALL_UP, pictures[i])
             continue
         anchors = {i: gba_place(number) for i, number in ANCHORS.get(name, {}).items()}
         if not anchors:  # On its feet, with its middle on the soldier's.
@@ -166,6 +190,23 @@ def dull(pixels, art):
     """What is not fire, smoke or blood: its red is not far over its green."""
     p = pixels[:, :, :3].astype(int)
     return art & ~((p[:, :, 0] >= 232) | (p[:, :, 0] > 2 * p[:, :, 1] + 16) | ((p[:, :, 2] < 40) & (p[:, :, 0] > 170)))
+
+
+def ball_middle(art):
+    """Where a ball of BALL_RADIUS fits best in what is not fire."""
+    ys, xs = np.nonzero(art)
+    fits = [(int(np.where((ys - y) ** 2 + (xs - x) ** 2 <= BALL_RADIUS ** 2, 1, -1).sum()), -abs(x - xs.mean()) - abs(y - ys.mean()), x, y)
+            for y in range(art.shape[0]) for x in range(art.shape[1])]
+    return max(fits)[2:]
+
+
+def cut_left_behind(codes, cels):
+    for name, (top, count, left, up) in LEFT_BEHIND.items():
+        for i in range(count):
+            piece = codes[top:top + 18, i * 20:i * 20 + 20]
+            ys, xs = np.nonzero(piece)
+            x0, y0 = int(xs.min()), int(ys.min())
+            cels[name, i] = (left + x0, up + y0, piece[y0:int(ys.max()) + 1, x0:int(xs.max()) + 1])
 
 
 def cut_cells(image, art, codes, cels):
@@ -258,8 +299,9 @@ def write(target, used, slots, sets):
 
 def main():
     if not os.path.exists(SHEET):
-        if os.path.exists(TARGET):
-            os.remove(TARGET)
+        for target in (TARGET, TARGET_RED):
+            if os.path.exists(target):
+                os.remove(target)
         print("japanese: no sheet, nothing written")
         return
     image = np.array(Image.open(SHEET).convert("RGBA"))
@@ -267,13 +309,24 @@ def main():
     codes = codes_of(image, art)
     cels = cut_rows(image, art, codes)
     cut_cells(image, art, codes, cels)
+    cut_left_behind(codes, cels)
+    code = lambda c: 0x8000 | c[0] >> 3 | c[1] >> 3 << 5 | c[2] >> 3 << 10
+    plain, red = square_colors(image, *SQUARE_PLAIN), square_colors(image, *SQUARE_RED)
+    red_cels = {key: (left, top, recolored(picture, [(code(a), code(b)) for a, b, there in zip(plain, red, solid(image, *SQUARE_RED)) if there]))
+                for key, (left, top, picture) in cels.items() if key[0] != "kamikaze"}
+    red_cels.update({key: cel for key, cel in cels.items() if key[0] == "kamikaze"})  # Which has its own, below.
+    for target, its in ((TARGET, cels), (TARGET_RED, red_cels)):
+        put_together(target, its, image, plain, code)
+    if "--preview" in sys.argv:
+        preview(sys.argv[sys.argv.index("--preview") + 1], red_cels if "--red" in sys.argv else cels)
+
+
+def put_together(target, cels, image, plain, code):
     # The ring of dust goes under the one that lands, as the sheet's reference has it.
     for i in range(6):
         x, y, picture = cels["dust", i]
         cels["land", i + 1] = together(cels["land", i + 1], (x, y + 8, picture))
     # KAMIKAZE's own colors.
-    plain = square_colors(image, *SQUARE_PLAIN)
-    code = lambda c: 0x8000 | c[0] >> 3 | c[1] >> 3 << 5 | c[2] >> 3 << 10
     starts = squares(image)
     for i in range(21):
         now = square_colors(image, starts[min(i, len(starts) - 1)], SQUARE_NOW)
@@ -329,12 +382,13 @@ def main():
         for place in at:
             slots[place] = (length, [cel(key)])
     sets = {"bomb": r("bomb", 0, 11), **DEATHS}
+    for name, steps in LEFT_STEPS.items():
+        # Its first one twice, as what is played by itself goes on a step before it is seen.
+        sets[name] = [(name, 0)] + [(name, i) for i, long in enumerate(steps) for _ in range(long)]
     sets = {name: [cel(key) for key in keys] for name, keys in sets.items()}
 
-    write(TARGET, used, slots, sets)
-    print(f"japanese: {len(used)} frames, {len(slots)} places in the game's animations, " + ", ".join(f"{n} {len(k)}" for n, k in sets.items()))
-    if "--preview" in sys.argv:
-        preview(sys.argv[sys.argv.index("--preview") + 1], cels)
+    write(target, used, slots, sets)
+    print(f"{os.path.basename(target)[:-4]}: {len(used)} frames, {len(slots)} places in the game's animations, " + ", ".join(f"{n} {len(k)}" for n, k in sets.items()))
 
 
 def preview(out, cels):

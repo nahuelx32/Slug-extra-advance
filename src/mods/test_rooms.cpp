@@ -52,10 +52,16 @@ constexpr int kNoCard = -1, kTankRed = 4, kTankBlue = 5, kThirdVehicle = 6, kCop
 constexpr std::uint32_t kAskIfCard = 0x08007BD8u, kAfterCard4 = 0x0801CB33u, kAfterCard5 = 0x0801CB3Fu, kAfterCard6 = 0x0801CC0Bu;
 // How high something hangs over the floor for a soldier to go under it, and to reach it with a jump.
 constexpr int kReach = 44, kWeaponsY = kFloorY + kReach, kTerraceY = 104 + kReach;  // The terrace's floor is at 104.
-constexpr std::uint32_t kGrenades = 16u, kFireBombs = 17u, kStones = 23u, kBanana = 24u, kTurkey = 25u, kFish = 28u, kDietPills = 11u;
+constexpr std::uint32_t kGrenades = 16u, kFireBombs = 17u, kStones = 23u, kBanana = 24u, kTurkey = 25u, kFish = 28u, kDietPills = 11u, kNormalShells = 18u, kPiercers = 19u, kGoldCoin = 29u, kGems = 30u, kChest = 33u;
 constexpr std::uint32_t food(std::uint32_t which) { return kTurkey | which << 8; }
+constexpr std::uint32_t treasure(std::uint32_t which) { return kChest | which << 8; }
+// The stairs at the end of the room go up a row every two columns. Coins and gems bounce and roll down them by the game's own moves, so those are held over them.
+constexpr int stairs_at(int x) { return 56 + (x - 1248) / 2; }
+constexpr Thing on_the_stairs(std::uint32_t kind, int x) { return {Thing::Lies, kind, x, stairs_at(x), kNoCard}; }
+constexpr Thing over_the_stairs(std::uint32_t kind, int x) { return {Thing::Hangs, kind, x, stairs_at(x) + 24, kNoCard}; }
 // The vehicles go first: their tanks' cards have room for 32. From where one comes in: the nine weapons and the three bombs; nothing under the stairs, where a jump ends on a step; over
-// them, on the terrace, the big weapons and the jar of diet pills; the vehicles from under it on; and at the end, where nobody has to go by, the eight foods that it takes to get fat.
+// them, on the terrace, the big weapons and the jar of diet pills; the vehicles from under it on, with the two shells for their cannon after them; and at the end, where nobody has to
+// go by, the eight foods that it takes to get fat, and on the stairs over them what is only for points.
 constexpr Thing kOnLand[] = {
     {Thing::Vehicle, 0u, 600, kFloorY, kNoCard}, {Thing::Vehicle, 0u, 702, kFloorY, kTankRed}, {Thing::Vehicle, 0u, 815, kFloorY, kTankBlue}, {Thing::Vehicle, 0u, 925, kFloorY, kThirdVehicle},
     {Thing::Vehicle, kPlaneType, 1040, kFloorY, kNoCard}, {Thing::Vehicle, kPlaneType, 1165, kFloorY, kCopter},
@@ -65,6 +71,10 @@ constexpr Thing kOnLand[] = {
     {Thing::Hangs, 10u, 572, kTerraceY}, {Thing::Hangs, 11u, 606, kTerraceY}, {Thing::Hangs, 12u, 640, kTerraceY}, {Thing::Hangs, 13u, 674, kTerraceY}, {Thing::Hangs, 14u, 708, kTerraceY},
     {Thing::Lies, kBanana, 1290, kFloorY}, {Thing::Lies, kTurkey, 1313, kFloorY}, {Thing::Lies, kFish, 1336, kFloorY}, {Thing::Lies, food(1u), 1359, kFloorY}, {Thing::Lies, food(2u), 1380, kFloorY},
     {Thing::Lies, food(4u), 1401, kFloorY}, {Thing::Lies, food(6u), 1422, kFloorY}, {Thing::Lies, food(7u), 1445, kFloorY}, {Thing::Hangs, food(kDietPills), 740, kTerraceY},
+    {Thing::Lies, kPiercers, 1215, kFloorY}, {Thing::Lies, kNormalShells, 1241, kFloorY},
+    over_the_stairs(kGoldCoin, 1264), over_the_stairs(kGoldCoin, 1278), over_the_stairs(kGoldCoin, 1292), over_the_stairs(kGoldCoin, 1306), over_the_stairs(kGems, 1322), over_the_stairs(kGems + 1u, 1336),
+    over_the_stairs(kGems + 2u, 1350), on_the_stairs(kChest, 1374), on_the_stairs(treasure(1u), 1398), on_the_stairs(treasure(2u), 1418), on_the_stairs(treasure(3u), 1438),
+    on_the_stairs(treasure(4u), 1458), on_the_stairs(treasure(5u), 1478), on_the_stairs(treasure(6u), 1500),
 };
 constexpr Thing kUnderWater[] = {
     {Thing::Vehicle, kPlaneType, 205, 385, kNoCard}, {Thing::Vehicle, kPlaneType, 640, 262, kNoCard},  // The second one is for the second player.

@@ -19,7 +19,7 @@ msa::Sheet g_sheet;
 bool g_on = true, g_loaded = false, g_log = false;
 
 bool is_one(std::uint32_t actor) {
-    if (msa::actor_number(actor) < 0) return false;
+    if (msa::actor_number(actor) < 0 || msa::is_golden_bat(actor)) return false;
     const std::uint32_t type = msa::read16(actor + kType), state = msa::read32(actor + kState);
     return ((type >= kFirstType && type <= kLastType) || type == kFromTheHole) && state >= kCodeFirst && state < kCodeEnd;
 }
@@ -35,7 +35,7 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
 
 void dies(std::uint32_t) {
     const std::uint32_t actor = g_cpu.R[0];
-    if (!g_on || !g_loaded || !msa::new_deaths() || msa::actor_number(actor) < 0) return;
+    if (!g_on || !g_loaded || !msa::new_deaths() || msa::actor_number(actor) < 0 || msa::is_golden_bat(actor)) return;
     const msa::DeathKind kind = msa::death_kind(actor);
     if (g_log) std::fprintf(stderr, "[bats] step %u actor %08X dies, kind %d\n", msa::read16(kSteps), actor, static_cast<int>(kind));
     if (kind == msa::DeathKind::Shot || kind == msa::DeathKind::Clubbed || kind == msa::DeathKind::Burn) return;

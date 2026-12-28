@@ -38,6 +38,15 @@ constexpr std::uint32_t kPlayersRecords = 0x0807F000u, kPlayersRecordsEnd = 0x08
 // give, with the arcade's points for each, from the player's notes. And 29 to 32 the stones of the arcade, which do nothing in the game and were not found in its levels.
 constexpr std::uint32_t kItemGiven = 0x080592CCu, kFoodFirst = 24u, kBody = 0xA4u, kBodyX = 0x16u, kBodyY = 0x1Au;
 constexpr std::uint32_t kPointsFood[] = {100u, 1000u, 1000u, 200u, 500u, 100u, 100u, 100u, 100u};
+// A gold coin's points double for each one taken soon after another, up to the 6,400 of the arcade's last one: the game has that very row, 10 to 6400, at 0x083E1414, and uses it nowhere. How
+// soon is this port's choice, as it has no time with it. Each player's row is kept as the step of the last one and how many.
+constexpr std::uint32_t kCoins = 0x0200FBD8u, kFirstCoin = 10u, kMostCoin = 6400u, kMostDoubled = 10u, kCoinSoon = 60u;
+constexpr const char kCoinSound[] = "coin";
+constexpr int kBatUnder = 24;  // A number is thrown up from the feet of what gives it, and a bat has none.
+// What an item did, right after its function came back: 0x080592F4, with what it said in r0, 0 for nothing, r4 its line of the table, r5 whose it is, and the item where the function kept
+// the caller's r4. The game was to give the arcade's 1,000 there, for a weapon or bombs with no room for more and for what is for a vehicle to who has none, and its function for it
+// is empty. Ammo with the pistol gives none, by the table at 0x083E1440, and says it did.
+constexpr std::uint32_t kGaveNothing = 0x080592F4u, kItemTable = 0x083E0B1Cu, kItemLine = 16u, kLastUseful = 23u, kAmmo = 20u, kWeapon = 0x5Du, kPointsUseless = 1000u;
 constexpr const char kFoodSound[] = "food";  // Each one cuts the one before. These are the names of [events] in sounds.ini.
 // Canned food and bread left on the floor for 120 steps go bad (0x08059A09, then 0x08059A75): the can spills, kind 135, and the bread grows a mushroom, 136.
 // They take 8 and 5 of life in the game, and its table has 10 for both where it has the arcade's points.
@@ -117,7 +126,7 @@ constexpr int kWidth = 320, kHeight = 224;
 std::uint16_t g_overlay[kHeight][kWidth];
 bool g_row_used[kHeight];
 int (*g_next_painter)(int, int, gba::WsObjPaintSpan*) = nullptr;
-constexpr std::uint32_t kPlaneFeels = 0x0804E121u;
+constexpr std::uint32_t kPlaneFeels = 0x0804E121u, kBatFeels = 0x080349B1u;  // Boxes around the Eaca-B and the bats that follow a soldier, made of nothing, that only tell them of shots.
 bool g_on = false, g_knife = false, g_log = false;  // MSA_SCORE_LOG=1 writes each hit's and each food's points, and what gave them.
 std::uint32_t g_record = 0u;
 int g_hud_left = 7, g_hud_down = 7, g_hud_panel_down = 4;
@@ -232,7 +241,7 @@ void damage(std::uint32_t) {
     // Nor is one that takes all of it off, as the Bradley's missiles, which only stop what is fired at them.
     if (msa::read8(target + kTougher) >= 100u) return;
     // Nor is the box around the Eaca-B that only tells it that someone fires at it: whatever touched it gave points with the plane unharmed.
-    if (state == kPlaneFeels) return;
+    if (state == kPlaneFeels || state == kBatFeels) return;
     // As 0x0805DB08 takes it from the life, less the part the target says at +0xB7, in percent.
     const int hurts = msa::read16(g_cpu.R[13] + 4u), life = static_cast<std::int16_t>(msa::read16(target + kLife));
     // One already beaten that still takes hits before it goes, as the blade of the gray tank for 13 steps, gives nothing more: each shot at it counted as a
@@ -244,6 +253,13 @@ void damage(std::uint32_t) {
     if (kills && state >= kBossCodeFirst && state < kBossCodeEnd) msa::write32(kKiller, static_cast<std::uint32_t>(who) + 1u);  // The last one of these is the boss itself.
     const std::uint32_t points = msa::rush_hit(who, target, record, kills, knife ? kPointsKnife : kPointsHit);
     add_points(who, points);
+    // The golden one is to be touched: killed it only counts in Metal Slug 6, by the player's wiki, so with that game's gauge.
+    if (kills && msa::rush_on() && msa::is_golden_bat(target)) {
+        const std::uint32_t body = msa::read32(target + kBody);
+        add_points(who, msa::kGoldenPoints);
+        msa::play_sound(kCoinSound, true);
+        msa::show_number(msa::kGoldenPoints, false, static_cast<std::int16_t>(msa::read16(body + kBodyX)), static_cast<std::int16_t>(msa::read16(body + kBodyY)) - kBatUnder);
+    }
     if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, record %08X class %u, type %02X state %08X, %d of %d\n", msa::read16(kStepCounter), points, who + 1, record, msa::read16(record + kRecordClass), msa::read16(target + kType), state, hurts, life);
 }
 
@@ -271,13 +287,13 @@ void meets(int who, msa::Special which) {
     const std::uint32_t at_byte = at(kSpecials, who) + static_cast<std::uint32_t>(which), met = msa::read8(at_byte);
     if (!g_on || met >= kMostSpecials) return;
     write8(at_byte, met + 1u);
-    if (g_log) std::fprintf(stderr, "[score] step %u: %d meets %s\n", msa::read16(kStepCounter), who + 1, which == msa::Special::Rumi ? "Rumi" : "Hyakutaro");
+    if (g_log) std::fprintf(stderr, "[score] step %u: %d meets %s\n", msa::read16(kStepCounter), who + 1, which == msa::Special::Rumi ? "Rumi" : which == msa::Special::Madoka ? "Madoka" : "Hyakutaro");
 }
 
 void rumi_met(std::uint32_t) {
     const std::uint32_t data = msa::read32(g_cpu.R[0] + kData);
     // Shot until nothing is left she only salutes, and there is no bonus.
-    if (msa::read8(data + kRumiIsLight) == 0u && msa::read32(data + kRumiCarries) != 0u) meets((g_cpu.R[1] & 0xFFu) == 1u ? 1 : 0, msa::Special::Rumi);
+    if (msa::read8(data + kRumiIsLight) == 0u && msa::read32(data + kRumiCarries) != 0u) meets((g_cpu.R[1] & 0xFFu) == 1u ? 1 : 0, msa::is_madoka(g_cpu.R[0]) ? msa::Special::Madoka : msa::Special::Rumi);
 }
 
 void hyakutaro_joins(std::uint32_t) {
@@ -285,7 +301,7 @@ void hyakutaro_joins(std::uint32_t) {
     meets(msa::second_soldier() != 0u && msa::read8(data + kThankedWho) == 1u ? 1 : 0, msa::Special::Hyakutaro);
 }
 
-std::uint32_t specials_of(int who) { return msa::read8(at(kSpecials, who)) + msa::read8(at(kSpecials, who) + 1u); }
+std::uint32_t specials_of(int who) { return msa::read8(at(kSpecials, who)) + msa::read8(at(kSpecials, who) + 1u) + msa::read8(at(kSpecials, who) + 2u); }
 
 // Of two players only the one who killed the boss salutes, as long as that one is there to do it: the other one stays as they are. The game asks the same of any soldier.
 void stands(std::uint32_t) {
@@ -364,15 +380,39 @@ std::uint32_t points_of(std::uint32_t kind) {
     return kind >= kFoodFirst && kind - kFoodFirst < sizeof(kPointsFood) / sizeof(kPointsFood[0]) ? kPointsFood[kind - kFoodFirst] : 0u;
 }
 
-void item_given(std::uint32_t) {
-    const std::uint32_t kind = g_cpu.R[1] & 0xFFFFu, item = g_cpu.R[4], food = msa::actor_number(item) < 0 ? 0u : msa::food_points(item), points = food != 0u ? food : points_of(kind);
-    if (!g_on || points == 0u || msa::actor_number(item) < 0) return;
-    const int who = msa::second_is_the_player() ? 1 : 0;
+std::uint32_t coin_points(int who) {
+    const std::uint32_t kept = msa::read32(at(kCoins, who)), now = msa::read16(kStepCounter), before = kept >> 16;
+    const std::uint32_t row = before != 0u && ((now - kept) & 0xFFFFu) <= kCoinSoon ? before : 0u;
+    msa::write32(at(kCoins, who), now | std::min(row + 1u, 0xFFu) << 16);
+    return std::min(kFirstCoin << std::min(row, kMostDoubled), kMostCoin);
+}
+
+void give_for(std::uint32_t item, int who, std::uint32_t points, const char* sound) {
     const std::uint32_t item_body = msa::read32(item + kBody), body = msa::read32(soldier(who) + kBody);
     add_points(who, points);
-    msa::play_sound(kFoodSound, true);
-    if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, item %u\n", msa::read16(kStepCounter), points, who + 1, kind);
+    msa::play_sound(sound, true);
     show_points(points, (s16(item_body + kBodyX) + s16(body + kBodyX)) / 2, s16(item_body + kBodyY));
+}
+
+void gave_nothing(std::uint32_t) {
+    const std::uint32_t kind = (g_cpu.R[4] - kItemTable) / kItemLine, item = msa::read32(g_cpu.R[13]);
+    if (!g_on || kind == 0u || kind > kLastUseful || msa::actor_number(item) < 0) return;
+    const int who = msa::second_is_the_player() ? 1 : 0;
+    const bool pistol = msa::read8(msa::read32((who == 1 ? msa::second_soldier() : kPlayer) + kData) + kWeapon) == 0u;
+    if (g_cpu.R[0] != 0u && !(kind == kAmmo && pistol)) return;
+    give_for(item, who, kPointsUseless, kFoodSound);
+    if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, item %u of no use\n", msa::read16(kStepCounter), kPointsUseless, who + 1, kind);
+}
+
+void item_given(std::uint32_t) {
+    const std::uint32_t kind = g_cpu.R[1] & 0xFFFFu, item = g_cpu.R[4], food = msa::actor_number(item) < 0 ? 0u : msa::food_points(item);
+    std::uint32_t points = food != 0u ? food : points_of(kind);
+    if (!g_on || points == 0u || msa::actor_number(item) < 0) return;
+    const int who = msa::second_is_the_player() ? 1 : 0;
+    const bool coin = msa::is_gold_coin(item);
+    if (coin) points = coin_points(who);
+    give_for(item, who, points, coin ? kCoinSound : kFoodSound);
+    if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, item %u\n", msa::read16(kStepCounter), points, who + 1, kind);
 }
 
 // With the step's sprites done, the numbers' digits for that step, which are shown as those are.
@@ -707,7 +747,7 @@ void draw_window(int who, int left) {
     if (const Bonuses now = bonuses_now(); phase == kBonus && now.specials && steps >= now.specials_from && steps < now.specials_at) {
         const int left = now.specials_at - steps < kIconNarrows ? static_cast<int>(now.specials_at - steps) : kIconNarrows;
         int icon_x = x + 7;
-        for (const msa::Special which : {msa::Special::Rumi, msa::Special::Hyakutaro}) {
+        for (const msa::Special which : {msa::Special::Rumi, msa::Special::Madoka, msa::Special::Hyakutaro}) {
             for (std::uint32_t met = msa::read8(at(kSpecials, who) + static_cast<std::uint32_t>(which)); met != 0u && msa::special_picture(which, &picture) && icon_x + picture.width <= right; --met) {
                 put_narrowed(picture, icon_x, y + 87 - picture.height, picture.width * left / kIconNarrows, steps < now.specials_from + kIconFlat ? kIconFlatColor : 0u);
                 icon_x += picture.width + 2;
@@ -785,7 +825,7 @@ void draw_hud(int who) {
     if (!art("hudlab", 0, &piece) || !msa::game_hud_hidden()) return;
     msa::HudShown shown{};
     if (who == 0) {
-        if (msa::first_is_out()) return;
+        if (msa::first_is_out() || msa::pick_on(0)) return;
         const std::uint32_t data = msa::read32(kController + kData);
         shown.ammo = static_cast<std::int16_t>(msa::read16(data + kHudAmmo));
         shown.bar = static_cast<std::int16_t>(msa::read16(data + kHudBar));
@@ -1122,6 +1162,7 @@ void install() {
     read_thin_digits();
     msa::before(kMakeHit, hit_made);
     msa::before(kItemGiven, item_given);
+    msa::before(kGaveNothing, gave_nothing);
     msa::before(kSortedToOamBuffer, numbers_step);
     msa::before(kBufferToOam, numbers_shown);
     msa::before(kSendPalettes, palettes_sent);

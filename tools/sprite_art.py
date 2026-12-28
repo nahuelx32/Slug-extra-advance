@@ -972,8 +972,9 @@ MENU_BACKS = {
     "backcard": ("cards.png", 224, 1.0),
     # The prisoners' own screen: its title, a bar for the missions' names, and one wall for the rest, whose boxes the game draws.
     "backpris": ("prisoners menu.png", 224, 1.0),
-    # The pause's, which the game shows around: pause_menu.py makes one of the others' pieces, once, for the player to paint over.
-    "backpaus": (os.path.basename(pause_menu.TARGET), 224, 1.0),
+    # The pause's, a low bar with the game all around it, and the map's screen: pause_menu.py makes them of the others' pieces, once, for the player to paint over.
+    "backpaus": (os.path.basename(pause_menu.BAR), 224, 1.0),
+    "backplan": (os.path.basename(pause_menu.MAP), 224, 1.0),
     # All of Mission Failed's screen, not a back: nothing of the game's is shown with it.
     "backover": ("game over.png", 224, 1.0),
     # Behind the final result and the records: the player's two blueprints, 564 by 203 in a picture of 600 by 269, with the canvas from 8, 22 of it,
@@ -985,7 +986,7 @@ CANVAS_WIDTH, CANVAS_HEIGHT = 320, 224
 # the GBA's, for the screens that are drawn at the window's size (interface.cpp, back_of_the_screen), and half its size to the canvas, for the rest.
 BACKS_TARGET = os.path.join(ROOT, "build", "menu_backs.bin")
 # Of those, the ones so dark that the low bits dropped show: their colors go to the nearest of the GBA's 5 bits and not to the one under.
-ROUNDED_BACKS = {"backcard", "backopts", "backmode"}
+ROUNDED_BACKS = {"backcard", "backopts", "backmode", "backplan"}
 SEEN_THROUGH = {"backpaus"}
 
 # Soldier Select, whole: the player's picture of the screen, which goes over all, with a hole for each soldier's face, and their sheet of the faces,
@@ -1012,7 +1013,7 @@ def write_large_backs(backs):
 
 def back_sets():
     sets, large = {}, {}
-    pause_menu.sheet()
+    pause_menu.sheets()
     for name, (sheet, rows, times, *window) in MENU_BACKS.items():
         # In art/sprites, or in art.
         path = os.path.join(ART, sheet)
@@ -1181,6 +1182,62 @@ def weapon_box_sets():
 COINS, COIN_CELL, COIN_COUNT = "moneda.png", (22, 18), 9
 
 
+# Coming back by a continue, and the mission's time, as the arcade's (src/mods/soldier_pick.cpp and mission_time.cpp), from the player's hud.gif: the time's big
+# digits, 0 to 9 by their columns, the tall ones of the count, 9 to 0, and the colors of a portrait that can be chosen, of the one pointed at and of one taken.
+# The portraits are the GBA's own of Walter and Tyra, for its HUD, 24 by 24, with nothing behind them: here with the arcade's red, or gray on black.
+TIME_DIGITS = [(4, 19), (23, 32), (36, 51), (55, 70), (74, 89), (93, 108), (112, 127), (131, 146), (150, 165), (169, 184)]
+TIME_DIGITS_ROW = (247, 262)
+PICK_DIGITS_ROW, PICK_DIGITS_FIRST, PICK_DIGITS_APART = (382, 405), 4, 11
+PORTRAITS = ((0x0808B870, 0x08085A70), (0x0808BA70, 0x08085A90))
+PORTRAIT_FRAME = 3  # The entry of its frame in both palettes.
+PORTRAIT_BACKS = ((74, 0, 0), (189, 0, 0), (0, 0, 0))
+PORTRAIT_LIT_FRAME = (255, 255, 239)
+
+
+def portrait(tiles, colors, which):
+    """A portrait of the GBA's HUD, 3 by 3 tiles: which is 0 for one that can be chosen, 1 for the one pointed at and 2 for one taken."""
+    rom = sprites.ROM
+    entries = np.zeros((24, 24), dtype=np.uint8)
+    for cell in range(9):
+        for y in range(8):
+            word = struct.unpack_from("<I", rom, tiles - 0x08000000 + cell * 32 + y * 4)[0]
+            for x in range(8):
+                entries[cell // 3 * 8 + y, cell % 3 * 8 + x] = word >> (x * 4) & 15
+    # What is around the frame, from its corners in, stays empty, and what is inside it has the back's color.
+    outside = np.zeros((24, 24), dtype=bool)
+    waiting = [(0, 0), (0, 23), (23, 0), (23, 23)]
+    while waiting:
+        y, x = waiting.pop()
+        if 0 <= y < 24 and 0 <= x < 24 and not outside[y, x] and entries[y, x] == 0:
+            outside[y, x] = True
+            waiting += [(y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)]
+    codes = struct.unpack_from("<16H", rom, colors - 0x08000000)
+    palette = [tuple((code >> shift & 31) * 255 // 31 for shift in (0, 5, 10)) for code in codes]
+    if which == 2:
+        palette = [(sum(weight * part for weight, part in zip((0.3, 0.59, 0.11), color)),) * 3 for color in palette]
+    palette[0] = PORTRAIT_BACKS[which]
+    if which == 1:
+        palette[PORTRAIT_FRAME] = PORTRAIT_LIT_FRAME
+    picture = np.array([[0x8000 | int(r) >> 3 | int(g) >> 3 << 5 | int(b) >> 3 << 10 for r, g, b in (palette[entry] for entry in row)] for row in entries], dtype=np.uint16)
+    return np.where(outside, 0, picture).astype(np.uint16)
+
+
+def pick_sets():
+    path = os.path.join(ART, HUD_SHEET)
+    if not os.path.exists(path):
+        return {}
+    pixels = np.array(Image.open(path).convert("RGB")).astype(np.uint16)
+    solid = (pixels != np.array(HUD_BACK, dtype=np.uint16)).any(axis=2)
+    time = []
+    for x0, x1 in TIME_DIGITS:
+        cell = np.zeros((16, 16), dtype=np.uint16)
+        left = (16 - (x1 - x0 + 1)) // 2
+        cell[:, left:left + x1 - x0 + 1] = hud_piece(pixels, solid, x0, x1, *TIME_DIGITS_ROW)
+        time.append(cell)
+    count = [hud_piece(pixels, solid, x0, x0 + 7, *PICK_DIGITS_ROW) for x0 in (PICK_DIGITS_FIRST + (9 - digit) * PICK_DIGITS_APART for digit in range(10))]
+    return {"timenum": (16, 16, time), "picknum": (8, 24, count), "pickface": (24, 24, [portrait(*soldier, which) for soldier in PORTRAITS for which in range(3)])}
+
+
 def coin_set():
     path = os.path.join(ART, COINS)
     if not os.path.exists(path):
@@ -1257,6 +1314,7 @@ def write_interface_art():
     sets.update(sign_sets())
     sets.update(weapon_box_sets())
     sets.update(coin_set())
+    sets.update(pick_sets())
     for name, sheet in MENU_PIECES.items():
         if os.path.exists(os.path.join(ART, sheet)):
             piece = codes_of(np.array(Image.open(os.path.join(ART, sheet)).convert("RGBA")))

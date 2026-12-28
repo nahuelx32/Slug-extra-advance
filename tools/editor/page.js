@@ -21,7 +21,7 @@ function icon(name) {
   return icons[name];
 }
 // A hidden place's go by its size, and the rest's by the color.
-const iconOf = place => icon(`${kinds[place.kind].type}_${place.size ? kinds[place.kind].sizes.indexOf(place.size) : COLORS.indexOf(place.color)}`);
+const iconOf = place => kinds[place.kind].own ? icon(kinds[place.kind].icon) : icon(`${kinds[place.kind].type}_${place.size ? kinds[place.kind].sizes.indexOf(place.size) : COLORS.indexOf(place.color)}`);
 const theirIcon = one => icon(`${one.type}_${one.color || 0}`) || icon(`${one.type}_0`);
 function frameOf(one, moves) {
   if (!moves) return one.how.still;
@@ -348,7 +348,7 @@ function paint() {
   drawMine(ratio);
   drawFlag(ratio);
   if (armed && pointer && pointer.inside) {
-    const at = settle(armed, fromX(pointer.x), fromY(pointer.y), pointer.free), one = icon(`${kinds[armed].type}_${kinds[armed].sizes.length ? 1 : 0}`);
+    const at = settle(armed, fromX(pointer.x), fromY(pointer.y), pointer.free), one = icon(kinds[armed].own ? kinds[armed].icon : `${kinds[armed].type}_${kinds[armed].sizes.length ? 1 : 0}`);
     ctx.globalAlpha = .75;
     if (one) drawThing(ctx, one, toX(at.x), toY(at.y), z, false, true);
     ctx.globalAlpha = 1;
@@ -682,7 +682,7 @@ function showGiver(side, place, kind, set) {
   if (kind.looks) side.append(row(T.look, segment([["left", T.left], ["right", T.right]], place.look, set("look"))));
   if (kind.ropes.length) side.append(row(T.rope, segment(kind.ropes.map(r => [r, T.ropes[r]]), place.rope, set("rope"))));
   if (kind.always) return side.append(make("p", {}, T.joins), buttonsOf(place));
-  if (place.kind === "rumi") side.append(make("p", {}, T.rumi));
+  if (place.kind === "rumi" || place.kind === "madoka") side.append(make("p", {}, T.rumi));
   side.append(row(T.gives, itemsToChoose(place.gives, set("gives"), kind.type)));
   if (itemNamed(place.gives).number === data.joins) side.append(make("p", {}, T.joins));
   else side.append(row(place.kind === "hiddenold" || place.kind === "hiddenrookie" ? T.howmanywho : T.howmany, segment(AMOUNTS.map(n => [n, String(n)]), place.amount, set("amount"))));

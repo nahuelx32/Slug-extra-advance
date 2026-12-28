@@ -54,12 +54,19 @@ constexpr std::uint32_t kPlaneMissile = 32u, kShotgunSong = 33u, kRocketSong = 5
 constexpr std::uint32_t kVehicleShot = 47u, kVehicleBullet = 0x08018A5Du, kBulletOf = 0xEu, kOfTheWalker = 0x17u;
 constexpr unsigned kWalkerSoundEvery = 28u, kWalkerStops = 8u;  // Frames.
 constexpr std::uint32_t kJumpSong = 51u, kGetsIn[] = {0x0801D0E9u, 0x08020CCDu, 0x0801F1C9u};
+// The walker as it lands, for which the game asks for the jump's too and not for the tank's landing. And the plane, which the submarine and the helicopter are,
+// as its rider is in: the tank and the walker have the sound of a hatch then, the one of getting up from crouching, and it none.
+constexpr std::uint32_t kLandingSong = 52u, kWalkerLands = 0x08022409u, kPlaneIsShut = 0x0801F260u;
 // The iron lizard as it leaves, which asks for its own sound and in the arcade has the rocket launcher's shot too.
 constexpr std::uint32_t kLizardSong = 87u, kLizardLeaves = 0x08019795u;
 // The game's explosion with its large sound, and the fire bomb's palette, which is the player's.
 // A soldier's hand grenade as it goes off, right after the call that makes its explosion, which is in r0.
 constexpr std::uint32_t kGrenadeBlows = 0x0802CE72u;
+// The same of a Japanese soldier who blows himself up.
+constexpr std::uint32_t kKamikazeBlows = 0x0803EEC0u;
 constexpr std::uint32_t kExplosion = 0x0802C951u, kParent = 0x14u, kSlotNow = 0x26u, kFireBomb = 0x03Cu, kFreeActor = 0x080040A9u;
+// A native letting go of the torch: far, near or in between. The ROM has a cry for it, song 107, that nothing asks for.
+constexpr std::uint32_t kNativeThrows[] = {0x08063DD0u, 0x08063DF8u, 0x08063E20u};
 // The helicopters as they fly: their states, not as they fall, nor their parts', which have their type. 0x56 and 0x57, two more of the Masknell's code, are
 // in no level, and subs.cpp has its submarines there.
 struct Flier {
@@ -99,10 +106,11 @@ unsigned g_volume_version = ~0u;
 unsigned g_frames = 0u;
 unsigned g_asked[kSongs] = {};
 bool g_shell_blows = false;
-// The explosions of soldiers' grenades that have not asked for their sound yet, with the frame each was made on: they do on their first step.
+// The explosions of soldiers' grenades, and of kamikazes, that have not asked for their sound yet, with the frame each was made on: they do on their first step.
 struct GrenadeBlast {
     std::uint32_t actor;
     unsigned made;
+    const char* sound;
 };
 constexpr unsigned kBlastAsksWithin = 10u;
 std::vector<GrenadeBlast> g_grenade_blasts;
@@ -163,14 +171,15 @@ bool shell_landed(std::uint32_t actor, std::uint32_t state, bool by_animation) {
     return msa::actor_number(maker) >= 0 && msa::read32(maker + kState) == kFreeActor && event("enemy shell hits") != nullptr;
 }
 
-// If that explosion is a soldier's grenade's, once.
-bool grenade_landed(std::uint32_t actor) {
+// If that explosion is a soldier's grenade's or a kamikaze's, once: the event it has.
+const char* grenade_landed(std::uint32_t actor) {
     const auto old = [](const GrenadeBlast& blast) { return g_frames - blast.made > kBlastAsksWithin; };
     g_grenade_blasts.erase(std::remove_if(g_grenade_blasts.begin(), g_grenade_blasts.end(), old), g_grenade_blasts.end());
     const auto found = std::find_if(g_grenade_blasts.begin(), g_grenade_blasts.end(), [actor](const GrenadeBlast& blast) { return blast.actor == actor; });
-    if (found == g_grenade_blasts.end()) return false;
+    if (found == g_grenade_blasts.end()) return nullptr;
+    const char* const sound = found->sound;
     g_grenade_blasts.erase(found);
-    return true;
+    return sound;
 }
 
 bool is_tyra(std::uint32_t soldier) { return msa::read8(msa::read32(soldier + kData)) == 1u; }
@@ -188,6 +197,7 @@ bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     const bool shell = g_shell_blows && song == kGrenadeSong;
     g_shell_blows = false;
     const Rule* rule = g_on ? rule_for(song, type) : nullptr;
+    if (song == kJumpSong && g_on && made && msa::read32(actor + kState) == kWalkerLands && rule_for(kLandingSong, type) != nullptr) rule = rule_for(kLandingSong, type);
     const std::vector<Use>* uses = rule != nullptr && !follows(*rule) ? &rule->uses : nullptr;
     if (shell && g_on && event("cannon") != nullptr) uses = event("cannon");
     // A swimmer's bomb goes off with another one, as in the player's clip of 2026-12-24.
@@ -196,7 +206,7 @@ bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     const bool players = state == kRocketBlows || state == kLizardBlows || state == kChaserBlows;
     if (song == kLargeBlast && g_on && players && event("rocket hits") != nullptr) uses = event("rocket hits");
     if (song == kLargeBlast && g_on && uses == nullptr && made && shell_landed(actor, state, cpu->R[14] == kAfterAnimationSound)) uses = event("enemy shell hits");
-    if (song == kLargeBlast && g_on && made && state == kExplosion && grenade_landed(actor) && event("soldier grenade hits") != nullptr) uses = event("soldier grenade hits");
+    if (const char* const its = song >= kGrenadeSong && song <= kRocketSong && g_on && made ? grenade_landed(actor) : nullptr; its != nullptr && event(its) != nullptr) uses = event(its);
     if (const char* const its = song == kLargeBlast && g_on && made && state == kExplosion ? msa::subs_blast(actor) : nullptr; its != nullptr) {
         if (*its == '\0' && event("minisub breaks") != nullptr) {
             msa::guest_return(cpu);
@@ -269,7 +279,20 @@ void shell_blows(std::uint32_t) {
 }
 
 void grenade_blows(std::uint32_t) {
-    if (msa::actor_number(g_cpu.R[0]) >= 0) g_grenade_blasts.push_back({g_cpu.R[0], g_frames});
+    if (msa::actor_number(g_cpu.R[0]) >= 0) g_grenade_blasts.push_back({g_cpu.R[0], g_frames, "soldier grenade hits"});
+}
+
+void kamikaze_blows(std::uint32_t) {
+    if (msa::actor_number(g_cpu.R[0]) >= 0) g_grenade_blasts.push_back({g_cpu.R[0], g_frames, "kamikaze blast"});
+}
+
+void native_throws(std::uint32_t) {
+    if (g_on && msa::actor_number(g_cpu.R[0]) >= 0) msa::play_sound("native throws", true);
+}
+
+void plane_is_shut(std::uint32_t) {
+    // By its state, and not as one gets on in the air, which goes there at once.
+    if (g_on && msa::actor_number(g_cpu.R[0]) >= 0 && msa::read32(g_cpu.R[0] + kState) == (kPlaneIsShut | 1u)) msa::play_sound("slug shuts", true);
 }
 
 void bomb_starts(std::uint32_t) {
@@ -307,8 +330,13 @@ void goes_on(const Use& use, bool on) {
 
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     ++g_frames;
+    // Two songs of the game's can have the same file, as the engines of the tanks: it goes on while either does.
     for (const Rule& rule : g_rules) {
-        if (!rule.uses.empty() && follows(rule)) goes_on(rule.uses.front(), g_on && msa::song_plays(rule.song));
+        if (rule.uses.empty() || !follows(rule)) continue;
+        const std::size_t clip = rule.uses.front().clip;
+        const auto same = [clip](const Rule& other) { return !other.uses.empty() && other.uses.front().clip == clip; };
+        if (&*std::find_if(g_rules.begin(), g_rules.end(), same) != &rule) continue;
+        goes_on(rule.uses.front(), g_on && std::any_of(g_rules.begin(), g_rules.end(), [&same](const Rule& other) { return same(other) && msa::song_plays(other.song); }));
     }
     for (const auto& [name, asked] : g_held) {
         const std::vector<Use>* uses = event(name.c_str());
@@ -376,6 +404,9 @@ void install_arcade() {
     msa::before(kShellBlows, shell_blows);
     msa::before(kBombStarts, bomb_starts);
     msa::before(kGrenadeBlows, grenade_blows);
+    msa::before(kKamikazeBlows, kamikaze_blows);
+    msa::before(kPlaneIsShut, plane_is_shut);
+    for (const std::uint32_t pc : kNativeThrows) msa::before(pc, native_throws);
     msa::before(kStepDrawn, step_drawn);
 }
 

@@ -11,8 +11,11 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import by_shape
+import japanese  # Which puts Pillow and numpy in reach.
 import natives
 from by_shape import r
+import numpy as np
+from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHEET = os.path.join(ROOT, "art", "sprites", "REHENES.png")
@@ -72,6 +75,8 @@ RUMI = [r("rumi", 2 * i, 2 * i + 1) for i in range(6)] + [[("rumi", 12), ("rumib
 LIGHT = [r("light", 2 * i, 2 * i + 1) for i in range(7)] + [r("lightb", 0, 1)]
 # For the tally of a mission (score.cpp): each of the two who are no prisoners, he with his ball in his hands, as he looks like any other old one without it.
 SPECIAL = {"rumi": ("rumi", 2), "hyakutaro": ("blast", 9)}
+# Madoka is Rumi in other colors, which the sheet has beside hers, each in its place: two rows of eight squares, the first of each at these.
+SWATCHES, SWATCH_ROWS, SWATCH_APART, SWATCH_COUNT = {"rumi": 455, "madoka": 504}, (998, 1003), 5, 8
 ANIMATIONS = {
     0x00: SITTING, 0x01: SITTING, 0x02: r("hang", 0, 4) + r("hang", 3, 1), 0x03: [r("rope", 0, 0), r("rope", 1, 1), r("rope", 2, 2), r("rope", 1, 1)],
     0x04: r("tree", 0, 3), **{n: r("sit", 5, 8) for n in range(5, 9)}, 0x09: [r("stub", 1, 1), r("coil", 0, 1), r("coil", 2, 3)],
@@ -103,7 +108,11 @@ def main():
     animations[0x20] = [r("trip", 8, 9), r("trip", 10, 10) + r("stand", 0, 0), r("stand", 1, 1), r("stand", 2, 2) + r("stand", 3, 3) * 9]
     animations[0x19] = [r("ball", 0, 0)]
     animations[0x21] = r("dash", 1, 8)
-    cut.write(TARGET, animations, ANIMATIONS_AT, FRAMES, {"ball": r("ball", 0, 1), "special": [SPECIAL["rumi"], SPECIAL["hyakutaro"]], "rumiwalk": sum(RUMI, []), "rumilite": sum(LIGHT, [])}, "prisoners")
+    # As a picture of two rows, hers under Rumi's.
+    sheet = np.array(Image.open(SHEET).convert("RGBA"))
+    colors = np.array([[sheet[y, left + i * SWATCH_APART] for y in SWATCH_ROWS for i in range(SWATCH_COUNT)] for left in SWATCHES.values()])
+    cut.cels["madoka", 0] = (0, 0, japanese.codes_of(colors, np.ones(colors.shape[:2], bool)))
+    cut.write(TARGET, animations, ANIMATIONS_AT, FRAMES, {"ball": r("ball", 0, 1), "special": [SPECIAL["rumi"], SPECIAL["hyakutaro"]], "rumiwalk": sum(RUMI, []), "rumilite": sum(LIGHT, []), "madoka": [("madoka", 0)]}, "prisoners")
     if "--preview" in sys.argv:
         out = sys.argv[sys.argv.index("--preview") + 1]
         cut.animated(out) if out.endswith(".gif") else cut.strips(out)

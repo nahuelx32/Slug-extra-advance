@@ -11,6 +11,13 @@ game. What was measured in a clip wins over this, and what is done says so.
 - In X, but for Mission 4, an item of common grenades comes after the stretch with stones, to go back to them. In Mission 4 it is what the Sarubia leaves, before
   the boss, and goes away if it is not taken for a while. So: where we give stones, give grenades further on.
 
+## Things for points
+
+In the game since 2026-12-28, where the editor puts them (`src/mods/foods.cpp`, `score.cpp`). Points, by the player's captures of the wiki: gold coin 10, twice as much for each one taken quickly after
+another, up to 5,120 and then 6,400; gems 100; letter 300; medal in its case 10; medal 500; teddy bear and doll 5,000; treasure chest 1,000; golden bat 30,000, touched, and killed too in Metal Slug 6; Armor
+Piercer and Normal 1,000 taken on foot; a weapon 1,000 with 999 rounds; ammunition 1,000 with the pistol or 999 rounds; what is for a state one is not in, 1,000. How quick the coins have to be, and what the
+poop gives, are in none of them.
+
 ## Food, and getting fat
 
 In the game since 2026-12-23 (`src/mods/fat.cpp`), with their weapons, bombs and dust since 2026-12-24 (`src/mods/fat_weapons.cpp`), but for the pictures on the slugs. The diet pills are in since that day too.
@@ -84,3 +91,21 @@ Measured in the player's three clips of 2026-12-24 (16.22 the mines, 16.24 and 1
 ## The count of prisoners (Metal Slug X)
 
 From the player's video `sonidos/02.mp4`, 304 by 224, one player: the window of the count at 19,51, 130 by 155, a second player's 135 further on. A prisoner every 16 steps, and the corner's little prisoner takes about 8 of them to fly to the number. The names are thin, 8 rows apart, and the numbers yellow.
+
+## The time, the continue and choosing a soldier (Metal Slug X)
+
+Measured in the player's clips `unknown_2026.12.23-17.38` and `unknown_2026.12.28-13.41`, 60 pictures a second, two a step, on 304 by 224.
+
+- The time: from 60, a number each 128 steps, 00 as long as the rest, then TIME OVER and the soldier dies. The 00 stays, yellow, for the 91 steps of TIME OVER, in which the soldier comes back, and then 60. It starts at 60 with whoever comes in, runs while anyone plays, and stands still with nobody. As the boss dies it stops, and stays there through the count of prisoners.
+- Under 10 its colors go to a dark red and back in 32 steps: the green to nothing and the red to 5 parts in 6. A sound at the start of each. The digits are 16 by 16 at 136 and 152, row 8. TIME OVER is in the 16 by 16 letters, row 104, at 85, 100, 115, 132, 152, 169, 186 and 203.
+- Choosing: with START, for a continue or to join, faces of 24 by 24, 26 apart, at row 8, with a tall number at the outer side, from 9, 32 steps each. The one pointed at is bright, the rest dark, one taken gray. At 0 the one pointed at comes.
+- Jump on a continue: the next number at once and whole, which starts to narrow 36 pictures later and lasts 60.
+
+## The Japanese soldiers (Metal Slug 3, Mission 3's cave)
+
+From the player's two clips of 2026-12-28, 60 pictures a second, two a step.
+
+- The bomb: 9 ahead and 27 up from the thrower's feet on its first step, a step after his clothes are up; 2.5 a step ahead and 2 up, and from there by the GBA's own sums. A picture of its 12 each step, in the air and on the ground, fewer as it slows down. A puff of dust where it lands, seen the step after, and another at the second landing if it fell from high up: its frames last 1, 1, 1, 2, 2, 2, 2 and then 3 steps. Sparks as the fuse goes by under it on the ground, a frame a step. It rolls at 2 to 2.5 a step, uphill it slows down by about 0.1 a step and blows up as it stops, and downhill it goes on. From leaving to going off, 40 to 45 steps.
+- One throws a bomb every 104 steps. Three stand behind sandbags, all throwing.
+- The sword: runs at 4.3 a step, stops 36 from the soldier, and goes round in 51 steps with one who does not die: 16 to cut, 14 to sheathe, 16 to draw and the rest standing with it.
+- The red ones, in red clothes and with a red edge on the sword, are the same soldier in other colors: the player's sheet has one with its 16 colors at the bottom, under REFERENCE. They stand on guard, or fall from above in rows of 4 to 7, land on their hands, and get up. They are the kamikazes: killed, they fold up, light a fuse with a flame and smoke over it, and blow up in blue, where the green ones fall on their backs and stay. On the GBA all of them are kamikazes, and green; the port has those in red since the same day.

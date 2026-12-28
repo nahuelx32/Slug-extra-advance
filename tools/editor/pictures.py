@@ -32,7 +32,8 @@ SHOWN = {
     **{kind: ("bazookas.bin", 0) for kind in range(0x1A, 0x2C)}, 0x2C: (None, [[0], [1], [2], [1]]),
     **{kind: ("shields.bin", 0) for kind in range(0x2D, 0x32)},
     **{kind: ("bats.bin", 0) for kind in (0x32, 0x33, 0x34, 0x35, 0xD2)},
-    0x36: ("japanese.bin", 0), 0x37: ("japanese.bin", 0x15), 0x38: ("japanese.bin", 0), 0x39: ("japanese.bin", 0x15), 0x3A: ("japanese.bin", 0),
+    # The levels' own, and so the ones placed here, are the kamikazes, the red ones.
+    0x36: ("japanese_red.bin", 0), 0x37: ("japanese_red.bin", 0x15), 0x38: ("japanese_red.bin", 0), 0x39: ("japanese_red.bin", 0x15), 0x3A: ("japanese_red.bin", 0),
     **{kind: ("bikers.bin", "wheelie") for kind in range(0x3D, 0x42)},
     0x08: ("divers.bin", "wait"), 0x09: ("floaters.bin", 0), 0x0A: ("floaters.bin", 0),
     0x71: ("natives.bin", 0), 0x72: ("natives.bin", 6), 0x73: ("natives.bin", 0x10), 0xCC: ("squid.bin", 0), 0xCD: ("mine.bin", 0), 0xB7: (None, 98), 0x56: ("minisub.bin", "swim"), 0x57: ("u25u.bin", "idle"),
@@ -234,7 +235,7 @@ def hidden(kind, size):
 SITS = {0x64: 0x5C, 0x66: 0xBF}  # Who is in a hidden place.
 
 # Things that lie there: the kinds of the game's table of items, by the frames of types 0x62 (letters) and 0x69 (food).
-LETTERS = {10: 0x0B, 11: 0x0F, 12: 0x0D, 13: 0x11, 14: 0x13, 1: 0, 2: 2, 3: 1, 4: 3, 5: 7, 6: 0x15, 7: 0x16, 8: 0x17, 9: 0x18, 16: 8, 17: 9, 18: 0x0A, 19: 0x0A, 20: 5, 21: 4, 22: 6}
+LETTERS = {10: 0x0B, 11: 0x0F, 12: 0x0D, 13: 0x11, 14: 0x13, 1: 0, 2: 2, 3: 1, 4: 3, 5: 7, 6: 0x15, 7: 0x16, 8: 0x17, 9: 0x18, 16: 8, 17: 9, 19: 0x0A, 20: 5, 21: 4, 22: 6}
 FOOD = {24: 7, 25: 9, 26: 0x0D, 27: 0x21, 28: 0x1B}
 
 
@@ -247,11 +248,41 @@ FOOD_ANIMATIONS = {24: 5, 25: 8, 26: 9, 27: 11, 28: 13}
 NEW_FOODS = ("apple", "carrot", "single", "pear", "cabbage", "radish", "melon", "meat", "basket", "dimsum", "diet")
 
 
+THINGS = ("chest", "case", "letter", "bear", "medal", "doll", "poop")  # Those that are its chest for the game, in order, and by their kinds the rest.
+OF_THE_SHEET = {18: "norm", 29: "coin", 30: "gemblue", 31: "gemred", 32: "gemyel"}
+
+
+def madoka():
+    """Rumi as she walks, in the colors that prisoners.cpp gives her for Madoka."""
+    art, walk = sheet("prisoners.bin"), frames_of(0x60)
+    if art is None or "madoka" not in art.sets:
+        return walk
+    colors = np.array(art.picture(art.sets["madoka"][0], own_colors(0x139))[2])
+    made = []
+    for steps, left, top, picture in walk:
+        pixels = np.array(picture)
+        hers = pixels.copy()
+        for column in range(colors.shape[1]):
+            hers[(pixels == colors[0, column]).all(axis=2)] = colors[1, column]
+        made.append((steps, left, top, Image.fromarray(hers)))
+    return made
+
+
+def golden_bat():
+    art = sheet("golden_bat.bin")
+    return [(2, *art.picture(cel, own_colors(0x023))) for cel in art.sets["fly"]] if art is not None else frames_of(0x33)
+
+
+OWN = {"madoka": madoka, "goldenbat": golden_bat}  # With an icon that is not their type's.
+
+
 def item(number):
     if number == JOINS:
         art = sheet("prisoners.bin")
         return turned([(8, *art.picture(art.sets["special"][1], own_colors(0x139)))]) if art is not None and "special" in art.sets else [(8, *rom_picture(u32(TYPES + 0x5C * TYPE_SIZE), [0], own_colors(0x139)))]
     foods = sheet("foods.bin")
+    if thing := THINGS[number >> 8] if number & 0xFF == 33 else OF_THE_SHEET.get(number):
+        return [(8, *foods.picture(foods.sets[thing][0], own_colors(0x050)))] if foods is not None else []
     if number >= 256:
         return [(8, *foods.picture(foods.sets[NEW_FOODS[(number >> 8) - 1]][0], own_colors(0x050)))] if foods is not None else []
     if foods is not None and number in FOOD_ANIMATIONS:

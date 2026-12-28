@@ -76,6 +76,15 @@ bool in_level() { return msa::read32(kLevelManager + kState) != kFreeState; }
 
 // ----- The cards.
 
+// The shells of a tank. The game has two items for them that no level has, kinds 18 and 19, which give ten and say which ones are in (0x0801C134), 4 the ones that a tank comes with
+// and 5 for the A.P. ones, and then nothing goes by that: what makes a shell go straight and not fall is this card, asked as each one is fired. So here the A.P. ones are as the
+// arcade's, straight, and the others fall. It is in the record of what one rides, which goes on to the next part with it.
+constexpr std::uint32_t kFlatShell = 0x27u, kRides = 0x03004730u, kSecondRides = 0x0203E040u, kShellsIn = 0x2Bu, kArmorPiercer = 5u;
+bool armor_piercer_in() {
+    const std::uint32_t rides = msa::second_is_the_player() ? kSecondRides : kRides;
+    return msa::read16(rides) != 0u && msa::read8(rides + kShellsIn) == kArmorPiercer;
+}
+
 // 1 or 0 for one that does not go by what the player has, or -1.
 int card_answer(std::uint32_t card) {
     if (card > kLastThatHelps || !in_level()) return -1;
@@ -86,6 +95,7 @@ int card_answer(std::uint32_t card) {
         const std::uint32_t soldier = soldier_of(msa::second_is_the_player() ? 1 : 0);
         if (soldier != 0u && is_tyra(soldier)) return 1;
     }
+    if (card == kFlatShell && armor_piercer_in()) return 1;
     return g_no_cards ? 0 : -1;
 }
 

@@ -80,7 +80,8 @@ void dies(std::uint32_t) {
     if (!g_on || !g_loaded || !msa::new_deaths() || msa::actor_number(actor) < 0) return;
     const msa::DeathKind kind = msa::death_kind(actor);
     const bool one = (msa::sheet_chance(actor) & 1u) != 0u;
-    msa::SheetDeath death{"burst", nullptr, false, false, false, msa::Scream::Blast};
+    // They cry with the game's own sound for them, song 96, which has files of the arcade's natives in sounds.ini, but for fire, which has one for all.
+    msa::SheetDeath death{"burst", nullptr, false, false, false, msa::Scream::None};
     const msa::SheetDeath fall{"fall", nullptr, false, true, false, msa::Scream::None, kFallLies};
     bool bleeds = false;
     switch (kind) {
@@ -91,7 +92,7 @@ void dies(std::uint32_t) {
             bleeds = one;
             death = one ? fall : msa::SheetDeath{"burst", nullptr, false, false};
             break;
-        case msa::DeathKind::Thrown: death = {"fall", nullptr, false, true, true, msa::Scream::Any, kFallLies}; break;
+        case msa::DeathKind::Thrown: death = {"fall", nullptr, false, true, true, msa::Scream::None, kFallLies}; break;
         case msa::DeathKind::Burn: death = {"burn", "burnfall", true, true, false, msa::Scream::Fire}; break;
         default: break;
     }

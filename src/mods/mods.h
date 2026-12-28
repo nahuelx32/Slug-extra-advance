@@ -117,6 +117,33 @@ bool first_gone();
 void nobody_left();
 // Its Start while that continue is up.
 bool second_takes_big_continue();
+// Its jump, or the first one's: the next number at once.
+void continue_skips();
+// What is left of a corner's countdown after a jump, in steps: the next number at once, and past 0 its last step.
+std::uint32_t countdown_skips(std::uint32_t steps);
+// Choosing a soldier on coming back by a continue, with their portraits in the player's corner. From soldier_pick.cpp. pick_starts says no if it is not to be
+// chosen, and then who asked comes in at once; how is for who asked, which gets it back in first_picked or second_picked once it is chosen.
+bool pick_starts(int who, int how);
+bool pick_on(int who);
+void pick_buttons(int who, std::uint32_t fresh);
+void picks_end();
+void picks_forget();
+// The game stands still while they choose, as nobody plays.
+bool pick_still();
+void picks_hold(bool still);
+// From arcade.cpp: the first one comes, and the first one, not playing just now, is that soldier from here on, 0 Walter or 1 Tyra. And the second one came first, so
+// the first one, still choosing after the whole screen's continue, is out like any other.
+constexpr int kPickNoGun = 0, kPickOnTheGun = 1;
+void first_picked(int how);
+void first_becomes(std::uint32_t soldier);
+void first_goes_on_choosing();
+// From two_players.cpp: the second one comes. And it is dying of its last life.
+void second_picked(int how);
+bool second_dies_for_good();
+// Any soldier in play dies where it is, whatever it had left, out of what it rides first: true once it is dying. From arcade.cpp.
+bool soldier_dies(int who);
+// Runs something of the game's with the second one as "the player". From two_players.cpp.
+void as_the_second(std::uint32_t function, std::uint32_t r0, std::uint32_t r1, std::uint32_t r2);
 // Where a soldier's death leaves what it leaves, and where one can come back, by who is playing: 0 or 1. False if there is no floor to go by.
 bool place_of_death(std::uint32_t soldier, int* x, int* y);
 bool place_to_come_back(int who, int* x, int* y);
@@ -299,8 +326,13 @@ struct ArtPicture {
 };
 bool art_picture(const char* set, int index, ArtPicture* picture);
 // Those who give a bonus of their own at a mission's end, and a picture of each for the tally, if the player's sheet has it. From prisoners.cpp.
-enum class Special { Rumi, Hyakutaro };
+enum class Special { Rumi, Hyakutaro, Madoka };
 bool special_picture(Special which, ArtPicture* picture);
+// Rumi for the game, and Madoka for the player: one of spawns.cpp's with her mark.
+bool is_madoka(std::uint32_t actor);
+// The golden bat among those of the player's own, which hurts nobody and gives points to who touches it. From golden_bat.cpp.
+bool is_golden_bat(std::uint32_t actor);
+constexpr std::uint32_t kGoldenPoints = 30000u;
 // The player's sounds from the arcade, by the names of [events] in sounds.ini, mixed into the game's at the level that tools/sounds.py gives them. cut
 // stops that sound first if it is still playing. False with no such sound, or game_sounds off. From game_sounds.cpp.
 bool play_sound(const char* name, bool cut = false);
@@ -473,8 +505,10 @@ bool fat_stone_touches(std::uint32_t actor);
 int fat_lit(std::uint32_t soldier, const char** set);
 // The screen white for a step, as the big shotgun does, if the player wants it. From weapon_fx.cpp.
 void flash_white();
-// foods.cpp. The points of a food that the GBA has not, by the item, or 0 for any other thing.
+// foods.cpp. The points of a food that the GBA has not, or of what is to pick up and not to eat, by the item, or 0 for any other thing. Of a coin the first one's.
 std::uint32_t food_points(std::uint32_t item);
+bool is_no_food(std::uint32_t item);
+bool is_gold_coin(std::uint32_t item);
 bool are_diet_pills(std::uint32_t item);
 // palette_slots.cpp.
 std::uint32_t palette_failures();

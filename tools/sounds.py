@@ -43,14 +43,16 @@ LEVELS = {
     143: 1983, 144: 2379, 145: 1496, 146: 1390, 147: 1364, 148: 2339, 149: 1798, 150: 1440,
 }
 LEVELS[70] = 3000
+# The charge of the beam was not measured: it goes over the beam, 147, by as much as the player's file of it does over theirs of the beam.
+LEVELS[134] = 2300
 # A hit on a slug is as loud as a soldier's scream in the player's clip of 2026-12-24.
 LEVELS[44] = LEVELS[45] = 2400
 # How loud a soldier dies, as the player found right, over the game's own voice.
 DEATH = 2300
 # And of the events, as loud as they were before they came from here, or as what they go with.
-EVENTS = {"death": DEATH, "death blast": DEATH, "death fire": DEATH, "knife on metal": 2950, "cannon": 3169, "rocket hits": 3268, "lizard leaves": 2974, "super grenade leaves": LEVELS[41], "super grenade hits": LEVELS[56], "enemy shell hits": 3268, "soldier grenade hits": 2400, "stone": LEVELS[119], "stone hits": LEVELS[34], "butt": LEVELS[34], "water bomb hits": 3268, "swells": 2200, "diver in": 1984, "diver throws": 2203, "bradley charges": 2203, "bomb falls": 900, "slug boards": 2200, "copter takes off": 1800, "copter bomb hits": 3169, "helicopter": 800,
+EVENTS = {"death": DEATH, "death blast": DEATH, "death fire": DEATH, "knife on metal": 2950, "cannon": 3169, "rocket hits": 3268, "lizard leaves": 2974, "super grenade leaves": LEVELS[41], "super grenade hits": LEVELS[56], "enemy shell hits": 3268, "soldier grenade hits": 2400, "kamikaze blast": 3268, "native throws": LEVELS[107], "stone": LEVELS[119], "stone hits": LEVELS[34], "butt": LEVELS[34], "water bomb hits": 3268, "swells": 2200, "diver in": 1984, "diver throws": 2203, "bradley charges": 2203, "bomb falls": 900, "slug boards": 2200, "slug shuts": 2200, "copter takes off": 1800, "copter bomb hits": 3169, "helicopter": 800,
           "torpedo leaves": 2050, "torpedo hits": 3268, "minisub breaks": 3268, "u25u throws": 1750, "u25u splits": 3268, "u25u ends": 3268, "mariner sails": 1700, "walker fires": LEVELS[31], "title hits": 2900, "menu hits": 2000, "menu leaves": 1600,
-          "coin": 1906, "food": 1906, "continue": 3285, "prisoner counted": 1552, "vehicle counted": 1534, "vehicle bonus": 3291, "prisoners bonus": 1894}
+          "coin": 1906, "food": 1906, "continue": 3285, "time runs out": 1700, "soldier pointed at": LEVELS[81], "soldier chosen": LEVELS[109], "prisoner counted": 1552, "vehicle counted": 1534, "vehicle bonus": 3291, "prisoners bonus": 1894}
 FADE = 2600  # Samples over which a loop's end goes into what comes before its start.
 
 
@@ -119,6 +121,12 @@ def looped(samples, start):
     heard = np.nonzero(np.abs(samples) > np.abs(samples).max() * 0.03)[0]
     samples = samples[heard[0]:heard[-1] + 1]
     start = max(int(start * RATE) - int(heard[0]), FADE)
+    # One that dies down as it goes, as the beam's, would jump each time it goes back: it is kept as loud as it starts.
+    part = RATE // 4
+    first, last = (float(np.sqrt(np.mean(x * x))) for x in (samples[start:start + part], samples[-part:]))
+    if first > last * 1.5:
+        samples = samples.copy()
+        samples[start:] *= np.minimum(first / last, (first / last) ** (np.arange(len(samples) - start) / (len(samples) - start - part)))
     into = samples[start - FADE:start]
     best = max(range(0, min(12000, len(samples) - start - 2 * FADE), 4),
                key=lambda cut: float(np.dot(samples[len(samples) - cut - FADE:len(samples) - cut], into)))

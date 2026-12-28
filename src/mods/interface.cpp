@@ -1395,6 +1395,7 @@ constexpr Preset kPresets[] = {
     {"arcade.lives", 3, 3, 3},
     {"arcade.continues", 3, 3, 3},
     {"arcade.soldier_select", 1, 0, 1},
+    {"features.mission_time", 1, 0, 1},
     {"features.weapon_slots", 0, 0, 1},
     {"features.rush_blaster", 0, 0, 1},
     {"features.no_cards", 1, 0, 1},
@@ -1543,7 +1544,8 @@ Row g_rows[] = {
     {"Credits", "arcade.continues", Kind::Number, When::NextMission, -1, 99, 3, "How many continues a whole game has. INF is free play. From the next mission."},
     {"Difficulty", kDifficultyKey, Kind::Choice, When::Now, 0, 1, 0, "How often enemies attack. It is kept for every file until it is changed here.", kDifficulties},
     {"Harder bosses", "features.arcade_difficulty", Kind::OnOff, When::Now, 0, 1, 1, "Harder attacks, as the arcade's. Their numbers are in arcade_difficulty.ini."},
-    {"Soldier Select", "arcade.soldier_select", Kind::OnOff, When::Now, 0, 1, 1, "With One hit kills on, choose Walter or Tyra each time before the map."},
+    {"Soldier Select", "arcade.soldier_select", Kind::OnOff, When::Now, 0, 1, 1, "Choose Walter or Tyra before each mission, and as you come back by a continue."},
+    {"Time limit", "features.mission_time", Kind::OnOff, When::Now, 0, 1, 1, "60 to 0, as the arcade: at 0 you die. A death, a part or a fight won restarts it."},
     {"Two weapons", "features.weapon_slots", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: carry two. Switch weapon changes them, Throw lets one go."},
     {"Rush Blaster", "features.rush_blaster", Kind::OnOff, When::Now, 0, 1, 1, "As Metal Slug 6 and 7: quick hits fill a gauge for more points, and coins at MAX."},
     {"Big weapons", "features.big_weapons", Kind::OnOff, When::Now, 0, 1, 1, "The large H, S, R, F and L in six places. X1.5 hurts half as much again, as in MS6."},
@@ -1561,7 +1563,7 @@ Row g_rows[] = {
 constexpr int kRowCount = static_cast<int>(std::size(g_rows));
 constexpr int kRowsShown = 8, kRowHeight = 16, kFirstRowY = 42, kTabsY = 28, kTabsApart = 8, kHelpY = 172, kOptionHintsY = 198;
 
-bool g_options_open = false, g_records_open = false, g_modes_open = false, g_cards_open = false, g_prisoners_open = false;
+bool g_options_open = false, g_records_open = false, g_modes_open = false, g_cards_open = false, g_prisoners_open = false, g_part_map_open = false;
 int g_section = 0, g_option = 1;  // Rows of g_rows: the section whose tab is open, and the row chosen in it.
 
 // Where a tab's rows end: at the next section.
@@ -1781,13 +1783,13 @@ std::vector<std::string> wrapped(const std::string& text, std::size_t width) {
 }
 
 // One of this port's own screens on its way out: it is there, and takes no buttons, for the frames that it takes.
-enum class Own { None, Options, Modes, Records, Cards, Prisoners };
+enum class Own { None, Options, Modes, Records, Cards, Prisoners, Map };
 constexpr int kLeaveFrames = 11;
 Own g_leaving = Own::None;
 int g_leave_left = 0;
 
 bool& is_open(Own screen) {
-    return screen == Own::Options ? g_options_open : screen == Own::Modes ? g_modes_open : screen == Own::Records ? g_records_open : screen == Own::Cards ? g_cards_open : g_prisoners_open;
+    return screen == Own::Options ? g_options_open : screen == Own::Modes ? g_modes_open : screen == Own::Records ? g_records_open : screen == Own::Cards ? g_cards_open : screen == Own::Map ? g_part_map_open : g_prisoners_open;
 }
 
 void gone(Own screen) {
@@ -2450,7 +2452,7 @@ struct RuleShown {
     bool starts = false;  // The first one of what it is about.
 };
 constexpr RuleShown kRulesShown[] = {
-    {"features.arcade_life"}, {"arcade.lives"}, {"arcade.continues"}, {kDifficultyKey}, {"features.arcade_difficulty"}, {"arcade.soldier_select"},
+    {"features.arcade_life"}, {"arcade.lives"}, {"arcade.continues"}, {kDifficultyKey}, {"features.arcade_difficulty"}, {"arcade.soldier_select"}, {"features.mission_time"},
     {"features.weapon_slots", nullptr, true}, {"features.rush_blaster"}, {"features.big_weapons", "features.big_damage"}, {"features.soldier_abilities"}, {"features.fat_mode"},
     {"features.no_cards", nullptr, true}, {"features.arcade_tanks"}, {"features.open_paths"}, {"features.water_paths"},
     {"features.arcade_enemies", nullptr, true}, {"features.soldier_deaths"}, {"features.more_japanese"},
@@ -2468,9 +2470,9 @@ struct ModesLayout {
     int rules_shown;  // More than those go by with the one chosen.
 };
 constexpr ModesLayout kPlainModes = {18, kModesFirst, kModesApart, 14, 98, 134, 298, kRulesFirst, kRulesApart, 127, 178, 16, kModesHelpY, 8, 1.0, 36, 208, 1.0, 16};
-constexpr ModesLayout kFinePlainModes = {18, 38, 35, 14, 98, 134, 298, 30.6, 8.1, 127, 178, 16, 186, 9, 0.75, 47, 206, 1.0, kRuleCount};
+constexpr ModesLayout kFinePlainModes = {18, 38, 35, 14, 98, 134, 298, 30.6, 7.7, 127, 178, 16, 186, 9, 0.75, 47, 206, 1.0, kRuleCount};
 constexpr ModesLayout kOwnModes = {23, 41, 35, 19, 90, 140, 296, 33, 8.8, 131, 174, 16, 182, 8, 1.0, 36, 207, 1.0, 16};
-constexpr ModesLayout kFineOwnModes = {23, 41, 35, 19, 90, 143, 295, 33.7, 7.86, 131, 174, 18, 184, 9, 0.76, 46, 206, 0.85, kRuleCount};
+constexpr ModesLayout kFineOwnModes = {23, 41, 35, 19, 90, 143, 295, 33.7, 7.42, 131, 174, 18, 184, 9, 0.76, 46, 206, 0.85, kRuleCount};
 int g_mode_cursor = 0;
 int g_flip_clock = kBuilt;                       // Since another mode was pointed at: what changes of its rules turns over, from the first one down.
 std::string g_words_before[kRuleCount];          // And what they said before.
@@ -3370,8 +3372,9 @@ std::string card_number(int card) {
     return "No." + std::string(3u - std::min<std::size_t>(number.size(), 3u), '0') + number;
 }
 
-void draw_cards_wall() {
-    const char* const back = back_set("backcard") != nullptr ? "backcard" : "backfile";
+// One wall in two plates with the title's over them, as the cards' screen and the map's are.
+void draw_wall(const char* name, const char* word) {
+    const char* const back = back_set(name) != nullptr ? name : "backfile";
     const Way left = {-162, 0, 1, 1, 1, 0, 12, Ease::Slam}, right = {162, 0, 1, 1, 1, 0, 12, Ease::Slam}, title = {0, -24, 1, 1, 1, 7, 9, Ease::Slam};
     {
         const Moving plates({{0, 20, kWidth / 2.0, kHeight - 20, left}, {kWidth / 2.0, 20, kWidth / 2.0, kHeight - 20, right}, {0, 0, kWidth, 20, title}}, g_clock);
@@ -3380,7 +3383,7 @@ void draw_cards_wall() {
     if (g_to_layer) light_on_the_back(back, g_clock - 15);
     plates_meet(hits(left), kWidth / 2.0, 20, kWidth / 2.0, kHeight, 1.0);
     plates_meet(hits(title), 60, 20, 260, 20, 0.5);
-    if (back_set("backcard") == nullptr) write_centered(g_big, kWidth / 2, 2, "CARDS");
+    if (back_set(name) == nullptr) write_centered(g_big, kWidth / 2, 2, word);
 }
 
 // Where a card of the rows has its corner now.
@@ -3492,7 +3495,7 @@ void rows_go_out(double on) {
     }
     static std::uint16_t rows[kHeight][kWidth];
     std::copy(&g_picture[0][0], &g_picture[0][0] + kWidth * kHeight, &rows[0][0]);
-    draw_cards_wall();
+    draw_wall("backcard", "CARDS");
     const int there = static_cast<int>(std::lround(on * 16.0));
     for (int y = kCardsWallTop; y < kCardsWallBottom; ++y) {
         for (int x = kCardsWallLeft; x < kCardsWallRight; ++x) {
@@ -3509,7 +3512,7 @@ void rows_go_out(double on) {
 void draw_cards_and_the_one_in_front() {
     // The one in front comes from its place in the rows and grows, slower at its end, as the rows go out.
     const double left_to_go = 1.0 - static_cast<double>(g_card_zoom) / kCardZoomFrames, on = 1.0 - left_to_go * left_to_go * left_to_go;
-    draw_cards_wall();
+    draw_wall("backcard", "CARDS");
     if (g_card_zoom < kCardZoomFrames) draw_card_rows();
     if (g_card_zoom == 0) return;
     rows_go_out(on);
@@ -4169,28 +4172,39 @@ void draw_prisoners() {
 
 // ----- The pause, over the game's own, which goes on holding the logic back and the picture dim. The player asked for one at the level of the other menus (2026-12-28).
 //
-// On the layer, over the game's picture: two frames of metal meet, with the plate of the title over them, all of it the player's picture "backpaus", 640 by 448 and seen through
-// where there is nothing (tools/pause_menu.py). At the left what to do, on Base Camp's buttons, and at the right where one is: all of the part, small, with who plays on it (build/level_maps.bin, tools/level_maps.py), the
-// mission's prisoners, lit those found, and what each button does, as they are set now. Leaving the mission asks first, as it was one press away from going on. With no layer, or
-// with no such picture, a window with the same words.
+// On the layer, over the game's picture: a low bar of metal under where anyone stands, the player's picture "backpaus", 640 by 448 and seen through where there is nothing
+// (tools/pause_menu.py), with its buttons in a row. The first one was two frames over most of the picture, and in a fight nobody saw where they were as the game went on (the player,
+// that same day). So what it had at its right, where one is, has a screen of its own that a button of the bar opens. Leaving the mission asks first, as it was one press away from
+// going on. With no layer, or with no such picture, a window with the same words.
 
-constexpr const char* kPauseItems[] = {"Continue", "Options", "Back to camp"};
-constexpr const char* kPauseAsks[] = {"Stay", "Leave the mission"};
-constexpr const char* kPauseButtons[] = {"CONTINUE", "OPTIONS", "BASE CAMP"};
-constexpr const char* kPauseAskButtons[] = {"STAY", "LEAVE"};
+enum class PauseDoes { GoOn, Map, Options, Asks, Stay, Leave };
+struct PauseItem {
+    PauseDoes does;
+    const char* label;  // On its button.
+    const char* plain;  // In the window.
+};
 bool g_pause_open = false, g_pause_asks = false;
 int g_pause_item = 0, g_pause_clock = kBuilt;  // And the frames since the buttons changed for others.
 int g_pause_order = -1;  // What the game has to do next, as its own cursor: 0 go on, 1 back to camp.
+bool g_pause_up = false;  // The bar is at the top, under the HUD, as someone is where it would be.
+
+const std::vector<PauseItem>& pause_items() {
+    static const std::vector<PauseItem> with_map = {{PauseDoes::GoOn, "CONTINUE", "Continue"}, {PauseDoes::Map, "MAP", "Map"}, {PauseDoes::Options, "OPTIONS", "Options"}, {PauseDoes::Asks, "BASE CAMP", "Back to camp"}};
+    static const std::vector<PauseItem> without = {with_map[0], with_map[2], with_map[3]};
+    static const std::vector<PauseItem> asks = {{PauseDoes::Stay, "STAY", "Stay"}, {PauseDoes::Leave, "LEAVE", "Leave the mission"}};
+    return g_pause_asks ? asks : has_layer() ? with_map : without;  // The map is only drawn on the layer.
+}
 
 void pause_step() {
     tick(g_pause_clock);
-    const int count = g_pause_asks ? 2 : 3;
-    if (g_repeated & kDown) g_pause_item = (g_pause_item + 1) % count;
-    if (g_repeated & kUp) g_pause_item = (g_pause_item + count - 1) % count;
-    if (g_repeated & (kUp | kDown)) g_menu_song = kCursorSound;
+    const int count = static_cast<int>(pause_items().size()), by = (g_repeated & (kDown | kRight)) ? 1 : (g_repeated & (kUp | kLeft)) ? -1 : 0;
+    if (by != 0) {
+        g_pause_item = (g_pause_item + by + count) % count;
+        g_menu_song = kCursorSound;
+    }
     const auto asks = [](bool now) {
         g_pause_asks = now;
-        g_pause_item = now ? 0 : 2;
+        g_pause_item = now ? 0 : static_cast<int>(pause_items().size()) - 1;
         g_pause_clock = 0;
         g_menu_song = kChosenSound;
     };
@@ -4200,20 +4214,35 @@ void pause_step() {
         if (g_pause_asks) asks(false);
         else g_pause_order = 0;
     } else if (g_pressed & kA) {
-        if (g_pause_asks) {
-            if (g_pause_item == 1) g_pause_order = 1;
-            else asks(false);
-        } else if (g_pause_item == 0) {
-            g_pause_order = 0;
-        } else if (g_pause_item == 2) {
-            asks(true);
-        } else {
-            g_menu_song = kChosenSound;
-            open_options();
+        switch (pause_items()[static_cast<std::size_t>(g_pause_item)].does) {
+            case PauseDoes::GoOn: g_pause_order = 0; break;
+            case PauseDoes::Leave: g_pause_order = 1; break;
+            case PauseDoes::Asks: asks(true); break;
+            case PauseDoes::Stay: asks(false); break;
+            case PauseDoes::Map:
+                g_menu_song = kChosenSound;
+                g_part_map_open = true;
+                break;
+            case PauseDoes::Options:
+                g_menu_song = kChosenSound;
+                open_options();
+                break;
         }
     }
     // Still held when the game goes on, it would take it as new: the player jumped on leaving the pause with A.
     if (g_pause_order >= 0) g_until_released = true;
+}
+
+// The map's own screen goes back to the pause, or with START right to the game.
+void map_screen_step() {
+    if (g_pressed & kStart) {
+        gone(Own::Map);
+        g_pause_order = 0;
+        g_until_released = true;
+    } else if (g_pressed & (kA | kB)) {
+        leave(Own::Map);
+        g_menu_song = kChosenSound;
+    }
 }
 
 // The maps of all the levels, and the picture of the one on the layer.
@@ -4223,7 +4252,7 @@ struct LevelMap {
 };
 static_assert(sizeof(LevelMap) == 12);
 constexpr std::uint32_t kManagerPart = 0x020001CCu, kPartLevelAt = 2u, kLoadedMission = 6u, kLoadedPart = 7u, kSavedNow = 0x0200CDD0u;
-constexpr std::uint32_t kActorBody = 0xA4u, kBodyPlaceX = 0x16u, kBodyPlaceY = 0x1Au;
+constexpr std::uint32_t kActorBody = 0xA4u, kBodyPlaceX = 0x16u, kBodyPlaceY = 0x1Au, kViewY = 0x0300443Eu;
 constexpr std::size_t kMostLevelMap = 160u * 40u * 16u;
 std::vector<LevelMap> g_level_maps;
 LivePicture g_level_map(kMostLevelMap);
@@ -4262,47 +4291,61 @@ const LevelMap* level_map_now() {
 
 bool pause_on_the_layer() { return has_layer() && g_large_backs.count("backpaus") != 0u; }
 
-// Where things go on that picture, in the canvas's pixels: its frames are from 10,46 to 141,178 and from 144,46 to 310,178, 7 thick, and its plate from 129,34 to 190,51.
-constexpr double kPauseMeets = 142.5, kPausePlateLeft = 126.0, kPausePlateRight = 194.0, kPausePlateBottom = 52.0;
-constexpr int kPauseButtonX = 26, kPauseButtonY = 64, kPauseButtonsApart = 20;
-constexpr double kPausePaneLeft = 152.5, kPausePaneRight = 301.5, kPausePaneTop = 57.0, kPauseMapTop = 71.5, kPauseMapHeight = 37.0, kPauseStandingWidth = 37.0;
+// Where things go on that picture, in the canvas's pixels: its bar is from 6,190 to 314,222, 7 thick, and its plate from 129,180 to 190,197. At the top it is all of it that much higher.
+constexpr double kPauseBarLeft = 6.0, kPauseBarRight = 314.0, kPauseBarBottom = 222.0, kPauseInnerLeft = 13.5, kPauseInnerRight = 306.5, kPauseButtonsY = 200.0, kPauseUp = 142.0;
+constexpr int kPauseLowRow = 188;  // Feet from this row of the canvas down would be under it.
+constexpr double kPauseButtonSize = 0.75, kPauseButtonsApart = 6.0;
 
-// Base Camp's button, as a picture for the layer.
-int pause_button(bool chosen) {
-    static std::vector<std::uint16_t> cells[2];
-    std::vector<std::uint16_t>& cell = cells[chosen ? 1 : 0];
-    if (cell.empty()) {
-        const Sheet& sheet = camp_button(chosen);
-        cell.resize(static_cast<std::size_t>(kCampButtonWidth) * kCampButtonHeight);
-        for (int row = 0; row < kCampButtonHeight; ++row) {
-            for (int column = 0; column < kCampButtonWidth; ++column) cell[static_cast<std::size_t>(row) * kCampButtonWidth + column] = sheet.pixels[kCampButtonsY - kCampButtonsUp + row][column];
-        }
+bool someone_is_low() {
+    const int top = static_cast<std::int16_t>(msa::read16(kViewY)) + 160 + gba::g_ws_native_view_top;
+    for (int who = 0; who < 2; ++who) {
+        const std::uint32_t soldier = msa::soldier_playing(who);
+        if (soldier == 0u) continue;
+        const int row = top - static_cast<std::int16_t>(msa::read16(msa::read32(soldier + kActorBody) + kBodyPlaceY));
+        if (row >= kPauseLowRow && row < kHeight + 40) return true;
     }
-    return layer_picture(cell.data(), kCampButtonWidth, kCampButtonHeight);
+    return false;
 }
 
-void draw_pause_buttons(bool fine) {
-    const int count = g_pause_asks ? 2 : 3;
+// Base Camp's button, as a picture for the layer, with its field as wide as its word: its ends are the first 15 and the last 18 of its 99 columns.
+constexpr int kButtonField = 15, kButtonFieldEnd = 81, kButtonEnd = 99, kButtonEnds = kButtonField + kButtonEnd - kButtonFieldEnd;
+int button_field(const std::string& label) { return static_cast<int>(label.size()) * 8 + 2; }
+int pause_button(bool chosen, int field) {
+    static std::map<std::pair<bool, int>, std::vector<std::uint16_t>> cells;
+    std::vector<std::uint16_t>& cell = cells[{chosen, field}];
+    const int width = field + kButtonEnds;
+    if (cell.empty()) {
+        const Sheet& sheet = camp_button(chosen);
+        cell.resize(static_cast<std::size_t>(width) * kCampButtonHeight);
+        for (int row = 0; row < kCampButtonHeight; ++row) {
+            for (int column = 0; column < width; ++column) {
+                const int from = column < kButtonField ? column : column < kButtonField + field ? kButtonField + 1 : column - field - kButtonField + kButtonFieldEnd;
+                cell[static_cast<std::size_t>(row) * width + column] = sheet.pixels[kCampButtonsY - kCampButtonsUp + row][from];
+            }
+        }
+    }
+    return layer_picture(cell.data(), width, kCampButtonHeight);
+}
+
+void draw_pause_buttons() {
+    const std::vector<PauseItem>& items = pause_items();
+    double width = -kPauseButtonsApart;
+    for (const PauseItem& item : items) width += (button_field(item.label) + kButtonEnds) * kPauseButtonSize + kPauseButtonsApart;
+    // In the middle of the bar, or at its right with the question at its left.
+    double x = g_pause_asks ? kPauseInnerRight - 5.0 - width : (kPauseInnerLeft + kPauseInnerRight - width) / 2.0;
     const bool changed = g_pause_clock < 30;
-    for (int i = 0; i < count; ++i) {
-        const Moving moving(changed ? Way{g_pause_asks ? 34.0 : -34.0, 0, 1, 1, 0, 1.0 * i, 8} : Way{-150, 0, 1, 1, 1, 7.0 + 2.0 * i, 11, Ease::Slam}, changed ? g_pause_clock : g_clock);
-        const double y = kPauseButtonY + i * kPauseButtonsApart + (g_pause_asks ? 14 : 0);
-        layer_put(pause_button(i == g_pause_item), kPauseButtonX, y, kCampButtonWidth, kCampButtonHeight);
-        const std::string label = g_pause_asks ? kPauseAskButtons[i] : kPauseButtons[i];
-        // Their field has room for eight letters.
-        const double size = label.size() > 8u ? 0.875 : 1.0;
-        write_around(*g_white, kPauseButtonX + kCampLabelMiddle, y + 4.0 + 4.0 * (1.0 - size), size, label);
+    for (std::size_t i = 0u; i < items.size(); ++i) {
+        const int field = button_field(items[i].label);
+        const double wide = (field + kButtonEnds) * kPauseButtonSize, high = kCampButtonHeight * kPauseButtonSize;
+        const Moving moving({0, 0, 0.5, 0.5, 0, changed ? 1.0 * i : 5.0 + 1.5 * i, 8, Ease::Pop}, changed ? g_pause_clock : g_clock, x + wide / 2.0, kPauseButtonsY + high / 2.0);
+        layer_put(pause_button(static_cast<int>(i) == g_pause_item, field), x, kPauseButtonsY, wide, high);
+        write_around(*g_white, x + (kButtonField + field / 2.0) * kPauseButtonSize, kPauseButtonsY + 4.0 * kPauseButtonSize, kPauseButtonSize, items[i].label);
+        x += wide + kPauseButtonsApart;
     }
-    const Moving moving({0, 8, 1, 1, 0, 14, 8}, g_clock);
-    if (g_pause_asks) write_around(g_tall, 75.5, 59.0, fine ? 0.72 : 1.0, "LEAVE MISSION?", &g_yellow);
-    if (fine) {
-        constexpr const char* kSays[] = {"Back to the game.", "Controls, picture, sound and more.", "Leaves the mission. It asks first."};
-        const std::vector<std::string> lines = wrapped(g_pause_asks ? "The score and the prisoners freed in it are lost." : kSays[g_pause_item], 20);
-        const double top = g_pause_asks ? 123.0 : 128.0;
-        for (std::size_t line = 0u; line < lines.size(); ++line) write_from(g_small, 27.0, top + 8.0 * static_cast<double>(line), 0.65, lines[line], g_pause_asks ? nullptr : &g_gray);
-    }
-    const Placed placed(75.5, 153, fine ? 0.85 : 1.0);
-    draw_hints(0, 0, {{kBitA, "OK"}, {kBitB, "BACK"}});
+    if (!g_pause_asks) return;
+    const Moving moving({-20, 0, 1, 1, 0, 0, 8}, g_pause_clock);
+    write_from(g_small, kPauseInnerLeft + 6.0, kPauseButtonsY - 0.5, 0.75, "LEAVE THE MISSION?", &g_yellow);
+    write_from(g_small, kPauseInnerLeft + 6.0, kPauseButtonsY + 7.0, 0.6, "Score and prisoners are lost.");
 }
 
 // The part, small, and who plays on it.
@@ -4319,34 +4362,37 @@ void draw_pause_map(const LevelMap& of, const Box& box) {
         const std::uint32_t body = msa::read32(soldier + kActorBody);
         const double at_x = std::clamp<double>(static_cast<std::int16_t>(msa::read16(body + kBodyPlaceX)), 0.0, of.width);
         const double at_y = std::clamp<double>(of.height - static_cast<std::int16_t>(msa::read16(body + kBodyPlaceY)) - 16, 0.0, of.height);
-        const double size = 0.75 + 0.14 * std::sin(g_ticks * 0.13 + who * 3.0);
+        const double size = 1.0 + 0.18 * std::sin(g_ticks * 0.13 + who * 3.0);
         const double dot_x = x + at_x * times, dot_y = y + at_y * times;
         put_part(map_dot(who == 0), 7, 7, 0, 0, 7, 7, dot_x - 3.5 * size, dot_y - 3.5 * size, size);
         if (!two) continue;
         // One over its mark and the other one under it, as they are together most of the time.
-        const double name_y = who == 0 ? std::max(dot_y - 8.0, box.y - 5.0) : std::min(dot_y + 3.6, box.y + box.height + 1.0), name_x = std::clamp(dot_x, box.x + 5.0, box.x + box.width - 5.0);
-        write_around(g_small, name_x, name_y, 0.5, who == 0 ? "1P" : "2P", who == 0 ? &g_yellow : nullptr);
+        const double name_y = who == 0 ? std::max(dot_y - 10.0, box.y - 6.0) : std::min(dot_y + 4.6, box.y + box.height + 1.0), name_x = std::clamp(dot_x, box.x + 6.0, box.x + box.width - 6.0);
+        write_around(g_small, name_x, name_y, 0.65, who == 0 ? "1P" : "2P", who == 0 ? &g_yellow : nullptr);
     }
 }
 
-// The mission's prisoners in a row, as the corner's icon: those the file has, those freed in this mission, in a brighter light, and in the dark the rest.
-void draw_pause_prisoners(int mission, double y, double right, bool fine) {
+// The mission's prisoners in rows, as the corner's icon, with how many at their right: those the file has, those freed in this mission, in a brighter light, and in the dark the rest.
+// Down to where they go is what it gives back.
+double draw_map_prisoners(int mission, double left, double y, double right, int in_a_row, bool fine) {
     const Font* icon = back_set("prison");
-    if (icon == nullptr || !load_prisoners()) return;
+    if (icon == nullptr || !load_prisoners()) return y;
     const int first = first_of_tab(mission), count = count_of_tab(mission);
-    if (count == 0) return;
-    const double size = fine ? 0.6 : 1.0;
+    if (count == 0) return y;
+    const double size = fine ? 0.75 : 1.0;
+    in_a_row = std::min(in_a_row, count);
     int found = 0;
     const auto freed_now = [](int one) { return (msa::read8(kSavedNow + static_cast<std::uint32_t>(one >> 3)) >> (one & 7) & 1) != 0; };
     for (int one = first; one < first + count; ++one) found += prisoner_found(one) || freed_now(one) ? 1 : 0;
     const std::string words = std::to_string(found) + "/" + std::to_string(count);
     const Moving moving({30, 0, 1, 1, 0, 14, 9}, g_clock);
-    write_up_to(g_small, right, y + 1.0, size, words, found == count ? &g_green : nullptr);
-    const double apart = std::min(8.6, (right - kPausePaneLeft - static_cast<double>(words.size()) * 8.0 * size - 3.0) / count), wide = std::min(8.0, apart - 0.3);
+    const double apart = std::min(16.0, (right - left - static_cast<double>(words.size()) * 8.0 * size - 6.0) / in_a_row), wide = std::min(12.0, apart - 0.6), down = wide + 2.0;
+    const int rows = (count + in_a_row - 1) / in_a_row;
+    write_up_to(g_small, rows == 1 ? right : std::min(right, left + in_a_row * apart + 6.0 + static_cast<double>(words.size()) * 8.0 * size), y + (rows * down - 2.0 - 8.0 * size) / 2.0, size, words, found == count ? &g_green : nullptr);
     const int picture = layer_picture(icon->pixels.data(), icon->width, icon->height);
     for (int i = 0; i < count; ++i) {
         const int one = first + i;
-        layer_put(picture, kPausePaneLeft + i * apart, y + (8.0 - wide) / 2.0, wide, wide);
+        layer_put(picture, left + i % in_a_row * apart, y + i / in_a_row * down, wide, wide);
         const double shine = 0.5 + 0.5 * std::sin(g_ticks * 0.12);
         g_host_layer.pieces.back().color = freed_now(one) ? 0xFFFFFFFFu : prisoner_found(one) ? 0xFFC8C8C8u : 0xFF303030u;
         if (!freed_now(one)) continue;
@@ -4355,10 +4401,11 @@ void draw_pause_prisoners(int mission, double y, double right, bool fine) {
         light.adds = true;
         g_host_layer.pieces.push_back(light);
     }
+    return y + rows * down;
 }
 
 // What each button does in play, the first player's, on what was touched last.
-void draw_pause_controls(double y, double left, double right) {
+void draw_map_controls(double y, double left, double right, int columns) {
     const Moving moving({0, 10, 1, 1, 0, 17, 9}, g_clock);
     struct Control {
         int control;
@@ -4369,12 +4416,12 @@ void draw_pause_controls(double y, double left, double right) {
         controls.push_back({kBitSwitch, "Switch"});
         controls.push_back({kBitL, "Throw gun"});
     } else controls.push_back({kBitL, "Blow up"});
-    layer_fill(left, y - 4.0, right - left, 0.6, 0x90968C7Cu);
-    constexpr double kSize = 0.66, kApart = 13.0;
+    layer_fill(left, y - 5.0, right - left, 0.6, 0x90968C7Cu);
+    constexpr double kSize = 0.72, kApart = 13.5;
     const Family family = family_shown();
-    const double across = (right - left) / 2.0;
+    const double across = (right - left) / columns;
     for (std::size_t i = 0u; i < controls.size(); ++i) {
-        const double x = left + static_cast<double>(i % 2u) * across, row = y + static_cast<double>(i / 2u) * kApart;
+        const double x = left + static_cast<double>(i % static_cast<std::size_t>(columns)) * across, row = y + static_cast<double>(i / static_cast<std::size_t>(columns)) * kApart;
         const std::string key = key_label(key_of_control(0, controls[i].control));
         const int wide = family == Family::Keyboard ? key_width(key) : kIconSize;
         {
@@ -4382,56 +4429,71 @@ void draw_pause_controls(double y, double left, double right) {
             if (family == Family::Keyboard) draw_key(key, 0, 0);
             else draw_pad_icon(first_word(pad_of_control(0, controls[i].control)), family, 0, 0);
         }
-        write_from(g_small, x + wide * kSize + 3.0, row + 2.8, 0.62, controls[i].word);
+        write_from(g_small, x + wide * kSize + 3.0, row + 3.0, 0.7, controls[i].word);
     }
 }
 
-void draw_pause_place(bool fine) {
+// The map's screen, on the cards' wall: all of the part as large as it goes, the mission's prisoners and what each button does. A long level goes across, with the rest under it, and one
+// about as tall as it is wide, or taller, stands at the right with the rest beside it.
+constexpr double kMapScreenLeft = 17.0, kMapScreenRight = 303.0, kMapScreenTop = 27.0, kMapScreenBottom = 188.0, kMapAcrossTop = 45.0, kMapAcrossHeight = 92.0, kMapStandsWidth = 184.0;
+void draw_map_screen() {
+    draw_wall("backplan", "MAP");
+    const bool fine = has_fine_layer();
     const std::uint32_t manager = msa::read32(kManagerPart);
     const int mission = msa::read8(manager + kLoadedMission), part = msa::read8(manager + kLoadedPart);
     const LevelMap* const map = level_map_now();
-    // A level taller than it is wide stands at the side, and the rest goes in what that leaves.
-    const bool stands = map != nullptr && map->small_height > map->small_width * 5 / 4;
-    const double right = stands ? kPausePaneRight - kPauseStandingWidth - 6.0 : kPausePaneRight;
-    {
-        const Moving moving({24, 0, 1, 1, 0, 8, 9}, g_clock);
-        const std::string name = mission >= kPrisonerTabs ? "" : mission == kPrisonerTabs - 1 ? "DUNGEON" : "MISSION " + std::to_string(mission + 1), word = "PART " + std::to_string(part + 1);
-        if (stands || !fine) {
-            write_from(g_tall, kPausePaneLeft, kPausePaneTop - 1.0, fine ? 0.72 : 1.0, name, &g_yellow);
-            if (stands) write_from(g_tall, kPausePaneLeft, kPausePaneTop + (fine ? 13.0 : 15.0), fine ? 0.72 : 1.0, word);
-            else write_up_to(g_tall, right, kPausePaneTop - 1.0, 1.0, word);
-        } else {
-            write_from(g_tall, kPausePaneLeft, kPausePaneTop - 1.0, 0.72, name, &g_yellow);
-            write_up_to(g_tall, right, kPausePaneTop - 1.0, 0.72, word);
-        }
+    const double shape = map == nullptr ? 4.0 : 1.0 * map->width / map->height;
+    const bool stands = shape < 2.0;
+    double width = kMapScreenRight - kMapScreenLeft, height = width / shape;
+    if (stands) {
+        height = std::min(kMapScreenBottom - kMapScreenTop, kMapStandsWidth / shape);
+        width = height * shape;
+    } else if (height > kMapAcrossHeight) {
+        height = kMapAcrossHeight;
+        width = height * shape;
     }
-    // A long one is low, and what it leaves of the box's height goes between the rest.
-    const double across = kPausePaneRight - kPausePaneLeft, high = map == nullptr || stands ? kPauseMapHeight : std::clamp(across * map->height / map->width, 14.0, kPauseMapHeight), spare = kPauseMapHeight - high;
-    if (map != nullptr) draw_pause_map(*map, stands ? Box{kPausePaneRight - kPauseStandingWidth, kPausePaneTop, kPauseStandingWidth, 110.0} : Box{kPausePaneLeft, kPauseMapTop + spare * 0.3, across, high});
-    const double under = map == nullptr ? kPauseMapTop : stands ? kPausePaneTop + (fine ? 32.0 : 36.0) : kPauseMapTop + kPauseMapHeight + 4.0 - spare * 0.35;
-    if (mission < kPrisonerTabs) draw_pause_prisoners(mission, under, right, fine);
-    if (fine) draw_pause_controls(under + 17.0 + spare * 0.2, kPausePaneLeft, right);
+    // What a long one leaves of its room goes over it and under it.
+    const double spare = stands ? 0.0 : kMapAcrossHeight - height, right = stands ? kMapScreenRight - width - 10.0 : kMapScreenRight;
+    {
+        const Moving moving({24, 0, 1, 1, 0, 9, 9}, g_clock);
+        const std::string name = mission >= kPrisonerTabs ? "" : mission == kPrisonerTabs - 1 ? "DUNGEON" : "MISSION " + std::to_string(mission + 1), word = "PART " + std::to_string(part + 1);
+        write_from(g_tall, kMapScreenLeft, kMapScreenTop - 1.0, 0.9, name, &g_yellow);
+        if (stands) write_from(g_tall, kMapScreenLeft, kMapScreenTop + 15.0, 0.9, word);
+        else write_up_to(g_tall, right, kMapScreenTop - 1.0, 0.9, word);
+    }
+    if (map != nullptr) draw_pause_map(*map, stands ? Box{kMapScreenRight - width, kMapScreenTop + (kMapScreenBottom - kMapScreenTop - height) / 2.0, width, height}
+                                                    : Box{(kMapScreenLeft + kMapScreenRight - width) / 2.0, kMapAcrossTop + spare * 0.4, width, height});
+    double y = stands ? kMapScreenTop + 38.0 : kMapAcrossTop + kMapAcrossHeight + 6.0 - spare * 0.25;
+    const bool roomy = right - kMapScreenLeft > 170.0;  // Beside one that stands.
+    if (stands && roomy) y += 8.0;
+    if (mission < kPrisonerTabs) y = draw_map_prisoners(mission, kMapScreenLeft, y, right, stands ? roomy ? 9 : count_of_tab(mission) > 15 ? 7 : 5 : 25, fine);
+    if (fine) draw_map_controls(y + (stands && roomy ? 18.0 : 10.0) + spare * 0.1, kMapScreenLeft, right, !stands ? 3 : roomy ? 2 : 1);
+    const Moving moving({0, 10, 1, 1, 0, 16, 8}, g_clock);
+    const Placed placed(kWidth / 2.0, 192.5, 0.9);
+    draw_hints(0, 0, {{kBitB, "BACK"}, {kBitStart, "CONTINUE"}});
+    g_to_layer = false;
 }
 
 // In a window of the canvas.
 void draw_plain_pause() {
-    constexpr int width = 176, height = 124;
+    constexpr int width = 176;
+    const std::vector<PauseItem>& items = pause_items();
+    const int count = static_cast<int>(items.size()), height = 64 + 20 * std::max(count, 3);
     const int x = (kWidth - width) / 2, y = (kHeight - height) / 2;
     {
         const Moving moving({0, 0, 0.35, 0.1, 0.2, 0, 9, Ease::Pop}, g_clock);
         window(x, y, width, height);
         write_centered(g_big, kWidth / 2, y + 10, "PAUSE");
     }
-    const int count = g_pause_asks ? 2 : 3;
     for (int i = 0; i < count; ++i) {
         const Moving moving({-26, 0, 1, 1, 0, 5.0 + 2 * i, 8}, g_clock);
         const bool chosen = i == g_pause_item;
-        const std::string item = g_pause_asks ? kPauseAsks[i] : kPauseItems[i];
+        const std::string item = items[static_cast<std::size_t>(i)].plain;
         write_centered(g_tall, kWidth / 2, y + 34 + i * 20, item, chosen ? &g_yellow : nullptr);
         if (chosen) write(g_tall, kWidth / 2 - static_cast<int>(item.size()) * 4 - 12, y + 34 + i * 20, ">", &g_yellow);
     }
     const Moving moving({0, 6, 1, 1, 0, 11, 7}, g_clock);
-    draw_hints(kWidth / 2, y + 96, {{kBitA, "OK"}, {kBitB, "BACK"}});
+    draw_hints(kWidth / 2, y + height - 28, {{kBitA, "OK"}, {kBitB, "BACK"}});
 }
 
 void draw_pause() {
@@ -4439,20 +4501,20 @@ void draw_pause() {
         draw_plain_pause();
         return;
     }
-    const bool fine = has_fine_layer();
-    const Way left = {-150, 0, 1, 1, 1, 0, 10, Ease::Slam}, right = {180, 0, 1, 1, 1, 0, 10, Ease::Slam}, plate = {0, -60, 1, 1, 1, 3, 9, Ease::Slam};
+    // Low, or all of it as much higher as the top is, from the side it is at.
+    const std::size_t first = g_host_layer.pieces.size();
+    const Way bar = {0, g_pause_up ? -90.0 : 46.0, 1, 1, 1, 0, 9, Ease::Slam};
     {
-        const Moving plates({{0, 0, kPausePlateLeft, kPausePlateBottom, left}, {0, kPausePlateBottom, kPauseMeets, kHeight - kPausePlateBottom, left}, {kPausePlateRight, 0, kWidth - kPausePlateRight, kPausePlateBottom, right},
-                             {kPauseMeets, kPausePlateBottom, kWidth - kPauseMeets, kHeight - kPausePlateBottom, right}, {kPausePlateLeft, 0, kPausePlateRight - kPausePlateLeft, kPausePlateBottom, plate}}, g_clock);
+        const Moving moving(bar, g_clock);
         layer_put(g_large_backs["backpaus"], 0, 0, kWidth, kHeight);
     }
     g_to_layer = true;
-    light_on_the_back("backpaus", g_clock - 16);
-    draw_pause_buttons(fine);
-    draw_pause_place(fine);
-    plates_meet(hits(left), kPauseMeets, 50, kPauseMeets, 176, 0.8);
-    plates_meet(hits(plate), kPausePlateLeft + 4, kPausePlateBottom, kPausePlateRight - 4, kPausePlateBottom, 0.5);
+    light_on_the_back("backpaus", g_clock - 14);
+    draw_pause_buttons();
+    plates_meet(hits(bar), kPauseBarLeft, kPauseBarBottom, kPauseBarRight, kPauseBarBottom, 0.6);
     g_to_layer = false;
+    if (!g_pause_up) return;
+    for (std::size_t i = first; i < g_host_layer.pieces.size(); ++i) g_host_layer.pieces[i].y -= static_cast<float>(kPauseUp);
 }
 
 // The game takes it as its own button on its next step.
@@ -4941,7 +5003,7 @@ void difficulty_asked(std::uint32_t) {
 
 // The screens, by how far in they are, in tens: one that comes over another builds itself, and the one it leaves is there already.
 constexpr int kNoScreen = 0, kStillScreen = 1, kTitleScreen = 10, kFilesScreen = 11, kSoldiersScreen = 12, kCampScreen = 13, kMapScreen = 14, kMissionScreen = 15, kFailedScreen = 16;
-constexpr int kPauseScreen = 20, kOptionsScreen = 30, kRecordsScreen = 31, kCardsScreen = 32, kPrisonersScreen = 33, kModesScreen = 40, kResultScreen = 50;
+constexpr int kPauseScreen = 20, kOptionsScreen = 30, kRecordsScreen = 31, kCardsScreen = 32, kPrisonersScreen = 33, kPauseMapScreen = 34, kModesScreen = 40, kResultScreen = 50;
 constexpr int kBuildFrames = 50, kOverFrames = 22, kPauseLeaves = 8;
 int g_screen = kNoScreen, g_pause_out = 0;
 bool g_was_light = false;  // The game's fade has let the screen be seen: from then on, going dark is its way out.
@@ -5018,6 +5080,7 @@ void menus_frame() {
         g_pause_item = 0;
         g_pause_clock = kBuilt;
         g_pause_order = -1;
+        g_pause_up = someone_is_low();
         // The game sees a button before this does: this one has just opened it.
         g_pressed = g_repeated = 0;
     }
@@ -5027,7 +5090,7 @@ void menus_frame() {
         g_pause_out = kPauseLeaves;
         msa::play_sound("menu leaves", true);
     }
-    if (!paused) g_pause_open = false;
+    if (!paused) g_pause_open = g_part_map_open = false;
     // In the menus OK and BACK are their own, and in play the game's. What is held means another thing from now on, so it does not count until it is let go.
     const int in_menus = !in_level || paused ? 1 : 0;
     if (in_menus != g_host_menu_controls) {
@@ -5077,6 +5140,8 @@ void menus_frame() {
         cards_step();
     } else if (g_prisoners_open) {
         prisoners_step();
+    } else if (g_part_map_open) {
+        map_screen_step();
     } else if (g_pause_open && g_pause_order < 0) {
         pause_step();
     } else if (menu == Screen::FileSelect && state == kFileList && (g_pressed & kA) && msa::read8(data + kFileCursor) == kFileOption) {
@@ -5102,14 +5167,14 @@ void menus_frame() {
     g_camp_asks = 0;
 
     // Screens of this port's own, over all of the game's.
-    const bool own_screen = g_options_open || g_records_open || g_modes_open || g_cards_open || g_prisoners_open || result_up || result_dark;
+    const bool own_screen = g_options_open || g_records_open || g_modes_open || g_cards_open || g_prisoners_open || g_part_map_open || result_up || result_dark;
     g_capture = own_screen || g_pause_open || g_until_released;
     const bool continuing = msa::continue_on_screen();
     g_showing = own_screen || g_pause_open || menu != Screen::None || continuing;
     g_use_fade = !g_pause_open && !own_screen && !continuing && menu != Screen::Logos;
     // These have art of their own all over, and the rest of the canvas stays as it is around it.
     msa::set_canvas_open(menu != Screen::None || result_up || result_dark);
-    const int screen = result_up || result_dark ? kResultScreen : g_modes_open ? kModesScreen : g_options_open ? kOptionsScreen : g_records_open ? kRecordsScreen : g_cards_open ? kCardsScreen : g_prisoners_open ? kPrisonersScreen :
+    const int screen = result_up || result_dark ? kResultScreen : g_modes_open ? kModesScreen : g_options_open ? kOptionsScreen : g_records_open ? kRecordsScreen : g_cards_open ? kCardsScreen : g_prisoners_open ? kPrisonersScreen : g_part_map_open ? kPauseMapScreen :
                        g_pause_open ? kPauseScreen : screen_of(menu, state);
     follow_screen(screen);
     if (!g_showing) {
@@ -5157,6 +5222,7 @@ void menus_frame() {
     else if (g_records_open) draw_records();
     else if (g_cards_open) draw_cards();
     else if (g_prisoners_open) draw_prisoners();
+    else if (g_part_map_open) draw_map_screen();
     else if (g_pause_open) draw_pause();
     else draw_menu();
     // The large pictures of the screens that can come next.

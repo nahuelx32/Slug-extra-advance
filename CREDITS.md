@@ -8,8 +8,8 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
 - **Yossho** edited, from SNK's sprites, the expanded natives of Mission 3 and the Dungeon (`nativos expandido.png`), and, by the player's word, Allen's
   knife attack (`allen ataque cuerpo a cuerpo.png`). The sheet asks for credit: it goes wherever those are used or shown.
 - **Yossho** also made the sheet of Allen Jr. (`ALLEN JR.png`), which asks for credit: it goes wherever it is used or shown.
-- **Gussprint** also ripped the arcade's old prisoners, Hyakutaro and Rumi (`REHENES.png`), with thanks in it to Kawaks' Shot Factory and c2000mc. The sheet requires credit: it goes wherever it is used or shown.
-- **Magma Dragoon** ripped the arcade's items (`items y objetos.png`), with the Zantetsu and Thunder Shot icons by **Gussprint**: name them wherever it is used or shown.
+- **Gussprint** also ripped the arcade's old prisoners, Hyakutaro, Rumi and Madoka's colors (`REHENES.png`), with thanks in it to Kawaks' Shot Factory and c2000mc. The sheet requires credit: it goes wherever it is used or shown.
+- **Magma Dragoon** ripped the arcade's items and the golden bat (`items y objetos.png`), with the Zantetsu and Thunder Shot icons by **Gussprint**: name them wherever it is used or shown.
 - **Goemar** ripped the arcade's poison maggots (`29137.png`), as its banner says, from metalslugsprites: name them wherever it is used or shown.
 - **Zollock** made the sheet of the recruit with more frames (`RECRUIT.png`), with the help of Spriterminator and Division, over a rip by Random Rebel Soldier and Mastermindjarlino: name them wherever it is used or shown.
 - Walter's full sheet (`aliados/walter full.png`), the player's, has SNK's animations of Marco in the arcade drawn as Walter, with the GBA's own frames of him among them. It has no name on it.

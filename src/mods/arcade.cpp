@@ -83,7 +83,7 @@ constexpr std::uint32_t kLevelFlags = 0x03002286u;  // A word, as 0x08008C88 rea
 constexpr std::uint32_t kSetForm = 0x08012B84u, kSetGun = 0x08012B60u, kSetGunPicture = 0x080136DCu, kLoadGun = 0x08012B2Cu;
 
 constexpr std::uint32_t kButtonsPressed = 0x03004448u;  // New this frame.
-constexpr int kButtonStart = 0x08;
+constexpr int kButtonStart = 0x08, kButtonJump = 0x01;
 constexpr std::uint32_t kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu;
 constexpr std::uint32_t kStep = 0x03002B00u;
 constexpr std::uint32_t kVehicle = 0x03004730u;  // The low half of the actor the player rides, or 0.
@@ -123,6 +123,8 @@ constexpr std::uint32_t kFade = 0x030020B0u, kSendPalettes = 0x08003B64u;  // Se
 // and the sound of the continue, "continue bucle", starting with each one.
 constexpr int kFramesForANumber = 102;
 constexpr int kFramesOfTheTurn = 24;
+// A jump goes to the next number at once, which comes whole and stays for 60 frames, or in a corner for 30 of the game's steps (the player's clip of 2026-12-28).
+constexpr int kFramesIntoAfterAJump = kFramesForANumber - 60, kStepsOfACornersNumber = kStepsOfCountdown / 10, kStepsLeftAfterAJump = 30;
 constexpr const char* kContinueSound = "continue";
 constexpr int kNumberBelowMiddle = 9, kPressBelowMiddle = 46;  // The number's place is that of the player's picture of the arcade, where it fits pixel by pixel. That picture has the other text in another place.
 
@@ -321,6 +323,7 @@ void everyone_back() {
     msa::write32(kKeptFirstCount, 0u);
     msa::write32(kKeptFirstGun, 0u);
     msa::write32(kKeptFirstLanding, 0u);
+    msa::picks_forget();
 }
 
 // Any hit is the last: the game goes on as for the one that takes the last of the life.
@@ -794,6 +797,11 @@ void first_comes_back(bool with_gun) {
     std::fprintf(stderr, "[msa] arcade: the first one's Start, %s\n", with_gun ? "on the gun" : "no gun");
 }
 
+// Its Start, paid for: who it comes back as is chosen first, if it is to be.
+void first_starts(bool with_gun) {
+    if (!msa::pick_starts(0, with_gun ? msa::kPickOnTheGun : msa::kPickNoGun)) first_comes_back(with_gun);
+}
+
 // The player drops from the sky, in the state of the dying player on the ground, which this file replaces, or stands up at once if there is no sheet for it. By Start, while the countdown lasted, on
 // the gun it left if it is still there. If someone took it, it has none. If it went with the view, or it could leave none, a new one lands with it, as if it had stayed.
 bool revive(ArmCpuState* cpu) {
@@ -899,8 +907,11 @@ bool death_over(ArmCpuState* cpu) {
         --g_spare;
         return revive(cpu);
     }
-    if (msa::second_plays()) {
+    // With the second one choosing who to come as, it is in already, and there is nobody else to play until it comes. With both dying of their last life, the
+    // whole screen's continue comes as the last one falls, so that either of them can take it, and both choose.
+    if (msa::second_plays() || msa::pick_on(1) || msa::second_dies_for_good()) {
         first_goes_out();
+        msa::picks_hold(msa::pick_on(1));
         msa::guest_return(cpu);
         return true;
     }
@@ -967,14 +978,21 @@ void show_lives();
 bool pause_step(std::uint32_t, ArmCpuState* cpu) {
     if (!g_on) return false;
     show_lives();  // This is once a frame and only in a level: other screens can have other tiles where the HUD's are.
-    const std::uint32_t pressed = msa::read16(kButtonsPressed);
+    std::uint32_t pressed = msa::read16(kButtonsPressed);
     // A Start that the second one is holding is its own, which pauses (g_host_two_players).
     const bool start = (pressed & kButtonStart) != 0 && !msa::second_holds_start();
     if (!g_continue_on) {
         // Out, the first one's Start is its continue and not the pause, while it has one. It is not taken from the game's own pause, as it is what closes it, or at the mission's end.
         // Left out of the view, it brings it down to the other one, and the same goes.
-        const bool waits = msa::game_waits();
-        if (start && msa::read8(kPaused) == 0u && (msa::read32(kLevelManager + kActorState) == kManagerPlays || (waits && first_out()))) {
+        const bool waits = msa::game_waits(), unpaused = msa::read8(kPaused) == 0u;
+        if (msa::pick_on(0)) {
+            if (unpaused) {
+                msa::pick_buttons(0, start ? pressed : pressed & ~static_cast<std::uint32_t>(kButtonStart));
+                if (start) write16(kButtonsPressed, pressed & ~static_cast<std::uint32_t>(kButtonStart));
+            }
+        } else if (unpaused && first_out() && !waits && (pressed & kButtonJump) != 0u && msa::read32(kKeptFirstCount) != 0u) {
+            msa::write32(kKeptFirstCount, msa::countdown_skips(msa::read32(kKeptFirstCount)));
+        } else if (start && unpaused && (msa::read32(kLevelManager + kActorState) == kManagerPlays || (waits && first_out()))) {
             bool taken = false;
             const bool gone = msa::read32(kKeptFirstGone) != 0u;
             if (first_out() && waits) {
@@ -986,24 +1004,30 @@ bool pause_step(std::uint32_t, ArmCpuState* cpu) {
                 taken = true;
             } else if (first_out() && gone) {
                 msa::write32(kKeptFirstGone, 0u);
-                first_comes_back(false);
+                first_starts(false);
                 taken = true;
             } else if (first_out()) {
                 taken = msa::take_continue();
-                if (taken) first_comes_back(msa::read32(kKeptFirstCount) != 0u);
+                if (taken) first_starts(msa::read32(kKeptFirstCount) != 0u || msa::pick_still());
             } else if (!waits) {
                 taken = msa::first_asks_to_come_down();
             }
             if (taken) write16(kButtonsPressed, pressed & ~static_cast<std::uint32_t>(kButtonStart));
         }
-        return false;
+        if (!msa::pick_still()) return false;
+        // Nobody plays until someone has chosen: it all stands still, as under the continue's numbers.
+        cpu->R[0] = 0u;
+        msa::guest_return(cpu);
+        return true;
     }
     if (start) {
         msa::take_continue();
         msa::stop_sound(kContinueSound);
         g_continue_on = false;
         g_screen_count = 0;
-        if (first_out()) {
+        if (msa::pick_starts(0, msa::kPickOnTheGun)) {
+            msa::picks_hold(true);
+        } else if (first_out()) {
             first_comes_back(true);
         } else {
             g_spare = g_lives - 1;
@@ -1011,6 +1035,8 @@ bool pause_step(std::uint32_t, ArmCpuState* cpu) {
             g_comes_on_gun = true;
             g_short_blink[0] = true;
         }
+    } else if ((pressed & kButtonJump) != 0u && g_continue_frames < 10 * kFramesForANumber) {
+        msa::continue_skips();
     } else if (g_continue_frames >= 10 * kFramesForANumber) {
         g_continue_on = false;
         g_game_over = true;
@@ -1034,6 +1060,7 @@ bool both_can_leave(std::uint32_t, ArmCpuState* cpu) {
 }
 
 void level_loading(std::uint32_t) {
+    msa::picks_end();
     g_level_asked = g_entering[0] = g_entering[1] = g_caught_inside[0] = g_caught_inside[1] = g_by_parachute[0] = g_by_parachute[1] = false;
     g_ghost_steps = 0;
     if (!g_game_over) return;
@@ -1074,7 +1101,8 @@ void first_out_step(std::uint32_t) {
             return;
         }
     }
-    const std::uint32_t count = msa::read32(kKeptFirstCount);
+    // Its countdown stands still while it chooses, as it says whether its gun is there for it.
+    const std::uint32_t count = msa::pick_on(0) ? 0u : msa::read32(kKeptFirstCount);
     if (count > 0u) msa::write32(kKeptFirstCount, count - 1u);
     if (count == 1u && msa::read32(kKeptFirstWaits) == 0u) first_expires();
     // With nobody to go on with, as when these are turned off in the options.
@@ -1707,6 +1735,11 @@ bool msa::take_continue(int who) {
 
 // The second one's last death with the first one out.
 void msa::nobody_left() {
+    // The first one is choosing, with its continue paid.
+    if (msa::pick_on(0)) {
+        msa::picks_hold(true);
+        return;
+    }
     if (g_continues_left != 0) {
         open_continue();
         return;
@@ -1724,6 +1757,77 @@ bool msa::second_takes_big_continue() {
     if (!first_out()) hide_first();
     msa::write32(kKeptFirstOut, 1u);
     msa::write32(kKeptFirstCount, 0u);
+    return true;
+}
+
+void msa::continue_skips() {
+    if (!g_continue_on) return;
+    const int number = g_continue_frames / kFramesForANumber;
+    if (number >= 9) {
+        g_continue_frames = 10 * kFramesForANumber;
+        return;
+    }
+    g_continue_frames = (number + 1) * kFramesForANumber + kFramesIntoAfterAJump;
+    msa::play_sound(kContinueSound, true);
+}
+
+std::uint32_t msa::countdown_skips(std::uint32_t steps) {
+    const int number = (static_cast<int>(steps) - 1) / kStepsOfACornersNumber;
+    return number <= 0 ? 1u : static_cast<std::uint32_t>((number - 1) * kStepsOfACornersNumber + kStepsLeftAfterAJump);
+}
+
+// The first one has chosen. As a boss dies or between parts it waits for the next one to begin.
+void msa::first_picked(int how) {
+    msa::picks_hold(false);
+    msa::write32(kKeptFirstGone, 0u);
+    if (first_out() && msa::game_waits()) {
+        msa::write32(kKeptFirstWaits, 1u);
+        return;
+    }
+    first_comes_back(how == kPickOnTheGun);
+}
+
+void msa::first_goes_on_choosing() {
+    msa::picks_hold(false);
+    if (first_out() || !msa::pick_on(0)) return;
+    hide_first();
+    g_ghost_steps = 0;
+    msa::write32(kKeptFirstOut, 1u);
+    msa::write32(kKeptFirstCount, 0u);
+}
+
+// As 0x08013778 sets a soldier's tables. Its colors come as it stands up (0x080136DC), and the file's soldier, which the game starts each part with, is this one too.
+void msa::first_becomes(std::uint32_t soldier) {
+    constexpr std::uint32_t kSoldierTables = 0x083CE0E4u, kFileSoldier = 0x0200CD68u, kArmsAnimation = 0x1Cu;
+    const std::uint32_t data = player_data();
+    if (msa::read8(data) == soldier) return;
+    write8(data, soldier);
+    write8(kFileSoldier, soldier);
+    const std::uint32_t tables = msa::read32(kSoldierTables + soldier * 4u);
+    msa::write32(kPlayer + 0x3Cu, msa::read32(tables));
+    msa::write32(kPlayer + 0x38u, msa::read32(tables + 4u));
+    msa::write32(kPlayer + 0x40u, msa::read32(tables + 8u));
+    // No frame is in its tiles, so the next one is loaded: of its legs' animation, and of the other half's.
+    msa::write32(msa::read32(kPlayer + 0x78u) + 4u, 0u);
+    msa::write32(data + kArmsAnimation + 4u, 0u);
+    std::fprintf(stderr, "[msa] arcade: the first one is %s now\n", soldier == 0u ? "Walter" : "Tyra");
+}
+
+// Time over: no hit does it, so it falls the way it was looking (0x08016C04 goes by the hit's kind, 0xFF for none). Out of what it rides first, which stays there.
+bool msa::soldier_dies(int who) {
+    constexpr std::uint32_t kThrowsOut = 0x0801C0B4u;  // (vehicle, index, how)
+    const std::uint32_t soldier = msa::soldier_playing(who);
+    if (soldier == 0u) return false;
+    const std::uint32_t vehicle = msa::soldier_vehicle(who);
+    if (vehicle != 0u) {
+        if (who == 0) call_keeping(kThrowsOut, vehicle, 0u, 0u);
+        else msa::as_the_second(kThrowsOut, vehicle, 1u, 0u);
+        return false;
+    }
+    write8(soldier + kActorHit, 0xFFu);
+    write16(soldier + kActorLife, 0u);
+    write8(soldier + kActorFlags, msa::read8(soldier + kActorFlags) | kFlagDead);
+    msa::write32(soldier + kActorState, kDying);
     return true;
 }
 

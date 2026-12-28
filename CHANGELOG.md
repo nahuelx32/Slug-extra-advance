@@ -23,7 +23,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - The final result: with two players the second one writes after the first one, not at the same time as the arcade.
 - Shadows: they fall on the floor of the game's map, which is nearly always the floor drawn, but not where grass or a rail drawn in front hides the feet, or where the map's floor is not where the picture's is. Where a floor of the map is thin, as a plank, the shadow goes only as deep as it. A shadow ends where the floor drops more than 4 rows, and goes on level in front of a wall or of a step up. The steepest slopes, two rows up for each column, are a few tiles in a few levels, and were not seen. A shadow also darkens a sprite behind its caster that is in its place, as a soldier standing behind another's shadow. A vehicle's shell or anything else that can be hit casts one too.
 - Music volume over 100 in the options can crackle with the files that already reach the top, as the Dungeon's, the bosses' and the final battle's: nothing keeps the louder sound within its limits (only from reading the code).
-- Japanese soldiers: the sword one lets go of as he dies is still the GBA's picture. The other one that comes by each stands up to 52 pixels from it, where there is floor, or 8 if there is none, and one left behind and come back to does not bring another.
+- Japanese soldiers: the dust and the sparks of their bomb are not in a saved state, so they are gone after loading one or a rewind. The sword one lets go of as he dies is still the GBA's picture. The other one that comes by each stands up to 52 pixels from it, where there is floor, or 8 if there is none, and one left behind and come back to does not bring another.
 - Soldiers with a shield: their shadow is that of the standing one, also with the shield up or low. The one of Mission 3 part 9 that comes walking by itself (type 0x2F) has only the pictures, not the new moves.
 - The Girida-O: what its hull and turret are doing is kept out of saved states, so right after loading one or a rewind its tracks may skip a picture, and one loaded as it breaks shows broken at once.
 - The Bradley: its missiles stop every shot of the soldier's, also grenades and rockets, which blow up on one, and whether the enemy chaser goes after them or the knife comes out next to one was not tried. On a ground that moves, with two players, and with the soldier on another floor than its own, it was not tried: it fires as if he were on its floor. It does not go up or down a step of more than 14 rows. The fire and the smoke it makes are not in saved states, so they are gone after loading one or a rewind.
@@ -41,9 +41,112 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Soldiers' deaths: a dead soldier's picture is not in a saved state, so loading one, or a rewind, leaves out the bodies that were lying there. A body runs, flies and lands by the map's floors only, so one that dies on a moving platform falls through it. Only uniformed soldiers, the Japanese ones and the natives: other enemies die as in the game.
 - Smooth motion, a test: an actor that stops or turns in a step shows half a step past where it ends, for one frame, and so does the camera when the soldier lands or jumps at that very step (1 pixel, once in 199 frames between in a climb). On a screen faster than 60 Hz that goes up to five sixths of a step at 180 Hz, for the last pictures before the next frame of the game: the player saw a sudden move now and then on jumping with the camera moving, in some scenes, and does not count it much (2026-12-14). The bubble stays still in the frames between.
 - Smooth motion above 60 Hz: the pictures between the game's frames move by whole pixels of the 320x224 picture, so a soldier walking at 3 pixels a step goes half a pixel a refresh at 180 Hz, which shows as a pixel every second refresh. Moving by less than a game pixel would need the picture put together on the GPU at the window's size (`ROADMAP.md`, item 12). About one frame in a hundred is not ready for its refresh, as the game took longer than usual, and shows a refresh late (measured with no window); and with the screen's own clock read from Windows' compositor, a full screen that is exclusive (mode 2) goes by the rate alone, which was not tried.
-- Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
+- Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: what the 2026-11-29 entries add. A whole game with two players was played a few days before 2026-12-28, with nothing odd, by what the player said that day.
 
 ## 2026-12-28
+
+### The natives' voices, and one that the game never used
+
+- From three more files of the player's. As they die, one of two at random, also when something strong kills them, where they had the rebel soldiers' screams, but for fire, which has one for everyone. The second of those is also the cry of the ones who come in screaming.
+- As they throw the torch they cry out. The game has that very cry in the ROM, song 107, and by the reading nothing in it asks for it, so it was never heard.
+- All three are the game's own recordings, by their waves: 96, 97 and 107.
+- Measured in the log of the sounds, with no window, in the test room: the three kinds of native, killed by the machine gun, a rocket, the shotgun and the flame shot, throwing and screaming. Nobody has heard them in the game yet.
+
+### The kamikazes, in the arcade's red
+
+- Asked by the player: in the arcade the Japanese soldiers in red are the kamikazes, and the GBA has them all in green. Now those who light their fuse as they are killed are red from the start, and those in green fall and that is all, so one can tell who is going to blow up.
+- The red ones are the levels' own, in Mission 2 part 1 and the Dungeon, and those placed with the editor, which has them in red too. The green ones are the other one that comes by each, with `More Japanese`. With that off they are all red, as they all blow up.
+- The colors are the ones that the player's sheet has at its bottom, by the red soldier. The sheet agrees: its row KAMIKAZE starts in those very colors, and goes brighter from there. Here they turned from green to red at once as they lit the fuse. Their bombs keep their color. It goes with `Japanese soldiers`, in VIDEO: with that off, the GBA's pictures, all in green.
+- Measured, with no window, in pictures: both kinds in Mission 2 part 1, a red one blowing up beside a green one that falls on its back, killed by the machine gun, the shotgun, a rocket and fire, saving and loading in the middle, and the feature off. In the player's clip the red ones do the same. Not played yet.
+
+### Sounds: seventeen more of the arcade's
+
+- From the player's new files, each compared, by its wave and its spectrum, with the game's own sounds, so that each goes where the GBA has the same one. The slugs: each shot of the machine gun, the tank crouching and getting up, the jump, the landing, and the hatch as one is in. The GBA has that last one for the tank and the walker, and here also for the plane, the helicopter and the submarine. The walker sounded as if it jumped again on landing, and now it lands.
+- The Japanese soldiers: three cries as they die, one of them at random, also when something strong kills them, where they had the rebel soldiers', but for fire, which has one for everyone. And the blast of the kamikazes, which had the rocket's.
+- The bosses: the cannon of the tanks of Missions 1 and 2, the train's cannon as it charges and its beam, which go on for as long as the game's and are also what the final boss asks for (by the code: it did not fire it in the test), that one's hatches, its platforms as they settle, and the shots of its minions. The file for the cannon says boss 2, and boss 1 has it as well, as for the game it is one sound.
+- The count of a mission has `puntaje alto al tener slug o rehen especial` before `your great`.
+- Two that the player named were already so, by the game's own numbers: the bouncing bullet in the machine guns of Mission 3's train and in the rays of the final boss as they bounce, and the enemy's pistol in the bullets of Mission 4's plane.
+- Fixed: since this same day the engine of the tanks started again at every picture, as two of the game's sounds share its file and each one stopped the other's. In a fight with Mission 2's tanks it started 330 times in 30 seconds, and now 4 in 20, one each time they drive.
+- What still has the game's own sound is listed in `sounds.ini`.
+- Measured in the log of the sounds, with no window: the five bosses' fights, the tank, the walker, the plane and the helicopter from getting in to blowing up, and the Japanese soldiers. The submarine's hatch only from reading the code, as it is the plane's. Nobody has heard them in the game yet.
+
+### The Japanese soldiers' bomb, as in the arcade
+
+- Whose it was: the game's own. The GBA's bomb leaves, falls, bounces, rolls and blows up by the arcade's own numbers, and the port never changed that. The port's was its picture, and three things of it were wrong.
+- It was drawn 7 pixels too low, so it left from the soldier's belly and rolled half sunk in the ground. Now it is where the game's own picture is, and the ball no longer goes up and down a pixel or two as it turns.
+- It turns as in the arcade, a picture of its twelve each step and slower as it stops, where it took half as long again and more. Thrown to the right it turns to the right: it was turning backwards.
+- It leaves his clothes 4 steps later, with the picture the arcade has there.
+- It leaves a puff of dust where it comes down, and sparks each time its fuse goes by under it on the ground. Both were in the player's sheet, under the bomb, and were not used.
+- Checked against the player's two clips of Metal Slug 3 of today: each picture of the bomb found in them, at 0.95 or more of its pixels, for four throws, on the flat, uphill and downhill. Measured with no window: the first 18 steps of ours are the arcade's within a pixel, uphill it slows down and blows up as it stops in both, and the dust and the sparks are in their places of the clip. Also to both sides, on a slope, with two players, in Mission 2 part 1 itself, and saving and loading with one in the air. Not played yet.
+- The soldiers' ways, from the long clip: they are the arcade's too, with nothing to change. The one with the sword runs at 4.3 pixels a step there and 3.9 here, stops as near, and goes round draw, cut and sheathe in 51 steps there and 45 here; a bomb comes every 104 steps there and every 92 to 98 here.
+
+### Choosing a soldier on coming back by a continue
+
+- Asked by the player, with a clip of the arcade: with START on a continue, the faces of Walter and Tyra come at the top, in that player's corner, with a number that counts from 9 to 0 in about 10 seconds. Left and right point at one, and jump, fire or START choose it. At 0 the one pointed at comes.
+- Always, also with one player. With two, who the other one is playing with is gray and cannot be taken, so there is nothing to choose, but the faces are there. If both ran out of lives, both can choose, and as they are never the same one, a side press by either swaps them. The game stands still until the first one comes; with somebody playing, it goes on.
+- A second player who joins in the middle of a part has it too, as in the arcade.
+- If the mission is won, or the part ends, while somebody chooses, they come in with the next one as the one pointed at.
+- With both dying of their last life one after the other, the big continue comes for both, and either of them can take it first.
+- It goes with `Soldier Select` of GAME MODE: on in ARCADE and MS6-MS7, off in ORIGINAL.
+- The faces and the numbers are the arcade's, from the player's `hud.gif`, and Walter's and Tyra's own from the game's panel in the same frames. Two of the player's sounds go with it, `selector` for moving and `okey` for choosing.
+- Measured, with no window, in pictures and step by step: alone, changing both ways, by each button and letting it run out; with two, one choosing while the other plays, both at once with a swap, the second one joining, one dying while the other chooses; the boss dying and the part changing meanwhile; saving, loading and pausing meanwhile; a fat soldier; the part after it, with each one as chosen; `Score` off. And six games with buttons at random, three of them of 6,500 pictures on the windowed path and three with two players and deaths, with no error. Not played yet.
+
+### Jump goes on to the next number of a continue
+
+- Asked by the player: on the big continue and on the corner's, each press of jump goes to the next number at once, as in the arcade, and at 0 it ends. The number it goes to lasts a second, by the player's clip.
+- Measured with no window, in both. Not played yet.
+
+### The mission's time
+
+- Asked by the player: at the middle of the top, from 60 down, a number about every 4.3 seconds. Under 10 it goes from yellow to red and back once a second, with `sonido de poco tiempo`. After 00 comes TIME OVER, whoever is playing dies, also in a slug, which stays there, and it starts at 60 again.
+- It goes back to 60 with each death, each part and each mission, and stops as the boss dies, with its number there until the next mission.
+- It also goes back to 60 as a fight that holds the camera ends. That is this port's addition, so that it does not run out on who goes on: it is 4 minutes and 20 seconds for each stretch.
+- It stands still in the pause, on the big continue and while nobody plays. With `INVINCIBLE` of the test menu it starts again and nobody dies, and there is none in the test rooms.
+- `Time limit`, a new rule of GAME MODE: on in ARCADE and MS6-MS7, off in ORIGINAL.
+- The numbers are those of `hud.gif`, and the times, the colors and the places are measured in the player's two clips.
+- Measured with no window: at 0 on foot, with two, in a tank, in the walker, in the plane of the air battle, swimming and in the submarine; the boss of Mission 1 dying, with the number still up to Mission 2's 60; a part, a death and a fight that ends; with `Score` off, where it goes under the game's panel. Not played yet.
+
+### Sounds: a boss's engine, and the last loose ones
+
+- The engine of Mission 1's boss has the arcade's sound, `sarubia movimiento`, the same recording, found by comparing their waves. The rays that the final boss's blue eye scatters are alike too, to `lanzar bolas de luz`, but the player wants that one for the water's submarine alone, so those keep the game's.
+- The prisoners' bonus at the end of a mission plays `sonido puntos final` of `con_nombre`, the same sound as the loose file it had.
+- None of the files loose in `sonidos` is used any more: the player recorded the last two again in `con_nombre`, `continue bucle`, a number of the continue, and `recoleccion de prisionero`, each prisoner counted at a mission's end. `sounds.ini` lists what still has the game's own sound, now with what each one is.
+- Measured: which song each boss asks for and which file plays, in the game with no window. Not heard by anyone yet.
+
+### The pause is a low bar, and the map a screen of its own
+
+- Asked by the player: the pause of this same day covered most of the picture, and on going on in the middle of a fight they could not see where they were. Now it is a bar at the bottom, under where anyone stands, with `CONTINUE`, `MAP`, `OPTIONS` and `BASE CAMP` in a row, chosen with left and right, or up and down. The rest of the picture is the game, darker, all the time that the pause is there and as it leaves, which it does downwards in an eighth of a second.
+- With a soldier so low that the bar would cover them, as on the bottom under water, it comes from above and stays under the lives and the weapon.
+- `MAP` opens what the pause had at its right, now with all the screen for it: mission and part, the map of all the part as large as it goes with a mark for each player, the mission's prisoners and what each button does. BACK goes back to the pause, and Start right to the game.
+- `BASE CAMP` still asks before leaving, `STAY` or `LEAVE`, in the bar itself.
+- Two new pictures made once of the player's own, theirs to paint over: `art/sprites/pause bar.png`, see-through where the game shows, and `art/sprites/map menu.png`, the wall of `cards.png` with MAP on its plate. `pause menu.png`, the one of before, is still there and nothing uses it.
+- Measured, with the window hidden, in pictures at 2560 by 1440, 1920 by 1080, 1280 by 720 and 640 by 448: the bar as it comes and goes, at the bottom and at the top with the soldier on the bottom of Mission 4 part 6; the map of a long part, of a tall one, of one as tall as it is wide and of two of the Dungeon, with its 25 prisoners; opening and closing it, and going on from it with Start held; the options and back; the question and on to Base Camp; two players; with the animations off; without the pictures, and with no window of the port, where it is the plain window. And four games of 900 pictures with buttons at random, opening and closing all of it, with no error. Not played yet.
+
+### Things of the arcade to pick up for points, in the editor
+
+- Asked by the player, with the arcade's points from their captures of the wiki: gold coin, blue, red and yellow gem (100 each), treasure chest (1,000), medal in its case (10), letter (300), teddy bear and doll (5,000 each), medal (500) and poop. In the editor they are in "What it gives" of the crates, trunks, hidden places, prisoners, Rumi and Madoka, one or up to 8 of them. They are in no level until placed. None of them makes a soldier fatter.
+- The coin is worth 10, and each one taken within two seconds of the last one twice as much, up to 5,120, and from there 6,400 each. Each player has their own count. The two seconds are this port's choice, as the captures only say "quickly", and so are the poop's 10 points, which they do not give.
+- The GBA had the coin, the three gems and the chest whole, with their pictures and even the coin's list of points, in no level and with no points: here they have the arcade's pictures, twice as many. Coins and gems bounce and roll down a slope, by the game's own moves. The other six are new.
+- What is of no use to who takes it gives the arcade's 1,000 points now, as the game was to and never did: a weapon with 999 rounds, ammunition with the pistol in hand, bombs with no room for more, and gasoline or shells for the cannon on foot.
+- In the test room of vehicles all of it is on the stairs at the end, over the food, and the two shells below are at their foot.
+- Measured with no window: each one lying, taken and its points; a row of twelve coins, from 10 to 6,400; three to eight at once out of a crate, a trunk, a hidden place and a prisoner; with the second player; a state saved and loaded with some on the ground; and random play for 1,400 steps in two games by the port and 7,000 frames in two by the windowed path. The 1,000 points: on foot with each kind of shell, gasoline, ammunition with the pistol and with 999 rounds, a weapon with 999 and bombs with 99. Not played yet.
+
+### The Armor Piercer and the Normal, for the slugs' cannon
+
+- Asked by the player: `Armor Piercer` and `Normal`, in the editor with the rest of what is given. With the first one the cannon of the tanks and the Slug Gunner fires straight ahead, and with the second one in the curve it had. Each brings 10 shells, up to 99, and what is loaded stays until the other one is taken, also in the next part.
+- Both were in the GBA, in no level. The straight shot was only a card's there, `0x27`, and the Normal had no picture of its own and showed a letter H: now it has the arcade's.
+- Measured with no window: with the tank, with the Slug Gunner and with the second player in a tank, the shell's place on each step, straight with one and in a curve with the other; and the kind and the count after a change of part. The plane and the copter take none of them, by the game's own rule: read, not tried. Not played yet.
+
+### The golden bat
+
+- Asked by the player: `Golden Bat`, among the others in the editor, to place it with the bats of Mission 3. It flies at the soldiers as the others and hurts nobody. Who touches it, on foot or riding, gets 30,000 and it is gone. It can be shot, and falls in gold. Then it is worth what any bat is, but with Rush Blaster on, where it gives the 30,000 too, as in Metal Slug 6. It comes once each time the part starts.
+- A shot near any of the bats that follow a soldier gave 100 points with the bat unharmed: they have a box around them that only tells them of shots. It gives nothing now.
+- Measured with no window: touched by the first player, by the second one and from a tank, shot with Rush Blaster on and off, killed by fire, and going away and back after touching it. Not played yet.
+
+### Madoka Aikawa
+
+- Asked by the player: Rumi's sister, in the editor, with the colors that the sheet of the prisoners has for her. She walks, falls and drops things as Rumi, what she gives is chosen in the same way, and the end of the mission has her picture and her 30,000 for each time she was met.
+- Measured with no window: next to Rumi, with who touched each one, and the count at the end with three of them for one player and one for each of two. Not played yet.
 
 ### The turning back of the scores no longer goes out of the game's picture
 
