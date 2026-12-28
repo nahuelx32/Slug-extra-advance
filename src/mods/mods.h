@@ -59,6 +59,11 @@ void finish_saving();
 unsigned settings_version();
 // The same for a line of keybinds.ini, which the host only reads when the game starts. A test, with MSA_SETTINGS, does not write the player's: MSA_KEYBINDS=path says which file it may.
 void save_keybind(const char* section, const char* name, const std::string& value);
+// The key, or the pad's control, that marks a bug, or an attack: by their names, or empty. Setting one also writes it in settings.ini. From bug_marks.cpp.
+std::string mark_button(bool attack, bool pad);
+void set_mark_button(bool attack, bool pad, const std::string& name);
+// If that button marks nothing just now: the options wait for a new one, or it changes their tabs. From interface.cpp.
+bool options_take(bool pad, const std::string& name);
 bool feature_on(const char* name);
 bool feature_exists(const char* name);
 // If it can change as the game runs.
@@ -167,6 +172,7 @@ bool copter_bomb(std::uint32_t actor);
 bool copter_shot(std::uint32_t actor);
 bool of_copter(std::uint32_t record);
 bool copter_waits();
+void make_copter(std::uint32_t plane);  // A plane just made is one from now on.
 bool copter_with(int who);
 void copter_is_for(int who, bool copter);
 bool seat_throws_out(std::uint32_t hull);  // Whether that is how one leaves an actor that is a plane or one of those, as it is lost or goes off by itself.
@@ -236,6 +242,10 @@ struct Picture {
 // is, once a step. From sprite_art.cpp, and only with it on.
 using ActorArt = bool (*)(std::uint32_t actor, bool flipped, Picture* picture);
 void actor_art(ActorArt provider);
+// From one of those: its picture is so many pixels to the side of where the game draws it, and goes by leaps, each with a foot that stays where it is, so that the frames between two
+// steps leave it in its place in the level. From view.cpp.
+void picture_moved(std::uint32_t actor, int pixels);
+int picture_moved_by(std::uint32_t actor);  // That, for what else is drawn of it in the step.
 // If an actor is Allen as he hits with the gun in his hands, which arcade_difficulty.cpp draws.
 bool allen_hits(std::uint32_t actor);
 // The sign that goes over a soldier's head, as it is this step, from the middle of its bottom. who is 0 or 1.
@@ -288,6 +298,9 @@ struct ArtPicture {
     int width, height;
 };
 bool art_picture(const char* set, int index, ArtPicture* picture);
+// Those who give a bonus of their own at a mission's end, and a picture of each for the tally, if the player's sheet has it. From prisoners.cpp.
+enum class Special { Rumi, Hyakutaro };
+bool special_picture(Special which, ArtPicture* picture);
 // The player's sounds from the arcade, by the names of [events] in sounds.ini, mixed into the game's at the level that tools/sounds.py gives them. cut
 // stops that sound first if it is still playing. False with no such sound, or game_sounds off. From game_sounds.cpp.
 bool play_sound(const char* name, bool cut = false);
@@ -440,6 +453,11 @@ void replace(const char* id, std::uint32_t pc, ReplaceFn fn, bool first = false)
 // stack of calls. A caller that never returns, as the game's main step, would otherwise fill it, and the runtime aborts.
 // test_rooms.cpp.
 void room_wanted(int room);
+// Which part of the game that room is in, and how wide.
+struct RoomPlace {
+    int mission, part, width;
+};
+RoomPlace room_place(int room);
 int room_now();
 const char* room_status();
 int room_how_many();

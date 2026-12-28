@@ -345,6 +345,7 @@ void sorted_to_oam_buffer(std::uint32_t) {
     g_built_last = level_layer_key();
     // Each actor's frames together: a soldier draws its legs and its upper half apart.
     std::sort(g_captured, g_captured + captured, [](const Captured& a, const Captured& b) { return a.actor < b.actor; });
+    for (int i = 0; i < captured; ++i) g_captured[i].x += msa::picture_moved_by(g_captured[i].actor);
     Silhouette silhouette;
     for (int first = 0; first < captured;) {
         int last = first;

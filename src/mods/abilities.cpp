@@ -5,6 +5,7 @@
 //   the knife fills the gauge of points as a grenade does (rush_blaster.cpp).
 // And open_paths: the other ways that the game opens with six of its cards are open without them, the player's word of 2026-12-23. In Mission 1 part 1 a door to the training camp, in Mission 3
 // the ruins' steps, a door to the hidden stage in them, the poison gas and two doors in the cave, and in Base Camp the Dungeon, after Mission 5 as always.
+// And the bombs under water, which are others: see "Under water", below.
 // See CLAUDE.md, "Cards and abilities".
 #include "mods.h"
 
@@ -48,6 +49,10 @@ constexpr int kTyraSpeed = 115;  // In percent.
 
 // Kept in memory that a saved state brings, 4 bytes a player: the hit used, the bombs at the last step, if those are known, and if they start anew.
 constexpr std::uint32_t kKept = 0x0200FB80u, kUsed = 0u, kLastBombs = 1u, kKnown = 2u, kAnew = 3u;
+
+// The bombs put aside under water, the same way: whether they are in the water and whether the water's number is known, the kind and the number put aside, and the water's.
+constexpr std::uint32_t kAside = 0x0200FBCCu, kIsIn = 1u, kWaterKnown = 2u, kManagerBegins = 0x08009281u, kGivesBombs = 0x080591F4u;
+constexpr int kLifeBombs = 10;  // The game's, and the arcade's rules' after dying.
 
 bool g_no_cards = false, g_abilities = false, g_log = false, g_adjusted = false;
 
@@ -106,11 +111,55 @@ bool card_asked(std::uint32_t, ArmCpuState* cpu) {
 
 void mission_starts(std::uint32_t) {
     if (g_cpu.R[0] != kPlayer) return;
-    for (int who = 0; who < 2; ++who) msa::write32(at(who, 0u), 1u << 24u);
+    for (int who = 0; who < 2; ++who) {
+        msa::write32(at(who, 0u), 1u << 24u);
+        msa::write32(kAside + static_cast<std::uint32_t>(who) * 4u, 0u);
+    }
+}
+
+// ----- Under water. The bombs there are the water's, the player's wish of 2026-12-28: whatever one carries is put aside on going in, kind and number, and is there again on coming out,
+// and the water's have a number of their own, a life's start's the first time and from then on what was left. Any bombs found there are more of them. A life lost there is one's anew,
+// in both. They are the grenade's kind for the game, and scuba.cpp flies them as what they are.
+void under_water_step() {
+    const std::uint32_t manager = msa::read32(kLevelManager + kState);
+    if (manager != kManagerPlays && manager != kManagerBegins) return;
+    const bool wet = msa::is_under_water();
+    for (int who = 0; who < 2; ++who) {
+        const std::uint32_t soldier = soldier_of(who), where = kAside + static_cast<std::uint32_t>(who) * 4u, kept = msa::read32(where);
+        // The dead bit is also on as a part changes.
+        const bool gone = soldier == 0u ? who == 1 && !msa::second_in_game() : manager == kManagerPlays && (msa::read8(soldier + kFlags) & kIsDead) != 0u;
+        if (gone && kept != 0u) msa::write32(where, 0u);
+        if (gone || soldier == 0u || msa::soldier_playing(who) == 0u) continue;
+        if (g_abilities && msa::read8(at(who, kAnew)) != 0u) continue;  // Its own bombs come first, once the level plays.
+        const std::uint32_t data = msa::read32(soldier + kData), kind = msa::read8(data + kBombType), bombs = msa::read8(data + kBombs);
+        const bool was_in = (kept & kIsIn) != 0u;
+        if (wet == was_in) {
+            if (wet && (kind == kFireBomb || kind == kStone)) write8(data + kBombType, kGrenade);
+            continue;
+        }
+        std::uint32_t now_kind = kGrenade, now = kept >> 24u;
+        if (wet) {
+            if ((kept & kWaterKnown) == 0u) now = static_cast<std::uint32_t>(!g_abilities ? kLifeBombs : is_tyra(soldier) ? kTyraBombs : kWalterBombs);
+            msa::write32(where, kIsIn | kWaterKnown | kind << 8u | bombs << 16u | now << 24u);
+        } else {
+            now_kind = kept >> 8u & 0xFFu;
+            now = kept >> 16u & 0xFFu;
+            msa::write32(where, kWaterKnown | bombs << 24u);
+        }
+        write8(data + kBombType, now_kind);
+        write8(data + kBombs, now);
+        write8(at(who, kLastBombs), now);  // No box of them.
+        if (g_log) std::fprintf(stderr, "[abilities] player %d %s the water: %u bombs of kind %u, and now %u of kind %u\n", who + 1, wet ? "in" : "out of", bombs, kind, now, now_kind);
+    }
+}
+
+// 0x080591F4(player, kind) gives bombs of a kind: in the water, the water's, with the grenades' voice. Riding, they are the vehicle's.
+void bombs_given(std::uint32_t) {
+    if (msa::is_under_water() && msa::soldier_vehicle(msa::second_is_the_player() ? 1 : 0) == 0u) g_cpu.R[1] = kGrenade;
 }
 
 // Each step of the level: a life's start gives each one's own bombs, and more of any kind are of its own, as many as a box of them has.
-void step(std::uint32_t) {
+void soldiers_step() {
     if (!g_abilities || msa::read32(kLevelManager + kState) != kManagerPlays) return;
     for (int who = 0; who < 2; ++who) {
         const std::uint32_t soldier = soldier_of(who);
@@ -136,6 +185,11 @@ void step(std::uint32_t) {
         if (!by_items && type != own) write8(data + kBombType, own);
         msa::write32(at(who, 0u), msa::read8(at(who, kUsed)) | static_cast<std::uint32_t>(bombs & 0xFF) << 8u | 1u << 16u);
     }
+}
+
+void step(std::uint32_t) {
+    soldiers_step();
+    under_water_step();
 }
 
 // With as many as fit nothing is given, and riding it is for the vehicle.
@@ -237,6 +291,7 @@ void install() {
     msa::before(kUpdateButtons, step);
     msa::before(kNewMission, mission_starts);
     msa::before(kItemGiven, item_given);
+    msa::before(kGivesBombs, bombs_given);
     msa::before(kGoesOnFloor, goes_on_floor);
     msa::before(kGoesInAir, goes_in_air);
 }

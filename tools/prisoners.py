@@ -70,6 +70,8 @@ THROWS = ([r("blast", 0, 1), r("blast", 2, 3), r("blast", 4, 5), r("blast", 6, 7
 # Rumi steps by what she weighs, so each of the pictures of a round goes half of the GBA's one.
 RUMI = [r("rumi", 2 * i, 2 * i + 1) for i in range(6)] + [[("rumi", 12), ("rumib", 0)], r("rumib", 1, 2)]
 LIGHT = [r("light", 2 * i, 2 * i + 1) for i in range(7)] + [r("lightb", 0, 1)]
+# For the tally of a mission (score.cpp): each of the two who are no prisoners, he with his ball in his hands, as he looks like any other old one without it.
+SPECIAL = {"rumi": ("rumi", 2), "hyakutaro": ("blast", 9)}
 ANIMATIONS = {
     0x00: SITTING, 0x01: SITTING, 0x02: r("hang", 0, 4) + r("hang", 3, 1), 0x03: [r("rope", 0, 0), r("rope", 1, 1), r("rope", 2, 2), r("rope", 1, 1)],
     0x04: r("tree", 0, 3), **{n: r("sit", 5, 8) for n in range(5, 9)}, 0x09: [r("stub", 1, 1), r("coil", 0, 1), r("coil", 2, 3)],
@@ -101,7 +103,7 @@ def main():
     animations[0x20] = [r("trip", 8, 9), r("trip", 10, 10) + r("stand", 0, 0), r("stand", 1, 1), r("stand", 2, 2) + r("stand", 3, 3) * 9]
     animations[0x19] = [r("ball", 0, 0)]
     animations[0x21] = r("dash", 1, 8)
-    cut.write(TARGET, animations, ANIMATIONS_AT, FRAMES, {"ball": r("ball", 0, 1)}, "prisoners")
+    cut.write(TARGET, animations, ANIMATIONS_AT, FRAMES, {"ball": r("ball", 0, 1), "special": [SPECIAL["rumi"], SPECIAL["hyakutaro"]], "rumiwalk": sum(RUMI, []), "rumilite": sum(LIGHT, [])}, "prisoners")
     if "--preview" in sys.argv:
         out = sys.argv[sys.argv.index("--preview") + 1]
         cut.animated(out) if out.endswith(".gif") else cut.strips(out)

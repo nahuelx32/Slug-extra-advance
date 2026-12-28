@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import button_icons
+import pause_menu
 import sprites
 import water_blast_tables
 
@@ -969,6 +970,10 @@ MENU_BACKS = {
     "backmode": ("game mode.png", 224, 1.0),
     # The cards' own screen: its title on a plate and a wall for all of them.
     "backcard": ("cards.png", 224, 1.0),
+    # The prisoners' own screen: its title, a bar for the missions' names, and one wall for the rest, whose boxes the game draws.
+    "backpris": ("prisoners menu.png", 224, 1.0),
+    # The pause's, which the game shows around: pause_menu.py makes one of the others' pieces, once, for the player to paint over.
+    "backpaus": (os.path.basename(pause_menu.TARGET), 224, 1.0),
     # All of Mission Failed's screen, not a back: nothing of the game's is shown with it.
     "backover": ("game over.png", 224, 1.0),
     # Behind the final result and the records: the player's two blueprints, 564 by 203 in a picture of 600 by 269, with the canvas from 8, 22 of it,
@@ -981,6 +986,7 @@ CANVAS_WIDTH, CANVAS_HEIGHT = 320, 224
 BACKS_TARGET = os.path.join(ROOT, "build", "menu_backs.bin")
 # Of those, the ones so dark that the low bits dropped show: their colors go to the nearest of the GBA's 5 bits and not to the one under.
 ROUNDED_BACKS = {"backcard", "backopts", "backmode"}
+SEEN_THROUGH = {"backpaus"}
 
 # Soldier Select, whole: the player's picture of the screen, which goes over all, with a hole for each soldier's face, and their sheet of the faces,
 # a column for each soldier and a row for each way it is shown: not chosen, in gray; with the cursor on it; and once chosen, smiling. They are the
@@ -994,17 +1000,19 @@ FACE_NOT_CHOSEN, FACE_CURSOR, FACE_CHOSEN = 0, 1, 2
 
 
 def write_large_backs(backs):
-    """"MSBK", u32 pictures. A picture: 8 bytes of name, u16 width, u16 height, then a u32 a pixel, 0xFFRRGGBB."""
+    """"MSBK", u32 pictures. A picture: 8 bytes of name, u16 width, u16 height, then a u32 a pixel, 0xAARRGGBB, which is all there but in one of SEEN_THROUGH."""
     with open(BACKS_TARGET, "wb") as f:
         f.write(b"MSBK" + struct.pack("<I", len(backs)))
         for name, rgb in backs.items():
             rgb = rgb.astype(np.uint32)
             f.write(name.encode().ljust(8, b"\0") + struct.pack("<HH", rgb.shape[1], rgb.shape[0]))
-            f.write((0xFF000000 | rgb[:, :, 0] << 16 | rgb[:, :, 1] << 8 | rgb[:, :, 2]).astype("<u4").tobytes())
+            alpha = rgb[:, :, 3] if rgb.shape[2] == 4 else np.uint32(0xFF)
+            f.write((alpha << 24 | rgb[:, :, 0] << 16 | rgb[:, :, 1] << 8 | rgb[:, :, 2]).astype("<u4").tobytes())
 
 
 def back_sets():
     sets, large = {}, {}
+    pause_menu.sheet()
     for name, (sheet, rows, times, *window) in MENU_BACKS.items():
         # In art/sprites, or in art.
         path = os.path.join(ART, sheet)
@@ -1013,9 +1021,10 @@ def back_sets():
         if not os.path.exists(path):
             continue
         rgba = np.array(Image.open(path).convert("RGBA"))
-        rgba[:, :, 3] = 255
+        if name not in SEEN_THROUGH:
+            rgba[:, :, 3] = 255
         if rgba.shape[:2] == (CANVAS_HEIGHT * 2, CANVAS_WIDTH * 2):
-            large[name] = rgba[:, :, :3]
+            large[name] = rgba if name in SEEN_THROUGH else rgba[:, :, :3]
             rgba = (rgba.reshape(CANVAS_HEIGHT, 2, CANVAS_WIDTH, 2, 4).astype(int).sum(axis=(1, 3)) // 4).astype(np.uint8)
         if name in ROUNDED_BACKS:
             rgba[:, :, :3] = np.minimum(rgba[:, :, :3].astype(int) + 4, 255)

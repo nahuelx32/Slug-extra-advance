@@ -42,6 +42,15 @@ constexpr std::uint32_t kGameMoves[] = {0x00030000u, 0x00030000u, 0xFFCCCD00u, 0
 constexpr std::uint32_t kArcadeMoves[] = {0x00040000u, 0x00040000u, 0xFFA33334u, 0x000F999Au};
 bool g_moves_changed = true;
 
+// The Slug Gunner's second jump, by the flame at its back, which the GBA has written whole and asks for nowhere (read from the ROM, and the same as the arcade's, pixel for pixel,
+// in the player's clip of 2026-12-27): 0x080221C4 takes one off the count of them it has, data +0x3C, which its feet on the ground put at 1, plays its sound, 148, and sets
+// data +0x47 to 10, by which each step (0x08022394), while jump is held, its weight is nothing and its speed goes half of the way to 6 pixels up. The arcade does it by itself, with
+// the button still held, on the last step that it would rise. Its state from then on, 0x08022210, does what that of rising does, so that one's own step goes on after this.
+// Firing the cannon in the air, 0x0802206C, goes by the same count, and there its state stays. slugs.cpp draws the flame.
+constexpr std::uint32_t kWalkerRises = 0x08021FD8u, kWalkerFires = 0x0802206Cu, kPushed = 0x08022211u, kSecondJumps = 0x3Cu, kPushes = 0x47u, kNewPresses = 0x3Eu, kPressMask = 0x40u, kRidesIt = 0xCu;
+constexpr std::uint32_t kButtonsOf = 0x080031F8u, kRisesAt = 0xCu, kPlaySong = 0x08002F4Cu, kPushSong = 148u, kJumpHeld = 0x20u, kPushSteps = 10u;
+constexpr std::int32_t kNearTheTop = 0x10000;
+
 bool g_on = false;
 
 void write8(std::uint32_t address, std::uint32_t value) {
@@ -202,6 +211,20 @@ void palettes_sent(std::uint32_t) {
     }
 }
 
+// Each step of the walker as it rises.
+void walker_rises(std::uint32_t pc) {
+    const std::uint32_t walker = g_cpu.R[0], data = msa::read32(walker + kData);
+    const auto rises = static_cast<std::int32_t>(msa::read32(msa::read32(walker + kBody) + kRisesAt));
+    if (!g_on || rises < 0 || rises >= kNearTheTop || msa::read8(data + kSecondJumps) == 0u) return;
+    const std::uint32_t buttons = guest_call(kButtonsOf, msa::read8(data + kRidesIt));  // New, and then held.
+    if ((msa::read16(buttons + 2u) & kJumpHeld) == 0u) return;
+    for (const std::uint32_t presses : {kNewPresses, kPressMask}) write16(data + presses, msa::read16(data + presses) & ~kJumpHeld);
+    write8(data + kSecondJumps, msa::read8(data + kSecondJumps) - 1u);
+    write8(data + kPushes, kPushSteps);
+    guest_call(kPlaySong, kPushSong);
+    if (pc == kWalkerRises) msa::write32(walker + kState, kPushed);
+}
+
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     if (!g_moves_changed) return;
     g_moves_changed = false;
@@ -216,6 +239,8 @@ void changed(bool on) {
 
 void install() {
     msa::replace("one_more_tank", kOneMore, one_more);
+    msa::before(kWalkerRises, walker_rises);
+    msa::before(kWalkerFires, walker_rises);
     msa::before(kTankStarts, tank_starts);
     msa::before(kTankIsChosen, tank_is_chosen);
     msa::before(kUpdateButtons, step);

@@ -38,7 +38,9 @@ SHOWN = {
     0x71: ("natives.bin", 0), 0x72: ("natives.bin", 6), 0x73: ("natives.bin", 0x10), 0xCC: ("squid.bin", 0), 0xCD: ("mine.bin", 0), 0xB7: (None, 98), 0x56: ("minisub.bin", "swim"), 0x57: ("u25u.bin", "idle"),
     **{kind: ("girida.bin", "whole") for kind in range(0x42, 0x46)}, 0x46: ("dicokka.bin", "drive"), 0x4B: ("bradley.bin", "idle"), 0x4E: ("sarubia.bin", "idle"), 0x4F: ("meltyhoney.bin", "whole"), 0x51: ("meltyhoney.bin", "whole"), 0x74: (None, [[0]]),
     0x5C: (None, 0), 0x5D: (None, 2), 0x5E: (None, 4), 0x64: (None, 0), 0xBF: (None, 0), 0xC0: (None, 2), 0xC1: (None, 3), 0x66: (None, 4),
+    0x60: ("prisoners.bin", 0x1A),
 }
+LOOKS_RIGHT = {0x60}  # Whose frames look to the right, where the page takes all to look to the left.
 
 
 PALETTES = {0xB7: 0x1A0}  # What a type is drawn with, if it is not what its list says.
@@ -121,6 +123,10 @@ def joined(placed):
     return left, top, whole
 
 
+def turned(frames):
+    return [(steps, -left - picture.width, top, picture.transpose(Image.FLIP_LEFT_RIGHT)) for steps, left, top, picture in frames]
+
+
 def frames_of(kind, color=0):
     """(steps of the game, left, top, picture) of each frame of what stands for a type."""
     if kind in (0x62, 0x64, 0x66):
@@ -156,7 +162,7 @@ def frames_of(kind, color=0):
                 found.append((max(1, steps * (i + 1) // len(cels) - steps * i // len(cels)), *art.picture(cel, colors)))
         else:
             found.append((steps, *rom_picture(table, [(number, x, y) for _, number, x, y in shown], colors)))
-    return found[:24]
+    return turned(found[:24]) if kind in LOOKS_RIGHT else found[:24]
 
 
 def vehicle(frames, steps=2):
@@ -233,6 +239,7 @@ FOOD = {24: 7, 25: 9, 26: 0x0D, 27: 0x21, 28: 0x1B}
 
 
 STONE = 23
+JOINS = 0xFFFF  # Hyakutaro, in place of what a prisoner gives.
 
 
 # The food of foods.cpp: which picture of its sheet the game's own is, by the place of one of its animations, and the sets of the new ones, in order.
@@ -241,6 +248,9 @@ NEW_FOODS = ("apple", "carrot", "single", "pear", "cabbage", "radish", "melon", 
 
 
 def item(number):
+    if number == JOINS:
+        art = sheet("prisoners.bin")
+        return turned([(8, *art.picture(art.sets["special"][1], own_colors(0x139)))]) if art is not None and "special" in art.sets else [(8, *rom_picture(u32(TYPES + 0x5C * TYPE_SIZE), [0], own_colors(0x139)))]
     foods = sheet("foods.bin")
     if number >= 256:
         return [(8, *foods.picture(foods.sets[NEW_FOODS[(number >> 8) - 1]][0], own_colors(0x050)))] if foods is not None else []

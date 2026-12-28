@@ -83,6 +83,9 @@ constexpr int kFirstBigItem = 10, kLastBigItem = 14, kSmallerItem = 9;  // The b
 constexpr std::uint32_t kNotYet[] = {0x0804F641u, 0x0804F749u, 0x0804F859u, 0x0805AB25u, 0x0805A711u};
 // A prisoner thanks: it sets bit n, its number, in a map of this part's, clears the one of its place in the list of those shown (data + 0x10, 0 to 31), and
 // sets bit n - 1 of the file's prisoners by the last call. One of the player's has no number, so none of the 100 has to count for it.
+// Rumi. The game has six lists of what she gives, and one of hers takes one of the list in her second word at random (0x08052010, with her data in r7 and the kind in r5 by the next
+// block). One of the player's gives what her place says, kept past what the game uses of her data. She has given nothing while she walks with all she carries.
+constexpr std::uint32_t kRumi = 0x60u, kRumiGives = 0x08052044u, kRumiMark = 0x70u, kRumiItem = 0x72u, kIsOurRumi = 0xA5E2u, kRumiWalks[] = {0x08051A59u, 0x08051AE5u};
 constexpr std::uint32_t kPrisonerThanks = 0x0804FBF4u, kPrisonerNumber = 0xEu, kPrisonerShown = 0x10u, kShownMap = 0x03004960u, kMostShown = 32u, kPrisonerSaved = 0x08007CD8u;
 
 struct Wave {
@@ -327,11 +330,17 @@ const Giver* giver_of(std::uint32_t type) {
     return found == std::end(kGivers) ? nullptr : found;
 }
 
+int with_big_weapons_off(int item) { return (item & 0xFF) >= kFirstBigItem && (item & 0xFF) <= kLastBigItem && !msa::feature_on("big_weapons") ? item - kSmallerItem : item; }
+
 // With the big weapons off their items give the pistol, so the normal one's comes. The number's high byte is for foods.cpp: which food, and how many more.
 void gives(const Giver& giver, std::uint32_t data, int item) {
-    if ((item & 0xFF) >= kFirstBigItem && (item & 0xFF) <= kLastBigItem && !msa::feature_on("big_weapons")) item -= kSmallerItem;
-    write16(data + giver.item * 2u, static_cast<std::uint32_t>(item));
+    write16(data + giver.item * 2u, static_cast<std::uint32_t>(with_big_weapons_off(item)));
     write16(data + giver.time * 2u, kLiesFor);
+}
+
+void rumi_gives(std::uint32_t) {
+    const std::uint32_t data = g_cpu.R[7];
+    if (msa::read16(data + kRumiMark) == kIsOurRumi) g_cpu.R[5] = static_cast<std::uint32_t>(with_big_weapons_off(static_cast<int>(msa::read16(data + kRumiItem))));
 }
 
 // What one of the game's own gives now, by its record. In place of a card, only without cards: with them on it has its card again, but in the editor, which shows what it says.
@@ -382,7 +391,9 @@ void make(std::size_t i, int x, int y, Kept now) {
     const std::uint32_t actor = msa::spawn_enemy(static_cast<std::uint32_t>(place.type), x, y);
     if (actor == 0u) return;
     const std::uint32_t data = msa::read32(actor + kData);
-    for (std::size_t word = 0; word < place.words.size(); ++word) write16(data + static_cast<std::uint32_t>(word) * 2u, static_cast<std::uint32_t>(place.words[word]));
+    const bool rumi = place.type == static_cast<int>(kRumi) && (place.flags & kGives) != 0 && !place.words.empty();
+    for (std::size_t word = 0; word < place.words.size() - (rumi ? 1u : 0u); ++word) write16(data + static_cast<std::uint32_t>(word) * 2u, static_cast<std::uint32_t>(place.words[word]));
+    if (rumi) write16(data + kRumiMark, kIsOurRumi), write16(data + kRumiItem, static_cast<std::uint32_t>(place.words.back()));  // Her last word, which the game has not.
     if (const Giver* const giver = (place.flags & kGives) != 0 ? giver_of(static_cast<std::uint32_t>(place.type)) : nullptr; giver != nullptr) gives(*giver, data, place.words[giver->item]);
     const bool right = place.right != 0;
     write8(actor + kFlip, (msa::read8(actor + kFlip) & ~kLooksRight) | (right ? kLooksRight : 0u));
@@ -513,7 +524,7 @@ void consider(std::size_t i, bool just_loaded) {
     if (now.actor != 0u) {
         if ((place.flags & kGives) == 0) return;
         const std::uint32_t state = msa::read32(msa::actor_at(static_cast<int>(now.actor) - 1) + kState);
-        const bool not_yet = std::find(std::begin(kNotYet), std::end(kNotYet), state) != std::end(kNotYet);
+        const bool not_yet = std::find(std::begin(kNotYet), std::end(kNotYet), state) != std::end(kNotYet) || std::find(std::begin(kRumiWalks), std::end(kRumiWalks), state) != std::end(kRumiWalks);
         if (not_yet != now.counted) now.counted = not_yet, keep(i, now);
         return;
     }
@@ -638,6 +649,7 @@ void install() {
     msa::before(kActorLeaves, actor_leaves);
     msa::before(kRecordCopied, made_by_script);
     msa::before(kPrisonerThanks, prisoner_thanks);
+    msa::before(kRumiGives, rumi_gives);
     msa::replace("spawns.prisoner_saved", kPrisonerSaved, prisoner_saved);
     msa::before(kCounted, counted);
     msa::before(kScriptWaits, script_waits);

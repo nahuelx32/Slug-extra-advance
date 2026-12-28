@@ -54,6 +54,10 @@ constexpr std::uint32_t kBoatSceneRegions = 0x08098124u, kBoatSceneBackRegions =
 constexpr std::uint32_t kFinalBattleRegions = 0x080998F0u;
 constexpr std::uint32_t kFinalBattleBackRegions = 0x08099908u;
 constexpr std::uint32_t kWellRegions = 0x080990B0u;
+// The bridge of Mission 5 part 17: the fight that holds the camera at 734 has its bazooka soldiers come in by the right, 7 pixels past the GBA's picture. There is no bridge there from
+// 992 to 1048, so with the canvas centered they came in walking on the air (the player's mark of 2026-12-27). There it goes no further than the bridge does.
+constexpr std::uint32_t kLongBridgeRegions = 0x08099A70u;
+constexpr int kBridgeFight = 734, kBridgeEnds = 992;
 constexpr int kPoolRight = 232, kWellLeft = 720, kWellRock = 656, kWellBottom = 504;
 constexpr std::uint32_t kForestRegions = 0x080983E8u;  // Mission 2 part 1.
 constexpr int kForestAheadBottom = 176;
@@ -442,6 +446,8 @@ struct Anchor {
     std::uint32_t actor;
     int x, y;
     int own_x = 0, own_y = 0;  // Its last move in the world, for the frames between two steps.
+    int moved = 0;             // By how much its picture is to a side of that place, which x has, for one that goes by leaps: see picture_moved.
+    bool leaps = false;
 };
 std::vector<Anchor> g_building_anchors, g_built_anchors, g_shown_anchors;
 unsigned g_shown_generation = 0u;  // One more each time a step's sprites are shown.
@@ -571,6 +577,7 @@ int shown_width(int world_width, int world_height) {
 int canvas_left_for(int camera_x, int world_width, int world_height) {
     if (world_width <= kWidth) return (world_width - kWidth) / 2;
     const Seen seen = seen_in_zone(world_width, world_height);
+    if (seen.left == kBridgeFight && seen.right == kBridgeFight + kNativeWidth && msa::read32(kLayers + kLayerRegions) == kLongBridgeRegions) return kBridgeEnds - kWidth;
     const int low = std::min(seen.left, seen.right - kWidth), high = std::max(seen.left, seen.right - kWidth);
     return std::clamp(std::clamp(camera_x - kCenteredLeft, low, high), 0, world_width - kWidth);
 }
@@ -1675,7 +1682,7 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
         const Anchor* const before = anchor_of(g_before.anchors, now.actor);
         if (before == nullptr) continue;
         int dx = now.x - before->x + native_dx + fix_x, dy = now.y - before->y + native_dy + fix_y;
-        if (goes_by_pixels(now.own_x, before->own_x)) dx -= now.own_x;
+        if (now.leaps || goes_by_pixels(now.own_x, before->own_x)) dx -= now.own_x;
         if (goes_by_pixels(now.own_y, before->own_y)) dy -= now.own_y;
         if (std::abs(dx) > kMostMove || std::abs(dy) > kMostMove) dx = dy = 0;
         g_between_moves.push_back({now.actor, part_of(dx, part), part_up_and_down(dy, part)});
@@ -2117,6 +2124,16 @@ void msa::between_actor(std::uint32_t actor, int* dx, int* dy) {
 }
 
 std::uint32_t msa::between_part() { return g_between_part; }
+
+void msa::picture_moved(std::uint32_t actor, int pixels) {
+    for (Anchor& anchor : g_building_anchors)
+        if (anchor.actor == actor && !anchor.leaps) anchor.x += pixels, anchor.moved = pixels, anchor.leaps = true;
+}
+
+int msa::picture_moved_by(std::uint32_t actor) {
+    const Anchor* const anchor = anchor_of(g_building_anchors, actor);
+    return anchor == nullptr ? 0 : anchor->moved;
+}
 
 MSA_FEATURE(view, "view", configure, install, frame);
 MSA_LIVE_FEATURE(smooth_motion, "smooth_motion", nullptr, smooth_install, nullptr, smooth_changed);

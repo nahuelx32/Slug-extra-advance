@@ -101,9 +101,9 @@ void give_all_cards() {
 }
 
 // After the game's missions in Go to come the test rooms, in test_rooms.cpp.
-constexpr const char* kRoomNames[] = {"WEAPONS AND VEHICLES", "ENEMIES AND PALETTES", "SPRITES AND SHOTS"};
+constexpr const char* kRoomNames[] = {"WEAPONS AND VEHICLES", "ENEMIES AND PALETTES", "SPRITES AND SHOTS", "UNDER WATER"};
 constexpr int kRoomCount = static_cast<int>(sizeof(kRoomNames) / sizeof(kRoomNames[0]));
-constexpr int kBossRoomMission = 0, kBossRoomPart = 2;
+constexpr int kRoomWithNoCrowd = 4;
 
 bool g_on = false;
 bool g_open = false;
@@ -114,7 +114,7 @@ int g_mission = 0, g_part = 0;
 
 // Only where the room has something to set.
 int items_now() {
-    return msa::room_now() >= 2 ? kItems : kItems - 1;
+    return msa::room_now() != 0 && msa::room_now() != kRoomWithNoCrowd ? kItems : kItems - 1;
 }
 
 // The menu's picture, in the view's pixels. The font is 5x7 in a cell of 6x10.
@@ -228,7 +228,7 @@ void write_lines() {
     std::snprintf(g_text[kLineCards + 2], sizeof(g_text[kLineCards + 2]), "%c GET ALL THE CARDS %s", g_line == kLineCards ? '>' : ' ', g_cards_given ? "DONE" : "");
     g_row_color[kLineCards + 2] = g_line == kLineCards ? kColorChosen : kColorText;
     g_text[9][0] = '\0';
-    if (msa::room_now() >= 2) {
+    if (items_now() == kItems) {
         std::snprintf(g_text[9], sizeof(g_text[9]), "%c ENEMIES AT ONCE  < %d >", g_line == kLineRoom ? '>' : ' ', msa::room_how_many());
         g_row_color[9] = g_line == kLineRoom ? kColorChosen : kColorText;
     }
@@ -417,8 +417,8 @@ void ask_for_part(std::uint32_t mission, std::uint32_t part) {
 void ask_for_level() {
     const bool room = g_mission >= kMissionCount;
     msa::room_wanted(room ? g_mission - kMissionCount + 1 : 0);
-    const std::uint32_t mission = room ? kBossRoomMission : static_cast<std::uint32_t>(g_mission), part = room ? kBossRoomPart : static_cast<std::uint32_t>(g_part);
-    ask_for_part(mission, part);
+    const msa::RoomPlace place = room ? msa::room_place(g_mission - kMissionCount + 1) : msa::RoomPlace{g_mission, g_part, 0};
+    ask_for_part(static_cast<std::uint32_t>(place.mission), static_cast<std::uint32_t>(place.part));
 }
 
 // 0x08009944: whether both players can leave, which is what the manager waits for. Not in some vehicles, or dead.

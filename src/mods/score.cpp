@@ -43,7 +43,14 @@ constexpr const char kFoodSound[] = "food";  // Each one cuts the one before. Th
 // They take 8 and 5 of life in the game, and its table has 10 for both where it has the arcade's points.
 constexpr std::uint32_t kSpoiledFirst = 135u, kSpoiledLast = 136u, kPointsSpoiled = 10u;
 constexpr std::uint32_t kThanks = 0x0804FBF4u, kThankedWho = 0x2Du;
-constexpr std::uint32_t kPrisonerCodeFirst = 0x0804F000u, kPrisonerCodeEnd = 0x08051000u, kPrisonerNumber = 0xEu, kNumbers = 100u;
+constexpr std::uint32_t kRumiFirst = 0x60u, kRumiLast = 0x61u;
+constexpr std::uint32_t kPrisonerCodeFirst = 0x0804F000u, kPrisonerCodeEnd = 0x08052100u, kPrisonerNumber = 0xEu, kNumbers = 100u;
+// The two who are not counted with the prisoners, though each has their icon in the corner, and give a bonus of their own as the mission ends. Both are lost as those are, by dying. Rumi, once: a soldier touches her with something still on her back, 0x08051F5C(her,
+// who), where the game counts them too, at 0x03004844, and shows it nowhere. And Hyakutaro, a prisoner whose gift is -1, as he goes with who freed him, 0x08050F94(him, soldier).
+constexpr std::uint32_t kRumiMet = 0x08051F5Cu, kRumiIsLight = 0x17u, kRumiCarries = 0xCu, kHyakutaroJoins = 0x08050F94u, kPrisonerGift = 6u, kGiftJoins = 0xFFFFu;
+// A soldier's step standing, with the soldier in r0. Once the mission is won (bit 0 of 0x0300228D) it goes to the salute if bit 0x20 of data + 0x4A asks for it.
+constexpr std::uint32_t kStandsStep = 0x080142F4u, kMissionFlags = 0x0300228Du, kIsWon = 1u, kDataGestures = 0x4Au, kSalutes = 0x20u;
+constexpr std::uint32_t kBossCodeFirst = 0x08064288u, kBossCodeEnd = 0x08070B00u;
 constexpr std::uint32_t kFailedMenu = 0x020047C0u, kFailedMenuState = 0x080058E5u;
 constexpr std::uint32_t kStepCounter = 0x03002B00u, kFade = 0x030020B0u;
 constexpr std::uint32_t kTexts = 0x083CEC50u, kLanguage = 0x0200CCE0u, kEnglish = 1u, kFirstName = 301u;
@@ -59,18 +66,21 @@ constexpr std::uint32_t kNamed = kKept + 0x220u;                    // A bit for
 // for each one what it rode when the mission was won (kTallyRode), as a ride word: 0 for nothing, or the vehicle's icon << 8 and its life bar << 16. What
 // each one rode as the boss ended (kBossRide), kept until the next level loads.
 constexpr std::uint32_t kTally = kKept + 0x240u, kTallySize = 0x38u, kTallyGiven = kTally + 0x20u, kTallyRode = kTally + 0x24u, kBossRide = kTally + 0x2Cu;
-constexpr std::uint32_t kGivenVehicle = 1u, kGivenPrisoners = 2u;
+constexpr std::uint32_t kGivenVehicle = 1u, kGivenPrisoners = 2u, kGivenSpecials = 4u;
 // The run, for the final result (records in interface.cpp): the prisoners of each one in the missions won, and whether the last mission was won, which
 // Base Camp asks: who goes back to it from a mission not won, by the pause or Mission Failed, starts again from 0.
 constexpr std::uint32_t kRunPrisoners = kKept + 0x280u, kRunWon = kKept + 0x288u;
 // The credits each one used in the run, which kContinues counts only up to 9, for the points.
 constexpr std::uint32_t kRunCredits = kKept + 0x290u;
+// Those met in the mission by each one, a byte for each of msa::Special, and who killed the boss, 1 or 2.
+constexpr std::uint32_t kSpecials = kKept + 0x298u, kKiller = kKept + 0x2A0u, kMostSpecials = 99u;
 // The scene's actor, whose state says which screen it is: Base Camp, and the ending from its first frame in the dark to Base Camp after it.
 constexpr std::uint32_t kScene = 0x020047C8u, kSceneCamp = 0x08005159u, kSceneEndingFirst = 0x080059A9u, kSceneEndingLast = 0x08005A79u;
 std::uint32_t g_scene_seen = 0u;
 constexpr std::uint32_t kGeneric = 0x100u;
 
 constexpr std::uint32_t kPointsHit = 100u, kPointsKnife = 500u, kPointsPrisoner = 10000u, kGreatBonus = 100000u, kGreatCount = 10u, kMostContinuePoints = 9u;
+constexpr std::uint32_t kPointsSpecial = 30000u;  // Each, by the wiki that the player goes by.
 // For the boss killed from a vehicle, 10,000 for each part of its life bar, 400,000 when full, as in the player's video of the arcade (400,000) and their
 // picture of it with two players (320,000 for one of them, that much less).
 constexpr std::uint32_t kPointsForAPart = 10000u;
@@ -86,6 +96,8 @@ enum : std::uint32_t { kIdle = 0u, kDimming = 1u, kCounting = 2u, kBonus = 3u, k
 // Its times, in steps of 30 a second, measured in the player's video of the arcade: a prisoner every 0.52 seconds, each with its sound. Half a second after
 // the last one the "x10000" goes, and the vehicle's jingle plays. 2.4 seconds later its bonus comes, with GREAT! and its voice, and 3.1 seconds after that
 // the prisoners' bonus, with GREAT! and its sound. It holds for 2 seconds more. Fire held counts faster.
+// Rumi's and Hyakutaro's bonus goes between those two, as the vehicle's, with its jingle and its voice: 1.5 seconds after the vehicle's, which has said its own by then.
+constexpr std::uint32_t kBonusToJingle = 45u;
 constexpr std::uint32_t kDimSteps = 12u, kStepsEach = 16u, kStepsEachFast = 2u, kAfterCount = 15u, kJingleToBonus = 72u, kBonusToBonus = 93u, kHoldSteps = 60u;
 // Then the window goes and the light comes back, and the soldiers cheer a second later until the fade out, as in the player's clip of 2026-12-23.
 constexpr std::uint32_t kCheerAt = 30u, kCheerSteps = kCheerAt + 72u;
@@ -137,6 +149,7 @@ bool is_a_player(std::uint32_t actor) {
 
 void forget_prisoners(int who) {
     msa::write32(at(kCount, who), 0u);
+    msa::write32(at(kSpecials, who), 0u);
 }
 
 // The whole run starts again: score, continues and prisoners.
@@ -154,6 +167,7 @@ void new_mission() {
     for (int who = 0; who < 2; ++who) forget_prisoners(who);
     for (std::uint32_t at_byte = 0u; at_byte < 16u; at_byte += 4u) msa::write32(kNamed + at_byte, 0u);
     for (std::uint32_t at_byte = 0u; at_byte < kTallySize; at_byte += 4u) msa::write32(kTally + at_byte, 0u);
+    msa::write32(kKiller, 0u);
 }
 
 // A prisoner freed: its name goes in the list of whoever freed it.
@@ -211,7 +225,7 @@ void damage(std::uint32_t) {
     const std::uint32_t state = msa::read32(target + kState);
     // A prisoner counts when it thanks someone (thanked), not when it is shot.
     const std::uint32_t type = msa::read16(target + kType);
-    if (((type >= 0x5Cu && type <= 0x5Eu) || (type >= 0xBFu && type <= 0xC1u)) && state >= kPrisonerCodeFirst && state < kPrisonerCodeEnd) return;
+    if (((type >= 0x5Cu && type <= 0x5Eu) || (type >= 0xBFu && type <= 0xC1u) || (type >= kRumiFirst && type <= kRumiLast)) && state >= kPrisonerCodeFirst && state < kPrisonerCodeEnd) return;
     if ((msa::read8(target + kDead) & (kIsDead | kIsSafe)) != 0u || msa::read16(g_cpu.R[13] + 4u) == 0u) return;
     // What stops on a shield or a native's guard is no hit: each one counted as a kill, with its coins (seen in the player's mark of 2026-12-16).
     if (msa::shield_stops(attacker, target) || msa::native_guards(target)) return;
@@ -227,6 +241,7 @@ void damage(std::uint32_t) {
     if (life <= 0 && (msa::read8(counted) & kIsBeaten) != 0u) return;
     const bool kills = life - (hurts - hurts * msa::read8(target + kTougher) / 100) <= 0;
     if (kills) write8(counted, msa::read8(counted) | kIsBeaten);
+    if (kills && state >= kBossCodeFirst && state < kBossCodeEnd) msa::write32(kKiller, static_cast<std::uint32_t>(who) + 1u);  // The last one of these is the boss itself.
     const std::uint32_t points = msa::rush_hit(who, target, record, kills, knife ? kPointsKnife : kPointsHit);
     add_points(who, points);
     if (g_log) std::fprintf(stderr, "[score] step %u: %u for %d, record %08X class %u, type %02X state %08X, %d of %d\n", msa::read16(kStepCounter), points, who + 1, record, msa::read16(record + kRecordClass), msa::read16(target + kType), state, hurts, life);
@@ -245,10 +260,40 @@ void thanked(std::uint32_t) {
     // Each of the game's 100 has its number there, from 1. One of the player's own (spawns.cpp) has none.
     std::uint32_t name = msa::read16(data + kPrisonerNumber) - 1u;
     if (name >= kNumbers) {
+        if (msa::read16(data + kPrisonerGift) == kGiftJoins) return;  // Hyakutaro, who has a bonus of his own.
         name = kGeneric + msa::read32(kGenerics) % kRookieCount;
         msa::write32(kGenerics, msa::read32(kGenerics) + 1u);
     }
     freed(who, name);
+}
+
+void meets(int who, msa::Special which) {
+    const std::uint32_t at_byte = at(kSpecials, who) + static_cast<std::uint32_t>(which), met = msa::read8(at_byte);
+    if (!g_on || met >= kMostSpecials) return;
+    write8(at_byte, met + 1u);
+    if (g_log) std::fprintf(stderr, "[score] step %u: %d meets %s\n", msa::read16(kStepCounter), who + 1, which == msa::Special::Rumi ? "Rumi" : "Hyakutaro");
+}
+
+void rumi_met(std::uint32_t) {
+    const std::uint32_t data = msa::read32(g_cpu.R[0] + kData);
+    // Shot until nothing is left she only salutes, and there is no bonus.
+    if (msa::read8(data + kRumiIsLight) == 0u && msa::read32(data + kRumiCarries) != 0u) meets((g_cpu.R[1] & 0xFFu) == 1u ? 1 : 0, msa::Special::Rumi);
+}
+
+void hyakutaro_joins(std::uint32_t) {
+    const std::uint32_t data = msa::read32(g_cpu.R[0] + kData);
+    meets(msa::second_soldier() != 0u && msa::read8(data + kThankedWho) == 1u ? 1 : 0, msa::Special::Hyakutaro);
+}
+
+std::uint32_t specials_of(int who) { return msa::read8(at(kSpecials, who)) + msa::read8(at(kSpecials, who) + 1u); }
+
+// Of two players only the one who killed the boss salutes, as long as that one is there to do it: the other one stays as they are. The game asks the same of any soldier.
+void stands(std::uint32_t) {
+    const std::uint32_t killer = msa::read32(kKiller), actor = g_cpu.R[0];
+    if (!g_on || killer == 0u || killer > 2u || (msa::read8(kMissionFlags) & kIsWon) == 0u) return;
+    const std::uint32_t winner = soldier(static_cast<int>(killer) - 1), gestures = msa::read32(actor + kData) + kDataGestures;
+    if (actor == winner || winner == 0u || (msa::read8(winner + kDead) & kIsDead) != 0u || (killer == 1u && msa::first_is_out())) return;
+    write8(gestures, msa::read8(gestures) & ~kSalutes);
 }
 
 // ----- Points over whoever takes something, as the arcade's. Everything here is measured in the player's video of Metal Slug X, in steps of two pictures of
@@ -397,6 +442,7 @@ void boss_ends(std::uint32_t) {
 void level_loads(std::uint32_t) {
     g_number_count = g_digits_built_count = g_digit_count = 0;
     for (int who = 0; who < 2; ++who) msa::write32(at(kBossRide, who), 0u);
+    msa::write32(kKiller, 0u);
 }
 
 // MISSION COMPLETE: what they rode as the boss ended goes to the tally.
@@ -432,6 +478,25 @@ void dim(int level, std::uint32_t steps) {
 }
 
 bool second_in_tally() { return msa::second_soldier() != 0u || msa::second_plays() || msa::read32(at(kCount, 1)) != 0u || msa::read32(at(kScore, 1)) != 0u; }
+
+// When each bonus comes, in steps from the end of the count, and which there are.
+struct Bonuses {
+    bool vehicle, specials, prisoners;
+    std::uint32_t vehicle_at, specials_from, specials_at, prisoners_at, last;
+};
+
+Bonuses bonuses_now() {
+    Bonuses now{};
+    now.vehicle = msa::read32(kTally + 0x18u) != 0u || msa::read32(kTally + 0x1Cu) != 0u;
+    now.specials = specials_of(0) != 0u || specials_of(1) != 0u;
+    now.prisoners = msa::read32(kTally + 0x10u) != 0u || msa::read32(kTally + 0x14u) != 0u;
+    now.vehicle_at = kAfterCount + kJingleToBonus;
+    now.specials_from = now.vehicle ? now.vehicle_at + kBonusToJingle : kAfterCount;
+    now.specials_at = now.specials_from + kJingleToBonus;
+    now.prisoners_at = now.specials ? now.specials_at + kBonusToBonus : now.vehicle ? now.vehicle_at + kBonusToBonus : kAfterCount;
+    now.last = now.prisoners ? now.prisoners_at : now.specials ? now.specials_at : now.vehicle ? now.vehicle_at : kAfterCount;
+    return now;
+}
 
 // The level manager in MISSION COMPLETE: at its last step it waits here, its timer kept from running out, until the tally is over.
 void end_letters(std::uint32_t) {
@@ -480,25 +545,26 @@ void end_letters(std::uint32_t) {
             }
         }
     } else if (phase == kBonus) {
-        const bool vehicle = msa::read32(kTally + 0x18u) != 0u || msa::read32(kTally + 0x1Cu) != 0u;
-        const bool prisoners = msa::read32(kTally + 0x10u) != 0u || msa::read32(kTally + 0x14u) != 0u;
-        const std::uint32_t vehicle_at = kAfterCount + kJingleToBonus;
-        const std::uint32_t prisoners_at = vehicle ? vehicle_at + kBonusToBonus : kAfterCount;
-        const std::uint32_t last = prisoners ? prisoners_at : vehicle ? vehicle_at : kAfterCount;
+        const Bonuses now = bonuses_now();
         std::uint32_t given = msa::read32(kTallyGiven);
-        if (vehicle && steps == kAfterCount) msa::play_sound(kVehicleSound);
-        if (vehicle && steps >= vehicle_at && (given & kGivenVehicle) == 0u) {
+        if ((now.vehicle && steps == kAfterCount) || (now.specials && steps == now.specials_from)) msa::play_sound(kVehicleSound);
+        if (now.specials && steps >= now.specials_at && (given & kGivenSpecials) == 0u) {
+            given |= kGivenSpecials;
+            for (int who = 0; who < 2; ++who) add_points(who, specials_of(who) * kPointsSpecial);
+            msa::play_sound(kVehicleBonusSound);
+        }
+        if (now.vehicle && steps >= now.vehicle_at && (given & kGivenVehicle) == 0u) {
             given |= kGivenVehicle;
             for (int who = 0; who < 2; ++who) add_points(who, msa::read32(kTally + 0x18u + static_cast<std::uint32_t>(who) * 4u));
             msa::play_sound(kVehicleBonusSound);
         }
-        if (prisoners && steps >= prisoners_at && (given & kGivenPrisoners) == 0u) {
+        if (now.prisoners && steps >= now.prisoners_at && (given & kGivenPrisoners) == 0u) {
             given |= kGivenPrisoners;
             for (int who = 0; who < 2; ++who) add_points(who, msa::read32(kTally + 0x10u + static_cast<std::uint32_t>(who) * 4u));
             msa::play_sound(kPrisonersBonusSound);
         }
         msa::write32(kTallyGiven, given);
-        if (steps >= last + kHoldSteps) {
+        if (steps >= now.last + kHoldSteps) {
             phase = kCheer;
             steps = 0u;
             dim(0, kDimSteps);
@@ -637,6 +703,17 @@ void draw_window(int who, int left) {
         const int left = bonus_at - steps < kIconNarrows ? static_cast<int>(bonus_at - steps) : kIconNarrows;
         put_narrowed(picture, x + 7, y + 87 - picture.height, picture.width * left / kIconNarrows, steps < kAfterCount + kIconFlat ? kIconFlatColor : 0u);
     }
+    // Rumi and Hyakutaro in the same way, one for each time they were met, as many as fit.
+    if (const Bonuses now = bonuses_now(); phase == kBonus && now.specials && steps >= now.specials_from && steps < now.specials_at) {
+        const int left = now.specials_at - steps < kIconNarrows ? static_cast<int>(now.specials_at - steps) : kIconNarrows;
+        int icon_x = x + 7;
+        for (const msa::Special which : {msa::Special::Rumi, msa::Special::Hyakutaro}) {
+            for (std::uint32_t met = msa::read8(at(kSpecials, who) + static_cast<std::uint32_t>(which)); met != 0u && msa::special_picture(which, &picture) && icon_x + picture.width <= right; --met) {
+                put_narrowed(picture, icon_x, y + 87 - picture.height, picture.width * left / kIconNarrows, steps < now.specials_from + kIconFlat ? kIconFlatColor : 0u);
+                icon_x += picture.width + 2;
+            }
+        }
+    }
     if (count != 0u) {
         // Which one: the one counted last, or the first before any.
         const std::uint32_t index = shown == 0u ? 0u : std::min<std::uint32_t>(shown, kListLength) - 1u;
@@ -658,6 +735,7 @@ void draw_window(int who, int left) {
     }
     std::uint32_t bonuses = 0u;
     if ((given & kGivenVehicle) != 0u) bonuses += msa::read32(kTally + 0x18u + static_cast<std::uint32_t>(who) * 4u);
+    if ((given & kGivenSpecials) != 0u) bonuses += specials_of(who) * kPointsSpecial;
     if ((given & kGivenPrisoners) != 0u) bonuses += msa::read32(kTally + 0x10u + static_cast<std::uint32_t>(who) * 4u);
     std::snprintf(digits, sizeof(digits), "%u", shown * kPointsPrisoner + bonuses);
     big_digits(digits, right, y + 53);
@@ -982,8 +1060,11 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         if (!has_icon) continue;
         const std::uint32_t phase = msa::read32(kTally);
         const std::uint32_t tallied = phase == kIdle ? 0u : msa::read32(kTally + 8u + static_cast<std::uint32_t>(who) * 4u);
-        const bool flies = phase == kCounting && msa::read32(kTally + 4u) >= kFliesFrom && msa::read32(kTally + 4u) < kStepsEach;
-        const int icons = -(flies ? 1 : 0) + std::min(corner ? 99 : kMostIcons, static_cast<int>(msa::read32(at(kCount, who)) - std::min(tallied, msa::read32(at(kCount, who)))));
+        const bool flies = phase == kCounting && tallied < msa::read32(at(kCount, who)) && msa::read32(kTally + 4u) >= kFliesFrom && msa::read32(kTally + 4u) < kStepsEach;
+        // Rumi and Hyakutaro have one each too, as in the player's clip of Metal Slug X, until their bonus.
+        const bool specials_wait = phase < kBonus || (phase == kBonus && msa::read32(kTally + 4u) < bonuses_now().specials_from);
+        const std::uint32_t waiting = msa::read32(at(kCount, who)) - std::min(tallied, msa::read32(at(kCount, who))) + (specials_wait ? specials_of(who) : 0u);
+        const int icons = -(flies ? 1 : 0) + std::min(corner ? 99 : kMostIcons, static_cast<int>(waiting));
         g_icon_at[who][0] = corner ? msa::corner_left(who, g_hud_left) + 3 : who == 0 ? g_hud_left + std::max(icons, 0) * icon.width : kWidth - g_hud_left - icon.width - std::max(icons, 0) * icon.width;
         g_icon_at[who][1] = kHeight - g_hud_down - icon.height - (corner ? 0 : over_credits);
         if (corner) {
@@ -1046,6 +1127,9 @@ void install() {
     msa::before(kSendPalettes, palettes_sent);
     msa::before(kDamage, damage);
     msa::before(kThanks, thanked);
+    msa::before(kRumiMet, rumi_met);
+    msa::before(kHyakutaroJoins, hyakutaro_joins);
+    msa::before(kStandsStep, stands);
     msa::before(kMakeActor, actor_made);
     msa::before(kActorReset, actor_leaves);
     msa::before(kNewMission, mission_starts);
@@ -1068,6 +1152,7 @@ void msa::score_reset(int who) {
     msa::write32(at(kContinues, who), 0u);
     msa::write32(at(kRunPrisoners, who), 0u);
     msa::write32(at(kRunCredits, who), 0u);
+    msa::write32(at(kSpecials, who), 0u);
 }
 
 void msa::score_points(int who, std::uint32_t points) {

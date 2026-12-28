@@ -24,9 +24,10 @@ void load_level(std::uint32_t) {
 
 void install() {
     const char* warp = std::getenv("MSA_WARP");
-    if (warp && std::sscanf(warp, "room:%d", &g_room) == 1) {  // The room of Mission 1's boss. See test_rooms.cpp.
-        g_mission = 0;
-        g_part = 2;
+    if (warp && std::sscanf(warp, "room:%d", &g_room) == 1) {  // See test_rooms.cpp.
+        const msa::RoomPlace place = msa::room_place(g_room);
+        g_mission = place.mission;
+        g_part = place.part;
         msa::before(0x08009090u, load_level);
     } else if (warp && std::sscanf(warp, "%d:%d", &g_mission, &g_part) == 2) {
         msa::before(0x08009090u, load_level);

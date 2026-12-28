@@ -20,8 +20,8 @@ of the level, with the feet there, a kind of KINDS, and what is not as usual:
 
 Prisoners, hidden places and crates come once, where they are put, and have only some of those and:
 
-  gives=ITEM           what is in it, one of ITEMS
-  amount=N             how many of it, up to 8. 1 if it is not said. A hidden place with a prisoner has so many prisoners
+  gives=ITEM           what is in it, one of ITEMS. hyakutaro, for an old prisoner, is that he is Hyakutaro, who stays with who frees him
+  amount=N             how many of it, up to 8. 1 if it is not said, and 3 for Rumi. A hidden place with a prisoner has so many prisoners
   size=small|medium|large   how large a hidden place is, 16, 32 or 48 pixels a side, around its place. Nothing of it is seen: it goes over something drawn
   tough=weak|normal|strong  what it takes to break it: 50, 100 or 200, with 10 a bullet
   rope=none|short|long      what one who hangs is seen hanging from
@@ -76,7 +76,10 @@ ITEMS = {
     **{name: ((26 if name == "basket" else 25) | which << 8, es, en) for which, (name, es, en) in enumerate((("apple", "Manzana", "Apple"), ("carrot", "Zanahoria", "Carrot"), ("single", "Una banana", "Banana, one"), ("pear", "Pera", "Pear"),
         ("cabbage", "Repollo", "Cabbage"), ("radish", "Rábano", "Radish"), ("melon", "Sandía", "Watermelon"), ("meat", "Carne", "Meat"), ("basket", "Cesta de frutas", "Fruit"), ("dimsum", "Dim sum", "Dim Sum"),
         ("diet", "Frasco de dieta (adelgaza)", "Diet Pills")), 1)},
+    # No thing: a prisoner whose gift is -1 stays with who frees him and fights. Only of the old ones, as the game has no pictures of it for the recruits.
+    "hyakutaro": (0xFFFF, "Hyakutaro (se une)", "Hyakutaro (joins)"),
 }
+JOINS, JOINERS = 0xFFFF, (0x5C, 0x5D, 0x5E, 0x64)
 FIRST_CARD, CARDS = 34, 100
 # Which word of a type's record has the item, as kGivers in spawns.cpp.
 GIVERS = {**{kind: 3 for kind in (0x5C, 0x5D, 0x5E, 0xBF, 0xC0, 0xC1, 0x62, 0x64, 0x66)}, 0x69: 0, 0x6A: 0}
@@ -87,6 +90,11 @@ HIDDEN = (0x62, 0x64, 0x66)
 
 def grunt(name_es, name_en, kind, first=0, every=60, shots=900):
     return {"type": kind, "words": [0, first, every, shots, 1, 0, 0], "flags": MOVES, "group": "soldiers", "es": name_es, "en": name_en, "colors": True, "starts": ("stand", "chat", "lookout", "prone")}
+
+
+def fits(gives, kind):
+    """Whether one of the types that give something can have that in it."""
+    return gives in ITEMS and (ITEMS[gives][0] != JOINS or kind in JOINERS)
 
 
 def kind(group, name_es, name_en, number, words, flags=MOVES, **more):
@@ -143,6 +151,10 @@ KINDS = {
     "old": giver("Prisionero atado", "Prisoner, tied", 0x5C, "hmg", looks=True),
     "oldhangs": giver("Prisionero colgado", "Prisoner, hanging", 0x5D, "hmg", FLIES, looks=True, ropes=True),
     "oldpost": giver("Prisionero en un poste", "Prisoner at a post", 0x5E, "hmg", looks=True),
+    # The two of the arcade who are no prisoners for the count and give 30,000 at the end of the mission: src/mods/score.cpp. She walks, gives one thing for each hit or two until so
+    # many are gone, and one more as she is touched. He is an old one like the others until he is free, so the four of those can also be him, by what they give.
+    "rumi": giver("Rumi Aikawa", "Rumi Aikawa", 0x60, "can", looks=True, amount=3),
+    "hyakutaro": giver("Hyakutaro Ichimonji", "Hyakutaro Ichimonji", 0x5C, "hyakutaro", looks=True, always=True, icon="hyakutaro"),
     "rookie": giver("Recluta atado", "Rookie, tied", 0xBF, "hmg", looks=True),
     "rookiehangs": giver("Recluta colgado", "Rookie, hanging", 0xC0, "hmg", FLIES, looks=True, ropes=True),
     "rookiepost": giver("Recluta en un poste", "Rookie at a post", 0xC1, "hmg", looks=True),
@@ -179,8 +191,10 @@ def clean(given):
     if given.get("kind") == "contents":
         place = {"mission": int(given["mission"]), "part": int(given["part"]), "x": int(given["x"]), "y": int(given["y"]), "kind": "contents", "type": int(str(given["type"]), 16 if isinstance(given["type"], str) else 10), "gives": given.get("gives")}
         place["amount"] = max(0, min(MOST_GIVEN, int(given.get("amount") or 0)))
-        if place["type"] not in GIVERS or place["gives"] not in ITEMS:
+        if place["type"] not in GIVERS or not fits(place["gives"], place["type"]):
             raise ValueError(f"type={place['type']:x} gives={place['gives']}")
+        if ITEMS[place["gives"]][0] == JOINS:
+            place["amount"] = 0
         return place
     if given.get("kind") == "moved":
         place = {"mission": int(given["mission"]), "part": int(given["part"]), "x": int(given["x"]), "y": int(given["y"]), "kind": "moved", "type": int(str(given["type"]), 16 if isinstance(given["type"], str) else 10), "to": given["to"]}
@@ -211,7 +225,7 @@ def clean(given):
         place["crew"] = "any"
     if kind["flags"] & GIVES:
         place.update({"start": "stand", "from": "place", "times": 1, "after": 0, "fight": 0, "wave": 1, "color": "green"})
-        place["amount"] = max(1, min(MOST_GIVEN, int(given.get("amount") or 1)))
+        place["amount"] = max(1, min(MOST_GIVEN, int(given.get("amount") or kind.get("amount", 1))))
         if not kind.get("looks"):
             place["look"] = "left"
         for name, there_is, allowed, usual in (("gives", True, ITEMS, kind["gives"]), ("size", kind.get("sizes"), SIZES, "medium"), ("tough", kind.get("sizes"), TOUGH, "normal"), ("rope", kind.get("ropes"), ROPES, "short")):
@@ -219,6 +233,12 @@ def clean(given):
                 place[name] = given.get(name) or usual
                 if place[name] not in allowed:
                     raise ValueError(f"{name}={place[name]}")
+        if kind.get("always"):
+            place["gives"] = kind["gives"]
+        if not fits(place["gives"], kind["type"]):
+            raise ValueError(f"gives={place['gives']}")
+        if ITEMS[place["gives"]][0] == JOINS:
+            place["amount"] = 1
         return place
     if kind["flags"] & ROLLS and place["from"] == "sky":
         place["from"] = "place"
@@ -259,7 +279,8 @@ def write(places, path=SOURCE):
         if where != last:
             lines.append(f"\n# {'Dungeon' if where[0] == 5 else f'Mission {where[0] + 1}'}, part {where[1]}\n")
             last = where
-        amount = f" amount={place['amount']}" if place.get("amount", 0) > (place["kind"] != "contents") else ""
+        usual = 0 if place["kind"] in ("contents", "moved") else KINDS[place["kind"]].get("amount", 1)
+        amount = f" amount={place['amount']}" if place.get("amount", usual) != usual else ""
         if place["kind"] == "contents":
             lines.append(f"{place['mission']}:{place['part']}  {place['x']:4d} {place['y']:4d}  {'contents':10s}  type={place['type']:x} gives={place['gives']}{amount}\n")
             continue
@@ -294,7 +315,9 @@ def big_weapons():
 
 def giver_words(place, kind):
     item, amount = ITEMS[place["gives"]][0], place["amount"]
-    if not kind.get("sizes"):
+    if kind["type"] == 0x60:  # Which of the game's lists, how many, what she weighs as those of the game, two of no use, and what the game has no word for: what she gives.
+        return [int(place["look"] == "left"), 3, amount, 1000, 1, 0, 0, item]
+    if not kind.get("sizes") and item != JOINS:
         item |= amount - 1 << 12
     if kind["type"] in (0x69, 0x6A):
         return [item, LIES_FOR, 0, 0, 0, 0]

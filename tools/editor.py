@@ -60,7 +60,7 @@ NAMES = {
     0x71: who("native"), 0x72: who("axe"), 0x73: (ENEMY, "Nativo", "Native"), 0x74: who("launcher"), 0xC6: who("maggots"), 0xC7: who("maggots"),
     0xB7: who("rock"), 0xCC: who("squid"), 0xCD: who("seamine"), 0x56: who("minisub"), 0x57: who("u25u"),
     **{spawns.KINDS[name]["type"]: (what, spawns.KINDS[name]["es"], spawns.KINDS[name]["en"]) for name, what in (("hidden", ITEM), ("hiddenold", PERSON), ("hiddenrookie", PERSON), ("old", PERSON),
-        ("oldhangs", PERSON), ("oldpost", PERSON), ("rookie", PERSON), ("rookiehangs", PERSON), ("rookiepost", PERSON), ("box", ITEM), ("trunk", ITEM))}, 0x60: (PERSON, "Prisionero", "Prisoner"),
+        ("oldhangs", PERSON), ("oldpost", PERSON), ("rookie", PERSON), ("rookiehangs", PERSON), ("rookiepost", PERSON), ("box", ITEM), ("trunk", ITEM), ("rumi", PERSON))},
     0x6B: (LOCK, "Pelea: la cámara se queda", "Fight: the camera stays"), 0x70: (WAY, "Salida", "Way out"),
 }
 
@@ -182,7 +182,9 @@ _icons = {}
 def icon(name):
     """The strip of a thing: type_color, or i and an item's number."""
     if name not in _icons:
-        if name[0] == "i":
+        if name == "hyakutaro":
+            frames, still = pictures.item(spawns.JOINS), 0
+        elif name[0] == "i":
             frames, still = pictures.item(int(name[1:])), 0
         else:
             kind, color = map(int, name.split("_"))
@@ -200,7 +202,7 @@ def icon(name):
 def all_icons():
     names = {f"{kind}_0" for kind in NAMES} | {f"i{number}" for number in range(1, 34)} | {f"i{number}" for number, _, _ in spawns.ITEMS.values()}
     names |= {f"{kind['type']}_{color}" for kind in spawns.KINDS.values() for color in (range(4) if kind.get("colors") else range(3) if kind.get("sizes") else (0,))}
-    names |= {f"{kind}_{color}" for kind in range(0x0B, 0x16) for color in range(4)}
+    names |= {f"{kind}_{color}" for kind in range(0x0B, 0x16) for color in range(4)} | {kind["icon"] for kind in spawns.KINDS.values() if kind.get("icon")}
     return {name: icon(name)[1] for name in sorted(names) if icon(name)[1]}
 
 
@@ -218,9 +220,9 @@ def page_data():
     places, wrong = spawns.read()
     parts = [{"mission": mission, "part": part, "level": level_of(mission, part)} for mission, count in levels.PARTS.items() for part in range(count)]
     kinds = [{"name": name, "type": kind["type"], "group": kind["group"], "es": kind["es"], "en": kind["en"], "colors": bool(kind.get("colors")), "crews": spawns.CREWS if kind.get("crew") else (), "starts": kind.get("starts", ("stand",)),
-              "gives": kind.get("gives"), "sizes": spawns.SIZES if kind.get("sizes") else (), "toughs": list(spawns.TOUGH) if kind.get("sizes") else (), "ropes": spawns.ROPES if kind.get("ropes") else (), "looks": not kind.get("gives") or bool(kind.get("looks")),
+              "gives": kind.get("gives"), "sizes": spawns.SIZES if kind.get("sizes") else (), "toughs": list(spawns.TOUGH) if kind.get("sizes") else (), "ropes": spawns.ROPES if kind.get("ropes") else (), "looks": not kind.get("gives") or bool(kind.get("looks")), "always": bool(kind.get("always")), "amount": kind.get("amount", 1), "icon": kind.get("icon"),
               "moves": bool(kind["flags"] & spawns.MOVES), "flies": bool(kind["flags"] & spawns.FLIES), "falls": bool(kind["flags"] & spawns.FALLS), "rolls": bool(kind["flags"] & spawns.ROLLS)} for name, kind in spawns.KINDS.items()]
-    return {"parts": parts, "kinds": kinds, "items": [{"name": name, "number": number, "es": es, "en": en} for name, (number, es, en) in spawns.ITEMS.items()], "cards": cards(), "icons": all_icons(), "places": places, "wrong": wrong, "most": spawns.MOST}
+    return {"parts": parts, "kinds": kinds, "items": [{"name": name, "number": number, "es": es, "en": en} for name, (number, es, en) in spawns.ITEMS.items()], "cards": cards(), "icons": all_icons(), "joins": spawns.JOINS, "joiners": spawns.JOINERS, "places": places, "wrong": wrong, "most": spawns.MOST}
 
 
 # ----- The game: started in a window of its own, with a save of its own, and asked through its debug port.
@@ -440,7 +442,7 @@ class Handler(BaseHTTPRequestHandler):
                 name = os.path.join(KEPT, "levels", f"{int(match[1]):03d}_{match[2]}.png")
                 if os.path.exists(name):
                     return self.send(open(name, "rb").read(), "image/png", keep=True)
-            if match := re.fullmatch(r"/icon/(i\d+|\d+_[0-3])\.png", path):
+            if match := re.fullmatch(r"/icon/(i\d+|\d+_[0-3]|hyakutaro)\.png", path):
                 if data := icon(match[1])[0]:
                     return self.send(data, "image/png")
         except (Exception, SystemExit) as error:  # The page says what went wrong.

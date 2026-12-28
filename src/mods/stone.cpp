@@ -81,7 +81,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
 
 // The item's line is the grenades', so that is what it gives, but for its place in the table. Riding, it is for the vehicle, which knows nothing of stones.
 void gives_bombs(std::uint32_t) {
-    if (g_cpu.R[4] != kItems + kItemOfStones * kItemSize) return;
+    if (g_cpu.R[4] != kItems + kItemOfStones * kItemSize || msa::is_under_water()) return;  // There all are the water's (abilities.cpp).
     if (msa::soldier_vehicle(msa::second_is_the_player() ? 1 : 0) != 0u) return;
     g_cpu.R[1] = kStone;
     g_says_its_name = true;

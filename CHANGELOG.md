@@ -30,6 +30,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - The big flame shot: fired up, its clouds after the first two, and fired down, those after the first, are hidden in the player's clip, so where they go is made from a shot ahead. The white of the big shotgun and
   the end of its smoke are not in saved states, so they are gone after loading one or a rewind.
 - The slugs: the smoke of the cannon, the dust and the bursts of the bullets are not in saved states, so they are gone after loading one or a rewind, and a shell in the air then starts white again.
+- The Slug Gunner: how far its legs have turned in a jump is not in a saved state, so after loading one or a rewind they start again from straight down. With `Slug effects` off its second jump has no flame.
 - Under water: the turn, the kick and the helmet of a dead one are not in a saved state, so they start again after loading one or a rewind. Nor are the submarine's tilt, its bubbles and how far the scene at the shore is.
 - The submarine: with two players, one who stays still in theirs keeps the other one from going on, as with the tanks.
 - The Mini-Sub 88 and the U25U: the bubbles, the balls' tails and the pieces as they break are not in a saved state, so they are gone after loading one or a rewind. They are for the two levels under water: out of the water they would float in the air, and it was not tried.
@@ -42,7 +43,94 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Smooth motion above 60 Hz: the pictures between the game's frames move by whole pixels of the 320x224 picture, so a soldier walking at 3 pixels a step goes half a pixel a refresh at 180 Hz, which shows as a pixel every second refresh. Moving by less than a game pixel would need the picture put together on the GPU at the window's size (`ROADMAP.md`, item 12). About one frame in a hundred is not ready for its refresh, as the game took longer than usual, and shows a refresh late (measured with no window); and with the screen's own clock read from Windows' compositor, a full screen that is exclusive (mode 2) goes by the rate alone, which was not tried.
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: a whole game with two players, and what the 2026-11-29 entries add.
 
+## 2026-12-28
+
+### A new pause
+
+- Asked by the player, as the pause was a plain window next to the other menus. Now two frames of metal come in from the sides and meet with sparks, a plate with PAUSE lands over them, and the game is seen around, darker. It closes the same way in an eighth of a second, with the game already going on.
+- At the left, `CONTINUE`, `OPTIONS` and `BASE CAMP` on Base Camp's own buttons, with a line on what each does. `BASE CAMP` now asks first, `STAY` or `LEAVE`, as leaving loses the score and the prisoners freed in the mission and it was one press away from `Continue`.
+- At the right, where one is: mission and part, all of the part as a small map with a mark for each player on it, the mission's prisoners as the corner's icon, lit those found, with a light on them those freed in this very mission and dark the rest, and what each button does, as they are set now and for the pad or the keyboard, whichever was touched last.
+- Its picture, `art/sprites/pause menu.png`, is made once from the player's own: the frames and the bricks of `game mode.png`, the plate of `cards.png` and its letters from `prisoners menu.png` and `cards.png`, with a U made of an O and an N. It is 640 by 448, see-through where the game shows, and theirs to paint over.
+- With `Menu animations` off it is there at once. With no window of the port, as in the tests by its port, it stays the window of before, with the question.
+- Measured, with the window hidden, in pictures at 2560 by 1440, 1920 by 1080 and 640 by 448: as it comes, as the options open over it, as it asks, as it goes and back to Base Camp; a wide part, a tall one, one of the Dungeon and one under water; with keys, with a pad, without two weapons, with two players and with the animations off; going on by CONTINUE, by BACK and by Start, with the soldier not jumping while the button is still held; and three games of 1,600 pictures opening and closing it at random, with no error. Played by the player the same day, who liked it.
+
+### The bombs under water are others
+
+- Asked by the player: on going in the water whatever bombs one carries, grenades, fire bombs or stones, are put aside, and what there is to throw are the water's, with a number of their own. On coming out one's own are there again, the same kind and as many. Before, the grenades and the fire bombs flew as the water's and were spent from the same number, and the stones were stones there too.
+- The first time in a mission there are as many as a life starts with, 10, or 5 for Walter with the soldiers' abilities, and on going back in as many as were left. Any bombs found there, `BOMB`, `FIRE`, a stone or a crate, are more of them. Dying there starts both anew, as anywhere.
+- Each player has their own, and a saved state brings them.
+- Measured in the log and in pictures: 10 fire bombs in, 5 of the water's, three thrown, 10 fire bombs out, and in again with 2; the same with stones; with two players, each with their own; after dying there; and after loading a state saved there. Played by the player the same day, who liked it.
+
+### A larger test room for vehicles and weapons, and one under water
+
+- For whoever tests: `WEAPONS AND VEHICLES`, in Go to of the test menu, is now in Mission 1 part 1, three times as wide as before and flat, asked by the player for room to choose. From where one comes in: the nine weapons, the grenades, the fire bombs and the stones; on the terrace, up the stairs with a jump, the five big weapons and the jar of diet pills; the normal tank, the red one, the Black Hound, the Slug Gunner, the Slug Flyer and, new there, the Slug Copter, about 110 pixels apart; and at the far end, where nobody has to go by, eight foods, what it takes to get fat.
+- The weapons hang in the air at the height of a jump: walking under them takes nothing, and a jump takes only the one jumped at. Before they lay 8 pixels apart, and one took them all. What is taken, or lost, comes back 5 seconds later.
+- `ENEMIES AT ONCE` is in that room's menu too, at 0 to begin with, to have something to shoot at.
+- `UNDER WATER` is a new room, in the first of the two levels under water, for the submarine, which only goes there: two of them, one for each player, and all the weapons in the water around.
+- They have the same things in every game mode. What a mode leaves out, as the big weapons or the Slug Gunner's second jump in ORIGINAL, does not work there either.
+- Measured, with no window, in pictures: each vehicle and the submarine got in, fired from and left; a weapon, a big one and the stones taken one at a time; a weapon, the jar and a tank back after those 5 seconds; the stairs; the eight foods, each eaten once, and fat with the eighth, and thin with the jar; two players in both rooms; going from one room to another and to a mission; and five games of 5,000 to 9,000 pictures with buttons at random, with no error. Played by the player the same day, who said that it is much better for testing everything.
+
+### The Slug Gunner fires with the heavy machine gun's sound
+
+- Asked by the player, only for this vehicle: its gun sounds as the heavy machine gun in place of the GBA's sound for all the vehicles. Once for all the bullets of a press, and again every half a second while it goes on.
+- It is what the arcade has: that very file is in the player's clip of Metal Slug 5, 25 times, each 0.47 seconds after the last while they fire. In `sounds.ini` it is `walker fires`, and it goes with `arcade_sounds`.
+- Measured in the log of the sounds: one for a press, one every 14 steps firing without a stop, and the red tank with its own as before. Played by the player the same day, in the new room.
+
 ## 2026-12-27
+
+### The Slug Gunner's second jump, with its flame
+
+- For whoever plays: in the walker, keep the jump button held and at the top of the jump a flame comes out of its back and takes it up again, as in the arcade. It goes 134 pixels up in place of 59. Letting go of the button ends the push at once, so how high it goes is up to you: with a third of the push, 93. One a jump: its feet have to touch the ground for the next one. It works going ahead, back and straight up, with the cannon fired in the air, and for either player's walker.
+- Why: the player asked for it, with a clip of Metal Slug 5.
+- The game had it all along: its code has a second jump for the walker, whole, with its own sound, that nothing ever asks for (read from the ROM). Its numbers are the arcade's, step by step, in the three jumps of the clip, and its sound is the one heard there. What was missing is who starts it, which is now the button still held on the last step that it would rise, and the flame's picture. In the clip the jumps end against the top of the screen, so the full height comes from those numbers and was not seen in the arcade.
+- The flame is the sheet's, three pictures by turns. The sheet only has it straight; leaning, as the walker goes ahead, it is cut from the clip into `art/sprites/vehiculos/slug gunner llama.png`, which can be painted over.
+- Its legs in the air are now the arcade's in every step, also in a common jump: the game works out which picture goes with each moment and gets the sum wrong twice. Until now I had them by eye.
+- The jump goes with the arcade's tanks (`arcade_tanks`), so ORIGINAL has not got it. The flame and the legs go with `Slug effects`: with that off it still jumps, with no flame.
+- Measured, with no window: the height, with the button held, let go at three moments and with the cannon; both players; saved and loaded in the middle of the push; the flame and the legs beside the clip's; the same on the way a window goes, at 180 pictures a second. Played on 2026-12-28 by the player, who said that it works very well.
+
+### Rumi and Hyakutaro in the editor, with their 30,000
+
+- For whoever plays: Rumi and Hyakutaro are worth 30,000 each at the mission's end, with the vehicle's jingle, their picture in the window and YOUR GREAT, after the vehicle's and before the prisoners'. They are not counted as prisoners, but each has an icon in the corner until the count. Rumi's is for touching her with something left on her back: shot until she is empty she only salutes, and there is no bonus. Hyakutaro's is for freeing him. Shots at Rumi give no points.
+- Dying loses them, as it does the prisoners. That is what I take from the arcade having their icon in the same row; the player's page does not say it.
+- For the editor: both are in the list, `Rumi Aikawa` and `Hyakutaro Ichimonji`. Rumi walks the way she looks and what she gives is chosen, 3 of it to begin with. Hyakutaro is a tied prisoner until he is free, and then stays and fights with his balls of light. Any old prisoner, hanging, on a post or in a hidden place, the game's own too, can also be him, by choosing him in what they give. Neither was put in any level: Rumi is where she was, on the bridge of Mission 5.
+- Why: the player's wish, as the game has both whole and only one of them in one place.
+- Measured, with no window: both placed on the ground, hanging, in a hidden place and in place of what a prisoner of the game gives; touched, shot and freed; the end of a mission with either one, with both, with a vehicle, with prisoners and with two players; lost by dying; the editor's page, on copies of the player's files. Not played yet.
+
+### Rumi walks as in the arcade
+
+- She went by leaps, the player's mark on the bridge. The arcade moves her by leaps too, each with a foot that stays where it is, but by twice as many: the game has every second picture and moves her by two at once, up to 12 pixels. On top of that the pictures between two steps (`Smooth motion`) went on past each leap and came back.
+- Now her 16 pictures go one by one, each when and where the player's clip of Metal Slug X has it, with what she carries and without, and nothing is added between two of her leaps. Where she is for the game, and how fast she goes, is as before: her picture is up to 7 pixels ahead of it.
+- Measured from the mark itself at 180 pictures a second: each picture stays in one place of the level, and the places are those of the clip. Not played yet.
+
+### The soldiers of the bridge of Mission 5 no longer come in walking on air
+
+- In part 17, the fight that stops the camera halfway sends its soldiers from the right, where the bridge has a gap that the GBA never showed. The player's mark. The view now stops there where the bridge ends, 22 pixels further to the left than it was, so they come in on the wood. The fight is the same.
+- Measured from the mark: the view ends at the bridge's last column, and the soldiers come in walking on it. Of all the fights of the game it is the only one whose soldiers came in over a gap (looked for in all the levels). Not played yet.
+
+### Only who beats the boss does the victory pose
+
+- With two players both saluted at the mission's end. Now only the one whose shot killed the boss does, and the other one stays standing, with what each one does by themselves when nothing happens, as Walter drinking or Tyra stretching, asked by the player. If the one who killed it is dead or out of the game by then, the other one salutes, only from the code. I found no trace of this having been done before.
+- Measured with the bosses of Missions 2 and 4, killed by the first one and by the second one, with the other one's gestures seen through the count of prisoners, and with one player, who salutes as always. Those of Missions 1, 3 and 5 go by the same code and were not killed in the test. Not played yet.
+
+### The prisoners have a screen of their own
+
+Base Camp's PRISONER opens the player's own screen, with the back that they drew, `prisoners menu.png`, in place of the game's list of names.
+
+- For whoever plays: a tab for each mission and the Dungeon, with how many are saved, changed with L and R. At the left everybody of that mission, each with a portrait: the old ones in the nine poses of the cards, the recruits in eight of theirs, with the same white outline and the cards' camouflage behind. Under them the chosen one's name, rank and number. At the right the very place where they are, tied, on their post or hanging, and under it the whole part with a dot for each one saved there. With A that map fills the screen: the directions move it and L and R go to the next one saved in that part. Those not saved yet are dark, with no name and the place covered, and only say which mission and part to look in. It puts itself together and leaves as the other menus.
+- Why: the player asked for it, "un visor tipo editor de mapa", and chose this from a drawing of it.
+- The game's list comes back if `build/prisoners_menu.bin` is not there. The saved game is only read.
+- Checked, measured and not played: all of the 100 places drawn and looked at one by one, from the levels' own records; the screen in windows of 2560x1440, 1920x1080, 1280x896, 960x672 and 640x448 and with no window; every step of coming in, changing of mission, the large map and leaving; levels taller than wide, and those who hang; five games of 1,700 to 2,200 frames with buttons at random, with no error; a picture takes 0.4 ms on average and 4 at most. OPTION and CARD as before.
+- Found on the way, read from the ROM and seen in the test room: Rumi is only on the bridge of Mission 5, part 17, near its end, once the soldiers there are gone, and Hyakutaro is whole in the game, following and throwing his ball at the enemies, but no prisoner of any level is him. What came of that is above.
+
+Not played yet.
+
+### A button of one's own for the bug marks, and two options less
+
+- CONTROLS has `Bug report`, asked by the player: which key and which button of the pad mark a bug, F9 and R3 as it comes. It takes any that nothing else uses, F9 to F12 among them; on one that something has, it sounds the no and goes on waiting. If it is the one of the attacks' marks, the two swap. If jump, fire or any other takes the button of a mark, the mark goes to one that is free, or to none if the pad has no other left. `Default controls` gives both back.
+  With the button on L1 or R1, going from tab to tab in the options marks nothing. It is saved in `settings.ini`, in `[debug]`, and changes at once.
+- `Tank on the steps` and `Game fixes` are out of GAMEPLAY, by the player's word: without them there are places that cannot be got past, so they are always on. Their lines are out of `settings.ini` too.
+- `Two players` is no longer called a test.
+- Measured, with the window hidden and a keyboard and a pad made for the test: a new key and a new button taken, and refused when in use; swapped with the attacks'; the mark that gives way to jump; the defaults back; a mark opened and closed with the new button, and none while the options wait for one or change tabs. Three games of 2,000 pictures with keys, buttons and the cursor at random over those rows ended well. Not played yet.
 
 ### The menus' plates are heard, and Start goes past the logos
 

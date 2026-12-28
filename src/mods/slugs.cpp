@@ -10,12 +10,14 @@
 // msa::arcade_enemies, from shields.cpp. The black one's cannon, its shell and its dust are those too, as on the GBA. Its body and its launcher are from
 // build/black_hound.bin and build/black_mortar.bin, which tools/black_hound.py makes.
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "enemy_sheets.h"
@@ -55,10 +57,15 @@ constexpr Hatch kHatches[] = {{0x08457194u, kOpening, kOpening}, {0x084571A2u, k
 constexpr int kLauncherFrame = 0x72;
 // The walker, which draws its body and its arm, a frame each. It does not lie as the ground does. In the air the GBA has two of its legs' pictures and then a
 // list of 16 that it means to choose from by the way it flies: its animation works the number out (0x08024580) and the walker's step (0x080241DC) writes the
-// old one back over it, so it always takes the first. Here they go by how fast it rises, folding from 0x46 to 0x4C, and as it comes down they reach for the
-// ground, 0x53 to 0x57.
+// old one back over it, so it always takes the first. And it turns to that way an eighth of what is left each step, but the sum adds the old angle twice.
+// With both put right those very sums give the arcade's pictures, frame by frame, in the player's clip of 2026-12-27.
 constexpr std::uint32_t kWalkerFrames = 0x08585B84u, kBodyRises = 0xCu;
-constexpr int kWalkerFrameCount = 269, kFirstInTheAir = 0x46, kLastInTheAir = 0x59, kJumpsOff = 0x46, kFolded = 0x4C, kReaches = 0x53, kReached = 0x57;
+constexpr int kWalkerFrameCount = 269, kFirstOfTheAir = 0x50, kLastOfTheAir = 0x59, kAirFrames[] = {0, 1, 2, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9}, kStandsUp = 64;
+constexpr std::uint32_t kLogs = 0x083CFD44u, kAngles128 = 0x083CFC44u;  // The game's tables for the angle of a move.
+// The flame of its second jump, which the GBA has with no picture (arcade_tanks.cpp): three by turns, for as many steps as its data's count has left, behind its
+// body, which is one of these frames in the air. By how the body leans: straight up, and then for frames 0x55 down to 0x51.
+constexpr std::uint32_t kPushes = 0x47u;
+constexpr int kMostPushes = 9, kFlames3 = 3, kFirstLeaning = 0x55, kLeans = 5, kFirstBodyInTheAir = 0x47, kLastBodyInTheAir = 0x62;
 // The plane: its body up to 0x27, whose last five have no canopy, as it goes off by itself, then its missile and that one's flame, a frame each. Its gun is an
 // actor as the tank's, of another kind in its data.
 constexpr std::uint32_t kPlaneFrames = 0x08531DE8u, kGunKind = 4u, kPlaneGun = 1u;
@@ -435,15 +442,62 @@ bool chute_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     return frame >= kChute && frame < kChute + kChutes && shows(g_plane_effects, "chute", frame - kChute, flipped, picture);
 }
 
+// The way of a move as the walker's legs go by it, of 128 for half a turn, as 0x0802C358 works it out: 64 straight up or down, less going ahead and up.
+int way_of(int ahead, int up) {
+    const auto scaled = [](int value) { return static_cast<int>(static_cast<std::int16_t>(value)) >> 1; };
+    const int x = scaled(static_cast<std::int32_t>(static_cast<std::uint32_t>(ahead) << 7) >> 16), y = scaled(static_cast<std::int32_t>(static_cast<std::uint32_t>(up) << 4) >> 16);
+    const std::uint32_t across = static_cast<std::uint32_t>(std::abs(x)) & 0xFFu, along = static_cast<std::uint32_t>(std::abs(y)) & 0xFFu;
+    const auto log = [](std::uint32_t n) { return static_cast<int>(static_cast<std::int8_t>(msa::read8(kLogs + n))); };
+    const std::uint32_t angle = along == 0u ? 0u : across == 0u ? 0x40u : msa::read8(kAngles128 + static_cast<std::uint32_t>(static_cast<std::int8_t>(log(along) - log(across)) + 0x80));
+    return static_cast<int>((angle ^ ((x < 0) != (y < 0) ? 0xFFu : 0u)) & 0x7Fu);
+}
+
+// Which picture its legs have in the air.
+int in_the_air(std::uint32_t walker, bool flipped) {
+    static std::unordered_map<std::uint32_t, std::array<int, 2>> ways;  // The step it was asked last, and the way they had.
+    const int now = msa::read16(kSteps);
+    const auto [found, fresh] = ways.try_emplace(walker, std::array<int, 2>{now - 2, kStandsUp});
+    auto& [step, way] = found->second;
+    if (step != now) {
+        if (((now - step) & 0xFFFF) != 1) way = kStandsUp;
+        step = now;
+        const std::uint32_t body = msa::read32(walker + kBody);
+        const int ahead = static_cast<std::int32_t>(msa::read32(body + kBodyRises - 4u));
+        way += (way_of(flipped ? -ahead : ahead, static_cast<std::int32_t>(msa::read32(body + kBodyRises))) - way) >> 3;
+    }
+    return kFirstOfTheAir + kAirFrames[way >> 3 & 15];
+}
+
+// The body with the flame of its second jump behind it.
+void with_flame(std::uint32_t walker, int frame, bool flipped, msa::Picture* picture) {
+    const int left = frame >= kFirstBodyInTheAir && frame <= kLastBodyInTheAir ? static_cast<int>(msa::read8(msa::read32(walker + kData) + kPushes)) : 0;
+    if (left == 0 || left > kMostPushes) return;
+    const int lean = frame <= kFirstLeaning && frame >= kFirstOfTheAir ? std::min(kFirstLeaning + 1 - frame, kLeans) : 0, which = lean * kFlames3 + (kMostPushes - left) % kFlames3;
+    msa::Picture flame = {};
+    if (!shows(g_walker_smoke, "flame", which, flipped, &flame)) return;
+    static std::map<std::pair<const std::uint16_t*, int>, std::vector<std::uint16_t>> made;  // By the body's picture, which stays, and the flame's.
+    const int x = std::min(picture->left, flame.left), y = std::min(picture->top, flame.top);
+    const int width = std::max(picture->left + picture->width, flame.left + flame.width) - x, height = std::max(picture->top + picture->height, flame.top + flame.height) - y;
+    const auto [found, is_new] = made.try_emplace({picture->pixels, which});
+    if (is_new) {
+        found->second.resize(static_cast<std::size_t>(width) * height);
+        for (const msa::Picture* part : {&flame, picture}) {
+            for (int n = 0; n < part->width * part->height; ++n) {
+                if (part->pixels[n] == 0u) continue;
+                found->second[static_cast<std::size_t>((part->top - y + n / part->width) * width + part->left - x + n % part->width)] = part->pixels[n];
+            }
+        }
+    }
+    *picture = {x, y, width, height, found->second.data()};
+}
+
 // One of the walker's frames, its body or its arm, whose address is in r0.
 bool walker_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     int frame = number_drawn(kWalkerFrames, kWalkerFrameCount);
     if (frame < 0) return false;
-    if (frame >= kFirstInTheAir && frame <= kLastInTheAir) {
-        const int rises = static_cast<std::int32_t>(msa::read32(msa::read32(actor + kBody) + kBodyRises)) >> 16;  // Pixels a step.
-        frame = rises >= -2 ? std::clamp(kFolded + 2 - rises, kJumpsOff, kFolded) : std::min(kReaches - 3 - rises, kReached);
-    }
+    if (frame >= kFirstOfTheAir && frame <= kLastOfTheAir) frame = in_the_air(actor, flipped);
     if (!dressed(g_walker, frame, 0, actor, flipped, picture)) return false;
+    with_flame(actor, frame, flipped, picture);
     picture->in_order = true;
     picture->each = true;
     return true;
@@ -521,7 +575,7 @@ void install() {
     load_bodies("black_hound.bin", kBlackTankFrames, std::size(kCannons), &g_black);
     load_bodies("black_mortar.bin", kBlackTankFrames, kAngles, &g_launcher);
     load_bodies("slug_gunner.bin", kWalkerFrames, 1u, &g_walker);
-    msa::load_sheet("gunner_fx.bin", 0x120u, {"gcann"}, &g_walker_smoke);
+    msa::load_sheet("gunner_fx.bin", 0x120u, {"gcann", "flame"}, &g_walker_smoke);
     load_bodies("slug_flyer.bin", kPlaneFrames, 1u, &g_plane);
     load_bodies("flyer_gun.bin", kPlaneFrames, kAngles, &g_plane_gun);
     msa::load_sheet("flyer_fx.bin", 0x120u, {"missile", "launch", "trail", "trailair", "cloud", "canopy", "chute"}, &g_plane_effects);

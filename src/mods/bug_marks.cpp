@@ -314,8 +314,9 @@ void forget_old_sessions();
 void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     // One at a time: the states of a press are asked for with one request, which the next pump answers.
     for (Marks* marks : {&g_bugs, &g_attacks}) {
-        const bool down = (!marks->key.empty() && host_key_held(marks->key.c_str())) || (!marks->pad.empty() && host_pad_input_held(marks->pad.c_str()));
-        const bool press = down && !marks->was_down;
+        const bool by_key = !marks->key.empty() && host_key_held(marks->key.c_str()), by_pad = !marks->pad.empty() && host_pad_input_held(marks->pad.c_str());
+        const bool down = by_key || by_pad;
+        const bool press = down && !marks->was_down && !(by_key ? msa::options_take(false, marks->key) : msa::options_take(true, marks->pad));
         marks->was_down = down;
         if (press && !gbarecomp::g_runtime_state_dump.pending) pressed(*marks, info.frame_count);
     }
@@ -405,5 +406,23 @@ void install() {
 }
 
 }  // namespace
+
+namespace msa {
+
+std::string mark_button(bool attack, bool pad) {
+    const Marks& marks = attack ? g_attacks : g_bugs;
+    return pad ? marks.pad : marks.key;
+}
+
+void set_mark_button(bool attack, bool pad, const std::string& name) {
+    Marks& marks = attack ? g_attacks : g_bugs;
+    std::string& kept = pad ? marks.pad : marks.key;
+    marks.was_down = true;  // That press is not a mark.
+    if (kept == name) return;
+    kept = name;
+    save_setting((std::string("debug.") + marks.name + (pad ? "_pad" : "_key")).c_str(), name.empty() ? "none" : name);
+}
+
+}  // namespace msa
 
 MSA_FEATURE(bug_marks, "bug_marks", configure, install, frame);

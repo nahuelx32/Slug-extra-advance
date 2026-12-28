@@ -8,6 +8,11 @@ from the ROM, with those three entries' colors as the arcade's, but for the casi
 
 The cannon's smoke has a tail in the sheet that the GBA cut off. Each of its pictures goes where the GBA's frame falls on it.
 
+The flame of its second jump (src/mods/slugs.cpp) is three pictures of the sheet, by turns. Going straight up the arcade has them as they are there. As the walker
+leans it has others, which no sheet has: art/sprites/vehiculos/slug gunner llama.png, cut from the player's clip of 2026-12-27, a row for each of the body's frames
+0x54, 0x53, 0x52 and 0x51 and a column for each picture, in cells of 64 by 56 with the walker's place at 62,46. The four that did not show in the clip are the next
+row's. Without that file, and for frame 0x55, the sheet's turned.
+
   python -I tools/slug_gunner.py [--check] [--preview OUT.png]
 """
 import os
@@ -31,6 +36,12 @@ FRAMES, FRAME_COUNT = 0x08585B84, 269
 CASINGS = range(0x91, 0x9F)
 OWN = (((184, 184, 136), 7), ((112, 112, 80), 8), ((64, 64, 32), 9))  # The arcade's color for each of those entries.
 TANK_FRAMES, CANNONS = 0x084B7508, 16  # The smoke's frames are in the SV-001's table.
+TILTED = os.path.join(ROOT, "art", "sprites", "vehiculos", "slug gunner llama.png")
+FLAMES, FLAME_ROWS = ((379, 405), (408, 444), (447, 479)), (2632, 2674)
+FLAME_TOPS = ((-31, -40), (-31, -36), (-32, -34))  # The middle of each one's top from the walker's place, going straight up, measured in the clip.
+FLAME_CELL, FLAME_PLACE = (64, 56), (62, 46)
+LEANS = ((16, ((-33, -39), (-31, -34), (-31, -34))), (32, ((-35, -37), (-31, -32), (-30, -34))))  # Degrees, and the same, for frame 0x55 and for the rest with no file.
+MISSING = {(0, 2): ((1, 2), 1, 2), (3, 0): ((2, 0), 0, 0), (3, 1): ((2, 1), 0, 0)}  # Whose picture each of those takes, and how far it is moved.
 SMOKE = ((2684, 2726, 5), (2730, 2773, 7))  # Its rows, and how far apart two pieces of a picture may be.
 TAIL = 26  # How far to the left of the GBA's frame the sheet's may start.
 
@@ -82,6 +93,58 @@ def smoke(checks):
     return cels
 
 
+def turned(picture, degrees, top):
+    """A picture turned around the middle of its top, clockwise, from a copy enlarged by its edges."""
+    big = np.pad(picture, 2)
+    for _ in range(3):
+        a = np.pad(big, 1, mode="edge")
+        up, left, right, down, own = a[:-2, 1:-1], a[1:-1, :-2], a[1:-1, 2:], a[2:, 1:-1], big
+        big = np.zeros((own.shape[0] * 2, own.shape[1] * 2), own.dtype)
+        big[0::2, 0::2] = np.where((left == up) & (up != right) & (left != down), left, own)
+        big[0::2, 1::2] = np.where((up == right) & (up != left) & (right != down), right, own)
+        big[1::2, 0::2] = np.where((left == down) & (left != up) & (down != right), left, own)
+        big[1::2, 1::2] = np.where((down == right) & (left != down) & (up != right), right, own)
+    ys, xs = np.mgrid[0:120, 0:120]
+    x, y, angle = xs - 60 + 0.5, ys - 40 + 0.5, np.radians(degrees)
+    across = np.floor((x * np.cos(angle) + y * np.sin(angle) + picture.shape[1] / 2 + 2) * 8).astype(int)
+    along = np.floor((-x * np.sin(angle) + y * np.cos(angle) + 2) * 8).astype(int)
+    there = (across >= 0) & (along >= 0) & (across < big.shape[1]) & (along < big.shape[0])
+    out = np.zeros((120, 120), big.dtype)
+    out[there] = big[along[there], across[there]]
+    return trimmed(out, top[0] - 60, top[1] - 40)
+
+
+def trimmed(picture, left, top):
+    ys, xs = np.nonzero(picture)
+    return left + int(xs.min()), top + int(ys.min()), picture[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+
+
+def flames():
+    """The flame's pictures, three for each lean: straight up, for frame 0x55 and for 0x54 to 0x51."""
+    codes, art = codes_and_art()
+    straight = []
+    for left, right in FLAMES:
+        picture = np.where(art, codes, 0)[FLAME_ROWS[0]:FLAME_ROWS[1], left:right]
+        straight.append(picture[:np.nonzero(picture.any(axis=1))[0][-1] + 1])
+    cels = [trimmed(picture, top[0] - picture.shape[1] // 2, top[1]) for picture, top in zip(straight, FLAME_TOPS)]
+    leaning = [[turned(picture, degrees, top) for picture, top in zip(straight, tops)] for degrees, tops in LEANS]
+    cels += leaning[0]
+    if not os.path.exists(TILTED):
+        return cels + leaning[1] * 4
+    image = np.array(Image.open(TILTED).convert("RGBA"))
+    drawn = (image[:, :, 3] >= 128) & ~(image[:, :, :3] == BACK).all(axis=2)
+    codes = np.where(drawn, japanese.codes_of(image, drawn), 0)
+    (width, height), place = FLAME_CELL, FLAME_PLACE
+    for row in range(4):
+        for column in range(3):
+            (y, x), dx, dy = (row, column), 0, 0
+            if not codes[y * height:(y + 1) * height, x * width:(x + 1) * width].any():
+                (y, x), dx, dy = MISSING.get((row, column), ((1, column), 0, 0))
+            cell = codes[y * height:(y + 1) * height, x * width:(x + 1) * width]
+            cels.append(trimmed(cell, dx - place[0], dy - place[1]) if cell.any() else leaning[1][column])
+    return cels
+
+
 def codes_and_art():
     image = np.array(Image.open(SHEET).convert("RGBA"))
     art = (image[:, :, 3] >= 128) & ~(image[:, :, :3] == BACK).all(axis=2)
@@ -95,7 +158,7 @@ def main():
                 os.remove(target)
         print("slug_gunner: no sheet, nothing written")
         return
-    sources = (SHEET, __file__, natives.__file__, slug_bodies.__file__, japanese.__file__)
+    sources = (SHEET, *([TILTED] if os.path.exists(TILTED) else []), __file__, natives.__file__, slug_bodies.__file__, japanese.__file__)
     if len(sys.argv) == 1 and all(os.path.exists(target) and os.path.getmtime(target) >= max(map(os.path.getmtime, sources)) for target in (TARGET, SMOKE_TARGET)):
         return
     checks = []
@@ -103,20 +166,21 @@ def main():
     slug_bodies.write(TARGET, FRAMES, (0,), index, cels, OWN)
     clouds = smoke(checks)
     # msa::sheet_effect goes on to the second picture as it shows the first time.
-    japanese.write(SMOKE_TARGET, clouds, {}, {"gcann": [0, *range(CANNONS)]})
-    print(f"slug_gunner: {len(cels)} frames, {len(clouds)} of smoke")
+    fire = flames()
+    japanese.write(SMOKE_TARGET, clouds + fire, {}, {"gcann": [0, *range(CANNONS)], "flame": [CANNONS + n for n in range(len(fire))]})
+    print(f"slug_gunner: {len(cels)} frames, {len(clouds)} of smoke, {len(fire)} of the flame")
     if "--check" in sys.argv:
         for check in checks:
             print(*check)
     if "--preview" in sys.argv:
-        preview(sys.argv[sys.argv.index("--preview") + 1], cels, clouds)
+        preview(sys.argv[sys.argv.index("--preview") + 1], cels, clouds + fire)
 
 
 def preview(out, cels, clouds):
     import sprite_art
     colors = [tuple(int(v) for v in c[:3]) for c in sprite_art.palette_with_changes(0x131)] + [color for color, _ in OWN]
     box, across = 100, 20
-    sheet = Image.new("RGB", (box * across, box * (len(cels) // across + 2)), (60, 60, 90))
+    sheet = Image.new("RGB", (box * across, box * (len(cels) // across + 3)), (60, 60, 90))
     for n, (left, top, picture) in enumerate(cels + clouds):
         n = n if n < len(cels) else (len(cels) // across + 1) * across + n - len(cels)
         ox, oy = n % across * box + 45, n // across * box + 80

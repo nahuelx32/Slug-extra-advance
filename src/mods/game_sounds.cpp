@@ -21,6 +21,8 @@
 #include <iterator>
 #include <map>
 #include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "mod_audio.h"
@@ -47,6 +49,10 @@ constexpr std::uint32_t kLargeBlast = 55u, kRocketBlows = 0x08018F0Du, kLizardBl
 // shares, with the large explosion's sound. In the arcade it has those of the tank's cannon.
 constexpr std::uint32_t kPlaneMissile = 32u, kShotgunSong = 33u, kRocketSong = 56u, kSuperBlows = 0x0801A31Du, kData = 0xCCu, kWeaponInHand = 0x5Du, kSuperGrenade = 15u;
 // A soldier getting in the tank, in the walker or in the plane, which the submarine and the helicopter are, for which the game asks for the sound of a tank's jump.
+// A bullet of a vehicle's gun asks for its sound as it is made, and its data says by then whose it is. The Slug Gunner's has the heavy machine gun's, the player's wish of 2026-12-28 and
+// what their clip of Metal Slug 5 has: that very file, once for all the bullets of a press, and every 14 steps while it goes on.
+constexpr std::uint32_t kVehicleShot = 47u, kVehicleBullet = 0x08018A5Du, kBulletOf = 0xEu, kOfTheWalker = 0x17u;
+constexpr unsigned kWalkerSoundEvery = 28u, kWalkerStops = 8u;  // Frames.
 constexpr std::uint32_t kJumpSong = 51u, kGetsIn[] = {0x0801D0E9u, 0x08020CCDu, 0x0801F1C9u};
 // The iron lizard as it leaves, which asks for its own sound and in the arcade has the rocket launcher's shot too.
 constexpr std::uint32_t kLizardSong = 87u, kLizardLeaves = 0x08019795u;
@@ -211,6 +217,15 @@ bool song_asked(std::uint32_t, ArmCpuState* cpu) {
         if (event(its) != nullptr) uses = event(its);
     }
     if (song == kJumpSong && g_on && std::find(std::begin(kGetsIn), std::end(kGetsIn), state) != std::end(kGetsIn) && event("slug boards") != nullptr) uses = event("slug boards");
+    if (song == kVehicleShot && g_on && made && state == kVehicleBullet && msa::read8(msa::read32(actor + kData) + kBulletOf) == kOfTheWalker && event("walker fires") != nullptr) {
+        static std::unordered_map<std::uint32_t, std::pair<unsigned, unsigned>> fired;  // By who fires, when it last did and when that was last heard.
+        auto& [last, heard] = fired.try_emplace(msa::read32(actor + kParent), g_frames - kWalkerSoundEvery, g_frames - kWalkerSoundEvery).first->second;
+        const bool plays = g_frames - last >= kWalkerStops || g_frames - heard >= kWalkerSoundEvery;
+        last = g_frames;
+        if (plays) heard = g_frames, msa::play_sound("walker fires", true);
+        msa::guest_return(cpu);
+        return true;
+    }
     if (song == kLizardSong && g_on && state == kLizardLeaves) msa::play_sound("lizard leaves", true);
     const Use* use = uses != nullptr ? &one_of(*uses) : nullptr;
     if (g_log)

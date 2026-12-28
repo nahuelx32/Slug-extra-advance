@@ -732,6 +732,9 @@ bool msa::copter_seats(std::uint32_t actor) {
     return who >= 0 && msa::read8(kSeat + static_cast<std::uint32_t>(who)) != 0u && (msa::read32(actor + kState) & ~1u) == kThrown;
 }
 bool msa::seat_throws_out(std::uint32_t hull) { return g_loaded && msa::actor_number(hull) >= 0 && ends_so(hull); }
+void msa::make_copter(std::uint32_t plane) {
+    if (g_on && g_loaded && plane != 0u) msa::write32(msa::read32(plane + kData) + kMark, kIsOne);
+}
 bool msa::copter_waits() { return g_on && g_loaded && msa::feature_on("arcade_tanks"); }
 void msa::copter_is_for(int who, bool copter) {
     if (g_loaded) write8(kKept + static_cast<std::uint32_t>(who), copter && msa::copter_waits() ? 1u : 0u);

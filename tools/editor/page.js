@@ -170,6 +170,7 @@ function add(kind, at, more) {
   const place = { mission: part.mission, part: part.part, kind, color: "green", look: "left", start: "stand", from: "place", times: 1, wait: 2, after: 0, fight: 0, wave: 1, crew: "any", ...joining, ...more, ...at, id: 0 };
   if (kinds[kind].gives) {
     for (const [name, usual] of [["gives", kinds[kind].gives], ["size", kinds[kind].sizes.length && "medium"], ["tough", kinds[kind].toughs.length && "normal"], ["rope", kinds[kind].ropes.length && "short"]]) if (usual) place[name] ||= usual;
+    place.amount ||= kinds[kind].amount;
     Object.assign(place, { fight: 0, wave: 1, after: 0 });
   }
   if (place.fight && stays(place)) place.times = 1;
@@ -593,7 +594,7 @@ function showList() {
       });
       button.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); arm(armed === kind.name ? null : kind.name); } });
       grid.append(button);
-      faces.push({ face, button, name: `${kind.type}_${kind.sizes.length ? 1 : 0}`, drawn: false, moving: false });
+      faces.push({ face, button, name: kind.icon || `${kind.type}_${kind.sizes.length ? 1 : 0}`, drawn: false, moving: false });
     }
     $("list").append(make("h2", {}, T[group]), grid);
   }
@@ -680,11 +681,16 @@ function showGiver(side, place, kind, set) {
   }
   if (kind.looks) side.append(row(T.look, segment([["left", T.left], ["right", T.right]], place.look, set("look"))));
   if (kind.ropes.length) side.append(row(T.rope, segment(kind.ropes.map(r => [r, T.ropes[r]]), place.rope, set("rope"))));
-  side.append(row(T.gives, itemsToChoose(place.gives, set("gives"))), row(place.kind === "hiddenold" || place.kind === "hiddenrookie" ? T.howmanywho : T.howmany, segment(AMOUNTS.map(n => [n, String(n)]), place.amount, set("amount"))), buttonsOf(place));
+  if (kind.always) return side.append(make("p", {}, T.joins), buttonsOf(place));
+  if (place.kind === "rumi") side.append(make("p", {}, T.rumi));
+  side.append(row(T.gives, itemsToChoose(place.gives, set("gives"), kind.type)));
+  if (itemNamed(place.gives).number === data.joins) side.append(make("p", {}, T.joins));
+  else side.append(row(place.kind === "hiddenold" || place.kind === "hiddenrookie" ? T.howmanywho : T.howmany, segment(AMOUNTS.map(n => [n, String(n)]), place.amount, set("amount"))));
+  side.append(buttonsOf(place));
 }
 // All that can be in one, each a button with its picture.
-function itemsToChoose(now, set) {
-  return make("div", { className: "items" }, ...data.items.map(item => {
+function itemsToChoose(now, set, type) {
+  return make("div", { className: "items" }, ...data.items.filter(item => item.number !== data.joins || data.joiners.includes(type)).map(item => {
     const found = icon(`i${item.number}`), button = face(found, 1, null, item[LANG], () => set(item.name));
     button.setAttribute("aria-pressed", item.name === now);
     return button;
@@ -698,9 +704,10 @@ function showInside(side, one) {
   });
   side.append(make("p", {}, `${T.has}: ${itemTitle(one.gives)}${times(one.many || 1)}. ${one.gives >= CARD ? T.nothing : ""}`));
   if (swap) side.append(make("p", { className: "now" }, `${T.now}: ${itemTitle(inside(one))}${times(many)}.`));
-  side.append(row(T.instead, itemsToChoose(swap ? swap.gives : null, name => put(name))));
+  side.append(row(T.instead, itemsToChoose(swap ? swap.gives : null, name => put(name), one.type)));
   const kept = itemNumbered(inside(one));  // Not for a card, which gives nothing.
-  if (kept) side.append(row(HIDDENWHO.includes(one.type) ? T.howmanywho : T.howmany, segment(AMOUNTS.map(n => [n, String(n)]), many, n => put(n === (one.many || 1) && kept.number === one.gives ? null : kept.name, n))));
+  if (kept && kept.number === data.joins) side.append(make("p", {}, T.joins));
+  else if (kept) side.append(row(HIDDENWHO.includes(one.type) ? T.howmanywho : T.howmany, segment(AMOUNTS.map(n => [n, String(n)]), many, n => put(n === (one.many || 1) && kept.number === one.gives ? null : kept.name, n))));
   if (swap) side.append(make("button", { className: "wide", on: () => put(null) }, T.asitwas));
 }
 // Who comes in a wave: the game's, all alike together, and the player's, each a button to it.
