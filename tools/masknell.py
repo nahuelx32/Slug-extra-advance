@@ -1,8 +1,9 @@
-"""The Masknell, the small helicopter, from the player's sheet, for src/mods/masknell.cpp: build/masknell.bin.
+"""The Marksnell, the small helicopter, from the player's sheet, for src/mods/masknell.cpp: build/masknell.bin.
 
 art/sprites/vehiculos/MH-6J Masknell.png is Gussprint's rip of the arcade's, looking left, on white. Its first half is the GBA's helicopter: eight poses,
 from its side to its front, each with six pictures of the rotor where the GBA has three, and the GBA's are among them, shape by shape. Its second half,
 under the line, is another one, with guns on its sides, which this game does not have, and each half ends in a row with no rotor. Neither is used.
+Its two palettes, "Normal" and "Ringleader", are for the red one that leads a row of them (src/mods/helicopters.cpp): the set "red" has the first over the second.
 
 - The last picture of each pose, the rotor as a disc, is the GBA's third, which gives its place. The other five go where their body falls on that one's.
 - The two flames of its gun are only drawn to the left, "rotate at the angle you need". The GBA has them at eight angles, the first with the sheet's very
@@ -35,6 +36,8 @@ POSES = (((4, 64), (68, 128)), ((132, 197), (201, 266)), ((270, 339),), ((343, 4
 ROTORS = 6
 FLAMES = ((54, 835, 84, 868), (85, 840, 112, 862))  # Around each, the large and the small, as left, top, right, bottom.
 BALLS = ((54, 816, 68, 834), (68, 816, 84, 834))
+# The squares of the two palettes, "Normal" and "Ringleader": the first one of each row, how many, and how far apart the two and the squares are.
+SQUARES, RINGLEADER, SQUARE = ((93, 814, 8), (93, 819, 7), (103, 826, 4)), 93, 5
 FIRST_FLAME, FIRST_FIRE, ANGLES = 0x18, 6, 8  # The GBA's frame, and the animation of the first angle, after two more like it.
 BALL_PLACES = (0x086FBF0C, 0x086FBF16)  # Where the animation of its bullet waits, for a step each.
 
@@ -97,7 +100,8 @@ def main():
     for i, at in enumerate(BALL_PLACES):
         add(("ball", i), -4, -4, alone(*BALLS[i]))
         slots[at] = (2, [keys["ball", i]])
-    japanese.write(TARGET, cels, slots, {"fly": [keys["fly", i] for i in range(len(POSES) * ROTORS)]})
+    add(("red", 0), 0, 0, np.array([[int(codes[y, x + i * SQUARE + of]) for x, y, count in SQUARES for i in range(count)] for of in (0, RINGLEADER)], np.uint16))
+    japanese.write(TARGET, cels, slots, {"fly": [keys["fly", i] for i in range(len(POSES) * ROTORS)], "red": [keys["red", 0]]})
     print(f"masknell: {len(cels)} frames, {len(slots)} places in the game's animations")
     if "--preview" in sys.argv:
         preview(sys.argv[sys.argv.index("--preview") + 1], cels, keys)

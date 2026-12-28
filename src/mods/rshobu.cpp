@@ -1,7 +1,8 @@
 // The R-Shobu, the helicopter with bombs, types 0x4D and 0x59 to 0x5B, drawn from the player's sheet, which tools/rshobu.py cuts into build/rshobu.bin. The
 // game works out one of seven tilts for it, by its speed, and draws them all alike: here each has its own picture, and its own five of the rotor. Its
-// bombs swing as they fall, and the smoke that they leave has eight pictures in place of five. Feature rshobu_art. See CLAUDE.md, "The R-Shobu". Only
-// pictures: nothing feeds the game.
+// bombs swing as they fall, and the smoke that they leave has eight pictures in place of five. The one with missiles (helicopters.cpp) has its launcher, as
+// it comes out and at each tilt, and the missile at the few angles it leaves at. Feature rshobu_art. See CLAUDE.md, "The R-Shobu". Only pictures: nothing
+// feeds the game.
 #include "enemy_sheets.h"
 
 #include <algorithm>
@@ -10,7 +11,7 @@
 
 namespace {
 
-constexpr std::uint32_t kSteps = 0x03002B00u, kState = 8u, kParent = 0x14u, kData = 0xCCu, kTilt = 0x2Bu, kLevelLoads = 0x08009090u;
+constexpr std::uint32_t kSteps = 0x03002B00u, kState = 8u, kParent = 0x14u, kData = 0xCCu, kTilt = 0x2Bu, kPriority = 0x2Fu, kLevelLoads = 0x08009090u;
 constexpr std::uint32_t kPalette = 0x01Du;
 // The code of each of its parts, which are actors of their own: itself, its rotor, a bomb and the smoke that a bomb leaves where it was.
 constexpr std::uint32_t kBodyFirst = 0x080355B4u, kBodyEnd = 0x08035E38u, kRotorFirst = 0x08036640u, kRotorEnd = 0x080366F4u, kBombFirst = 0x08036980u, kBombEnd = 0x08036B58u, kSmokeEnd = 0x08036BD0u;
@@ -20,6 +21,16 @@ constexpr std::uint8_t kSwing[] = {3, 4, 5, 6, 6, 5, 4, 3, 2, 1, 0, 0, 1, 2};
 constexpr std::uint32_t kSwingPace = 2u;
 // As it turns its mast moves to the middle, and the rotor with it: by the pictures of that set, in pixels back from where it is in flight.
 constexpr int kMastMoves[] = {1, 2, 3, 4, 5, 6, 6};
+
+// The launcher and the missile. The first slides out from behind the body in the GBA's, so far up at first (0x080362A8), which the pictures have in them.
+constexpr std::uint32_t kLauncherFirst = 0x080361A4u, kLauncherOpens = 0x0803628Cu, kLauncherFires = 0x080362F8u, kLauncherShuts = 0x080363B0u, kLauncherEnd = 0x08036464u, kMissileFirst = 0x08035E38u, kMissileGoes = 0x08036028u, kMissileEnd = 0x080360F8u, kBody = 0xA4u, kLocalY = 6u;
+// Where the round of the one with missiles is (helicopters.cpp), and by it which of the nine pictures the launcher comes out and goes back with, one a step, as in the clip.
+constexpr std::uint32_t kPhase = 0x40u, kMark = 0x46u, kMarked = 0xE11Cu, kAge = 0x60u;
+constexpr std::uint32_t kFireDepth = 0xE0EFu;  // Just behind its missiles, whose own is one more, and in front of all of the helicopter.
+constexpr int kOpensAt = 3, kClosesAt = 101, kSlides = 16, kLastOpen = 8;
+constexpr std::uint8_t kOpening[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 7, 8}, kClosing[] = {6, 6, 6, 5, 5, 4, 3, 2, 1, 0};
+// The missile's cells: from 8 on two for each lie, level, with its tail lower and lower, three, and higher and higher. It leaves by the tilt of who fires it and comes level.
+constexpr int kLies = 8, kTailLower = 10, kTailHigher = 16, kKeepsItFor = 4, kEachLie = 3, kLevelFires = 8;
 
 msa::Sheet g_sheet;
 bool g_on = true, g_loaded = false;
@@ -48,11 +59,35 @@ int turning(const msa::SheetCel* cel) {
     return found == set.end() ? -1 : static_cast<int>(found - set.begin());
 }
 
+// How the launcher looks, by the round of its helicopter, or for the one with no round by what it does and how far out it is, `lower` rows short.
+const msa::SheetCel* launcher_of(std::uint32_t helicopter, std::uint32_t state, int lower) {
+    const std::uint32_t data = msa::read32(helicopter + kData);
+    if (msa::read16(data + kMark) != kMarked) {
+        if (state < kLauncherOpens) return msa::sheet_cel(g_sheet, "blank", 0u);
+        if (state < kLauncherFires || state >= kLauncherShuts) return msa::sheet_cel(g_sheet, "opens", static_cast<std::size_t>(std::clamp((kSlides - lower) / 2, 0, kLastOpen)));
+        return msa::sheet_cel(g_sheet, "launch", static_cast<std::size_t>(tilt_of(helicopter)));
+    }
+    const int phase = static_cast<int>(msa::read16(data + kPhase)) - 1;  // Which it has moved on by then.
+    if (phase >= kOpensAt && phase < kOpensAt + static_cast<int>(std::size(kOpening))) return msa::sheet_cel(g_sheet, "opens", kOpening[phase - kOpensAt]);
+    if (phase >= kClosesAt && phase < kClosesAt + static_cast<int>(std::size(kClosing))) return msa::sheet_cel(g_sheet, "opens", kClosing[phase - kClosesAt]);
+    if (phase < kOpensAt || phase >= kClosesAt) return msa::sheet_cel(g_sheet, "blank", 0u);
+    return msa::sheet_cel(g_sheet, "launch", static_cast<std::size_t>(tilt_of(helicopter)));
+}
+
+const msa::SheetCel* missile_of(std::uint32_t missile, std::uint32_t state) {
+    const int step = msa::read16(kSteps), age = msa::read16(msa::read32(missile + kData) + kAge);
+    if ((state & ~1u) == kMissileGoes) return msa::sheet_cel(g_sheet, "missile", static_cast<std::size_t>(step % kLevelFires));
+    // Nose up it has its tail lower.
+    const int leaves = tilt_of(missile) - kLevel, since = std::max(0, age - kKeepsItFor + kEachLie) / kEachLie, off = std::max(0, std::abs(leaves) - since);
+    const int cell = off == 0 ? kLies : leaves < 0 ? kTailLower + (off - 1) * 2 : kTailHigher + (off - 1) * 2;
+    return msa::sheet_cel(g_sheet, "missile", static_cast<std::size_t>(cell + step % 2));
+}
+
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on || !g_loaded || msa::actor_number(actor) < 0) return false;
     const std::uint32_t state = msa::read32(actor + kState);
     const msa::SheetCel* cel = nullptr;
-    int back = 0;
+    int back = 0, lower = 0;
     if (state >= kBodyFirst && state < kBodyEnd) {
         cel = msa::sheet_cel(g_sheet, actor);  // Turning.
         if (cel == nullptr) cel = msa::sheet_cel(g_sheet, "fly", static_cast<std::size_t>(tilt_of(actor)));
@@ -65,10 +100,16 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
         cel = msa::sheet_cel(g_sheet, "bomb", kSwing[falling_for(actor) / kSwingPace % std::size(kSwing)]);
     } else if (state >= kBombEnd && state < kSmokeEnd) {
         cel = msa::sheet_cel(g_sheet, actor);
+    } else if (state >= kLauncherFirst && state < kLauncherEnd) {
+        lower = static_cast<std::int16_t>(msa::read16(msa::read32(actor + kBody) + kLocalY));
+        cel = launcher_of(msa::read32(actor + kParent), state & ~1u, lower);
+    } else if (state >= kMissileFirst && state < kMissileEnd) {
+        cel = missile_of(actor, state);
     }
     if (cel == nullptr) return false;
     *picture = msa::sheet_picture(*msa::sheet_lit(g_sheet, actor, cel), flipped);
     picture->left += flipped ? -back : back;
+    picture->top += lower;
     return true;
 }
 
@@ -77,7 +118,7 @@ void level_loads(std::uint32_t) { g_bombs.clear(); }
 void changed(bool on) { g_on = on; }
 
 void install() {
-    g_loaded = msa::load_sheet("rshobu.bin", kPalette, {"fly", "turn", "rotor", "bomb"}, &g_sheet) && g_sheet.sets["fly"].size() == static_cast<std::size_t>(kTilts) &&
+    g_loaded = msa::load_sheet("rshobu.bin", kPalette, {"fly", "turn", "rotor", "bomb", "opens", "launch", "missile", "blast", "blank"}, &g_sheet) && g_sheet.sets["fly"].size() == static_cast<std::size_t>(kTilts) &&
                g_sheet.sets["turn"].size() == std::size(kMastMoves) && g_sheet.sets["rotor"].size() == static_cast<std::size_t>(kTilts * kBlades);
     if (!g_loaded) return;
     msa::install_sheets();
@@ -86,5 +127,9 @@ void install() {
 }
 
 }  // namespace
+
+void msa::rshobu_effect(std::uint32_t actor, const char* set, int x, int y, bool to_the_right) {
+    if (g_on && g_loaded && g_sheet.sets.count(set) != 0u) sheet_effect(g_sheet, set, x, y, read8(actor + kPriority) & 3u, kFireDepth, 1, false, to_the_right);
+}
 
 MSA_LIVE_FEATURE(rshobu_art, "rshobu_art", nullptr, install, nullptr, changed);

@@ -70,8 +70,8 @@ The Metal Slug wiki's names, the player's wish of 2026-12-17, so that both sides
 | Melty Honey | 0x4F, 0x51 | Gray tank with a blade, a cannon and its crew |
 | Sarubia | 0x4E | Tower tank, the tall one |
 | Rocket Turret | 0x74 | Missile launcher |
-| R-Shobu | 0x4D | Helicopter with bombs |
-| Masknell | 0x55 | Small helicopter |
+| R-Shobu | 0x4D, 0x59 | Helicopter with bombs, and the one with missiles |
+| Marksnell (MH-6S) | 0x55, 0x57 | Small helicopter, and five in a row behind a red one |
 | Eaca-B | 0x3B, 0x3C | Blue plane |
 | Balor | 0xC9 | What hangs in Mission 2's swamp |
 | Allen Jr. | 0x75 | Allen |
@@ -79,7 +79,7 @@ The Metal Slug wiki's names, the player's wish of 2026-12-17, so that both sides
 | Formor, Emain Macha, Kaladgolg, Keesi III, Cabracan | 0x76 to 0x7A | The bosses of Missions 1 to 5: the tank, the two tanks, the train, the plane and the final one |
 
 By their pictures beside the player's, from the wiki, but for the Eaca-B, the blue one of the pair it makes with the Flying Tara, which is from what a search
-says of the wiki's pages, as it does not let a program read them. The Masknell's is also its sheet's title.
+says of the wiki's pages, as it does not let a program read them. The Marksnell's is by its page of the Namu wiki: its sheet says Masknell, a common mistake, and so do the names of the files here.
 
 ## Done
 
@@ -105,8 +105,8 @@ says of the wiki's pages, as it does not let a program read them. The Masknell's
 | Girida-O, its turret, its ball and the flash | 0x43 to 0x45 | `vehiculos/Type 04 Girida-O.png` | `girida` | `girida_art` |
 | Sarubia, its ball, its casing and the smoke of its cannon | 0x4E | `vehiculos/sarubia.png` | `sarubia` | `sarubia_art` |
 | Eaca-B, its propeller and its missiles | 0x3B, 0x3C | `vehiculos/Flying Tara & Eaca-B.png` | `eacab` | `eacab_art` |
-| Masknell, the flames of its gun and its bullets | 0x55 to 0x58 | `vehiculos/MH-6J Masknell.png` | `masknell` | `masknell_art` |
-| R-Shobu, its rotor, bombs and their smoke | 0x4D | `vehiculos/R-Shobu.png` | `rshobu` | `rshobu_art` |
+| Marksnell, the flames of its gun and its bullets, and the red one that leads a row | 0x55 to 0x58 | `vehiculos/MH-6J Masknell.png` | `masknell` | `masknell_art` |
+| R-Shobu, its rotor, bombs and their smoke, and the launcher, the missiles and their fire of the one with them | 0x4D, 0x59 | `vehiculos/R-Shobu.png`, `estela de humo.png` | `rshobu` | `rshobu_art` |
 | Old prisoners, Hyakutaro and Rumi, with their ropes, the trunk and his shot | 0x5C to 0x61, 0x64, 0x65 | `REHENES.png` | `prisoners` | `prisoner_art` |
 | Allen Jr., all of him, and the officer of the first scene's boat | 0x75 | `ALLEN JR.png`, and `allen ataque cuerpo a cuerpo.png` for his hit with the gun in hand | `allen`, and `arcade_difficulty` for that hit | `allen_art`, and `arcade_difficulty` |
 | Poison Maggots, but for their gas | 0xC6, 0xC7 | `29137.png` | `maggots` | `maggot_art` |
@@ -124,7 +124,6 @@ looks, and some of those that fall in "Where" are asked for by a script and not 
 |---|---|---|---|---|
 | 0B | Plain soldier (types 0B to 15): coming out of a door, frames 00 to 05, only of this game. In the ROM and not seen in play: out of somewhere (92 to 96), from behind (28 to 37, 79 to 7F) and pointing (4C to 4F) | 4, and 30 or so | 006 to 009 | Mission 5 parts 13 and 21 |
 | 2C | Bazooka soldier at a window: frames 00 to 1B of 1A, only of this game (the player's word, 2026-12-17). Only his death is done | 28 | 00A | Missions 4, 5 |
-| 4D | R-Shobu: its launcher and missile, frames 0 to 2, only of types 59 to 5B, which no level has. The sheet has both, and the smoke of the shot | 3 | 01D | None |
 | 74 | Rocket Turret, the missile launcher | 4 | 022 | Missions 4, 5, Dungeon |
 | C6 | The Poison Maggots' gas, frames 0 to 4 and 13 to 19: pink here and fire in `29137.png`, so it waits for the player to bring it (2026-12-23) | 12 | 1AA | Mission 3, Dungeon |
 | CE | Gas out of the ground | 22 | 1B8 | Mission 3 |

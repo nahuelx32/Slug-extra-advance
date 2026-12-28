@@ -444,7 +444,7 @@ class Handler(BaseHTTPRequestHandler):
                 name = os.path.join(KEPT, "levels", f"{int(match[1]):03d}_{match[2]}.png")
                 if os.path.exists(name):
                     return self.send(open(name, "rb").read(), "image/png", keep=True)
-            if match := re.fullmatch(r"/icon/(i\d+|\d+_[0-3]|hyakutaro|madoka|goldenbat)\.png", path):
+            if match := re.fullmatch(r"/icon/(i\d+|\d+_[0-3]|hyakutaro|madoka|goldenbat|row|missiles)\.png", path):
                 if data := icon(match[1])[0]:
                     return self.send(data, "image/png")
         except (Exception, SystemExit) as error:  # The page says what went wrong.

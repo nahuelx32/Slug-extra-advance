@@ -8,8 +8,11 @@ body and of its rotor, so each tilt gets its own:
 - The rotor goes by it too. From level to nose down its pictures have that cap drawn, whose first pixel is white. From there to nose up they have it cut
   out, and are the others seen in a mirror, which says where they go.
 
-The colors are the GBA's palette for it, 01D, as palettes.txt has it, but the rotor's, which are the sheet's own. The launcher and its missiles are of
-three kinds of it that no level has (types 59 to 5B), and stay the game's.
+The colors are the GBA's palette for it, 01D, as palettes.txt has it, but the rotor's, which are the sheet's own, as the fire's.
+
+The launcher, its missiles and the fire of a launch are for the one with missiles (type 59), which no level has and src/mods/helicopters.cpp has back. Their places are
+from the player's clip of the arcade of 2026-12-28 (logs/clips/heli): the launcher as it comes out, nine pictures, and one for each tilt, its body; the missile's by its nose,
+which is the GBA's; and the fire as it is seen from where the helicopter was as it fired. The smoke that a missile leaves is the Bradley's, art/sprites/estela de humo.png.
 
   python -I tools/rshobu.py [--preview OUT.png]
 """
@@ -21,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from PIL import Image
 
+import bradley
 import japanese
 import natives
 import soldier_deaths
@@ -41,6 +45,14 @@ BOMB, SMOKES = 0x1C, {0: 0x17, 2: 0x18, 4: 0x19, 5: 0x1A, 7: 0x1B}
 # The pictures that are the GBA's own.
 SAME = {("fly", 0): 0x13, ("fly", 2): 0x14, ("turn", 0): 3, ("turn", 2): 4, ("turn", 4): 5, ("turn", 6): 6, ("rotor", 0): 7, ("rotor", 4): 9, ("rotor", 10): 0xA, ("rotor", 12): 0xB,
         ("rotor", 14): 0xC, ("rotor", 20): 0xD, ("rotor", 22): 0xE, ("rotor", 24): 0xF, ("rotor", 30): 0x10, ("rotor", 32): 0x11, ("rotor", 34): 0x12, ("bomb", 3): 0x1C}
+# The launcher: how far to the left each one's first column is and its first row, as it comes out, and then by tilt, from nose up to down, which one and its row.
+LAUNCHER, OPENS_LEFT, OPENS_TOP, LAUNCHER_LEFT = (186, 207, 15), (1, 2, 2, -2, -8, -13, -17, -20, -21), 16, -21
+LAUNCHER_BY_TILT = ((10, 14), (9, 15), (11, 16), (8, 16), (12, 17), (13, 16), (14, 17))
+# The missiles, in cells of 55 by 16, two for each lie, with a short fire and a long one: the first four level, then with the tail lower, and then with it higher.
+MISSILE_CELLS = [(7 + 55 * i, 433) for i in range(14)] + [(x, 456) for x in (7, 62, 117, 161, 216, 271, 326, 381)]
+MISSILE_WIDE, MISSILE_NEXT, MISSILE_HIGH, MISSILE_LEFT, MISSILE_TOP = 53, 44, 16, -15, -8
+# The fire of a launch, a picture a step: how far ahead of where the helicopter was each one's end is, and its first row under that place.
+FIRE, FIRE_ENDS, FIRE_TOPS = (522, 560, 10), (39, 27, 16, 11, 2, -3, -9, -14, -17, -22), (9, 6, 6, 6, 4, 5, 5, 7, 7, 6)
 SMOKE_WAITS = ((0, 1), (2, 3), (4, 4), (5, 6), (7, 7))
 
 
@@ -119,6 +131,27 @@ def main():
         else:
             cels["smoke", i] = (*places[i], codes[b:d, a:c])
 
+    boxes = row(*LAUNCHER, "the launcher")
+    for i, left in enumerate(OPENS_LEFT):
+        a, b, c, d = boxes[i]
+        cels["opens", i] = (left, OPENS_TOP, codes[b:d, a:c])
+    for tilt, (i, top) in enumerate(LAUNCHER_BY_TILT):
+        a, b, c, d = boxes[i]
+        cels["launch", tilt] = (LAUNCHER_LEFT, top, codes[b:d, a:c])
+    for i, (x, y) in enumerate(MISSILE_CELLS):
+        wide = MISSILE_WIDE if y == MISSILE_CELLS[0][1] else MISSILE_NEXT
+        if x + 44 in [at for at, line in MISSILE_CELLS if line == y]:
+            wide = 40
+        part = codes[y:y + MISSILE_HIGH, x:x + wide]
+        cels["missile", i] = (MISSILE_LEFT, MISSILE_TOP, part[:, :int(np.nonzero(part.any(axis=0))[0].max()) + 1])
+    # A set that is played shows from its second frame on, so it starts with its first one twice.
+    for i, (a, b, c, d) in enumerate(row(*FIRE, "the fire")):
+        cels["blast", i] = (-FIRE_ENDS[i], FIRE_TOPS[i], own[b:d, a:c])
+    if os.path.exists(bradley.SMOKE):
+        for i, (picture, (left, top)) in enumerate(zip(*bradley.smoke_puffs())):
+            cels["trail", i] = (left, top, picture)
+    cels["blank", 0] = (0, 0, np.zeros((1, 1), np.uint16))
+
     keys = list(cels)
     slots = {}
     turn = [(0, 1), (2, 3), (4, 5), (6, 6), (6, 6), (5, 4), (3, 2), (1, 0)]  # In place of the GBA's 3 4 5 6 6 5 4 3.
@@ -126,7 +159,9 @@ def main():
         for (places, _, length), frames in zip(natives.waits(number, ANIMATIONS), shown):
             for at in places:
                 slots[at] = (length, [keys.index((name, i)) for i in frames])
-    sets = {name: [keys.index(key) for key in keys if key[0] == name] for name in ("fly", "turn", "rotor", "bomb")}
+    sets = {name: [keys.index(key) for key in keys if key[0] == name] for name in ("fly", "turn", "rotor", "bomb", "opens", "launch", "missile", "blast", "trail", "blank")}
+    for name in ("blast", "trail"):
+        sets[name] = sets[name][:1] + sets[name]
     sets["rotor"] = [keys.index(("rotor", i)) for i in range(TILTS * BLADES)]
     japanese.write(TARGET, [cels[key] for key in keys], slots, sets)
     print(f"rshobu: {len(keys)} frames, {len(slots)} places in the game's animations")
@@ -161,10 +196,10 @@ def check(cels, rom):
 
 
 def preview(out, cels):
-    """Each tilt with each picture of its rotor, as the game puts them together, then the turn, the bombs and the smoke."""
+    """Each tilt with each picture of its rotor, as the game puts them together, then the turn, the bombs and the smoke, and what the one with missiles has."""
     colors = sprite_art.palette_with_changes(PALETTE)
     wide, high, scale = 108, 84, 3
-    sheet = np.zeros((high * (TILTS + 2), wide * 8, 3), np.uint8) + np.array((70, 90, 130), np.uint8)
+    sheet = np.zeros((high * (TILTS + 6), wide * 8, 3), np.uint8) + np.array((70, 90, 130), np.uint8)
 
     def draw(column, line, *keys):
         ox, oy = column * wide + 52, line * high + 46
@@ -184,6 +219,12 @@ def preview(out, cels):
         draw(i, TILTS + 1, ("bomb", i))
     for i in range(8):
         draw(5 + i % 3, i // 3, ("smoke", i))
+    for i in range(9):
+        draw(i % 8, TILTS + 2 + i // 8, ("fly", LEVEL), ("opens", i))
+    for i in range(TILTS):
+        draw(1 + i, TILTS + 3, ("fly", i), ("launch", i))
+    for i in range(16):
+        draw(i % 8, TILTS + 4 + i // 8, *([("fly", LEVEL), ("launch", LEVEL), ("blast", i)] if i < 10 else [("missile", (0, 1, 8, 14, 20, 21)[i - 10])]))
     Image.fromarray(sheet).resize((sheet.shape[1] * scale, sheet.shape[0] * scale), 0).save(out)
 
 

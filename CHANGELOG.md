@@ -34,6 +34,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Under water: the turn, the kick and the helmet of a dead one are not in a saved state, so they start again after loading one or a rewind. Nor are the submarine's tilt, its bubbles and how far the scene at the shore is.
 - The submarine: with two players, one who stays still in theirs keeps the other one from going on, as with the tanks.
 - The Mini-Sub 88 and the U25U: the bubbles, the balls' tails and the pieces as they break are not in a saved state, so they are gone after loading one or a rewind. They are for the two levels under water: out of the water they would float in the air, and it was not tried.
+- The R-Shobu with missiles and the row of Marksnells: the fire of a launch and the smoke behind a missile are not in a saved state, so they are gone after loading one or a rewind. As part of a wave of a fight they were not tried.
 - The Slug Copter and the end of the Slug Flyer: how the copter leans, its glass, how red either one is, the gun left behind and the explosions around the last one are not in a saved state, so they start again or are gone after loading one or a rewind, and its lost gun is gone. As the plane, it can go half out of the view at the sides.
 - Fat soldiers: what they do by themselves is not in a saved state, so it starts again after loading one, as does the smoke behind their rockets. With two players, only one of two lasers fired at once shows its beam, as with thin soldiers: the game has one for everyone.
 - The Di-Cokka: on a ground that moves, as a platform, and with two players, it was not tried. It does not go up or down a step of more than 14 rows: it stops and fires from there.
@@ -44,6 +45,34 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: what the 2026-11-29 entries add. A whole game with two players was played a few days before 2026-12-28, with nothing odd, by what the player said that day.
 
 ## 2026-12-28
+
+### The title says its name
+
+- Asked by the player, with a sound of theirs, `metal slug titulo`: a voice says "Metal Slug" a tenth of a second after the letters of the title land, over the end of their hit. It is there each time the title comes, also past the logos with Start, and with the menus' animations off. `title voice` in `sounds.ini`.
+- Measured, with the window hidden: when each sound starts, in those four cases, and that the voice is in what the game plays. Nobody has heard it in the game yet.
+
+### The R-Shobus leave a letter
+
+- Asked by the player, as most of the arcade's do (the Namu wiki). Any R-Shobu, the usual one of the levels and the two with missiles, leaves the letter of 300 points where it blows up, always inside the view. Over nothing, as in Mission 5's air battle, it lets go of it as it starts to fall, and the letter has to be caught with the plane.
+- The GBA had this half done: the game's code leaves an item as one goes down, but only if it is 431 rows over the camera, which never happens. So the one of Mission 2 part 1, at 1851, had canned food that nobody ever got. Now it gives it, and the rest, which have nothing written, give the letter.
+- It is one of the arcade's rules for enemies, so with `Arcade enemies` off they leave nothing, as on the GBA.
+- Measured, with no window: the letter in the test room, taken for 300 points, also after saving and loading as the helicopter falls; in the air battle; one placed in Mission 2 part 1; and the canned food with that one's own record, in the test room, as in its level it comes with a fight that the test did not get to. Not played yet.
+
+### The R-Shobu with missiles, and the Marksnells behind their red leader
+
+- Asked by the player, with two clips of the arcade, and corrected the same day by what the Namu wiki says of both. They are in the game's code, and no level has them. They are in the editor and in the test rooms, and none of the levels has one yet.
+- The R-Shobu with missiles comes in two ways, apart in the editor as the player wants them. `R-Shobu (bombas y misiles)` is Metal Slug 2's: it drops its bombs over the soldier, twice, and then goes to a side, takes its launcher out and fires two missiles. `R-Shobu (solo misiles, para el aire)` is that of
+  the clip, from Metal Slug 3's last mission: it stays at its side of the view and does not go by where the soldier is, with two missiles every 5.2 seconds and no bombs. With the soldier behind it, it crosses to the other side, which is this port's choice: in the clip nobody gets there.
+- A missile drops to the soldier's height and goes straight ahead, and five shots of the machine gun break it. Its sound is the player's `disparo helicoptero misil`, the very one of the clip.
+- The Marksnells are five, the red one first, round and round at the top of the view: those of the row above always go behind the others, as if going around. Only the first one fires, straight down and without stop. Killing the red one blows up the other four, one after the other, for 10,000, 20,000, 30,000 points
+  and on, 150,000 in all, to whoever killed it. As in the arcade, there is no chain if any other one was killed before, or if the red one dies before the five are out: it falls as any other, and the next one goes first and fires.
+- They keep whole under the top of the view also where that is lower, as in Mission 5's air battle.
+- What the game had half done. The row stops the game for good as the first one blows up, in a loop with no way out, so nobody can have seen it work. The missile is drawn as a tank and blows up by its own hit. Its kick throws the helicopter so far out of the view that it is gone. The leader has no colors of its own.
+- How each one flies, when it fires, the way of the launcher and the time of each explosion are measured in the clips, and the pictures are from the player's sheets, the leader by the squares that the sheet has for it. There is no clip of the one with bombs and missiles: when it does each thing is the game's own, and its two missiles are as far apart as the other one's.
+- Not there: the small white puff behind the launcher as it fires, which is in no sheet, and the bits that fall from the Marksnells.
+- The name is Marksnell, as the player found, and not Masknell, as its sheet has it. It is changed in the options, in the editor and in the documents.
+- Measured, with no window, in the test room, in Mission 1 part 0, in Mission 5's air battle from the plane and in a room narrower than the view: the launch beside the clip picture by picture, the row's round and shots against it, who goes in front at each turn, the chain with all, with another one killed before and with the red one killed as it comes in, saving and loading in the middle, the second player
+  killing the leader and getting the points, the missile hitting and being shot, the helicopter lost with its launcher out, with the arcade's pictures off, at 180 Hz, and that one placed and beaten does not come back. The U25U, whose number the row shares, and the usual two helicopters go on as before. Not played yet.
 
 ### The natives' voices, and one that the game never used
 

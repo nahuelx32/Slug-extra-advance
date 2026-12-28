@@ -62,6 +62,19 @@ pills 1000. Some break or are lost on a long fall. Those that this game has, wit
 - It dies in a purple mist, and any common hit kills it. Holy water, found on the way, cures it.
 - Poison on a mummy is its death, by its own pictures.
 
+## R-Shobu with missiles, and the Marksnells in a row
+
+Measured in the player's two clips of 2026-12-28, 304 by 224, in steps of two pictures.
+
+- The R-Shobu keeps to one side of the view and looks at the other, on a round of 156 steps, whatever the soldier does. The launcher starts to come out on step 3, fires on 48 and 69, and goes back from 101. It drops no bombs, and did not leave in the 35 seconds of the clip.
+- A missile leaves at 4 pixels a step and slows down as it drops to the soldier's height, by what looks like the GBA's own sums, and then goes up to 6. A puff of smoke every 3 steps, only while it goes straight. Its sound is a file of its own, `disparo helicoptero misil`, alike at 0.87 and 0.61 with the clip at its two launches, where the bombs' whistle was at 0.23.
+- The Marksnells: five, the red one first, 15 steps apart, at 4 pixels a step, around two legs 29 rows apart, 134 steps a round. The red one alone fires, a ball straight down every 13 steps at 5 pixels a step.
+- The red one took some 24 shots of the slug's gun. Dead, the others go 10 steps later and then every 9, for 10,000 more each: 10,000 to 50,000. Each one throws four pieces, seen only by a small explosion 14 steps after and another one 9 later.
+- Those of the leg above are drawn behind those of the other one, from half way of each turn, and only the flash of the gun in front of all.
+- By the Namu wiki, in the player's screenshots of 2026-12-28. The Marksnell, MH-6S, "Masknell" by mistake in many places, has some 30 of life. The chain gives 150,000, and there is none if another one was removed before, or if the leader dies too soon: best with the five out. Shot down it blows up in the air, or falls, and then its blast kills the soldiers it falls on. A grenade's splash hits those next to it as much.
+- The R-Shobu, by the same: 30 to 60 of life. Most of them leave a letter of 300 points as they go. From Metal Slug 2's Mission 4 on it drops bombs for a while, then takes the launcher out and fires two missiles. Metal Slug 3's of the last mission only fires, and drops bombs only after a continue. Metal Slug X's Mission 3 has a red one, with 200 of life, nearly twice as fast, with six bombs at a time.
+- A hit there lights them in light blue, by turns, where the GBA has one flat red.
+
 ## Slug Copter (SVH-03, Metal Slug 3's last mission)
 
 - Its gun turns all the way around, with oval bullets, as the camel's. Its bombs fall a bit forward, not straight down, and look like the R-Shobu's.

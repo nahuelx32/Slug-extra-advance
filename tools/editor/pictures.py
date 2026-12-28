@@ -273,7 +273,35 @@ def golden_bat():
     return [(2, *art.picture(cel, own_colors(0x023))) for cel in art.sets["fly"]] if art is not None else frames_of(0x33)
 
 
-OWN = {"madoka": madoka, "goldenbat": golden_bat}  # With an icon that is not their type's.
+def masknell_row():
+    """Their leader, with each color of the sheet's "Normal" palette for the "Ringleader"'s, as masknell.cpp has it, and one behind it."""
+    art = sheet("masknell.bin")
+    if art is None or "red" not in art.sets:
+        return masknell(0x55)
+    colors = own_colors(0x01C)
+    first, second = np.array(art.picture(art.sets["red"][0], colors)[2])
+    frames = []
+    for i, cel in enumerate(art.sets["fly"][:6]):
+        left, top, picture = art.picture(cel, colors)
+        pixels = np.array(picture)
+        red = pixels.copy()
+        for a, b in zip(first, second):
+            red[(pixels == a).all(axis=2)] = b
+        left_after, top_after, after = art.picture(art.sets["fly"][(i + 2) % 6], colors)
+        frames.append((1, *joined([(left, top, Image.fromarray(red)), (left_after + 42, top_after - 12, after)])))
+    return frames
+
+
+def rshobu_missiles():
+    """Level, with its launcher out."""
+    art = sheet("rshobu.bin")
+    if art is None or "launch" not in art.sets:
+        return rshobu(0x4D)
+    colors, level = own_colors(0x01D), 3
+    return [(1, *joined([art.picture(art.sets["rotor"][level * 5 + i], colors), art.picture(art.sets["fly"][level], colors), art.picture(art.sets["launch"][level], colors)])) for i in range(5)]
+
+
+OWN = {"madoka": madoka, "goldenbat": golden_bat, "row": masknell_row, "missiles": rshobu_missiles}  # With an icon that is not their type's.
 
 
 def item(number):

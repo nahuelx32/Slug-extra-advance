@@ -260,6 +260,7 @@ bool g_on_planes = false;   // What is a screen of the game's, on the canvas, go
 bool g_own_screen = false;  // The screen is one of this port's own, which draws on the layer by itself.
 bool g_over_another = false;  // It comes over another one, or leaves it: that one is on the canvas, or under it on the layer.
 double g_shake_x = 0.0, g_shake_y = 0.0;
+bool g_said = true;    // The title's voice has been heard, or the title was there from before.
 bool g_struck = true;  // The plates of the screen that is there have been heard, or it was there from before.
 bool g_title_there = false;
 
@@ -456,6 +457,14 @@ void strikes(double at, double force = 1.0, double clock = g_clock) {
     if (g_struck || g_still || g_leaves > 0.0 || t < 0.0 || t >= 1.0 || !motion_on() || (g_title_there && force <= 1.0)) return;
     g_struck = true;
     msa::play_sound(g_title_there ? "title hits" : "menu hits", true);
+}
+
+// The voice that says the game's name, as the letters of the logo have just landed, also with the menus still.
+void title_says_its_name() {
+    constexpr double kSaysAt = 29.0;
+    if (g_said || g_still || g_leaves > 0.0 || g_clock < kSaysAt) return;
+    g_said = true;
+    msa::play_sound("title voice", true);
 }
 
 // Two plates meet, at a frame of a clock: light along where they do, sparks that fly from there and fall, and a shake of all that is on the layer.
@@ -1509,7 +1518,7 @@ Row g_rows[] = {
     {"Bazooka soldiers", "features.bazooka_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a bazooka with the arcade's animations, their smoke and their parachutes."},
     {"Shield soldiers", "features.shield_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a shield with the arcade's animations."},
     {"R-Shobu", "features.rshobu_art", Kind::OnOff, When::Now, 0, 1, 1, "The helicopter with bombs tilts as it flies, with the arcade's rotor, bombs and smoke."},
-    {"Masknell", "features.masknell_art", Kind::OnOff, When::Now, 0, 1, 1, "The small helicopter with the arcade's rotor and the colors of its shots."},
+    {"Marksnell", "features.masknell_art", Kind::OnOff, When::Now, 0, 1, 1, "The small helicopter with the arcade's rotor and the colors of its shots."},
     {"Eaca-B", "features.eacab_art", Kind::OnOff, When::Now, 0, 1, 1, "The blue plane banks as it climbs and dives, and its missiles point where they go."},
     {"Sarubia", "features.sarubia_art", Kind::OnOff, When::Now, 0, 1, 1, "The tall tank jolts, recoils, shakes and breaks with all the arcade's frames and smoke."},
     {"Melty Honey", "features.meltyhoney_art", Kind::OnOff, When::Now, 0, 1, 1, "The tank with a blade and the man at its cannon with all the arcade's frames, in Metal Slug 2's dark colors."},
@@ -4851,6 +4860,7 @@ void read_picture_layer(int bg, Sheet* sheet) {
 void draw_title() {
     constexpr int kLogoRows = 95, kLogoMiddle = kGameY + 52, kTextLayer = 0, kMetalLayer = 1, kRedLayer = 2, kEvery = 400, kLightFrames = 46;
     static Sheet layer;
+    title_says_its_name();
     {
         const Moving moving({0, 0, 1.25, 1.25, 0, 0, 24}, g_clock);
         menu_back("backtitl");
@@ -5028,7 +5038,7 @@ int screen_of(Screen menu, std::uint32_t state) {
 void follow_screen(int screen) {
     if (screen != g_screen) {
         g_clock = screen / 10 >= g_screen / 10 ? 0 : kBuilt;
-        g_was_light = g_struck = g_clock == kBuilt;
+        g_was_light = g_struck = g_said = g_clock == kBuilt;
         g_title_there = screen == kTitleScreen;
         g_leaves = 0.0;
         g_screen = screen;

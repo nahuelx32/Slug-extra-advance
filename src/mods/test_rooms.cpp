@@ -99,8 +99,15 @@ Things things_here() {
 std::uint32_t crowd_from() { return things_here().count != 0u ? kThingSlots : 0u; }
 
 // Kinds of enemies, without bosses, which need their scripts, nor what is not an enemy. For each one the first record of its kind in the level scripts gives the rest.
-constexpr std::uint8_t kEnemyKinds[] = {0x0C, 0x0E, 0x0F, 0x10, 0x11, 0x16, 0x17, 0x1B, 0x1C, 0x29, 0x2C, 0x2D, 0x2F, 0x33, 0x36, 0x37, 0x3B, 0x40, 0x43, 0x44, 0x45, 0x4E, 0x4F, 0x51, 0x5C, 0x5D, 0x5E, 0x71, 0x72, 0x73, 0x74, 0xC7, 0xCD};
+constexpr std::uint8_t kEnemyKinds[] = {0x0C, 0x0E, 0x0F, 0x10, 0x11, 0x16, 0x17, 0x1B, 0x1C, 0x29, 0x2C, 0x2D, 0x2F, 0x33, 0x36, 0x37, 0x3B, 0x40, 0x43, 0x44, 0x45, 0x4E, 0x4F, 0x51, 0x57, 0x59, 0x5C, 0x5D, 0x5E, 0x71, 0x72, 0x73, 0x74, 0xC7, 0xCD};
 constexpr std::uint32_t kEnemyKindCount = sizeof(kEnemyKinds);
+// Those that no script has, with their words here: the row of Marksnells and the R-Shobu with missiles (helicopters.cpp).
+struct OwnWords {
+    std::uint8_t type;
+    std::uint16_t words[10];
+};
+constexpr OwnWords kOwnWords[] = {{0x57, {134, 1, 5}}, {0x59, {0, 1, 140, 0, 0, 3, 0, 0, 0x100, 140}}, {0x59, {0, 1, 140, 0, 0, 3, 0, 0, 0xA5EC}}};
+std::uint32_t g_own_way = 0u;
 std::uint32_t g_records[256];
 bool g_records_read = false;
 
@@ -194,7 +201,7 @@ std::uint32_t spawn(std::uint32_t type, int x, int y) {
     // MSA_ROOM_WORDS=a,b,... in place of the first words of its record, for a kind that does other things by them.
     static const char* const words = std::getenv("MSA_ROOM_WORDS");
     const char* next = words;
-    for (std::uint32_t at = 0u; next != nullptr && *next != '\0' && at < 16u; at += 2u) {
+    for (std::uint32_t at = 0u; next != nullptr && *next != '\0' && at < 20u; at += 2u) {
         write16(data + at, static_cast<std::uint32_t>(std::strtoul(next, nullptr, 0)));
         next = std::strchr(next, ',');
         if (next != nullptr) ++next;
@@ -335,6 +342,14 @@ void keep_crowd(std::uint32_t step, bool all_kinds) {
     if (x > width - 24) x = player_x - off;
     const std::uint32_t actor = spawn(type, x, kFloorY + (height != nullptr && !all_kinds ? std::atoi(height + 1) : 0));
     if (actor != 0u) {
+        // Of a type with two, one or the other by turns.
+        std::uint32_t ways = 0u, way = 0u;
+        for (const OwnWords& own : kOwnWords) ways += own.type == type ? 1u : 0u;
+        for (const OwnWords& own : kOwnWords) {
+            if (own.type != type || way++ != g_own_way % ways || std::getenv("MSA_ROOM_WORDS") != nullptr) continue;
+            for (std::uint32_t index = 0u; index < std::size(own.words); ++index) write16(msa::read32(actor + kData) + index * 2u, own.words[index]);
+        }
+        if (ways != 0u) ++g_own_way;
         msa::write32(kActors + room * 4u, actor);
         g_born[room] = step;
     }

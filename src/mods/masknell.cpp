@@ -1,6 +1,7 @@
-// The Masknell, the small helicopter, types 0x55 to 0x58, drawn from the player's sheet, which tools/masknell.py cuts into build/masknell.bin: the rotor
+// The Marksnell, the small helicopter, types 0x55 to 0x58, drawn from the player's sheet, which tools/masknell.py cuts into build/masknell.bin: the rotor
 // with the arcade's six pictures in place of three, at each of its eight poses, and its shots in the arcade's colors. Feature masknell_art. See CLAUDE.md,
-// "The Masknell". Only pictures: nothing feeds the game.
+// "The Marksnell". Only pictures: nothing feeds the game.
+#include <algorithm>
 #include <cmath>
 #include <map>
 
@@ -17,7 +18,7 @@ constexpr std::size_t kPoses = 8u, kRotors = 6u;
 constexpr std::uint32_t kFliesSize = 75u;
 constexpr std::size_t kStopped[] = {0u, 4u, 5u};
 
-msa::Sheet g_sheet;
+msa::Sheet g_sheet, g_red;  // The second one is the sheet's "Ringleader", for the one that leads a row (helicopters.cpp).
 bool g_on = true, g_loaded = false;
 
 // Over the soldier it hovers by a fraction of a pixel, around the edge between two, so that its picture went a pixel up and down every four steps, and to a side every five
@@ -53,14 +54,15 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     const std::size_t pose = msa::read16(kPose);
     const bool flies = at >= kFlies && at < kFliesEnd && pose < kPoses;
     const msa::SheetCel* cel = nullptr;
+    msa::Sheet& sheet = msa::leads_a_row(actor) ? g_red : g_sheet;
     if (flies) {
         const bool stopped = msa::read16(msa::read32(actor + kAnimation) + kRecordSpeed) == 0u;
-        cel = msa::sheet_cel(g_sheet, "fly", pose * kRotors + (stopped ? kStopped[(at - kFlies) / kFliesSize] : msa::read16(kSteps) % kRotors));
+        cel = msa::sheet_cel(sheet, "fly", pose * kRotors + (stopped ? kStopped[(at - kFlies) / kFliesSize] : msa::read16(kSteps) % kRotors));
     } else {
-        cel = msa::sheet_cel(g_sheet, actor);
+        cel = msa::sheet_cel(sheet, actor);
     }
     if (cel == nullptr) return false;
-    *picture = msa::sheet_picture(*msa::sheet_lit(g_sheet, actor, cel), flipped);
+    *picture = msa::sheet_picture(*msa::sheet_lit(sheet, actor, cel), flipped);
     if (flies) {
         int dx = 0, dy = 0;
         steady(actor, &dx, &dy);
@@ -75,6 +77,19 @@ void changed(bool on) { g_on = on; }
 void install() {
     g_loaded = msa::load_sheet("masknell.bin", kPalette, {"fly"}, &g_sheet) && g_sheet.sets["fly"].size() == kPoses * kRotors;
     if (!g_loaded) return;
+    // Each color of the first row of that picture for the one under it.
+    g_red = g_sheet;
+    if (const auto found = g_sheet.sets.find("red"); found != g_sheet.sets.end() && !found->second.empty()) {
+        const msa::SheetCel colors = g_sheet.cels[found->second[0]];
+        for (const std::uint32_t number : g_sheet.sets["fly"]) {
+            for (std::vector<std::uint16_t>& side : g_red.cels[number].pixels) {
+                for (std::uint16_t& pixel : side) {
+                    const auto first = colors.pixels[0].begin(), last = first + colors.width, at = std::find(first, last, pixel);
+                    if (pixel != 0u && at != last) pixel = *(at + colors.width);
+                }
+            }
+        }
+    }
     msa::install_sheets();
     msa::actor_art(art);
 }

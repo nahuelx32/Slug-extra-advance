@@ -144,8 +144,13 @@ KINDS = {
     "graytank": kind("vehicles", "Melty Honey", "Melty Honey", 0x51, [1, 0, 1, 0, 0], MOVES | ROLLS),
     "tower": kind("vehicles", "Sarubia", "Sarubia", 0x4E, [0, 0, 0x80, 0xDC, 0, 0], MOVES | ROLLS),
     "launcher": kind("vehicles", "Rocket Turret", "Rocket Turret", 0x74, [30, 90, 0, 0], 0),
-    "helicopter": kind("vehicles", "Masknell", "Masknell", 0x55, [0x96, 1, 0x2328, 2, 0, 0], MOVES | FLIES),
+    "helicopter": kind("vehicles", "Marksnell", "Marksnell", 0x55, [0x96, 1, 0x2328, 2, 0, 0], MOVES | FLIES),
     "bomber": kind("vehicles", "R-Shobu", "R-Shobu", 0x4D, [0, 1, 0x96, 0, 0, 3, 0, 0], MOVES | FLIES),
+    # Those of src/mods/helicopters.cpp, whole or nearly in the ROM and in no level: five Marksnells behind a red one, by how high they fly over the bottom of the GBA's
+    # picture and how many they are, and the R-Shobu with missiles, by its height too: Metal Slug 2's, which drops bombs first, and Metal Slug 3's, which is for the air.
+    "row": kind("vehicles", "Marksnell (fila con líder rojo)", "Marksnell (Row with a Red Leader)", 0x57, [134, 1, 5, 0], MOVES | FLIES, icon="row", own=True),
+    "bombsmissiles": kind("vehicles", "R-Shobu (bombas y misiles)", "R-Shobu (Bombs and Missiles)", 0x59, [0, 1, 150, 0, 0, 3, 0, 0, 0x100, 140], MOVES | FLIES, icon="missiles", own=True),
+    "missiles": kind("vehicles", "R-Shobu (solo misiles, para el aire)", "R-Shobu (Only Missiles, for the Air)", 0x59, [0, 1, 140, 0, 0, 3, 0, 0, 0xA5EC], MOVES | FLIES, icon="missiles", own=True),
     "plane": kind("vehicles", "Eaca-B", "Eaca-B", 0x3B, [60, 900, 0x100, 60, 150, 1, 3, 0, 0, 0], MOVES | FLIES),
     # The two waters' own, which need no floor: the mine waits until someone is near and goes after them, and the rock closes the way until it is shot.
     "squid": kind("sea", "Calamar", "Squid", 0xCC, [0, 200], FLIES),

@@ -251,6 +251,7 @@ void damage(std::uint32_t) {
     const bool kills = life - (hurts - hurts * msa::read8(target + kTougher) / 100) <= 0;
     if (kills) write8(counted, msa::read8(counted) | kIsBeaten);
     if (kills && state >= kBossCodeFirst && state < kBossCodeEnd) msa::write32(kKiller, static_cast<std::uint32_t>(who) + 1u);  // The last one of these is the boss itself.
+    if (kills) msa::row_leader_beaten(target, who);
     const std::uint32_t points = msa::rush_hit(who, target, record, kills, knife ? kPointsKnife : kPointsHit);
     add_points(who, points);
     // The golden one is to be touched: killed it only counts in Metal Slug 6, by the player's wiki, so with that game's gauge.

@@ -48,6 +48,7 @@ constexpr int kSmallSoundAt = 7;  // Steps after the hit, with its first explosi
 constexpr std::uint32_t kDoes = 0x30u, kStep = 0x32u, kSpeedX = 0x34u, kSpeedY = 0x36u, kPitch = 0x38u, kShaken = 0x3Au, kLifeWas = 0x3Cu, kMark = 0x3Eu, kWantX = 0x40u, kWantY = 0x42u, kWait = 0x44u,
                         kVolley = 0x46u, kVolleys = 0x48u, kClock = 0x4Au, kKind = 0x4Cu, kOrder = 0x4Eu, kHomeX = 0x50u, kHomeY = 0x52u, kRest = 0x54u, kHatch = 0x56u, kChurned = 0x58u, kLast = 0x5Au;
 constexpr std::uint32_t kMarked = 0x50B5u;
+constexpr std::uint32_t kHowMany = 4u;
 
 constexpr std::uint32_t kPriorityBehind = 2u;  // Behind the level's own layer, over the sea.
 constexpr std::uint32_t kSubDepth = 0x8700u, kShotDepth = 0x8740u, kBubbleDepth = 0x8760u;
@@ -655,6 +656,8 @@ void large_breaks(std::uint32_t boat) {
 bool large_step(std::uint32_t, ArmCpuState* cpu) {
     const std::uint32_t boat = cpu->R[0];
     if (!g_has_large || type_of(boat) != kLargeType) return false;
+    // The game's own of this type brings a row of Marksnells, and says how many: helicopters.cpp.
+    if (!ours(boat) && msa::read16(data_of(boat) + kHowMany) != 0u) return false;
     if (!ours(boat)) {
         begin(boat, kSubDepth);
         write16(boat + kLife, kLargeLife);

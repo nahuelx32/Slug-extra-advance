@@ -330,6 +330,11 @@ enum class Special { Rumi, Hyakutaro, Madoka };
 bool special_picture(Special which, ArtPicture* picture);
 // Rumi for the game, and Madoka for the player: one of spawns.cpp's with her mark.
 bool is_madoka(std::uint32_t actor);
+// The red helicopter that goes first in a row of them, and who killed it, 0 or 1, for the points of the others, which go with it. From helicopters.cpp.
+bool leads_a_row(std::uint32_t actor);
+void row_leader_beaten(std::uint32_t leader, int who);
+// A set of the R-Shobu's sheet played where it is, by the priority of an actor: the fire of a missile as it leaves and the smoke it leaves behind. From rshobu.cpp.
+void rshobu_effect(std::uint32_t actor, const char* set, int x, int y, bool to_the_right);
 // The golden bat among those of the player's own, which hurts nobody and gives points to who touches it. From golden_bat.cpp.
 bool is_golden_bat(std::uint32_t actor);
 constexpr std::uint32_t kGoldenPoints = 30000u;

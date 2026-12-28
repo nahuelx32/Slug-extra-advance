@@ -40,7 +40,7 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
 - **The Huntress** also ripped the arcade's Black Hound (`vehiculos/SVIII Black Hound.png`), over a previous sheet by **Gussprint**, whose edits are at its bottom and who asks for credit if used. Used so far: its body and its launcher, and of Gussprint's the second row of a jump.
 - **Gussprint** ripped the arcade's Slug Gunner (`vehiculos/SVW001 Slug Gunner.png`) and asks for credit, with special thanks to **Bonzai** and **Mastermindjarlino**. Used so far: its colors, its cannon's smoke and the flame of its second jump. That flame as the walker leans (`vehiculos/slug gunner llama.png`) is cut from the player's clip of Metal Slug 5, SNK's.
 - **Gussprint** also ripped the Slug Flyer (`vehiculos/Slug Flyer.png`) and asks for credit. Used so far: its body, gun, missile, canopy and parachute.
-- **Gussprint** also ripped the arcade's Masknell (`vehiculos/MH-6J Masknell.png`). The sheet asks for credit: it goes wherever it is used or shown.
+- **Gussprint** also ripped the arcade's Marksnell (`vehiculos/MH-6J Masknell.png`). The sheet asks for credit: it goes wherever it is used or shown.
 - **The Mad Soldier** also ripped the arcade's R-Shobu (`vehiculos/R-Shobu.png`). The sheet requires credit: it goes wherever it is used or shown.
 - **The Huntress** and **The Mad Soldier** ripped the arcade's bikers (`soldados/moto.png`). The sheet asks for credit: it goes wherever it is used or shown.
 - **Division 6** (6th-divisions-den.com) ripped the arcade's Japanese soldiers (`soldado japones nuevo.png`).

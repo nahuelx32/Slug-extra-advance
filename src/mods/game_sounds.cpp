@@ -67,16 +67,16 @@ constexpr std::uint32_t kKamikazeBlows = 0x0803EEC0u;
 constexpr std::uint32_t kExplosion = 0x0802C951u, kParent = 0x14u, kSlotNow = 0x26u, kFireBomb = 0x03Cu, kFreeActor = 0x080040A9u;
 // A native letting go of the torch: far, near or in between. The ROM has a cry for it, song 107, that nothing asks for.
 constexpr std::uint32_t kNativeThrows[] = {0x08063DD0u, 0x08063DF8u, 0x08063E20u};
-// The helicopters as they fly: their states, not as they fall, nor their parts', which have their type. 0x56 and 0x57, two more of the Masknell's code, are
-// in no level, and subs.cpp has its submarines there.
+// The helicopters as they fly: their states, not as they fall, nor their parts', which have their type. 0x56 and 0x57, two more of the Marksnell's code, are
+// in no level, and subs.cpp has its submarines there, in their first states. Those of a row (helicopters.cpp) are also of 0x57, further on.
 struct Flier {
     std::uint32_t type, first, end;
 };
 constexpr Flier kHelicopters[] = {{0x4Du, 0x080355B4u, 0x08035CF8u}, {0x59u, 0x080355B4u, 0x08035CF8u}, {0x5Au, 0x080355B4u, 0x08035CF8u}, {0x5Bu, 0x080355B4u, 0x08035CF8u},
-                                  {0x55u, 0x08039DA4u, 0x0803AEFCu}, {0x58u, 0x0803C440u, 0x0803C488u}};
+                                  {0x55u, 0x08039DA4u, 0x0803AEFCu}, {0x57u, 0x0803AA3Cu, 0x0803ADFCu}, {0x58u, 0x0803C440u, 0x0803C488u}};
 // All of these against the game's own: they sounded about 30% louder to the player (2026-12-15). tools/sounds.py counts on it.
 constexpr int kAgainstTheGame = 77;
-// A song asked for again before that is the same burst and is heard once: the fragments of a missile ask every 4. The Masknell's three shots, 6 apart, are three, and
+// A song asked for again before that is the same burst and is heard once: the fragments of a missile ask every 4. The Marksnell's three shots, 6 apart, are three, and
 // one that comes that soon cuts the one before.
 constexpr unsigned kBurstFrames = 5u, kCutsFrames = 12u;
 constexpr std::uint32_t kCutFrames = 256u, kEndFrames = 5000u;  // Of fading, at 65536 Hz: one sound cut by itself, and one that goes round as it ends.

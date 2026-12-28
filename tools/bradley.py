@@ -200,6 +200,20 @@ def main():
     return cels, sets, light
 
 
+def smoke_puffs():
+    """The player's sheet of a missile's smoke, a frame a step, with their places: found in the clip with 95% of its pixels, each one on the step after the one before,
+    going up a row every two or three steps on top of what the sheet has it rise. The R-Shobu's missiles leave the same (tools/rshobu.py)."""
+    strip = np.array(Image.open(SMOKE).convert("RGB")).astype(int)
+    smoke = np.abs(strip - GREEN).sum(axis=2) >= 12  # Some of its green is a shade off.
+    whole = codes_of(strip.astype(np.uint8), smoke)
+    frames, places = [], []
+    for left, right in columns_of(smoke):
+        a, b, c, d = trimmed(whole, 0, strip.shape[0] - 1, left, right)
+        frames.append(whole[b:d, a:c])
+        places.append((-(c - a) // 2, b - SMOKE_LINE + SMOKE_FEET - len(places) // SMOKE_RISES))
+    return frames, places
+
+
 def place_fire(cels, sets):
     """The fire of a launch where the clip has it, the back fire as sets of its own, and the puffs a missile leaves behind: the sheet has none, so
     they are the smoke of a launch made small, as the arcade shrinks its own pictures."""
@@ -243,17 +257,9 @@ def place_fire(cels, sets):
     dots = np.random.RandomState(15).randint(0, 256, solid.shape)
     frames = [puff] * TRAIL_WHOLE + [np.where(dots >= 256 * (i + 1) // (TRAIL_GOING + 1), puff, 0).astype(np.uint16) for i in range(TRAIL_GOING)]
     places = [(-picture.shape[1] // 2, -picture.shape[0] // 2) for picture in frames]
-    # The arcade's own, a frame a step: found in the clip with 95% of its pixels, each one on the step after the one before, going up a row
-    # every two or three steps on top of what the sheet has it rise.
+    # The arcade's own.
     if os.path.exists(SMOKE):
-        strip = np.array(Image.open(SMOKE).convert("RGB")).astype(int)
-        smoke = np.abs(strip - GREEN).sum(axis=2) >= 12  # Some of its green is a shade off.
-        whole = codes_of(strip.astype(np.uint8), smoke)
-        frames, places = [], []
-        for left, right in columns_of(smoke):
-            a, b, c, d = trimmed(whole, 0, strip.shape[0] - 1, left, right)
-            frames.append(whole[b:d, a:c])
-            places.append((-(c - a) // 2, b - SMOKE_LINE + SMOKE_FEET - len(places) // SMOKE_RISES))
+        frames, places = smoke_puffs()
     for i, (picture, (left, top)) in enumerate(zip(frames, places)):
         cels["trail", i] = (left, top, picture)
     sets["trail"] = [("trail", 0)] + [("trail", i) for i in range(len(frames))]
