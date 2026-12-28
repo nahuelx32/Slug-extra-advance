@@ -45,6 +45,11 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-28
 
+### The turning back of the scores no longer goes out of the game's picture
+
+- Seen by the player: in HIGH SCORES, and in the final result, the two drawings that turn behind went out at both sides, over the picture around the game's. They are two faces of a cube, and seen by its edge it is wider than the game's picture, by 33 pixels at each side. What goes past the picture was only cut while a menu was putting itself together. Now it is always cut, in every menu.
+- Measured, with the window hidden at 2560 by 1440: at six moments of the turn in HIGH SCORES and two in the final result, the sides are the player's picture, pixel for pixel, where before the drawings covered it. The cards, the options, the modes, the prisoners and the pause have lost nothing. Not played yet.
+
 ### A new pause
 
 - Asked by the player, as the pause was a plain window next to the other menus. Now two frames of metal come in from the sides and meet with sparks, a plate with PAUSE lands over them, and the game is seen around, darker. It closes the same way in an eighth of a second, with the game already going on.

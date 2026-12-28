@@ -260,7 +260,6 @@ bool g_on_planes = false;   // What is a screen of the game's, on the canvas, go
 bool g_own_screen = false;  // The screen is one of this port's own, which draws on the layer by itself.
 bool g_over_another = false;  // It comes over another one, or leaves it: that one is on the canvas, or under it on the layer.
 double g_shake_x = 0.0, g_shake_y = 0.0;
-bool g_moved = false;  // Something has moved in this frame.
 bool g_struck = true;  // The plates of the screen that is there have been heard, or it was there from before.
 bool g_title_there = false;
 
@@ -421,7 +420,6 @@ class Moving {
                 if (piece.width > 0.0f && piece.height > 0.0f && (piece.color >> 24) != 0u) pieces.push_back(piece);
             }
         }
-        g_moved = true;
     }
 
   private:
@@ -464,7 +462,6 @@ void strikes(double at, double force = 1.0, double clock = g_clock) {
 void plates_meet(double at, double x0, double y0, double x1, double y1, double force = 1.0, double clock = g_clock) {
     const double t = clock - at;
     if (g_still || g_leaves > 0.0 || t < 0.0 || t >= 22.0 || !motion_on()) return;
-    g_moved = true;
     strikes(at, force, clock);
     const bool upright = std::abs(x1 - x0) < std::abs(y1 - y0);
     const int turn = static_cast<int>(t);
@@ -524,9 +521,9 @@ void glide(double& now, double to, double part = 0.38) {
     if (std::abs(to - now) < 0.01 || !motion_on()) now = to;
 }
 
-// At the end of a frame: the shake, and nothing past the canvas, which would show over what is around the game's picture.
+// At the end of a frame: the shake, and nothing past the canvas, which would show over what is around the game's picture. Also with nothing on its way
+// in, as the results' cube is wider than the canvas seen by its edge.
 void finish_moving() {
-    if (!g_moved) return;
     const double grown = 1.0 + (std::abs(g_shake_x) + std::abs(g_shake_y)) * 2.0 / kHeight;
     auto& pieces = g_host_layer.pieces;
     std::size_t kept = 0u;
@@ -645,7 +642,6 @@ void light_on_the_back(const char* name, double clock) {
     if (g_still || g_leaves > 0.0 || clock < 0.0 || clock > kFrames || !motion_on()) return;
     const auto large = g_large_backs.find(name);
     if (large == g_large_backs.end()) return;
-    g_moved = true;
     light_crosses(large->second, 0, 0, kWidth, kHeight, clock / kFrames, 44.0, 0x50u);
 }
 
@@ -5152,7 +5148,6 @@ void menus_frame() {
         g_still = false;
         const double most = screen == kRecordsScreen ? 255.0 : 150.0;
         layer_fill(0, 0, kWidth, kHeight, static_cast<std::uint32_t>(std::lround(most * std::min(1.0, g_clock / 9.0) * (1.0 - g_leaves))) << 24);
-        g_moved = true;
     }
     if (g_on_planes) fill(0, 0, kWidth, kHeight, kDraws);
     if (result_up) draw_result();
@@ -5267,7 +5262,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     g_canvas = g_picture;
     g_planes_used = 0u;
     g_shake_x = g_shake_y = 0.0;
-    g_moved = g_shown_soon = g_still = false;
+    g_shown_soon = g_still = false;
     menus_frame();
     finish_moving();
 }
