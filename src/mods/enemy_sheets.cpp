@@ -504,6 +504,10 @@ void msa::clear_sheet_deaths() {
 void msa::install_sheets() {
     if (g_installed) return;
     g_installed = true;
+    msa::keep_here("sheet_deaths", g_deaths);
+    msa::keep_here("sheet_deaths_over", g_over);
+    msa::keep_here("sheet_deaths_step", g_last_step);
+    msa::keep_here("sheet_deaths_manager", g_manager);
     replace("sheets_voice", kStartSong, song_asked, true);  // Ahead of game_sounds.cpp's.
     before(kSortedToOamBuffer, sorted_to_oam_buffer);
     before(kBufferToOam, buffer_to_oam);

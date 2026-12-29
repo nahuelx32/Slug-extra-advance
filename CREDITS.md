@@ -51,6 +51,17 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
   (`soldados/soldados arrojables y otros.png`, `soldados/standar 01.png`) and his look-out (`soldados/soldado watching.png`) have no name on them: whose they are is still to be
   found out.
 
+## Achievements
+
+- **RetroAchievements** (retroachievements.org): the first 23 of the game's achievements, with their names, what they ask for and their points, are those of its set for Metal Slug Advance. The other 20, the pictures and the code are not theirs. Who wrote that set is not known here: if the player finds out, the name goes here and in `credits.txt`.
+
+## Music
+
+By the tags of the files in `Metal Slug Advance OST` (out of git), whose places are in `music.ini`.
+
+- **SNK SOUND TEAM**, composed by **Takushi Hiyamuta**: *Metal Slug* (Assault Theme, Carry Out), *Metal Slug 2* (The Military System, Final Attack, First Contact, Steel Beast 6Beats, Prehistoric Site, The Cenotaph, Gravestone) and *Metal Slug 3* (Marine Diver).
+- Nine more, Menu, Character Select, Stage 1, 2, 4 and 5, Unused, Staff Roll and End Title, say nothing of who remastered them: whose they are is still to be found out.
+
 ## Programs
 
 - **GBARecomp**, PolyForm Noncommercial, the framework all of this runs on. `patches/` are changes to it.

@@ -405,6 +405,10 @@ void changed(bool on) {
 
 // With no sheets there are no rules, and the hooks are still there for the pictures that other features give.
 void install() {
+    msa::keep_here("sprite_blasts", g_blasts);
+    msa::keep_here("sprite_parent_ways", g_parent_ways);
+    msa::keep_here("sprite_drawn", g_drawn);
+    msa::keep_here("sprite_manager", g_manager);
     load();
     g_draw_log = std::getenv("MSA_DRAW_LOG") != nullptr;
     msa::replace("sprite_art_draw", kDrawFrame, drawing);

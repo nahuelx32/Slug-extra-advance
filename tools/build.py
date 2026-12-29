@@ -101,7 +101,7 @@ def compile_all():
 def install_settings():
     """The game reads its controls and settings from next to the exe, and build/ can be deleted at any time."""
     ready = prepare.prepare()  # What comes from the pictures, the sounds and the music, if something changed. It may write palettes.txt.
-    for name in ("keybinds.ini", "settings.ini", "arcade_difficulty.ini", "palettes.txt", "gamecontrollerdb.txt"):
+    for name in ("keybinds.ini", "settings.ini", "arcade_difficulty.ini", "palettes.txt", "gamecontrollerdb.txt", "credits.txt"):
         if os.path.exists(os.path.join(ROOT, name)):
             shutil.copy2(os.path.join(ROOT, name), os.path.join(BUILD, name))
     if not ready:

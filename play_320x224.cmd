@@ -5,6 +5,7 @@ cd /d "%~dp0"
 copy /y keybinds.ini build\keybinds.ini >nul
 copy /y settings.ini build\settings.ini >nul
 if exist arcade_difficulty.ini copy /y arcade_difficulty.ini build\arcade_difficulty.ini >nul
+if exist credits.txt copy /y credits.txt build\credits.txt >nul
 rem The pictures, the sounds and the music turn into what the game reads: all of them the first time, and then only what changed (see tools\prepare.py).
 rem With the Python that the libraries in .pylib are built for, as a double click may not have python on its PATH. It ends with 0, or 3 if something failed.
 py -3.14 -I tools\prepare.py 2>nul

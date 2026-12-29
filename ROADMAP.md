@@ -43,14 +43,23 @@ What is left, in the player's order:
    - It makes the game's code with the CLI and compiles only what comes from the ROM and the BIOS, with a small compiler that comes with it, and a bar of progress: the rest comes already compiled.
    - It makes a shortcut on the desktop, and one in Steam as a game that is not Steam's (Steam keeps those in each user's `shortcuts.vdf`, which it only reads at start: Steam has to be closed while it is written).
    - A window of settings before the game starts, a launcher: window or full screen, size, mods on or off, and Play. That is enough.
+   - The order, the player's word of 2026-12-29: first the ROM and the BIOS are read and all that comes from them is made, and only then it downloads the resources, a zip of pictures and sounds and another of music, which the player puts up under their own responsibility, and takes them into the game as mods. So the setup needs a place to download from, which it can be told, and to go on without them if there is no network or whoever installs does not want them.
+   - The remastered music is made by fans, and some songs are from the arcade's games: `CREDITS.md` has to say which is which and whose. Ten are SNK's own, by their tags; who remastered the other nine is not known, and the player may.
    - The pictures and sounds go in a folder of mods, apart from the game: a mod is a folder or a zip with its pictures and sounds as they are, and a list of what it has, and is converted on the player's PC, as the tools read the ROM. Whoever does not want it does not get it.
    - Sound to be decided before the release, so that the player can convert all the music and effects once: music in Ogg Vorbis (stereo, 44.1 kHz, quality 6 or so), with its loop's start and length in samples written in the file's tags (`LOOPSTART` and `LOOPLENGTH`, as many games' mods do), read in the game by a small decoder of public domain (`stb_vorbis`), with no ffmpeg and no 414 MB of PCM; effects in WAV of 16 bits, mono, at the loudness of the game's own (the screams' files were 8 times louder: a target to measure and give the player).
+
+8. Two players online (asked about by the player on 2026-12-29, nothing decided or built). Measured that day, on two PCs' worth of the same game run here with no window:
+   - Both playing at random from the same state, with the same buttons and the same options, the memory ends the same byte by byte, after 1,500 steps in Mission 1 and 3,000 in two parts of Mission 2, but for a word that has the PC's clock. With other options of picture and sound it does not, so both PCs need the same ones: the host's. `logs/tm/t.py`, `fuzz.py` and `same.py` do it.
+   - So the simple way is that each PC runs the game and only the buttons travel, held for a few frames. It asks for a way to connect, the options and the save to be sent at the start, a check now and then that both are still the same, and what happens when one goes.
+   - To guess the other one's buttons and go back when wrong, a state is 540 KB, loads in 0.1 ms and is saved in 1 ms through a file, and a frame runs in 2.6 ms with no window: enough. Lives, credits and bodies go in the state since 2026-12-29 (`msa::keep`), and the small effects still do not.
+   - The framework has a network of its own, `GBARECOMP_NETPLAY`, experimental and off, for the cable between two GBAs, each with its cartridge, which is not this. Its transport, `external/recomp-net`, may serve (not tried).
+   - With nothing built, a program that shares the screen and a pad, as Parsec or Steam's Remote Play Together, should do with the game as it is (not tried).
 
 Left out by the player on 2026-11-29: a menu of the port's own at the start (item 13), as the game's menus in their new skin are that by now, and the mine's explosion from the sheet.
 
 Done on 2026-11-29, measured and not played: the window's mode and size stay as they were left, by Alt+Return or by the options, where both change at once; and only the last 10 sessions' recordings are kept.
 
-Tools for finding bugs, since 2026-11-08, not on the wishlist: rewind up to 60 seconds, and marks, a key at the start and the end of a bug that leaves notes and saved states (`CLAUDE.md`, "Bug marks"). The player's first three marks were fixed from them alone (`game_fixes`: the stairs of Mission 5 part 10 and the holes of the Dungeon).
+Tools for finding bugs, since 2026-11-08, not on the wishlist: rewind up to 60 seconds, part of the game since 2026-12-29, and marks, a key at the start and the end of a bug that leaves notes and saved states (`CLAUDE.md`, "Bug marks"). The player's first three marks were fixed from them alone (`game_fixes`: the stairs of Mission 5 part 10 and the holes of the Dungeon).
 
 Small things left:
 

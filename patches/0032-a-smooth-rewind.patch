@@ -1,0 +1,691 @@
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index 5b635cb..82a501a 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -4670,6 +4670,7 @@ HostWindow::Events HostWindow::pump() {
+          SDL_TICKS_PASSED(rewind_now, b->assist_rewind_repeat_at));
+     // Held, it goes on back: a second of the game every 150 ms, after the first 400.
+     if (ev.rewind) b->assist_rewind_repeat_at = rewind_now + (b->assist_rewind_was_down ? 150 : 400);
++    ev.rewind_held = rewind_down;
+     if (!rewind_down) b->assist_rewind_repeat_at = 0;
+     b->assist_rewind_was_down = rewind_down;
+     return ev;
+diff --git a/src/runtime/host_window.h b/src/runtime/host_window.h
+index af819fe..4b207f2 100644
+--- a/src/runtime/host_window.h
++++ b/src/runtime/host_window.h
+@@ -239,6 +239,7 @@ public:
+         // half-second while held so one-second rewind steps move backward at
+         // approximately normal speed.
+         bool     rewind = false;
++        bool     rewind_held = false;  // Level-triggered.
+         // Edge-triggered system hotkeys (config.ini [KeyMap] bindings; see
+         // load_input_config). The caller owns the semantics: fullscreen and
+         // window scale route back into this window, pause gates stepping in
+diff --git a/src/runtime/rewind_history.h b/src/runtime/rewind_history.h
+new file mode 100644
+index 0000000..b3ea690
+--- /dev/null
++++ b/src/runtime/rewind_history.h
+@@ -0,0 +1,198 @@
++// What a rewind goes back through: the machine's states, one every few frames, and the pictures shown, one each step of the game. Both are packed by a
++// thread of its own, so that keeping them costs the game's thread a copy and nothing more: a minute of both takes about what the bare states took.
++//
++// The packing is of the LZ4 kind: runs of bytes as they are, and copies of 4 bytes or more from up to 64 KiB back. Pixel art and a machine's memory
++// repeat themselves a lot, and it unpacks many times faster than a picture is drawn.
++#pragma once
++
++#include <condition_variable>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++#include <deque>
++#include <mutex>
++#include <thread>
++#include <utility>
++#include <vector>
++
++namespace gbarecomp {
++
++inline void pack_length(std::vector<uint8_t>& out, std::size_t left) {
++    for (; left >= 255u; left -= 255u) out.push_back(255u);
++    out.push_back(static_cast<uint8_t>(left));
++}
++
++inline void pack_bytes(const uint8_t* in, std::size_t size, std::vector<uint8_t>& out) {
++    constexpr unsigned kHashBits = 14u;
++    static thread_local std::vector<uint32_t> places;
++    places.assign(std::size_t{1} << kHashBits, 0u);  // One more than the place, 0 for none.
++    out.clear();
++    out.reserve(size / 3u + 64u);
++    const auto four = [in](std::size_t at) { uint32_t v; std::memcpy(&v, in + at, 4u); return v; };
++    std::size_t at = 0u, from = 0u;
++    unsigned misses = 0u;
++    const auto put = [&](std::size_t literals, std::size_t match, std::size_t back) {
++        const std::size_t over = match == 0u ? 0u : match - 4u;
++        out.push_back(static_cast<uint8_t>((literals < 15u ? literals : 15u) << 4 | (over < 15u ? over : 15u)));
++        if (literals >= 15u) pack_length(out, literals - 15u);
++        out.insert(out.end(), in + from, in + from + literals);
++        if (match == 0u) return;
++        out.push_back(static_cast<uint8_t>(back));
++        out.push_back(static_cast<uint8_t>(back >> 8));
++        if (over >= 15u) pack_length(out, over - 15u);
++    };
++    while (at + 4u <= size) {
++        const uint32_t here = four(at);
++        uint32_t& place = places[here * 2654435761u >> (32u - kHashBits)];
++        const std::size_t before = place;
++        place = static_cast<uint32_t>(at + 1u);
++        if (before == 0u || at + 1u - before > 0xFFFFu || four(before - 1u) != here) {
++            at += 1u + (++misses >> 6);  // What does not pack goes by quicker and quicker.
++            continue;
++        }
++        misses = 0u;
++        const std::size_t back = at + 1u - before;
++        std::size_t match = 4u;
++        while (at + match < size && in[at + match] == in[at + match - back]) ++match;
++        put(at - from, match, back);
++        at += match;
++        from = at;
++    }
++    put(size - from, 0u, 0u);
++}
++
++inline bool unpack_bytes(const std::vector<uint8_t>& packed, uint8_t* out, std::size_t size) {
++    const uint8_t* in = packed.data();
++    const uint8_t* const end = in + packed.size();
++    std::size_t at = 0u;
++    const auto more = [&](std::size_t length) {
++        if (length != 15u) return length;
++        uint8_t next = 255u;
++        while (next == 255u && in < end) length += next = *in++;
++        return length;
++    };
++    while (in < end) {
++        const uint8_t token = *in++;
++        const std::size_t literals = more(token >> 4);
++        if (literals > static_cast<std::size_t>(end - in) || literals > size - at) return false;
++        std::memcpy(out + at, in, literals);
++        in += literals;
++        at += literals;
++        if (in == end) break;  // The last run has no copy after it.
++        if (end - in < 2) return false;
++        const std::size_t back = in[0] | static_cast<std::size_t>(in[1]) << 8;
++        in += 2;
++        const std::size_t match = more(token & 15u) + 4u;
++        if (back == 0u || back > at || match > size - at) return false;
++        if (back >= match) std::memcpy(out + at, out + at - back, match);
++        else for (std::size_t i = 0u; i < match; ++i) out[at + i] = out[at + i - back];
++        at += match;
++    }
++    return at == size;
++}
++
++class RewindHistory {
++public:
++    struct Point {
++        uint64_t frame = 0;
++        std::size_t size = 0;  // Unpacked.
++        int width = 0, height = 0;  // Of a picture.
++        std::vector<uint8_t> packed;
++    };
++
++    explicit RewindHistory(uint64_t frames) : frames_(frames) {}
++    ~RewindHistory() {
++        {
++            std::lock_guard<std::mutex> lock(m_);
++            over_ = true;
++        }
++        cv_.notify_all();
++        if (worker_.joinable()) worker_.join();
++    }
++    RewindHistory(const RewindHistory&) = delete;
++    RewindHistory& operator=(const RewindHistory&) = delete;
++
++    void add_state(uint64_t frame, std::vector<uint8_t>&& state) { add({frame, 0, 0, true, std::move(state)}); }
++    void add_picture(uint64_t frame, const uint8_t* rgb888, int width, int height) {
++        const std::size_t size = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3u;
++        add({frame, width, height, false, std::vector<uint8_t>(rgb888, rgb888 + size)});
++    }
++
++    // Until the thread has packed all it was given. What follows is for after that, with nothing added in between: the thread is asleep then.
++    void finish() {
++        std::unique_lock<std::mutex> lock(m_);
++        done_.wait(lock, [&] { return jobs_.empty() && !busy_; });
++    }
++    const std::deque<Point>& states() const { return states_; }
++    const std::deque<Point>& pictures() const { return pictures_; }
++    void forget_after(uint64_t frame) {
++        while (!states_.empty() && states_.back().frame > frame) states_.pop_back();
++        while (!pictures_.empty() && pictures_.back().frame > frame) pictures_.pop_back();
++    }
++    std::size_t bytes() const {
++        std::size_t all = 0;
++        for (const auto* points : {&states_, &pictures_})
++            for (const Point& point : *points) all += point.packed.size();
++        return all;
++    }
++    void clear() {
++        finish();
++        states_.clear();
++        pictures_.clear();
++    }
++
++private:
++    struct Job {
++        uint64_t frame;
++        int width, height;
++        bool state;
++        std::vector<uint8_t> bytes;
++    };
++
++    void add(Job&& job) {
++        {
++            std::lock_guard<std::mutex> lock(m_);
++            // A PC that cannot keep up goes without some of the pictures.
++            if (!job.state && jobs_.size() > 40u) return;
++            jobs_.push_back(std::move(job));
++            if (!worker_.joinable()) worker_ = std::thread([this] { work(); });
++        }
++        cv_.notify_one();
++    }
++
++    void work() {
++        std::unique_lock<std::mutex> lock(m_);
++        for (;;) {
++            cv_.wait(lock, [&] { return over_ || !jobs_.empty(); });
++            if (over_) return;
++            const Job job = std::move(jobs_.front());
++            jobs_.pop_front();
++            busy_ = true;
++            lock.unlock();
++            Point point;
++            point.frame = job.frame;
++            point.size = job.bytes.size();
++            point.width = job.width;
++            point.height = job.height;
++            std::vector<uint8_t> packed;
++            pack_bytes(job.bytes.data(), job.bytes.size(), packed);
++            point.packed.assign(packed.begin(), packed.end());  // With no room to spare.
++            lock.lock();
++            std::deque<Point>& points = job.state ? states_ : pictures_;
++            points.push_back(std::move(point));
++            while (points.front().frame + frames_ < job.frame) points.pop_front();
++            busy_ = false;
++            if (jobs_.empty()) done_.notify_all();
++        }
++    }
++
++    uint64_t frames_;
++    std::deque<Point> states_, pictures_;
++    std::deque<Job> jobs_;
++    std::mutex m_;
++    std::condition_variable cv_, done_;
++    std::thread worker_;
++    bool busy_ = false, over_ = false;
++};
++
++}  // namespace gbarecomp
+diff --git a/src/runtime/runtime.cpp b/src/runtime/runtime.cpp
+index 8e7cc00..0fb728e 100644
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -48,6 +48,7 @@
+ #include "../gba/sha1.h"
+ #include "diagnostic_replay.h"
+ #include "replay_writer.h"
++#include "rewind_history.h"
+ #include "snapshot.h"
+ #include "file_replace.h"
+ #include "mod_state.h"
+@@ -165,6 +166,9 @@ namespace gbarecomp {
+ 
+ RuntimeStateDump g_runtime_state_dump;
+ bool (*g_runtime_typing_step)(std::uint8_t* rgb888, int width, int height) = nullptr;
++void (*g_runtime_extra_save)(std::vector<std::uint8_t>& out) = nullptr;
++void (*g_runtime_extra_load)(const std::uint8_t* data, std::size_t size) = nullptr;
++RuntimeRewind g_runtime_rewind;
+ 
+ namespace {
+ 
+@@ -2425,15 +2429,51 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+         sc.mod_state      = &debug::global_mod_state_registry();
+         return sc;
+     };
++    // See g_runtime_extra_save: at a state's end, what it wrote, how long that is, and these 8 letters.
++    static constexpr char kExtraMark[] = "GBHOSTEX";
++    auto add_extra = [&](std::vector<uint8_t>& bytes) {
++        if (!g_runtime_extra_save) return;
++        std::vector<uint8_t> extra;
++        g_runtime_extra_save(extra);
++        const uint32_t size = static_cast<uint32_t>(extra.size());
++        bytes.insert(bytes.end(), extra.begin(), extra.end());
++        for (int i = 0; i < 4; ++i) bytes.push_back(static_cast<uint8_t>(size >> (8 * i)));
++        bytes.insert(bytes.end(), kExtraMark, kExtraMark + 8);
++    };
++    auto extra_size = [&](const std::vector<uint8_t>& bytes) -> std::size_t {
++        const std::size_t all = bytes.size();
++        if (all < 12 || std::memcmp(bytes.data() + all - 8, kExtraMark, 8) != 0) return 0;
++        uint32_t size = 0;
++        for (int i = 0; i < 4; ++i) size |= static_cast<uint32_t>(bytes[all - 12 + i]) << (8 * i);
++        return size <= all - 12 ? static_cast<std::size_t>(size) + 12 : 0;
++    };
+     auto do_savestate_save = [&](const std::string& path,
+                                  std::string& e) -> bool {
+-        return debug::save_state(path.c_str(), make_snapshot_ctx(), &e);
++        if (!debug::save_state(path.c_str(), make_snapshot_ctx(), &e)) return false;
++        std::vector<uint8_t> extra;
++        add_extra(extra);
++        if (extra.empty()) return true;
++        std::ofstream f(path, std::ios::binary | std::ios::app);
++        f.write(reinterpret_cast<const char*>(extra.data()), static_cast<std::streamsize>(extra.size()));
++        if (!f) e = "cannot write what goes after the state";
++        return static_cast<bool>(f);
+     };
+     auto do_savestate_load = [&](const std::string& path,
+                                  std::string& e) -> bool {
+-        if (!debug::load_state(path.c_str(), make_snapshot_ctx(), &e)) {
++        std::vector<uint8_t> bytes;
++        {
++            std::ifstream f(path, std::ios::binary);
++            if (!f) {
++                e = "snapshot: cannot open " + path;
++                return false;
++            }
++            bytes.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
++        }
++        const std::size_t extra = extra_size(bytes);
++        if (!debug::load_state_bytes(bytes.data(), bytes.size() - extra, make_snapshot_ctx(), &e)) {
+             return false;
+         }
++        if (g_runtime_extra_load) g_runtime_extra_load(bytes.data() + bytes.size() - extra, extra ? extra - 12 : 0);
+         // Overlay cursors and active delivery are host state, not emulated
+         // state. Discard them so a pre-load cue cannot continue over the
+         // restored world, but retain the stream capability: loading does not
+@@ -2459,14 +2499,18 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+     };
+     auto do_savestate_save_bytes = [&](std::vector<uint8_t>& bytes,
+                                        std::string& e) -> bool {
+-        return debug::save_state_bytes(&bytes, make_snapshot_ctx(), &e);
++        if (!debug::save_state_bytes(&bytes, make_snapshot_ctx(), &e)) return false;
++        add_extra(bytes);
++        return true;
+     };
+     auto do_savestate_load_bytes = [&](const std::vector<uint8_t>& bytes,
+                                        std::string& e) -> bool {
+-        if (!debug::load_state_bytes(bytes.data(), bytes.size(),
++        const std::size_t extra = extra_size(bytes);
++        if (!debug::load_state_bytes(bytes.data(), bytes.size() - extra,
+                                      make_snapshot_ctx(), &e)) {
+             return false;
+         }
++        if (g_runtime_extra_load) g_runtime_extra_load(bytes.data() + bytes.size() - extra, extra ? extra - 12 : 0);
+         gba_mod_audio_on_savestate_load();  // A rewind too: a mod's sound must not go on over the restored world.
+         bus.io().set_keyinput(bus.io().host_keyinput());  // see do_savestate_load
+         sync_frame_counter();
+@@ -3640,19 +3684,16 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+ 
+     uint64_t last_presented_frame = ppu.frame_count();
+ 
+-    struct RewindPoint {
+-        uint64_t frame = 0;
+-        std::vector<uint8_t> state;
+-    };
+-    std::deque<RewindPoint> rewind_history;
++    RewindHistory rewind_history(static_cast<uint64_t>(opts.rewind_history_seconds) * 60u);
+     const uint64_t rewind_interval = std::max<uint64_t>(
+         1, opts.rewind_capture_interval_frames);
+-    const std::size_t rewind_capacity = opts.rewind_history_seconds == 0
+-        ? 0
+-        : static_cast<std::size_t>(
+-              (static_cast<uint64_t>(opts.rewind_history_seconds) * 60u +
+-               rewind_interval - 1u) / rewind_interval + 1u);
++    const bool rewind_kept = opts.rewind_history_seconds != 0;
+     uint64_t next_rewind_capture_frame = ppu.frame_count();
++    // The frame of the last picture kept, the first one a rewind may go back to, and the picture that stays on after one until the game has shown so many steps.
++    uint64_t last_rewind_picture = ~uint64_t{0}, rewind_first_frame = 0;
++    std::vector<uint8_t> rewind_still;
++    unsigned rewind_still_step = 0;
++    int rewind_still_left = 0;
+ 
+     auto assist_tools_enabled = [&]() -> bool {
+ #if defined(GBARECOMP_RUNTIME_UI)
+@@ -3666,22 +3707,31 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+     int fast_forward_multiplier = std::clamp(
+         win.fast_forward_multiplier(), 2, 10);
+     auto capture_rewind_point = [&]() {
+-        if (!rewind_capacity || !assist_tools_enabled()) return;
++        if (!rewind_kept || !assist_tools_enabled()) return;
+         const uint64_t frame = ppu.frame_count();
+-        if (frame < next_rewind_capture_frame) return;
+-        RewindPoint point;
+-        point.frame = frame;
++        if (g_runtime_rewind.starts_here) {
++            g_runtime_rewind.starts_here = false;
++            rewind_first_frame = frame;
++            next_rewind_capture_frame = std::min(next_rewind_capture_frame, frame);
++        }
++        const bool state_now = frame >= next_rewind_capture_frame;
++        // A picture for each step of the game, which are two frames, and always the one a state has.
++        if (args.window && g_runtime_rewind.on && rewind_still_left == 0 && frame != last_rewind_picture &&
++            (state_now || frame < last_rewind_picture || frame - last_rewind_picture >= 2)) {
++            rewind_history.add_picture(frame, live_fb.data(), ppu.render_width(), ppu.render_height());
++            last_rewind_picture = frame;
++        }
++        if (!state_now) return;
++        std::vector<uint8_t> state;
+         std::string e;
+-        if (!do_savestate_save_bytes(point.state, e)) {
++        if (!do_savestate_save_bytes(state, e)) {
+             std::fprintf(stderr,
+                          "[gbarecomp:runtime] rewind capture failed: %s\n",
+                          e.c_str());
+             next_rewind_capture_frame = frame + rewind_interval;
+             return;
+         }
+-        rewind_history.push_back(std::move(point));
+-        while (rewind_history.size() > rewind_capacity)
+-            rewind_history.pop_front();
++        rewind_history.add_state(frame, std::move(state));
+         next_rewind_capture_frame = frame + rewind_interval;
+     };
+     // See RuntimeStateDump in runtime.h. The bytes are copied here and written by a thread, so that the game does not stop for it.
+@@ -3689,29 +3739,34 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+         RuntimeStateDump& dump = g_runtime_state_dump;
+         if (!dump.pending) return;
+         dump.pending = false;
+-        std::vector<std::pair<uint64_t, std::vector<uint8_t>>> states;
++        std::vector<RewindHistory::Point> states;
+         uint64_t last = 0;
+         bool any = false;
+-        for (const RewindPoint& point : rewind_history) {
++        rewind_history.finish();
++        for (const RewindHistory::Point& point : rewind_history.states()) {
+             if (point.frame < dump.since) continue;
+             if (any && point.frame < last + dump.every) continue;
+-            states.emplace_back(point.frame, point.state);
++            states.push_back(point);
+             last = point.frame;
+             any = true;
+         }
+         std::vector<uint8_t> now;
+         std::string e;
+-        if (do_savestate_save_bytes(now, e)) states.emplace_back(ppu.frame_count(), std::move(now));
+-        else std::fprintf(stderr, "[gbarecomp:runtime] state dump: %s\n", e.c_str());
+-        std::thread([dir = dump.dir, states = std::move(states)]() {
++        const uint64_t now_frame = ppu.frame_count();
++        if (!do_savestate_save_bytes(now, e)) std::fprintf(stderr, "[gbarecomp:runtime] state dump: %s\n", e.c_str());
++        std::thread([dir = dump.dir, states = std::move(states), now = std::move(now), now_frame]() {
+             std::error_code ec;
+             std::filesystem::create_directories(dir, ec);
+-            for (const auto& [frame, bytes] : states) {
+-                const std::string path = dir + "/frame-" + std::to_string(frame) + ".state";
+-                std::ofstream out(path, std::ios::binary);
++            const auto write = [&dir](uint64_t frame, const std::vector<uint8_t>& bytes) {
++                std::ofstream out(dir + "/frame-" + std::to_string(frame) + ".state", std::ios::binary);
+                 out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
++            };
++            for (const RewindHistory::Point& point : states) {
++                std::vector<uint8_t> bytes(point.size);
++                if (unpack_bytes(point.packed, bytes.data(), bytes.size())) write(point.frame, bytes);
+             }
+-            std::printf("state_dump dir=\"%s\" states=%zu\n", dir.c_str(), states.size());
++            if (!now.empty()) write(now_frame, now);
++            std::printf("state_dump dir=\"%s\" states=%zu\n", dir.c_str(), states.size() + (now.empty() ? 0 : 1));
+             std::fflush(stdout);
+         }).detach();
+     };
+@@ -3815,6 +3870,8 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+     auto apply_input_replay = [&]() {
+         if (!input_replay_requested) return;
+         const uint64_t frame = ppu.frame_count();
++        // A rewind or a state may have taken the frame back.
++        while (input_replay_index > 0 && input_replay_events[input_replay_index].frame > frame) --input_replay_index;
+         while (input_replay_index + 1 < input_replay_events.size() &&
+                input_replay_events[input_replay_index + 1].frame <= frame) {
+             ++input_replay_index;
+@@ -3877,8 +3934,10 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                 event.action = AssistScriptAction::FastOn;
+             } else if (action == "fast_off") {
+                 event.action = AssistScriptAction::FastOff;
+-            } else if (action == "rewind") {
++            } else if (action.rfind("rewind", 0) == 0) {
++                // With a number, held for so many pictures.
+                 event.action = AssistScriptAction::Rewind;
++                event.slot = std::atoi(action.c_str() + 6);
+             } else if (action == "fullscreen") {
+                 event.action = AssistScriptAction::Fullscreen;
+             } else if (action.rfind("save", 0) == 0 ||
+@@ -3913,6 +3972,91 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+     }
+ 
+     int fullscreen_on_mode = 0;  // The last full screen mode the window had, for the hotkey to go back to.
++    // See RuntimeRewind. The pictures go by at the game's own pace, one each time at first and then two, three and four, so each stays on as long as the others.
++    uint32_t host_audio_rate = 65536;
++    auto go_back = [&](int held_for) {
++        rewind_history.finish();
++        const auto& states = rewind_history.states();
++        const auto& pictures = rewind_history.pictures();
++        std::size_t first = 0;
++        while (first < states.size() && states[first].frame < rewind_first_frame) ++first;
++        const std::size_t kept = rewind_history.bytes();
++        const uint64_t now = ppu.frame_count();
++        if (first >= states.size() || states[first].frame >= now || pictures.empty()) return;
++        const uint64_t floor = states[first].frame;
++        constexpr uint64_t kLeast = 30;  // Frames, for the shortest press.
++        std::size_t at = pictures.size() - 1, drawn = pictures.size();
++        std::size_t goal = first;
++        std::vector<uint8_t> bytes;
++        bool let_go = false;
++        double samples = 0.0;
++        std::vector<int16_t> mono(4096), side(4096, 0), sound(8192);
++        g_runtime_rewind.active = true;
++        gba_mod_audio_on_savestate_load();  // What was sounding stops here, and only what a mod streams goes on.
++        for (int ticks = 0; !host_quit; ++ticks) {
++            auto held = win.pump();
++            if (g_runtime_rewind.held) held.rewind_held = g_runtime_rewind.held();
++            if (held.quit) {
++                host_quit = true;
++                break;
++            }
++            const bool at_the_end = at == 0 || pictures[at - 1].frame < floor;
++            if (!let_go && !held.rewind_held && ticks >= held_for && (at_the_end || pictures[at].frame + kLeast <= now)) {
++                let_go = true;
++                for (std::size_t i = first; i < states.size() && states[i].frame <= pictures[at].frame; ++i) goal = i;
++            }
++            if (let_go && (at_the_end || pictures[at].frame <= states[goal].frame)) break;
++            const int steps = let_go || ticks < 40 ? 1 : ticks < 130 ? 2 : ticks < 240 ? 3 : 4;
++            const uint64_t last = let_go ? states[goal].frame : floor;
++            for (int i = 0; i < steps && at > 0 && pictures[at - 1].frame >= last; ++i) --at;
++            if (at != drawn && pictures[at].width == ppu.render_width() && pictures[at].height == ppu.render_height()) {
++                bytes.resize(pictures[at].size);
++                if (unpack_bytes(pictures[at].packed, bytes.data(), bytes.size())) std::memcpy(live_fb.data(), bytes.data(), bytes.size());
++                drawn = at;
++            }
++            if (g_runtime_rewind.draw) g_runtime_rewind.draw(static_cast<double>(now - pictures[at].frame) / 60.0, static_cast<double>(now - floor) / 60.0);
++            if (pacer) pacer->wait_for_next_frame(1);
++            present_live_frame();
++            samples += host_audio_rate / 59.7275;
++            const std::size_t count = std::min<std::size_t>(static_cast<std::size_t>(samples), mono.size());
++            samples -= static_cast<double>(count);
++            std::fill(mono.begin(), mono.end(), static_cast<int16_t>(0));
++            gba_mod_audio_mix_stereo_at_rate(mono.data(), side.data(), sound.data(), count, host_audio_rate);
++            win.push_audio_stereo(sound.data(), count, host_audio_rate);
++        }
++        g_runtime_rewind.active = false;
++        if (host_quit) return;
++        std::string e;
++        const uint64_t frame = states[goal].frame;
++        bytes.resize(states[goal].size);
++        if (!unpack_bytes(states[goal].packed, bytes.data(), bytes.size()) || !do_savestate_load_bytes(bytes, e)) {
++            std::fprintf(stderr, "[gbarecomp:runtime] rewind failed: %s\n", e.c_str());
++            return;
++        }
++        runtime_request_present_unwind();  // see slot load above
++        rewind_history.forget_after(frame);
++        last_presented_frame = ppu.frame_count() - 1;
++        last_rewind_picture = frame;
++        next_rewind_capture_frame = frame + rewind_interval;
++        rewind_still.assign(live_fb.data(), live_fb.data() + ppu.render_bytes());
++        rewind_still_step = g_runtime_rewind.steps_shown ? g_runtime_rewind.steps_shown() : 0;
++        rewind_still_left = 8;
++        ++g_runtime_rewind.count;
++        if (pacer) pacer->reset();
++        std::printf("rewind_loaded frame=%llu from=%llu kept_mb=%.1f\n", static_cast<unsigned long long>(ppu.frame_count()), static_cast<unsigned long long>(now),
++                    static_cast<double>(kept) / 1048576.0);
++        std::fflush(stdout);
++    };
++    // After a rewind its last picture stays until the game has drawn a step of its own.
++    auto stay_on_rewind = [&]() {
++        if (rewind_still_left == 0) return;
++        --rewind_still_left;
++        if (rewind_still.size() != ppu.render_bytes() || (g_runtime_rewind.steps_shown && g_runtime_rewind.steps_shown() != rewind_still_step))
++            rewind_still_left = 0;
++        else
++            std::memcpy(live_fb.data(), rewind_still.data(), rewind_still.size());
++    };
++
+     auto pump_host_input = [&]() {
+         if (!args.window) return;
+         capture_rewind_point();
+@@ -3942,7 +4086,9 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                 observer_cv.notify_all();
+             }
+         }
++        if (g_runtime_rewind.held) ev.rewind = g_runtime_rewind.held();
+         ++assist_script_pump;
++        int rewind_held_for = 0;
+         while (assist_script_index < assist_script_events.size() &&
+                assist_script_events[assist_script_index].pump <=
+                    assist_script_pump) {
+@@ -3963,6 +4109,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                     break;
+                 case AssistScriptAction::Rewind:
+                     ev.rewind = true;
++                    rewind_held_for = event.slot;
+                     break;
+                 case AssistScriptAction::Fullscreen:
+                     ev.toggle_fullscreen = true;
+@@ -4203,42 +4350,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                            runtime_ui_context.pending_rewind;
+         runtime_ui_context.pending_rewind = false;
+ #endif
+-        if (rewind_requested && assist_tools_enabled()) {
+-            const uint64_t current = ppu.frame_count();
+-            const uint64_t target = current > 60 ? current - 60 : 0;
+-            std::size_t target_index = rewind_history.size();
+-            for (std::size_t i = rewind_history.size(); i > 0; --i) {
+-                if (rewind_history[i - 1].frame <= target) {
+-                    target_index = i - 1;
+-                    break;
+-                }
+-            }
+-            if (target_index == rewind_history.size()) {
+-                std::fprintf(stderr,
+-                             "[gbarecomp:runtime] rewind history is not "
+-                             "ready yet\n");
+-            } else {
+-                std::string e;
+-                if (do_savestate_load_bytes(
+-                        rewind_history[target_index].state, e)) {
+-                    runtime_request_present_unwind();  // see slot load above
+-                    while (rewind_history.size() > target_index + 1)
+-                        rewind_history.pop_back();
+-                    last_presented_frame = ppu.frame_count() - 1;
+-                    next_rewind_capture_frame =
+-                        ppu.frame_count() + rewind_interval;
+-                    if (pacer) pacer->reset();
+-                    std::printf("rewind_loaded frame=%llu\n",
+-                                static_cast<unsigned long long>(
+-                                    ppu.frame_count()));
+-                    std::fflush(stdout);
+-                } else {
+-                    std::fprintf(stderr,
+-                                 "[gbarecomp:runtime] rewind failed: %s\n",
+-                                 e.c_str());
+-                }
+-            }
+-        }
++        if (rewind_requested && assist_tools_enabled() && g_runtime_rewind.on && rewind_kept) go_back(rewind_held_for);
+     };
+ 
+     // Battery-save auto-flush, shared by the outer loop and the windowed
+@@ -4343,6 +4455,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+ #else
+         uint32_t rate = 0;
+         const auto n = bus.audio().drain_sample_block(audio_buf, 2048, rate, side_buf);
++        if (n) host_audio_rate = rate;
+         if (n && !fast_forward_active) {
+             gba_mod_audio_mix_stereo_at_rate(audio_buf, side_buf, stereo_buf, n, rate);
+             win.push_audio_stereo(stereo_buf, n, rate);
+@@ -4909,6 +5022,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                     }
+                 }
+                 if (phase_active) fp_t1 = FramePhaseRing::now_ns();
++                if (present_frame) stay_on_rewind();
+                 if (present_frame) frame_ready();
+                 if (present_frame) present_live_frame();
+                 if (present_frame) frame_presented();
+@@ -4922,7 +5036,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                 // next frame, and not a whole frame earlier.
+                 const bool late_input = g_runtime_late_input != 0u && present_frame && pacer.has_value();
+                 next_late_ok = std::chrono::nanoseconds(0);
+-                if (late_input) present_between_frames(frame - last_presented_frame, frame);
++                if (late_input && rewind_still_left == 0) present_between_frames(frame - last_presented_frame, frame);
+                 if (late_input) pacer->wait_for_next_frame(frame - last_presented_frame, next_late_ok);
+                 if (late_input) frame_began = std::chrono::steady_clock::now();
+                 pump_mid_frame = repeated_boundary;
+@@ -5369,6 +5483,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                     }
+                 }
+                 if (phase_active) fp_t1 = FramePhaseRing::now_ns();
++                if (present_frame) stay_on_rewind();
+                 if (present_frame) frame_ready();
+                 if (present_frame) present_live_frame();
+                 if (present_frame) frame_presented();
+@@ -5406,7 +5521,7 @@ int run_game(int argc, char** argv, const RunOptions& opts) {
+                     // runs N guest frames per one paced host presentation,
+                     // making its selected multiplier independent of monitor Hz.
+                     next_late_ok = std::chrono::nanoseconds(0);
+-                    if (pacer) present_between_frames(banked_frames, frame);
++                    if (pacer && rewind_still_left == 0) present_between_frames(banked_frames, frame);
+                     if (pacer) pacer->wait_for_next_frame(banked_frames, next_late_ok);
+                     if (pacer) frame_began = std::chrono::steady_clock::now();
+                 }
+diff --git a/src/runtime/runtime.h b/src/runtime/runtime.h
+index 3600516..35fc92e 100644
+--- a/src/runtime/runtime.h
++++ b/src/runtime/runtime.h
+@@ -10,6 +10,7 @@
+ #include <cstddef>
+ #include <cstdint>
+ #include <memory>
++#include <vector>
+ 
+ namespace gbarecomp {
+ struct GbaNetplayLaunch;
+@@ -354,4 +355,24 @@ extern RuntimeStateDump g_runtime_state_dump;
+ // is not called again. Windowed play only.
+ extern bool (*g_runtime_typing_step)(std::uint8_t* rgb888, int width, int height);
+ 
++// What a game's own code keeps on the host, and the machine's state does not have. Each state saved, to a file, for the rewind or in a recording, asks for it and
++// carries it at its end, and gives it back once the machine is as it was: with size 0 for a state that has none, as those from before this.
++extern void (*g_runtime_extra_save)(std::vector<std::uint8_t>& out);
++extern void (*g_runtime_extra_load)(const std::uint8_t* data, std::size_t size);
++
++// The rewind (patches/0032-a-smooth-rewind.patch). While its control is held the guest stands still and the pictures it showed go by backwards, quicker the longer
++// it is held, with a mod's sound in stereo, as the music, going on. Let go, it stops at the nearest state and the game goes on from there. Windowed play only.
++struct RuntimeRewind {
++    bool on = true;           // Whether the control does anything, and pictures are kept.
++    bool (*held)() = nullptr;  // Its control, in place of the assist's.
++    bool starts_here = false;  // It goes no further back than this frame: taken at the next pump.
++    bool active = false;      // It is going back now.
++    unsigned count = 0;       // How many times it has. One more as the game goes on.
++    // Drawn over each picture, by the host's layer: how many seconds back it is, and how many there are.
++    void (*draw)(double back, double all) = nullptr;
++    // How many steps the game has shown. After a rewind the last picture stays until this changes, as what a mod draws is only right from its first whole step.
++    unsigned (*steps_shown)() = nullptr;
++};
++extern RuntimeRewind g_runtime_rewind;
++
+ }  // namespace gbarecomp

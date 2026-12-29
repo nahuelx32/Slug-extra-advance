@@ -53,7 +53,7 @@ The big weapons (src/mods/big_weapons.cpp). "bighmg" is the heavy machine gun's,
 them grow, and are not used. "bigrkt", "bigrktup" and "bigrktdn" are the thick rocket, eight pictures that go with the normal one's by their order, and the
 normal one alone as it leaves, as the wiki tells. The sheet calls that row "Nuke 'Em" and the round ones "Big", but its capsule there is the big one's, and
 the wiki says those are the fat soldier's. Its 31 pictures with no flame, turned, are not used. "bigshot" and "bigshotd" are the shotgun's, "SHOTGUN SFX(Big)
-Normal", 13 pictures as the normal one's, in the sheet's "Original Palette", as the player's clip has it; "bshend", "bshendup" and "bshenddn" are its last
+Normal", 13 pictures as the normal one's, in the sheet's "Original Palette", each where the player's clip has it; "bshend", "bshendup" and "bshenddn" are its last
 pictures, from the 8th on, two steps each, played apart as they outlast the GBA's shot, for which "blank" is drawn then. "biglas" and "bigspl" and theirs up and down are the laser's: the sheet has its ball, a stretch of its beam and what it
 does to who it hits, and as it goes out it is the normal one, by the clip.
 
@@ -113,6 +113,14 @@ BIG_HMG, BIG_TURN = (52, 97, 90, 390), 32
 BIG_ROCKET, BIG_NOSE = (356, 372, 0, 460, 8), 20
 BIG_SHOTGUN = ((4434, 4501, 4468, ((5, 108), (111, 218), (221, 346), (349, 481))), (4502, 4567, 4533, ((5, 141), (144, 282), (285, 421), (430, 545))),
                (4568, 4641, 4599, ((5, 115), (118, 215), (221, 307), (310, 388), (391, 430))))
+# Where the red one under the last row starts, for each picture over it: the two share their white and their yellow, so its first pixels would come in with them.
+BIG_SHOTGUN_ENDS = {8: 4637, 9: 4635, 10: 4632, 11: 4639, 12: 4629}
+# Where each picture goes, measured in the player's clip of 2026-12-22 at 22:26, by looking for each one in it, aside, up and down: how far ahead of the gun's mouth it starts and,
+# across, its first row; the first one, under the white, as the second. Up and down the arcade shrinks the first ones along the way, by so many percent, and some start nearer. Then how
+# far the mouth is from the shot's place up and down, where the GBA has 13, and how many columns ahead it is for the one down.
+BIG_SHOTGUN_ASIDE = ((0, -27), (0, -29), (0, -31), (0, -29), (0, -29), (2, -30), (3, -29), (30, -29), (31, -28), (44, -30), (59, -28), (63, -26), (100, -21))
+BIG_SHOTGUN_UPRIGHT = ((0, 97), (0, 97), (0, 98), (0, 95), (-4, 98), (-2, 98), (-1, 99), (26, 100), (27, 100), (40, 100), (57, 100), (61, 100), (97, 100))
+BIG_MOUTH_UP, BIG_MOUTH_DOWN, BIG_DOWN_AHEAD = 3, 7, 3
 # The palettes' swatches next to the big ones, as for the normal one's: the clip's blast has the original one. And the blast's last pictures, which last two steps each there.
 BIG_SWATCH_LEFT, BIG_SWATCH_RIGHT, BIG_SWATCH_MS5, BIG_SWATCH_ORIGINAL = 447, 479, (4580, 4584), (4591, 4595)
 BLAST_ENDS = (8, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12)
@@ -304,21 +312,21 @@ def big_ones(cels, codes, image):
     if len(given) != 15 or len(wanted) != 15:
         sys.exit(f"weapon_fx: the big shotgun's palettes have {len(given)} and {len(wanted)} colors, and not 15 each")
     becomes = {sprite_art.color_code(a): sprite_art.color_code(b) for a, b in zip(given, wanted)}
-    for top, bottom, tip, columns in BIG_SHOTGUN:
+    for top, bottom, _, columns in BIG_SHOTGUN:
         for left, right in columns:
-            cell = codes[top:bottom, left:right]
+            cell = codes[top:BIG_SHOTGUN_ENDS.get(i, bottom), left:right]
             ys, xs = np.nonzero(cell)
             cell = cell[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-            picture = np.zeros_like(cell)  # A few loose pixels are the nightmare one's, over this row: left out.
+            picture = np.zeros_like(cell)
             for code, color in becomes.items():
                 picture[cell == code] = color
-            x, y = cels["shotgun", i][0], top + int(ys.min()) - tip
+            x, y = BIG_SHOTGUN_ASIDE[i]
             cels["bigshot", i] = (x, y, picture)
-            up = np.rot90(picture, 1)
-            # Up, where the normal one goes: its lowest row, and the same line.
-            _, above, normal = cels["shotgun", i + SHOTGUN_UP]
-            cels["bigshot", i + SHOTGUN_UP] = (y, above + normal.shape[0] - up.shape[0], up)
-            cels["bigshotd", i] = (y, -(above + normal.shape[0]), up[::-1])
+            up, (ahead, size) = np.rot90(picture, 1), BIG_SHOTGUN_UPRIGHT[i]
+            rows = max(1, round(up.shape[0] * size / 100))
+            kept = np.arange(rows) * up.shape[0] // rows
+            cels["bigshot", i + SHOTGUN_UP] = (y, 1 - BIG_MOUTH_UP - ahead - rows, up[kept])
+            cels["bigshotd", i] = (y + BIG_DOWN_AHEAD, BIG_MOUTH_DOWN + ahead, up[::-1][kept])
             i += 1
     for n, k in enumerate(BLAST_ENDS):
         cels["bshend", n], cels["bshendup", n], cels["bshenddn", n] = cels["bigshot", k], cels["bigshot", k + SHOTGUN_UP], cels["bigshotd", k]

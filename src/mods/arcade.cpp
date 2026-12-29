@@ -1653,6 +1653,29 @@ void scene_goes_on(std::uint32_t) {
 
 void install() {
     new_mission();
+    // The lives, the credits and what each soldier is in the middle of, for a rewind to bring them back.
+    msa::keep("arcade_spare", g_spare);
+    msa::keep("arcade_continues_left", g_continues_left);
+    msa::keep("arcade_credits_anew", g_credits_anew);
+    msa::keep("arcade_continue_on", g_continue_on);
+    msa::keep("arcade_revive_now", g_revive_now);
+    msa::keep("arcade_game_over", g_game_over);
+    msa::keep("arcade_level_asked", g_level_asked);
+    msa::keep("arcade_caught_inside", g_caught_inside);
+    msa::keep("arcade_continue_frames", g_continue_frames);
+    msa::keep("arcade_sign_until", g_sign_until);
+    msa::keep("arcade_entering", g_entering);
+    msa::keep("arcade_short_blink", g_short_blink);
+    msa::keep("arcade_keeps_what_it_has", g_keeps_what_it_has);
+    msa::keep("arcade_by_parachute", g_by_parachute);
+    msa::keep("arcade_enter_steps", g_enter_steps);
+    msa::keep("arcade_comes_on_gun", g_comes_on_gun);
+    msa::keep("arcade_ghost_steps", g_ghost_steps);
+    msa::keep("arcade_floors", g_floors);
+    msa::keep("arcade_stood", g_stood);
+    msa::keep("arcade_ground_chosen", g_ground_chosen);
+    msa::keep("arcade_next_mission", g_next_mission);
+    msa::keep("arcade_falls", g_falls);
     const bool art = load_art();
     std::fprintf(stderr, "[msa] arcade: %d lives, %d continues, %s\n", g_lives, g_continues, art ? "with its pictures" : "no pictures");
     msa::before(kDamage, damage_coming);

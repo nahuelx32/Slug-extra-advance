@@ -355,13 +355,27 @@ int margin_tile(int bg, int hw_x, int screen_y, std::uint16_t* out_entry) {
     return layer_entry(bg, layer, world_x, layer_y + screen_y, layer_y, out_entry) ? gba::kWsTilemapReplace : gba::kWsTilemapUnavailable;
 }
 
+// The box that says which card was found, 18 tiles by 4 of the HUD's layer, which stops the game until a button (0x0802A4A8): in the middle of the canvas, as it was in the middle of
+// the GBA's screen, and not where the corner of the canvas leaves it.
+constexpr std::uint32_t kCardsToTell = 0x0200CEC4u;
+constexpr int kCardBoxLeft = 48, kCardBoxTop = 64, kCardBoxRight = 192, kCardBoxBottom = 96;
+bool g_card_told = false;
+
+bool in_card_box(int x, int y) { return x >= kCardBoxLeft && x < kCardBoxRight && y >= kCardBoxTop && y < kCardBoxBottom; }
+
 int map_layer(int bg, int x, int y, int* source_x, int* source_y) {
     if (bg == 0) {
+        if (g_card_told) {
+            // What comes here is from the GBA's picture, whose place in the canvas goes with the camera.
+            *source_x = x + g_native_left - (kWidth - kNativeWidth) / 2;
+            *source_y = y + g_native_top - (kHeight - kNativeHeight) / 2;
+            if (in_card_box(*source_x, *source_y)) return 1;
+        }
         // The HUD keeps to the canvas's corner, whatever the picture's place inside the canvas, a little in from its edges. The rest of this layer, as the pause's window, goes with the soldier's picture.
         *source_x = x + g_native_left - g_hud_left;
         *source_y = y + g_native_top - g_hud_down;
         if (g_hud_panel_on && *source_x >= kHudPanelLeft && *source_y - g_hud_panel_down < kHudPanelBottom) *source_y -= g_hud_panel_down;
-        const bool inside = *source_x >= 0 && *source_x < kNativeWidth && *source_y >= 0 && *source_y < kNativeHeight;
+        const bool inside = *source_x >= 0 && *source_x < kNativeWidth && *source_y >= 0 && *source_y < kNativeHeight && !(g_card_told && in_card_box(*source_x, *source_y));
         // With the first player out, its sign takes the place of its HUD: see two_players.cpp.
         if ((g_hud_panel_gone || (g_game_hud_hidden && g_hud_panel_on)) && *source_x < kHudPanelRight && *source_y < kHudPanelBottom) return -1;
         return inside ? 1 : -1;
@@ -1368,6 +1382,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo& info) {
     g_frame_count = info.frame_count;
     place_view();
     g_hud_panel_on = (msa::read16(kHudPanelCorner) & 0x3FFu) == kHudPanelCornerTile;
+    g_card_told = msa::read16(kCardsToTell) != 0u;
     g_hud_panel_gone = g_hud_panel_on && (msa::first_is_out() || msa::pick_on(0));
     bring_back_walkers();
 }
@@ -1749,6 +1764,23 @@ void smooth_install() {
 }
 
 void install() {
+    // Where the view has got to on its way, for a rewind to find it there.
+    msa::keep("native_left", g_native_left);
+    msa::keep("native_top", g_native_top);
+    msa::keep("canvas_top", g_canvas_top);
+    msa::keep("canvas_left", g_canvas_left);
+    msa::keep("level_x", g_level_x);
+    msa::keep("level_y", g_level_y);
+    msa::keep("left_offset", g_left_offset);
+    msa::keep("top_position", g_top_position);
+    msa::keep("top_speed", g_top_speed);
+    msa::keep("ground_top", g_ground_top);
+    msa::keep("top_wanted", g_top_wanted);
+    msa::keep("top_next_a", g_top_next_a);
+    msa::keep("top_next_b", g_top_next_b);
+    msa::keep("top_min", g_top_min);
+    msa::keep("top_max", g_top_max);
+    msa::keep("picture_x", g_picture_x);
     gba::g_ws_tilemap_provider = margin_tile;
     // margin_tile answers by the tile of the world under a place, and the world's tiles line up with the map's, as the scroll is the layer's
     // place: so the renderer asks it once a tile. Reflected rooms reflect at a whole tile, and a repeated row goes by whole cells.
@@ -2150,3 +2182,5 @@ int msa::picture_moved_by(std::uint32_t actor) {
 
 MSA_FEATURE(view, "view", configure, install, frame);
 MSA_LIVE_FEATURE(smooth_motion, "smooth_motion", nullptr, smooth_install, nullptr, smooth_changed);
+
+unsigned msa::steps_shown() { return g_shown_generation; }

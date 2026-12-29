@@ -554,14 +554,20 @@ void rumi_arrives(std::uint32_t) {
     if (msa::read16(data + kRumiLeft) != 0u) write16(data + kRumiHand, msa::read16(data + kRumiHand) | kHasGivenLast);
 }
 
-// What one of the game's own gives now, by its record. In place of a card, only without cards: with them on it has its card again, but in the editor, which shows what it says.
+// What one of the game's own gives now, by its record. In place of a card, only where the cards do nothing, and once that one is found: until then it has its card. But in the editor,
+// which shows what it says.
+constexpr std::uint32_t kCardsOfMission = 0x0200CDB0u;  // The file's, as the mission started, and those found in it: two bits a card, the second one that it is there.
+
+bool card_is_found(std::uint32_t card) { return (msa::read16(kCardsOfMission + (card >> 3u) * 2u) >> ((card & 7u) * 2u + 1u) & 1u) != 0u; }
+
 const Change* change_of(std::uint32_t record) {
     const auto change = std::find_if(g_changes.begin(), g_changes.end(), [record](const Change& one) { return one.record == record; });
     if (change == g_changes.end() || !on()) return nullptr;
     const Giver* const giver = giver_of(msa::read16(record + kRecordType));
     if (giver == nullptr) return nullptr;
     const std::uint32_t had = msa::read16(record + kRecordWords + giver->item * 2u);
-    return had >= kFirstCardItem && had <= kLastCardItem && !msa::feature_on("no_cards") && !g_editor ? nullptr : &*change;
+    if (had < kFirstCardItem || had > kLastCardItem || g_editor) return &*change;
+    return msa::feature_on("no_cards") && card_is_found(had - kFirstCardItem) ? &*change : nullptr;
 }
 
 // One of the level's own, just made, with its record's words in its data and none of its steps run.

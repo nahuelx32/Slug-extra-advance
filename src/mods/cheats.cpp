@@ -415,6 +415,7 @@ void ask_for_part(std::uint32_t mission, std::uint32_t part) {
     msa::write32(kNextLevelWord, (msa::read32(kNextLevelWord) & 0xFFFFu) | mission << 16 | part << 24);
     msa::write32(kNextEntryWord, (msa::read32(kNextEntryWord) & 0x00FFFFFFu) | static_cast<std::uint32_t>(msa::way_by_hand(static_cast<int>(mission), static_cast<int>(part))) << 24);
     g_level_asked = true;
+    msa::test_menu_used();
 }
 
 void ask_for_level() {
@@ -454,6 +455,7 @@ bool close_menu(ArmCpuState* cpu) {
         // In place of the pause, as a call the main step made: whatever it returns only says whether to run a step.
         cpu->R[0] = 0u;
         cpu->R[1] = static_cast<std::uint32_t>(kWeapons[g_weapon].id);
+        msa::test_menu_used();
         cpu->R[15] = kGiveWeapon;
         runtime_dispatch(kGiveWeapon);
         return true;

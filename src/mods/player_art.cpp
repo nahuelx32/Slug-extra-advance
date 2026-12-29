@@ -217,6 +217,7 @@ void changed(bool on) { g_soldiers[kWho].on = on; }
 
 template <int kWho>
 void install() {
+    msa::keep_here("player_rests", g_rests);
     Soldier& soldier = g_soldiers[kWho];
     soldier.loaded = msa::load_sheet(soldier.file, soldier.palette, std::vector<std::string>(soldier.sets.begin(), soldier.sets.end()), &soldier.sheet);
     if (!soldier.loaded) return;

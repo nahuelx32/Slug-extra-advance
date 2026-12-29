@@ -14,9 +14,12 @@
 // MSA_DISABLE=name1,name2 also turns them off to compare behavior, and MSA_SETTINGS=path reads another file.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "runtime.h"
@@ -432,6 +435,65 @@ struct RunResult {
 bool run_result(int who, RunResult* result);
 // The run is over, as its result has been written down: all of it back to 0.
 void run_over();
+// Which mode's table that score is for, by settings.ini's arcade.mode: CUSTOM's, 2, also once the player has gone back, loaded a state, used the test menu or changed of mode in the run.
+// run_anew is for a run that starts from 0. From achievements.cpp, as what follows.
+int score_table();
+void run_anew();
+// The achievements: one is got, by its name there, and what tells of them. In got, 0 is not yet, 1 silver and 2 gold. The one being told as it was got, and for how many frames, or -1.
+struct Achievement {
+    const char* name;
+    const char* what;
+    int points;
+    const char* art;
+    int picture;
+    int got;
+};
+void achieved(const char* id);
+int achievement_count();
+Achievement achievement(int number);
+int achievement_told(int* frame, int* frames);
+void test_menu_used();
+void beaten_with_the_knife();
+void soldier_beaten();
+// The game has just been saved by itself: for how many frames so far of those it is told, or -1. From autosave.cpp.
+int saved_by_itself(int* frames);
+// What a feature keeps on the host and not in the game's memory: named from its install(), it goes with each saved state and comes back with it, as in a rewind. With keep, in a state of any
+// session, so numbers alone. With keep_here only in one of this session, as what has pointers. From kept.cpp.
+void keep_as(const char* name, bool here, std::function<void(std::vector<std::uint8_t>&)> save, std::function<void(const std::uint8_t*, std::size_t)> load);
+template <class T> void keep_value(const char* name, bool here, T& value) {
+    static_assert(std::is_trivially_copyable_v<T>);
+    keep_as(name, here,
+            [&value](std::vector<std::uint8_t>& out) {
+                const auto* const from = reinterpret_cast<const std::uint8_t*>(&value);
+                out.insert(out.end(), from, from + sizeof(T));
+            },
+            [&value](const std::uint8_t* data, std::size_t size) {
+                if (size == sizeof(T)) std::copy(data, data + size, reinterpret_cast<std::uint8_t*>(&value));
+            });
+}
+template <class T> void keep(const char* name, T& value) { keep_value(name, false, value); }
+template <class T> void keep_here(const char* name, T& value) { keep_value(name, true, value); }
+template <class T> void keep_here(const char* name, std::vector<T>& list) {
+    static_assert(std::is_trivially_copyable_v<T>);
+    keep_as(name, true,
+            [&list](std::vector<std::uint8_t>& out) {
+                const auto* const from = reinterpret_cast<const std::uint8_t*>(list.data());
+                out.insert(out.end(), from, from + list.size() * sizeof(T));
+            },
+            [&list](const std::uint8_t* data, std::size_t size) {
+                if (size % sizeof(T) != 0u) return;
+                list.resize(size / sizeof(T));
+                std::copy(data, data + size, reinterpret_cast<std::uint8_t*>(list.data()));
+            });
+}
+// The rewind's button, by its name, and changing it. What is drawn over it, from interface.cpp, by how many seconds back it is of how many. And how many steps of the game have been shown,
+// from view.cpp. See rewind.cpp.
+std::string rewind_button(bool pad);
+void set_rewind_button(bool pad, const std::string& name);
+void draw_rewind(double back, double all);
+unsigned steps_shown();
+// What a player rides, as the tally's icons go, from 1: the tank, the red one, the black one, the walker and the plane, or 0. From score.cpp.
+std::uint32_t ride_icon(int who);
 // Where the best scores are kept: records.ini next to the save, or MSA_RECORDS. From mods.cpp.
 std::string records_file();
 // A number in the game's code, at one of the places that tools/reviewed.toml opens for it, changed by a feature other than the view, which has the
@@ -534,7 +596,7 @@ bool fat_shot(std::uint32_t actor);
 bool fat_stone_touches(std::uint32_t actor);
 // While a soldier's laser goes they are lit by turns: which of the six pictures of a set just now, or -1, and that set.
 int fat_lit(std::uint32_t soldier, const char** set);
-// The screen white for a step, as the big shotgun does, if the player wants it. From weapon_fx.cpp.
+// The screen white for a step, as the shotguns do, with the feature white_flash on, which is off as it comes. From weapon_fx.cpp.
 void flash_white();
 // foods.cpp. The points of a food that the GBA has not, or of what is to pick up and not to eat, by the item, or 0 for any other thing. Of a coin the first one's.
 std::uint32_t food_points(std::uint32_t item);

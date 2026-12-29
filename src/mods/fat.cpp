@@ -429,6 +429,9 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
 void changed(bool on) { g_on = on; }
 
 void install() {
+    msa::keep_here("fat_rests", g_rests);
+    msa::keep_here("fat_walks", g_walks);
+    msa::keep_here("fat_step", g_last_step);
     g_log = std::getenv("MSA_FAT_LOG") != nullptr;
     g_always = std::getenv("MSA_FAT") != nullptr;
     g_loaded[0] = msa::load_sheet("walter_fat.bin", 0x000u, kSets, &g_sheets[0]);

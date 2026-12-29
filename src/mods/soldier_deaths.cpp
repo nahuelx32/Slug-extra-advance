@@ -688,6 +688,10 @@ void changed(bool on) {
 }
 
 void install() {
+    msa::keep_here("soldier_deaths", g_deaths);
+    msa::keep_here("soldier_hits", g_hits);
+    msa::keep_here("soldier_deaths_step", g_last_step);
+    msa::keep_here("soldier_deaths_manager", g_manager);
     g_log = std::getenv("MSA_DEATH_LOG") != nullptr;
     g_loaded = load();
     if (g_loaded) std::fprintf(stderr, "[msa] soldier_deaths: %d sets\n", kSetCount);

@@ -170,6 +170,7 @@ void run_again() {
         msa::write32(at(kRunCredits, who), 0u);
     }
     msa::write32(kRunWon, 0u);
+    msa::run_anew();
 }
 
 void new_mission() {
@@ -253,6 +254,9 @@ void damage(std::uint32_t) {
     if (kills) write8(counted, msa::read8(counted) | kIsBeaten);
     if (kills && state >= kBossCodeFirst && state < kBossCodeEnd) msa::write32(kKiller, static_cast<std::uint32_t>(who) + 1u);  // The last one of these is the boss itself.
     if (kills) msa::row_leader_beaten(target, who);
+    if (kills && knife && !msa::kick_of_hyakutaro(record)) msa::beaten_with_the_knife();
+    // The soldiers alone, on foot, in the water or on a motorbike, and not bats, natives or machines.
+    if (kills && ((type >= 0x08u && type <= 0x31u) || (type >= 0x36u && type <= 0x3Au) || (type >= 0x3Du && type <= 0x41u))) msa::soldier_beaten();
     const std::uint32_t points = msa::rush_hit(who, target, record, kills, knife ? kPointsKnife : kPointsHit);
     add_points(who, points);
     // The golden one is to be touched: killed it only counts in Metal Slug 6, by the player's wiki, so with that game's gauge.
@@ -1156,6 +1160,9 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
 }
 
 void install() {
+    msa::keep_here("score_numbers", g_numbers);
+    msa::keep_here("score_number_count", g_number_count);
+    msa::keep_here("score_numbers_step", g_numbers_step);
     g_log = std::getenv("MSA_SCORE_LOG") != nullptr;
     msa::ArtPicture probe{};
     g_on = msa::feature_on("view") && msa::art_picture("white", 0, &probe) && msa::art_picture("timer", 0, &probe);
@@ -1205,6 +1212,8 @@ void msa::score_points(int who, std::uint32_t points) {
 void msa::show_number(std::uint32_t number, bool times, int x, int y) {
     if (g_on) show_points(number, x, y, times);
 }
+
+std::uint32_t msa::ride_icon(int who) { return ride_word(who) >> 8 & 0xFFu; }
 
 bool msa::soldiers_cheer() { return g_on && msa::read32(kTally) == kCheer && msa::read32(kTally + 4u) >= kCheerAt; }
 

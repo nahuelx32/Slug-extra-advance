@@ -392,7 +392,7 @@ void forget_old_sessions() {
 void configure(gbarecomp::RunOptions& opts) {
     const std::string seconds = msa::setting("debug.rewind_seconds");
     opts.rewind_history_seconds = static_cast<std::uint8_t>(std::clamp(seconds.empty() ? 60 : std::atoi(seconds.c_str()), 0, 255));
-    opts.rewind_capture_interval_frames = 20;  // 3 a second: about 100 MB for 60 seconds, at 550 KB a state.
+    opts.rewind_capture_interval_frames = 10;  // 6 a second, packed: a rewind ends at one of them.
 }
 
 void install() {

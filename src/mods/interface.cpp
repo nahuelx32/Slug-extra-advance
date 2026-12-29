@@ -1285,6 +1285,11 @@ constexpr int kMenuOk = 11, kMenuBack = 12, kControls = 13;
 // And past those, what marks a bug, which is in settings.ini and any pad's (bug_marks.cpp). It takes no button that something else has, as nobody wants to jump with
 // the one it leaves, and what takes its own leaves it another. The attacks' mark, which has no row, goes the same way.
 constexpr int kBugMark = 13;
+// The rewind's, the same way (rewind.cpp).
+constexpr int kRewindControl = 14;
+// Those two have one key and one button of any pad, and not two of each player's.
+bool is_single(int control) { return control == kBugMark || control == kRewindControl; }
+std::string single_button(int control, bool pad) { return control == kBugMark ? msa::mark_button(false, pad) : msa::rewind_button(pad); }
 constexpr int kListenFrames = 300;
 int g_listening = -1;  // The button a row is waiting for.
 int g_listen_left = 0;
@@ -1298,12 +1303,12 @@ constexpr const char* kDeviceWords[] = {"auto", "keyboard", "pad1", "pad2"};
 
 // The menus' own are the first player's: the second one has none. And the mark has only one.
 std::string key_of_control(int player, int control, int slot = 0) {
-    if (control == kBugMark) return player == 0 && slot == 0 ? msa::mark_button(false, false) : "";
+    if (is_single(control)) return player == 0 && slot == 0 ? single_button(control, false) : "";
     return host_control_key(player, control, slot);
 }
 
 std::string pad_of_control(int player, int control, int slot = 0) {
-    if (control == kBugMark) return player == 0 && slot == 0 ? msa::mark_button(false, true) : "";
+    if (is_single(control)) return player == 0 && slot == 0 ? single_button(control, true) : "";
     return host_control_pad(player, control, slot);
 }
 
@@ -1368,6 +1373,8 @@ void default_controls() {
             msa::set_mark_button(attack, false, attack ? "F10" : "F9");
             msa::set_mark_button(attack, true, attack ? "l3" : "r3");
         }
+        msa::set_rewind_button(false, "1");
+        msa::set_rewind_button(true, "lt");
     }
     save_controls();
 }
@@ -1376,9 +1383,9 @@ bool same_name(const std::string& one, const std::string& other) {
     return one.size() == other.size() && std::equal(one.begin(), one.end(), other.begin(), [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
 }
 
-// What any player's button is on, one of the menus' among them. The triggers are the rewind's and the fast forward's, if they are no button's.
-bool in_use(bool pad, const std::string& name) {
-    if (pad && (name == "lt" || name == "rt")) return true;
+// What any player's button is on, one of the menus' among them, or the rewind or the fast forward, which is the right trigger's if that is no button's.
+bool in_use(bool pad, const std::string& name, bool by_the_rewind = true) {
+    if ((pad && name == "rt") || (by_the_rewind && same_name(msa::rewind_button(pad), name))) return true;
     for (int player = 0; player < 2; ++player) {
         for (int control = 0; control < kControls; ++control) {
             std::istringstream names(pad ? pad_line(player, control) : "");
@@ -1408,6 +1415,32 @@ void marks_give_way(bool pad, const std::string& taken, const std::string& left)
     }
 }
 
+// The rewind the same way: what that control had, or one that nothing has.
+void rewind_gives_way(bool pad, const std::string& taken, const std::string& left) {
+    if (!same_name(msa::rewind_button(pad), taken)) return;
+    static constexpr const char* kSpareKeys[] = {"1", "3", "4", "R"};
+    static constexpr const char* kSparePads[] = {"lt", "y", "l3", "r3"};
+    const auto free = [&](const std::string& name) { return !name.empty() && !in_use(pad, name, false) && !same_name(msa::mark_button(false, pad), name) && !same_name(msa::mark_button(true, pad), name); };
+    std::string next = free(left) ? left : "";
+    for (int i = 0; i < 4; ++i) {
+        const char* const name = pad ? kSparePads[i] : kSpareKeys[i];
+        next = next.empty() && free(name) ? name : next;
+    }
+    msa::set_rewind_button(pad, next);
+}
+
+// The rewind's button: false if a control has it. A mark that had it gets the rewind's old one.
+bool set_rewind_control(bool pad, const std::string& name) {
+    if (in_use(pad, name, false)) return false;
+    const std::string old = msa::rewind_button(pad);
+    if (same_name(old, name)) return true;
+    for (const bool attack : {false, true}) {
+        if (same_name(msa::mark_button(attack, pad), name)) msa::set_mark_button(attack, pad, old);
+    }
+    msa::set_rewind_button(pad, name);
+    return true;
+}
+
 // The bug marks' button: false if something else has it. The attacks' takes the old one if that was its own.
 bool set_bug_mark(bool pad, const std::string& name) {
     if (in_use(pad, name)) return false;
@@ -1420,8 +1453,8 @@ bool set_bug_mark(bool pad, const std::string& name) {
 
 // Escape ends it with nothing changed, but where it can be one of the two: to pause and to go back. A pad's directions stay as they are.
 void listen_step() {
-    const int player = g_controls_player, slot = g_listening == kBugMark ? 0 : g_slot;
-    const char* key = host_control_key_down(player, g_listening == kBugMark ? 0 : g_listening, slot);
+    const int player = g_controls_player, slot = is_single(g_listening) ? 0 : g_slot;
+    const char* key = host_control_key_down(player, is_single(g_listening) ? 0 : g_listening, slot);
     const char* pad = is_direction(g_listening) ? nullptr : g_listening == kBitStart ? host_player_pad_down_for_start(player) : host_player_pad_down(player);
     const bool escapes = !key && !pad && (g_right_clicked || host_key_held("Escape"));
     bool done = --g_listen_left <= 0;
@@ -1431,6 +1464,7 @@ void listen_step() {
             if (host_key_held(name)) key = name;
         }
     }
+    if (g_listening == kRewindControl && !key && host_key_held("1")) key = "1";  // The host keeps that one from the others for this.
     const std::string old_key = key_of_control(player, g_listening, slot), old_pad = pad_of_control(player, g_listening, slot);
     const auto denied = [] {
         g_menu_song = kDeniedSound;
@@ -1445,11 +1479,18 @@ void listen_step() {
     } else if (g_listening == kBugMark && (pad || key)) {
         done = set_bug_mark(pad != nullptr, pad ? pad : key);
         if (!done) denied();
+    } else if (g_listening == kRewindControl && (pad || key)) {
+        done = set_rewind_control(pad != nullptr, pad ? pad : key);
+        if (!done) denied();
     } else if (pad || key) {
         // Not if another control would be left with none.
         done = (pad ? host_set_control_pad(player, g_listening, slot, pad) : host_set_control_key(player, g_listening, slot, key)) != 0;
-        if (done) marks_give_way(pad != nullptr, pad ? pad : key, pad ? old_pad : old_key);
-        else denied();
+        if (done) {
+            marks_give_way(pad != nullptr, pad ? pad : key, pad ? old_pad : old_key);
+            rewind_gives_way(pad != nullptr, pad ? pad : key, pad ? old_pad : old_key);
+        } else {
+            denied();
+        }
     }
     if (!done) return;
     save_controls();
@@ -1598,6 +1639,7 @@ Row g_rows[] = {
     {"Down", "down", Kind::Control, When::Now, kBitDown, 0, 0, "A key, here and in the menus. LEFT, RIGHT: first or second one. The second one again takes it off."},
     {"Left", "left", Kind::Control, When::Now, kBitLeft, 0, 0, "A key, here and in the menus. LEFT, RIGHT: first or second one. The second one again takes it off."},
     {"Right", "right", Kind::Control, When::Now, kBitRight, 0, 0, "A key, here and in the menus. LEFT, RIGHT: first or second one. The second one again takes it off."},
+    {"Rewind", "rewind", Kind::Control, When::Now, kRewindControl, 0, 0, "Held in a level, goes back up to a minute. It takes a button that no control has, as a trigger."},
     {"Bug report", "bug", Kind::Control, When::Now, kBugMark, 0, 0, "Marks where a bug starts, and again where it ends, with a note. It takes a button that nothing else uses, also F9 to F12."},
     {"Auto fire", "game.auto_fire", Kind::OnOff, When::Now, 0, 1, 0, "Hold the fire button to keep firing."},
     {"Button icons", "game.button_icons", Kind::Choice, When::Now, 0, 4, 0, "Which buttons the menus show. AUTO goes by what was touched last.", kIconChoices},
@@ -1607,6 +1649,7 @@ Row g_rows[] = {
     {"Two players", "features.two_players", Kind::OnOff, When::Now, 0, 1, 0, "A second soldier joins with Start on another control. With one pad, player one has the keys."},
     {"Bubble", "features.bubble", Kind::OnOff, When::Now, 0, 1, 1, "Whoever the camera leaves out shows in a little bubble, with the ground they are on."},
     {"Comes down after", "two_players.come_down", Kind::Number, When::Now, 0, 30, 8, "Seconds until who the camera left out drops to the other player. 0 is only by Start."},
+    {"Rewind", "features.rewind", Kind::OnOff, When::Now, 0, 1, 1, "Hold its button in a level to go back, up to a minute. From then on, achievements are silver in that game."},
     {"Test menu on Select", "features.cheats", Kind::OnOff, When::Now, 0, 1, 1, "Invincible, weapons, hit boxes and going to any part."},
     {"VIDEO", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
     {"Arcade camera", "features.view", Kind::OnOff, When::Restart, 0, 1, 1, "320x224. Off, 240x160 and no menus: settings.ini turns it on."},
@@ -1643,7 +1686,7 @@ Row g_rows[] = {
     {"Melty Honey", "features.meltyhoney_art", Kind::OnOff, When::Now, 0, 1, 1, "The tank with a blade and the man at its cannon with all the arcade's frames, in Metal Slug 2's dark colors."},
     {"Girida-O", "features.girida_art", Kind::OnOff, When::Now, 0, 1, 1, "The green tank drives, starts, recoils, shakes and breaks with all the arcade's frames, and its ball cools."},
     {"Weapon effects", "features.weapon_art", Kind::OnOff, When::Now, 0, 1, 1, "What the soldier's weapons fire and the bombs with the arcade's pictures, and the slugs' blue bullets."},
-    {"Big shotgun flash", "features.white_flash", Kind::OnOff, When::Now, 0, 1, 1, "The screen turns white for an instant as the big shotgun fires. It needs Weapon effects."},
+    {"White flashes", "features.white_flash", Kind::OnOff, When::Now, 0, 1, 0, "The whole screen white for an instant as a shotgun fires or an aircraft of yours blows up. Careful if light bothers you."},
     {"Slug effects", "features.slug_art", Kind::OnOff, When::Now, 0, 1, 1, "The four slugs with the arcade's pictures: bodies, guns, cannons, missiles and smoke."},
     {"Shadows", "features.shadows", Kind::OnOff, When::Now, 0, 1, 1, "A shadow on the ground under soldiers, enemies and vehicles, as the sun at noon, whatever their height."},
     {"Frame rate", kFrameRateKey, Kind::Number, When::Now, 0, 1000, 0, "ORIGINAL as the GBA. Higher: moves drawn between the game's steps, that many a second, up to the screen's."},
@@ -1665,6 +1708,7 @@ Row g_rows[] = {
     {"Less input lag", "features.low_lag", Kind::OnOff, When::Now, 0, 1, 1, "Less time from a button to the picture. Works best with the faster CPU."},
     {"Window mode", "window.fullscreen", Kind::Choice, When::Now, 0, 2, 0, "Window, borderless or exclusive full screen. Alt+Return also changes it, and it stays for the next time.", kWindowModes},
     {"Window size", "window.scale", Kind::Number, When::Now, 1, 8, 3, "How many times the game's size, in a window."},
+    {"Credits", "credits", Kind::Action, When::Now, 0, 0, 0, "Whose work is in this game."},
     // Not in a tab: the screen of the modes has them, the mode at its left and its rules at its right, as the player asked. Their help is that screen's too, of two lines of 46 letters.
     {"Game mode", kModeKey, Kind::Hidden, When::Now, 0, 3, kModeCustom, "", kModes},
     {"One hit kills", "features.arcade_life", Kind::OnOff, When::Now, 0, 1, 1, "One hit kills, lives, continues and signs on vehicles. Off, the game's life bar."},
@@ -1680,7 +1724,7 @@ Row g_rows[] = {
     {"Big weapon power", "features.big_damage", Kind::OnOff, When::Now, 0, 1, 1, ""},  // With the one before, in one line.
     {"Abilities", "features.soldier_abilities", Kind::OnOff, When::Now, 0, 1, 1, "Walter takes a hit and has strong grenades. Tyra has fire bombs and hits harder."},
     {"Getting fat", "features.fat_mode", Kind::OnOff, When::Now, 0, 1, 1, "Eat too much and they swell: slower, wider, with a fork and a belt, for a while."},
-    {"Without cards", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "No cards are given, and those you have give no ammo, power, armor or tanks."},
+    {"Cards do nothing", "features.no_cards", Kind::OnOff, When::Now, 0, 1, 1, "The cards you find are kept, but they give no ammo, power, armor or tanks."},
     {"Tanks by mission", "features.arcade_tanks", Kind::OnOff, When::Now, 0, 1, 1, "Red in Mission 2, walker in 3, black in 4, either in 5. And the Slug Copter."},
     {"Open paths", "features.open_paths", Kind::OnOff, When::Now, 0, 1, 1, "The ways that cards open, open without them: in Missions 1 and 3, and the Dungeon."},
     {"Water paths", "features.water_paths", Kind::OnOff, When::Now, 0, 1, 1, "Two roads under water: from the low cave of Mission 3 and a ledge of Mission 4."},
@@ -1691,7 +1735,7 @@ Row g_rows[] = {
 constexpr int kRowCount = static_cast<int>(std::size(g_rows));
 constexpr int kRowsShown = 8, kRowHeight = 16, kFirstRowY = 42, kTabsY = 28, kTabsApart = 8, kHelpY = 172, kOptionHintsY = 198;
 
-bool g_options_open = false, g_records_open = false, g_modes_open = false, g_cards_open = false, g_prisoners_open = false, g_part_map_open = false;
+bool g_options_open = false, g_records_open = false, g_modes_open = false, g_cards_open = false, g_prisoners_open = false, g_part_map_open = false, g_credits_open = false;
 int g_section = 0, g_option = 1;  // Rows of g_rows: the section whose tab is open, and the row chosen in it.
 
 // Where a tab's rows end: at the next section.
@@ -1911,13 +1955,13 @@ std::vector<std::string> wrapped(const std::string& text, std::size_t width) {
 }
 
 // One of this port's own screens on its way out: it is there, and takes no buttons, for the frames that it takes.
-enum class Own { None, Options, Modes, Records, Cards, Prisoners, Map };
+enum class Own { None, Options, Modes, Records, Cards, Prisoners, Map, Credits };
 constexpr int kLeaveFrames = 11;
 Own g_leaving = Own::None;
 int g_leave_left = 0;
 
 bool& is_open(Own screen) {
-    return screen == Own::Options ? g_options_open : screen == Own::Modes ? g_modes_open : screen == Own::Records ? g_records_open : screen == Own::Cards ? g_cards_open : screen == Own::Map ? g_part_map_open : g_prisoners_open;
+    return screen == Own::Credits ? g_credits_open : screen == Own::Options ? g_options_open : screen == Own::Modes ? g_modes_open : screen == Own::Records ? g_records_open : screen == Own::Cards ? g_cards_open : screen == Own::Map ? g_part_map_open : g_prisoners_open;
 }
 
 void gone(Own screen) {
@@ -1968,6 +2012,7 @@ void close_options() {
 }
 
 void open_modes();
+void open_credits();
 
 void options_step() {
     if (g_listening >= 0) {
@@ -2003,7 +2048,7 @@ void options_step() {
             msa::save_keybind("devices", g_controls_player == 0 ? "player1" : "player2", kDeviceWords[device]);
         }
     } else if (row.kind == Kind::Control) {
-        if ((g_repeated & (kLeft | kRight)) && row.low != kBugMark) {
+        if ((g_repeated & (kLeft | kRight)) && !is_single(row.low)) {
             g_slot = 1 - g_slot;
             g_menu_song = kCursorSound;
         }
@@ -2016,7 +2061,9 @@ void options_step() {
     } else if (row.kind == Kind::Modes) {
         if ((g_pressed & kA) || (g_repeated & kRight)) open_modes();
     } else if (row.kind == Kind::Action) {
-        if (g_pressed & kA) {
+        if ((g_pressed & kA) && std::string(row.key) == "credits") {
+            open_credits();
+        } else if (g_pressed & kA) {
             default_controls();
             g_wait_release = true;
         }
@@ -2064,7 +2111,7 @@ void draw_options_help(const OptionsLayout& at, bool waiting) {
     const Moving moving({0, 8, 1, 1, 0, 24, 9}, g_clock);
     const Row& row = g_rows[g_option];
     const char* applies = row.when == When::Now ? "Changes now." : row.when == When::NextMission ? "Changes from the next mission." : "Changes when the game starts again.";
-    const bool one = row.kind == Kind::Control && row.low == kBugMark, keys = row.kind == Kind::Control && is_direction(row.low);
+    const bool one = row.kind == Kind::Control && is_single(row.low), keys = row.kind == Kind::Control && is_direction(row.low);
     const std::string asked = std::string(g_listen_denied ? "That one is all another control has. " : "") + "Press the " + std::string(one ? "new" : g_slot == 0 ? "first" : "second") + (keys ? " key for " : " button or key for ") + std::string(row.label) + ". This ends in " +
                               std::to_string((g_listen_left + 59) / 60) + ".";
     // With a change waiting for it the last line says so, and there is no room for both.
@@ -2232,11 +2279,11 @@ void draw_options() {
         }
         if (row.kind == Kind::Control) {
             // Its two, side by side, or with whole letters only the one that LEFT and RIGHT are on.
-            const bool two = fine && row.low != kBugMark;
-            const int shown = row.low == kBugMark ? 0 : fine ? 0 : chosen ? g_slot : 0;
+            const bool two = fine && !is_single(row.low);
+            const int shown = is_single(row.low) ? 0 : fine ? 0 : chosen ? g_slot : 0;
             for (int slot = shown; slot <= (two ? 1 : shown); ++slot) {
                 const double right = at.value_right - (two && slot == 0 ? kSlotsApart * at.size : 0.0), wide = kSlotWidth * at.size;
-                const bool here = chosen && (row.low == kBugMark || slot == g_slot);
+                const bool here = chosen && (is_single(row.low) || slot == g_slot);
                 // The mouse goes to either.
                 if (two && g_listening < 0) spot(right - wide - 1.0, y - 1.0, wide + 2.0, at.row_height, here, [index, slot] {
                     g_option = index;
@@ -2251,7 +2298,7 @@ void draw_options() {
                     draw_controls_of(row.low, slot, 0, 0);
                 }
             }
-            if (!fine && chosen && row.low != kBugMark) {
+            if (!fine && chosen && !is_single(row.low)) {
                 tag(g_slot == 0 ? "1ST" : "2ND", &g_yellow);
                 continue;
             }
@@ -2563,7 +2610,8 @@ void draw_file_select(std::uint32_t state, std::uint32_t data) {
 // than the game's five, the options, before its last: the game knows nothing of it, and its cursor stays on the row before or after while that one is chosen.
 
 // ----- Records: the best ten scores, best first, in records.ini next to the save (msa::records_file). The final result's screen, between the last
-// mission's tally and the ending, gives a place in them to whoever made one, with three letters, and Base Camp's RECORDS shows them.
+// mission's tally and the ending, gives a place in them to whoever made one, with three letters, and Base Camp's RECORDS shows them. A table for each of the game's modes, the
+// player's wish of 2026-12-29, as their rules are not alike: which one a score is for is msa::score_table's to say.
 
 constexpr int kRecordCount = 10, kInitials = 3;
 constexpr const char* kRecordsTitle = "HIGH SCORES";
@@ -2571,15 +2619,19 @@ struct Record {
     std::uint32_t score = 0u;
     std::string initials;
 };
-std::vector<Record> g_records;
+constexpr int kTables = 4;
+std::vector<Record> g_tables[kTables];  // By mode.
+constexpr const char* kTableSections[kTables] = {"[arcade]", "[original]", "[custom]", "[ms6-ms7]"};
 bool g_records_read = false;
-int g_newest_record = -1;  // The place last given, which the list shows in another color, until the game closes.
+int g_newest_record = -1, g_newest_table = -1;  // The place last given, which the list shows in another color, until the game closes.
 
 // Before anyone has made one: the two soldiers, from 500,000 down.
 void default_records() {
     static const char* const kNames[] = {"WAL", "TYR"};
-    g_records.clear();
-    for (int i = 0; i < kRecordCount; ++i) g_records.push_back({static_cast<std::uint32_t>(500000 - i * 50000), kNames[i % 2]});
+    for (std::vector<Record>& table : g_tables) {
+        table.clear();
+        for (int i = 0; i < kRecordCount; ++i) table.push_back({static_cast<std::uint32_t>(500000 - i * 50000), kNames[i % 2]});
+    }
 }
 
 std::string initials_of(std::string text) {
@@ -2588,29 +2640,35 @@ std::string initials_of(std::string text) {
     return text;
 }
 
-// A line each, "score initials", best first. Lines it does not understand are left out.
+// A line each, "score initials", best first, under the name of its mode. Those with none over them are from before there were four, and nobody knows with which rules they were made:
+// CUSTOM's. Lines it does not understand are left out.
 void read_records() {
     if (g_records_read) return;
     g_records_read = true;
     default_records();
     std::ifstream file(msa::records_file());
     if (!file) return;
-    std::vector<Record> read;
-    for (std::string line; std::getline(file, line) && static_cast<int>(read.size()) < kRecordCount;) {
+    std::vector<Record> read[kTables];
+    int table = kModeCustom;
+    for (std::string line; std::getline(file, line);) {
         line = line.substr(0, line.find('#'));
         const std::size_t start = line.find_first_not_of(" \t\r");
+        for (int i = 0; i < kTables; ++i)
+            if (line.rfind(kTableSections[i], 0) == 0) table = i;
         if (start == std::string::npos || !std::isdigit(static_cast<unsigned char>(line[start]))) continue;
         char* end = nullptr;
         const unsigned long score = std::strtoul(line.c_str() + start, &end, 10);
         std::string rest(end);
         if (!rest.empty() && rest.front() == ' ') rest.erase(0, 1);
         while (!rest.empty() && (rest.back() == '\r' || rest.back() == '\n')) rest.pop_back();
-        read.push_back({static_cast<std::uint32_t>(std::min<unsigned long>(score, 99999999ul)), initials_of(rest)});
+        read[table].push_back({static_cast<std::uint32_t>(std::min<unsigned long>(score, 99999999ul)), initials_of(rest)});
     }
-    if (read.empty()) return;
-    std::stable_sort(read.begin(), read.end(), [](const Record& a, const Record& b) { return a.score > b.score; });
-    while (static_cast<int>(read.size()) < kRecordCount) read.push_back({0u, "---"});
-    g_records = read;
+    for (int i = 0; i < kTables; ++i) {
+        if (read[i].empty()) continue;
+        std::stable_sort(read[i].begin(), read[i].end(), [](const Record& a, const Record& b) { return a.score > b.score; });
+        read[i].resize(kRecordCount, {0u, "---"});
+        g_tables[i] = read[i];
+    }
 }
 
 void save_records() {
@@ -2622,8 +2680,11 @@ void save_records() {
         std::fprintf(stderr, "[msa] records: could not write %s\n", path.string().c_str());
         return;
     }
-    file << "# The best scores, best first: the score, a space, and three letters. Written by the game at the end of each run.\n";
-    for (const Record& record : g_records) file << record.score << ' ' << initials_of(record.initials) << '\n';
+    file << "# The best scores of each mode, best first: the score, a space, and three letters. Written by the game at the end of each run.\n";
+    for (int i = 0; i < kTables; ++i) {
+        file << kTableSections[i] << '\n';
+        for (const Record& record : g_tables[i]) file << record.score << ' ' << initials_of(record.initials) << '\n';
+    }
     std::fprintf(stderr, "[msa] records: written to %s\n", path.string().c_str());
 }
 
@@ -2632,7 +2693,7 @@ int record_place(std::uint32_t score) {
     read_records();
     if (score == 0u) return -1;
     for (int i = 0; i < kRecordCount; ++i) {
-        if (score > g_records[static_cast<std::size_t>(i)].score) return i;
+        if (score > g_tables[msa::score_table()][static_cast<std::size_t>(i)].score) return i;
     }
     return -1;
 }
@@ -2640,9 +2701,12 @@ int record_place(std::uint32_t score) {
 void add_record(std::uint32_t score, const std::string& initials) {
     const int place = record_place(score);
     if (place < 0) return;
-    g_records.insert(g_records.begin() + place, {score, initials_of(initials)});
-    g_records.resize(kRecordCount);
+    std::vector<Record>& table = g_tables[msa::score_table()];
+    table.insert(table.begin() + place, {score, initials_of(initials)});
+    table.resize(kRecordCount);
     g_newest_record = place;
+    g_newest_table = msa::score_table();
+    if (place == 0) msa::achieved("first");
 }
 
 const char* place_suffix(int place) {
@@ -2715,23 +2779,52 @@ void draw_cube_back(int frames) {
     }
 }
 
-// The list, from Base Camp: its rows come one by one from the first, each kRecordEvery frames.
-constexpr int kRecordsTitleY = 8, kRecordsFirstY = 32, kRecordsApart = 17, kRecordEvery = 5;
+// The list, from Base Camp: its rows come one by one from the first, each kRecordEvery frames. L and R, or the sides, go from one mode's table to another's, and to the achievements.
+constexpr int kRecordsTitleY = 4, kRecordsTabsY = 25, kRecordsFirstY = 40, kRecordsApart = 16, kRecordEvery = 5;
 constexpr int kRecordsPlaceRight = 74, kRecordsScoreRight = 232, kRecordsInitialsX = 248;
-int g_records_frames = 0;
+constexpr int kPageModes[] = {kModeArcade, kModeSixSeven, kModeOriginal, kModeCustom}, kPages = 5, kAwardsPage = 4;
+constexpr const char* kAwardsTitle = "ACHIEVEMENTS";
+int g_records_frames = 0, g_records_page = 0, g_award = 0;
+double g_awards_scroll = 0.0;
 int g_records_turn = 0;  // Frames since it opened, for its back, which turns as the result's does.
+
+// Any of the game's cards, found or not, as its picture is.
+struct CardPicture {
+    const std::uint16_t* pixels;
+    int width, height;
+};
+CardPicture card_picture(int card);
+
+const char* page_name(int page) { return page == kAwardsPage ? kAwardsTitle : kModes[kPageModes[page]]; }
 
 void open_records() {
     read_records();
     g_records_open = true;
     g_records_frames = 0;
     g_records_turn = 0;
+    g_records_page = 0;
+    const int table = g_newest_table >= 0 ? g_newest_table : game_mode();
+    for (int i = 0; i < kAwardsPage; ++i)
+        if (kPageModes[i] == table) g_records_page = i;
+}
+
+void go_to_page(int page) {
+    g_records_page = (page % kPages + kPages) % kPages;
+    g_records_frames = 0;
+    g_menu_song = kCursorSound;
 }
 
 void records_step() {
     ++g_records_frames;
     ++g_records_turn;
-    const bool all_shown = g_records_frames >= kRecordCount * kRecordEvery;
+    if (g_repeated & (kL | kLeft)) return go_to_page(g_records_page - 1);
+    if (g_repeated & (kR | kRight)) return go_to_page(g_records_page + 1);
+    if (g_records_page == kAwardsPage && (g_repeated & (kUp | kDown))) {
+        const int count = msa::achievement_count();
+        g_award = (g_award + (g_repeated & kDown ? 1 : count - 1)) % count;
+        g_menu_song = kCursorSound;
+    }
+    const bool all_shown = g_records_page == kAwardsPage || g_records_frames >= kRecordCount * kRecordEvery;
     if ((g_pressed & (kA | kB | kStart)) == 0) return;
     // A button shows the rest at once, and then closes.
     if (!all_shown) {
@@ -2740,6 +2833,105 @@ void records_step() {
     }
     leave(Own::Records);
     g_menu_song = kChosenSound;
+}
+
+// The five pages, with L and R at the ends. With no room for smaller letters, only the one that is there, between two arrows.
+void draw_pages() {
+    const Moving moving({0, 0, 1, 1, 0, 14, 9}, g_clock);
+    draw_button(kBitL, 8, kRecordsTabsY - 5);
+    draw_button(kBitR, kWidth - 8 - button_width(kBitR), kRecordsTabsY - 5);
+    if (!has_fine_layer()) {
+        write_centered(*g_white, kWidth / 2, kRecordsTabsY, std::string("< ") + page_name(g_records_page) + " >", &g_yellow);
+        return;
+    }
+    constexpr double size = 0.72, apart = 9.0;
+    double width = -apart;
+    for (int i = 0; i < kPages; ++i) width += static_cast<double>(std::string(page_name(i)).size()) * g_white->width * size + apart;
+    double x = (kWidth - width) / 2.0;
+    for (int i = 0; i < kPages; ++i) {
+        const std::string name(page_name(i));
+        const double wide = static_cast<double>(name.size()) * g_white->width * size;
+        spot(x - apart / 2.0, kRecordsTabsY - 5.0, wide + apart, 16.0, i == g_records_page, [i] { if (i != g_records_page) go_to_page(i); }, [] {});
+        write_from(*g_white, x, kRecordsTabsY, size, name, i == g_records_page ? &g_yellow : &g_gray);
+        if (i == g_records_page) layer_fill(x - 1.0, kRecordsTabsY + 8.0, wide + 1.0, 1.0, layer_color(rgb(0xF8B800u)));
+        x += wide + apart;
+    }
+}
+
+// An achievement's picture in its plate, with an edge of gold or silver, or dark if it is not there yet. Without the layer only what fits as it is.
+void draw_award_picture(const msa::Achievement& award, double x, double y, double size) {
+    const bool boss = award.art[0] == '!', number = boss || (award.art[0] >= '1' && award.art[0] <= '9');
+    const std::uint32_t edge = award.got == 2 ? 0xF8B800u : award.got == 1 ? 0xB8C0C8u : 0x404048u, inside = boss ? 0x601810u : number ? 0x183860u : 0x202830u;
+    if (g_to_layer) {
+        layer_fill(x, y, size, size, layer_color(rgb(edge)));
+        layer_fill(x + 1.0, y + 1.0, size - 2.0, size - 2.0, layer_color(rgb(inside)));
+    } else {
+        fill(static_cast<int>(x), static_cast<int>(y), static_cast<int>(size), static_cast<int>(size), rgb(edge));
+        fill(static_cast<int>(x) + 1, static_cast<int>(y) + 1, static_cast<int>(size) - 2, static_cast<int>(size) - 2, rgb(inside));
+    }
+    const std::uint16_t* pixels = nullptr;
+    int width = 0, height = 0;
+    if (std::string(award.art) == "card") {
+        const CardPicture card = card_picture(award.picture);
+        pixels = card.pixels;
+        width = card.width;
+        height = card.height;
+    } else if (const Font* set = back_set(number ? "timer" : award.art)) {
+        const std::size_t cell = static_cast<std::size_t>(set->width) * set->height, which = number ? static_cast<std::size_t>(award.art[boss ? 1 : 0] - '0') : static_cast<std::size_t>(award.picture);
+        if ((which + 1u) * cell <= set->pixels.size()) pixels = set->pixels.data() + which * cell;
+        width = set->width;
+        height = set->height;
+    }
+    if (pixels == nullptr) return;
+    const double room = size - 3.0, scale = std::min({room / width, room / height, 1.0});
+    if (g_to_layer) {
+        layer_put(layer_picture(pixels, width, height), x + (size - width * scale) / 2.0, y + (size - height * scale) / 2.0, width * scale, height * scale);
+        if (award.got == 0) layer_fill(x + 1.0, y + 1.0, size - 2.0, size - 2.0, 0xB0080810u);
+    } else if (scale == 1.0 && award.got != 0) {
+        draw_cell(pixels, width, height, static_cast<int>(x + (size - width) / 2.0), static_cast<int>(y + (size - height) / 2.0));
+    }
+}
+
+void draw_awards() {
+    const int count = msa::achievement_count();
+    int got = 0, gold = 0, points = 0, all = 0;
+    for (int i = 0; i < count; ++i) {
+        const msa::Achievement award = msa::achievement(i);
+        all += award.points;
+        if (award.got == 0) continue;
+        ++got;
+        if (award.got == 2) ++gold;
+        points += award.points;
+    }
+    const bool fine = has_fine_layer();
+    const int rows = fine ? 6 : 4, first_y = 50;
+    const double apart = fine ? 25.0 : 37.0, letters = fine ? 0.8 : 1.0, icon = fine ? 22.0 : 24.0;
+    if (g_to_layer) layer_fill(8, first_y - 13, kWidth - 16, rows * apart + 15, 0xB0080810u);
+    else see_through(8, first_y - 13, kWidth - 16, static_cast<int>(rows * apart) + 15);
+    const std::string so_far = std::to_string(got) + " OF " + std::to_string(count) + (fine ? "   GOLD " + std::to_string(gold) : ""), sum = std::to_string(points) + " OF " + std::to_string(all) + " POINTS";
+    write_from(*g_white, 14, first_y - 10, letters, so_far, &g_yellow);
+    write_up_to(*g_white, kWidth - 14, first_y - 10, letters, sum, &g_yellow);
+    const int first = std::clamp(g_award - rows / 2 + (g_award < rows / 2 ? 0 : 1), 0, count - rows);
+    if (!g_to_layer || g_records_frames <= 1) g_awards_scroll = first;
+    glide(g_awards_scroll, first);
+    const Clipped clipped(8, first_y, kWidth - 8, first_y + rows * apart);
+    const int start = static_cast<int>(g_awards_scroll);
+    for (int i = start; i < std::min(count, start + rows + (g_awards_scroll > start ? 1 : 0)); ++i) {
+        const msa::Achievement award = msa::achievement(i);
+        const double y = first_y + (i - g_awards_scroll) * apart;
+        const Moving moving({70, 0, 1, 1, 0, 1.6 * (i - start), 11}, g_records_frames);
+        if (i == g_award) {
+            if (g_to_layer) layer_fill(10, y, kWidth - 20, apart - 1.0, 0x30FFD060u);
+            else write(*g_white, 8, static_cast<int>(y) + 9, ">", &g_yellow);
+        }
+        spot(10, y, kWidth - 20, apart, i == g_award, [i] { g_award = i; }, [] {});
+        draw_award_picture(award, 16, y + 1.0, icon);
+        const Colors* const colors = award.got == 2 ? &g_yellow : award.got == 1 ? nullptr : &g_gray;
+        write_from(g_tall, 46, y + 1.0, fine ? 0.75 : 1.0, award.name, colors);
+        const std::vector<std::string> lines = wrapped(award.what, fine ? 46u : 31u);
+        for (std::size_t line = 0u; line < lines.size() && line < 2u; ++line) write_from(*g_white, 46, y + (fine ? 15.0 : 17.0) + 9.0 * line, fine ? 0.68 : 1.0, lines[line], award.got != 0 ? nullptr : &g_gray);
+        write_up_to(g_tall, kWidth - 16, y + (fine ? 5.0 : 1.0), fine ? 0.75 : 1.0, std::to_string(award.points), colors);
+    }
 }
 
 void draw_records() {
@@ -2751,21 +2943,158 @@ void draw_records() {
         const Way lands = {0, -34, 1, 1, 1, 3, 11, Ease::Slam};
         const Moving moving(lands, g_clock);
         strikes(hits(lands));
-        write_centered(g_big, kWidth / 2, kRecordsTitleY, kRecordsTitle);
+        write_centered(g_big, kWidth / 2, kRecordsTitleY, g_records_page == kAwardsPage ? kAwardsTitle : kRecordsTitle);
     }
-    const int shown = std::min(kRecordCount, g_records_frames / kRecordEvery + 1);
-    for (int i = 0; i < shown; ++i) {
-        const Record& record = g_records[static_cast<std::size_t>(i)];
-        const int y = kRecordsFirstY + i * kRecordsApart;
-        // The one just written blinks in yellow.
-        const Colors* colors = i == g_newest_record && (g_records_frames / 16) % 2 == 0 ? &g_yellow : nullptr;
-        const Moving moving({i % 2 == 0 ? 150.0 : -150.0, 0, 1, 1, 0, 0, 13}, g_records_frames - i * kRecordEvery);
-        draw_place(i, kRecordsPlaceRight, y, colors);
-        draw_digits_right(g_big, kRecordsScoreRight, y, std::to_string(record.score), colors);
-        write(g_big, kRecordsInitialsX, y, initials_of(record.initials), colors);
+    draw_pages();
+    if (g_records_page == kAwardsPage) {
+        draw_awards();
+    } else {
+        const int table = kPageModes[g_records_page], shown = std::min(kRecordCount, g_records_frames / kRecordEvery + 1);
+        for (int i = 0; i < shown; ++i) {
+            const Record& record = g_tables[table][static_cast<std::size_t>(i)];
+            const int y = kRecordsFirstY + i * kRecordsApart;
+            // The one just written blinks in yellow.
+            const Colors* colors = table == g_newest_table && i == g_newest_record && (g_records_frames / 16) % 2 == 0 ? &g_yellow : nullptr;
+            const Moving moving({i % 2 == 0 ? 150.0 : -150.0, 0, 1, 1, 0, 0, 13}, g_records_frames - i * kRecordEvery);
+            draw_place(i, kRecordsPlaceRight, y, colors);
+            draw_digits_right(g_big, kRecordsScoreRight, y, std::to_string(record.score), colors);
+            write(g_big, kRecordsInitialsX, y, initials_of(record.initials), colors);
+        }
     }
     const Moving moving(kHintsWay, g_clock);
     draw_hints(kWidth / 2, kHintsY, {{kBitB, "BACK"}});
+}
+
+// The notice of one just got: in the bottom right corner, out of the way of the game (the player's word), as wide as its name asks for. It comes in from the right, stays, and goes back.
+// Over whatever is there, a level or a menu.
+void draw_notice() {
+    int frame = 0, frames = 0;
+    const int number = msa::achievement_told(&frame, &frames);
+    if (number < 0) return;
+    const msa::Achievement award = msa::achievement(number);
+    constexpr double kEdge = 4.0, tall = 25.0, icon = 19.0, beside = 25.0, kHeadSize = 0.5, kNameMost = 0.68, kNameWide = 130.0;
+    constexpr int kSlides = 14;
+    const std::string head = award.got == 2 ? "GOLD ACHIEVEMENT" : "SILVER ACHIEVEMENT", worth = "+" + std::to_string(award.points), name(award.name);
+    const double kNameSize = std::min(kNameMost, kNameWide / (static_cast<double>(name.size()) * g_tall.width));  // The longest ones, smaller.
+    const auto across = [](const Font& font, const std::string& text, double size) { return static_cast<double>(text.size()) * font.width * size; };
+    const double wide = has_layer() ? beside + std::max(across(g_tall, name, kNameSize), across(*g_white, head + "  " + worth, kHeadSize)) + 5.0 : beside + across(*g_white, name, 1.0) + 5.0;
+    const double top = kHeight - kEdge - tall;
+    const double in = std::clamp(std::min(frame, frames - frame) / static_cast<double>(kSlides), 0.0, 1.0), way = 1.0 - (1.0 - in) * (1.0 - in) * (1.0 - in);
+    const double left = kWidth - (wide + kEdge) * way;
+    const bool gold = award.got == 2;
+    if (!has_layer()) {
+        // With no window of its own, as in the tests, on the canvas, and only if there is nothing else on it.
+        if (g_showing) return;
+        clear_picture();
+        g_showing = true;
+        g_use_fade = false;
+        g_key = 0;
+        const int x = static_cast<int>(left);
+        fill(x, static_cast<int>(top), static_cast<int>(wide), static_cast<int>(tall), rgb(gold ? 0xF8B800u : 0xB8C0C8u));
+        fill(x + 1, static_cast<int>(top) + 1, static_cast<int>(wide) - 2, static_cast<int>(tall) - 2, rgb(0x101018u));
+        draw_award_picture(award, x + 3, top + 3.0, icon);
+        write(*g_white, x + static_cast<int>(beside), static_cast<int>(top) + 3, gold ? "GOLD" : "SILVER");
+        write(*g_white, x + static_cast<int>(beside), static_cast<int>(top) + 14, name, &g_yellow);
+        return;
+    }
+    g_to_layer = true;
+    layer_fill(left, top, wide, tall, layer_color(rgb(gold ? 0xF8B800u : 0xB8C0C8u)));
+    layer_fill(left + 1.0, top + 1.0, wide - 2.0, tall - 2.0, 0xF0101018u);
+    draw_award_picture(award, left + 3.0, top + 3.0, icon);
+    write_from(*g_white, left + beside, top + 4.0, kHeadSize, head);
+    write_from(g_tall, left + beside, top + 11.0 + (kNameMost - kNameSize) * g_tall.height / 2.0, kNameSize, name, &g_yellow);
+    write_up_to(*g_white, left + wide - 4.0, top + 4.0, kHeadSize, worth);
+    g_to_layer = false;
+}
+
+// ----- Whose work is in the game, by credits.txt (the player's wish of 2026-12-29): its lines go up by themselves over the records' cube, slower or back with UP and DOWN, or the wheel.
+struct CreditLine {
+    std::string text;
+    int kind;  // 0 a name, 1 what they did, 2 a part's title, 3 a line of its own, 4 nothing.
+};
+std::vector<CreditLine> g_credit_lines;
+double g_credits_at = 0.0, g_credits_height = 0.0;
+constexpr double kCreditsTop = 34.0, kCreditsBottom = 204.0, kCreditSizes[] = {0.75, 0.75, 1.0, 0.75, 1.0}, kCreditHeights[] = {13.0, 9.0, 26.0, 13.0, 8.0};
+bool credits_small() { return has_fine_layer(); }
+
+void open_credits() {
+    g_credit_lines.clear();
+    std::ifstream file(msa::next_to_exe("credits.txt"));
+    const std::size_t wide = credits_small() ? 48u : 36u;
+    const auto add = [&](const std::string& text, int kind, std::size_t most) {
+        for (const std::string& line : wrapped(text, most)) g_credit_lines.push_back({line, kind});
+    };
+    for (std::string line; std::getline(file, line);) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (!line.empty() && line[0] == '#') continue;
+        const std::size_t does = line.find(" :: ");
+        if (line.empty()) g_credit_lines.push_back({"", 4});
+        else if (line.compare(0, 3, "== ") == 0) add(line.substr(3), 2, 36u);
+        else if (does == std::string::npos) add(line, 3, credits_small() ? 50u : 36u);
+        else {
+            add(line.substr(0, does), 0, 38u);
+            add(line.substr(does + 4u), 1, wide);
+            g_credit_lines.push_back({"", 4});
+        }
+    }
+    if (g_credit_lines.empty()) g_credit_lines.push_back({"credits.txt is not here", 3});
+    g_credits_height = 0.0;
+    for (const CreditLine& line : g_credit_lines) g_credits_height += kCreditHeights[line.kind];
+    g_credits_at = -40.0;
+    g_credits_open = true;
+    g_menu_song = kChosenSound;
+}
+
+void credits_step() {
+    ++g_records_turn;
+    const bool up = (g_held & kUp) != 0u, down = (g_held & kDown) != 0u;
+    g_credits_at += up ? -3.0 : down ? 3.0 : 0.4;
+    // Past its end it begins again, and going back it stops at the start.
+    if (g_credits_at > g_credits_height + 10.0) g_credits_at = kCreditsTop - kCreditsBottom;
+    if (up) g_credits_at = std::max(g_credits_at, -40.0);
+    if ((g_pressed & (kA | kB | kStart)) == 0u) return;
+    leave(Own::Credits);
+    g_menu_song = kChosenSound;
+}
+
+void draw_credits_screen() {
+    draw_cube_back(g_records_turn);
+    {
+        const Moving moving({0, -34, 1, 1, 1, 3, 11, Ease::Slam}, g_clock);
+        write_centered(g_big, kWidth / 2, 8, "CREDITS");
+    }
+    if (g_to_layer) layer_fill(8, kCreditsTop - 4.0, kWidth - 16, kCreditsBottom - kCreditsTop + 8.0, 0xB0080810u);
+    else see_through(8, static_cast<int>(kCreditsTop) - 4, kWidth - 16, static_cast<int>(kCreditsBottom - kCreditsTop) + 8);
+    const Clipped clipped(8, kCreditsTop, kWidth - 8, kCreditsBottom);
+    double y = kCreditsTop - g_credits_at;
+    for (const CreditLine& line : g_credit_lines) {
+        const double tall = kCreditHeights[line.kind];
+        const Font& font = line.kind == 1 ? *g_white : g_tall;
+        const double size = credits_small() ? kCreditSizes[line.kind] : 1.0, wide = static_cast<double>(line.text.size()) * font.width * size;
+        if (!line.text.empty() && y + tall > kCreditsTop && y < kCreditsBottom) {
+            if (g_to_layer) write_from(font, (kWidth - wide) / 2.0, y + (line.kind == 2 ? 6.0 : 0.0), size, line.text, line.kind == 2 ? &g_yellow : line.kind == 1 ? &g_gray : nullptr);
+            else if (y >= kCreditsTop && y + 16.0 <= kCreditsBottom) write(font, static_cast<int>((kWidth - wide) / 2.0), static_cast<int>(y), line.text, line.kind == 2 ? &g_yellow : nullptr);
+        }
+        y += tall;
+    }
+    const Moving moving(kHintsWay, g_clock);
+    draw_hints(kWidth / 2, kHintsY, {{kBitB, "BACK"}});
+}
+
+// A word in the top right corner once the game has saved by itself, for two seconds and a half.
+void draw_saved() {
+    int frames = 0;
+    const int frame = msa::saved_by_itself(&frames);
+    if (frame < 0 || !has_layer()) return;
+    constexpr double kSize = 0.6, kEdge = 5.0;
+    constexpr int kSlides = 12;
+    const std::string says = "GAME SAVED";
+    const double in = std::clamp(std::min(frame, frames - frame) / static_cast<double>(kSlides), 0.0, 1.0), wide = says.size() * g_white->width * kSize + 8.0, tall = g_white->height * kSize + 6.0;
+    const double top = kEdge - (tall + kEdge) * (1.0 - in) * (1.0 - in);
+    g_to_layer = true;
+    layer_fill(kWidth - kEdge - wide, top, wide, tall, 0xC0101018u);
+    write_from(*g_white, kWidth - kEdge - wide + 4.0, top + 3.0, kSize, says, &g_yellow);
+    g_to_layer = false;
 }
 
 // ----- The game's modes, the player's wish of 2026-12-15: a screen of their own in Base Camp, beside the cards and the records, and not a row of the options. The four at the
@@ -3076,7 +3405,7 @@ constexpr int kResultFadeIn = 20, kTitleLetterEvery = 3, kResultLineGap = 30, kN
 
 enum class Result { Idle, Showing, Done };
 Result g_result = Result::Idle;
-int g_result_frames = 0, g_result_finished = -1;
+int g_result_frames = 0, g_result_finished = -1, g_result_table = 0;
 struct Entry {
     bool plays = false;
     msa::RunResult run{};
@@ -3113,6 +3442,7 @@ bool start_result(ResultKind kind) {
     for (Entry& entry : g_entries) entry.done = entry.place < 0;
     g_entering = g_entries[0].done ? 1 : 0;
     g_result = Result::Showing;
+    g_result_table = msa::score_table();
     g_result_frames = 0;
     g_result_finished = -1;
     call_with(kStartSong, kTitleSong);
@@ -3246,6 +3576,8 @@ void draw_result() {
     const std::string title(result_title());
     const int letters = std::clamp((g_result_frames - kResultFadeIn) / kTitleLetterEvery + 1, 0, static_cast<int>(title.size()));
     write(g_big, (kWidth - static_cast<int>(title.size()) * g_big.width) / 2, 10, title.substr(0, static_cast<std::size_t>(letters)));
+    // Which mode's table this one is for.
+    if (g_result_frames >= result_title_end()) write_centered(*g_white, kWidth / 2, 28, kModes[g_result_table], &g_gray);
     if (g_entries[1].plays) {
         draw_result_column(0, 16, 136);
         draw_result_column(1, 168, 136);
@@ -3703,6 +4035,11 @@ void make_cards() {
         }
     }
     g_cards[kCardCount].half = half_of(empty);
+}
+
+CardPicture card_picture(int card) {
+    make_cards();
+    return {g_cards[static_cast<std::size_t>(card)].whole.data(), kCardBoxWidth, kCardBoxHeight};
 }
 
 const CardArt& art_of_card(int card) { return g_cards[static_cast<std::size_t>(card_found(card) ? card : kCardCount)]; }
@@ -5501,7 +5838,7 @@ void difficulty_asked(std::uint32_t) {
 
 // The screens, by how far in they are, in tens: one that comes over another builds itself, and the one it leaves is there already.
 constexpr int kNoScreen = 0, kStillScreen = 1, kTitleScreen = 10, kFilesScreen = 11, kSoldiersScreen = 12, kCampScreen = 13, kMapScreen = 14, kMissionScreen = 15, kFailedScreen = 16;
-constexpr int kPauseScreen = 20, kOptionsScreen = 30, kRecordsScreen = 31, kCardsScreen = 32, kPrisonersScreen = 33, kPauseMapScreen = 34, kModesScreen = 40, kResultScreen = 50;
+constexpr int kPauseScreen = 20, kOptionsScreen = 30, kRecordsScreen = 31, kCardsScreen = 32, kPrisonersScreen = 33, kPauseMapScreen = 34, kModesScreen = 40, kCreditsScreen = 41, kResultScreen = 50;
 constexpr int kBuildFrames = 50, kOverFrames = 22, kPauseLeaves = 8;
 int g_screen = kNoScreen, g_pause_out = 0;
 bool g_was_light = false;  // The game's fade has let the screen be seen: from then on, going dark is its way out.
@@ -5551,7 +5888,7 @@ void follow_screen(int screen) {
     g_on_planes = game && motion_on() && ((screen == kTitleScreen && g_quit_asks) || g_clock < kBuildFrames || !g_was_light || g_leaves > 0.0);
     g_own_screen = own || screen == kResultScreen || (screen == kPauseScreen && pause_on_the_layer());
     // Without the player's picture of it a screen's back is on the canvas, where the other one would be, and only what it says moves.
-    const char* const back = screen == kOptionsScreen ? "backopts" : screen == kModesScreen ? "backmode" : screen == kRecordsScreen ? "recfaces" : screen == kPrisonersScreen ? prisoners_back() : nullptr;
+    const char* const back = screen == kOptionsScreen ? "backopts" : screen == kModesScreen ? "backmode" : screen == kRecordsScreen || screen == kCreditsScreen ? "recfaces" : screen == kPrisonersScreen ? prisoners_back() : nullptr;
     g_over_another = own && motion_on() && (back == nullptr || back_set(back) != nullptr) && (g_clock < kOverFrames || g_leaves > 0.0);
 }
 
@@ -5606,6 +5943,7 @@ void menus_frame() {
     // The rest have no step of the game's that plays it.
     if (menu == Screen::None || menu == Screen::Logos || (menu == Screen::Framed && state != kSceneMap)) g_menu_song = paused ? g_menu_song : 0u;
     if (menu != Screen::BaseCamp && !g_options_open) g_modes_open = false;
+    if (!g_options_open) g_credits_open = false;
     // The final result, while the ending's start waits for it. A state loaded from somewhere else ends it.
     const std::uint32_t scene = msa::read32(kSceneActor + kActorState);
     const bool in_failed = scene >= kSceneFailed && scene <= kSceneFailedEnd;
@@ -5637,6 +5975,8 @@ void menus_frame() {
         if (--g_leave_left == 0) gone(g_leaving);
     } else if (g_quit_asks) {
         quit_step();
+    } else if (g_credits_open) {
+        credits_step();
     } else if (g_modes_open) {
         modes_step();
     } else if (g_options_open) {
@@ -5684,7 +6024,7 @@ void menus_frame() {
     g_use_fade = !g_pause_open && !own_screen && !continuing && menu != Screen::Logos;
     // These have art of their own all over, and the rest of the canvas stays as it is around it.
     msa::set_canvas_open(menu != Screen::None || result_up || result_dark);
-    const int screen = result_up || result_dark ? kResultScreen : g_modes_open ? kModesScreen : g_options_open ? kOptionsScreen : g_records_open ? kRecordsScreen : g_cards_open ? kCardsScreen : g_prisoners_open ? kPrisonersScreen : g_part_map_open ? kPauseMapScreen :
+    const int screen = result_up || result_dark ? kResultScreen : g_credits_open ? kCreditsScreen : g_modes_open ? kModesScreen : g_options_open ? kOptionsScreen : g_records_open ? kRecordsScreen : g_cards_open ? kCardsScreen : g_prisoners_open ? kPrisonersScreen : g_part_map_open ? kPauseMapScreen :
                        g_pause_open ? kPauseScreen : screen_of(menu, state);
     follow_screen(screen);
     if (!g_showing) {
@@ -5715,18 +6055,19 @@ void menus_frame() {
         g_still = true;
         if (g_pause_open) draw_pause();
         else draw_menu();
-        if (g_modes_open && g_options_open) {
+        if ((g_modes_open || g_credits_open) && g_options_open) {
             g_over_another = false;
             draw_options();
             g_over_another = true;
         }
         g_still = false;
-        const double most = screen == kRecordsScreen ? 255.0 : 150.0;
+        const double most = screen == kRecordsScreen || screen == kCreditsScreen ? 255.0 : 150.0;
         layer_fill(0, 0, kWidth, kHeight, static_cast<std::uint32_t>(std::lround(most * std::min(1.0, g_clock / 9.0) * (1.0 - g_leaves))) << 24);
     }
     if (g_on_planes) fill(0, 0, kWidth, kHeight, kDraws);
     if (result_up) draw_result();
     else if (result_dark) fill(0, 0, kWidth, kHeight, kDraws);
+    else if (g_credits_open) draw_credits_screen();
     else if (g_modes_open) draw_modes();
     else if (g_options_open) draw_options();
     else if (g_records_open) draw_records();
@@ -5846,6 +6187,8 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     g_shake_x = g_shake_y = 0.0;
     g_shown_soon = g_still = false;
     menus_frame();
+    draw_notice();
+    draw_saved();
     finish_moving();
 }
 
@@ -5854,6 +6197,29 @@ void guarded_frame(const gbarecomp::ExtendedViewFrameInfo& info) {
 }
 
 }  // namespace
+
+// Over the pictures going back: thin lines as a tape's, which stay still, as nothing here may flash, and at the bottom how far back it is, out of all there is.
+void msa::draw_rewind(double back, double all) {
+    g_host_layer.pieces.clear();
+    if (!g_art || !has_layer()) return;
+    g_to_layer = true;
+    for (int y = 0; y < kHeight; y += 2) layer_fill(0, y, kWidth, 1, 0x28000000u);
+    constexpr double kBarLeft = 96.0, kBarWide = 160.0, kTop = kHeight - 18.0, kSize = 0.7;
+    layer_fill(0, kTop - 3.0, kWidth, 21.0, 0xE0080810u);
+    // Two arrows to the left.
+    for (int arrow = 0; arrow < 2; ++arrow) {
+        for (int column = 0; column < 7; ++column) layer_fill(12.0 + arrow * 8.0 + column, kTop + 7.0 - column * 0.8, 1.0, 1.0 + column * 1.6, 0xFFF8B800u);
+    }
+    write_from(*g_white, 32.0, kTop + 4.5, kSize, "REWIND", &g_yellow);
+    layer_fill(kBarLeft - 1.0, kTop + 5.0, kBarWide + 2.0, 6.0, 0xFFB8C0C8u);
+    layer_fill(kBarLeft, kTop + 6.0, kBarWide, 4.0, 0xFF181820u);
+    const double left = all > 0.0 ? std::clamp(1.0 - back / all, 0.0, 1.0) : 0.0;
+    layer_fill(kBarLeft, kTop + 6.0, kBarWide * left, 4.0, 0xFFF8B800u);
+    char text[24];
+    std::snprintf(text, sizeof(text), "-%.1f s", back);
+    write_up_to(*g_white, kWidth - 10.0, kTop + 4.5, kSize, text);
+    g_to_layer = false;
+}
 
 bool msa::options_take(bool pad, const std::string& name) {
     if (!g_options_open) return false;

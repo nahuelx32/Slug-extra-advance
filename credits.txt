@@ -1,0 +1,41 @@
+# What the game shows in OPTION, SYSTEM, Credits. Whoever's work goes in is named here, and in CREDITS.md with the files.
+# "== " starts a part. "Name :: what" is someone and what they did. Anything else is a line of its own.
+
+METAL SLUG ADVANCE, PC PORT
+A fan project, made for no profit. It needs your own copy of the game.
+
+== THE GAME
+SNK :: Metal Slug, its characters, art, music and sounds
+SNK PLAYMORE :: Metal Slug Advance, 2004
+
+== WHAT IT RUNS ON
+Matthew Stanley :: GBARecomp, under the PolyForm Noncommercial license
+SDL :: Window, sound and controls
+
+== ACHIEVEMENTS
+RetroAchievements :: The first 23, with their names and points, are from its set for this game. retroachievements.org
+
+== SPRITES RIPPED OR EDITED BY
+Gussprint :: Weapon effects, explosions, prisoners, Hyakutaro, Rumi and Madoka, shield, bazooka and rifle soldiers, Di-Cokka, Bradley, Sarubia, Marksnell, Slug Gunner, Slug Flyer, Slug Mariner
+The Huntress :: Metal Slug, Black Hound, Slug Copter, Girida-O, Flying Tara and Eaca-B, bikers
+Yossho :: Expanded natives, Allen Jr. and his knife, U25U
+Magma Dragoon :: Items, golden bat, Mini-Sub 88
+The Mad Soldier :: R-Shobu, RPG-2 soldier, bikers
+Random Rebel Soldier :: Divers
+Grey_Wolf_Leader :: Soldiers on a tube
+Tlamachi :: Melty Honey
+Goemar :: Poison maggots
+Zollock :: Recruits, with Spriterminator, Division, Random Rebel Soldier and Mastermindjarlino
+Division 6 :: Japanese soldiers
+DZK :: The sea
+Ragey and Mastermindjarlino :: The GBA's own sheets, to compare with
+With thanks in their sheets to :: Bonzai, c2000mc, Dazz, Jackster, Kawaks' Shot Factory, Random Talking Bush, The_Protagonist, Ultra_sponge
+
+== MUSIC
+SNK SOUND TEAM, Takushi Hiyamuta :: Themes of Metal Slug, Metal Slug 2 and Metal Slug 3
+The fans who remastered it :: The soundtrack of Metal Slug Advance
+
+== LOOKED UP IN
+Namu Wiki and the Metal Slug Wiki :: How the arcade's enemies, weapons and vehicles behave
+
+Thank you for playing!

@@ -40,12 +40,97 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Fat soldiers: what they do by themselves is not in a saved state, so it starts again after loading one, as does the smoke behind their rockets. With two players, only one of two lasers fired at once shows its beam, as with thin soldiers: the game has one for everyone.
 - The Di-Cokka: on a ground that moves, as a platform, and with two players, it was not tried. It does not go up or down a step of more than 14 rows: it stops and fires from there.
 - Natives: the torch in the air is the GBA's, as the sheet's has no more than that one. Their deaths have the same limits as the soldiers', below, and the blood of some, as of the Japanese soldiers', goes with `Soldier deaths` on.
-- Soldiers' deaths: a dead soldier's picture is not in a saved state, so loading one, or a rewind, leaves out the bodies that were lying there. A body runs, flies and lands by the map's floors only, so one that dies on a moving platform falls through it. Only uniformed soldiers, the Japanese ones and the natives: other enemies die as in the game.
+- Soldiers' deaths: a dead soldier's picture only comes back with a rewind, or a state saved since the game was started: one from another day leaves out the bodies that were lying there. A body runs, flies and lands by the map's floors only, so one that dies on a moving platform falls through it. Only uniformed soldiers, the Japanese ones and the natives: other enemies die as in the game.
 - Smooth motion, a test: an actor that stops or turns in a step shows half a step past where it ends, for one frame, and so does the camera when the soldier lands or jumps at that very step (1 pixel, once in 199 frames between in a climb). On a screen faster than 60 Hz that goes up to five sixths of a step at 180 Hz, for the last pictures before the next frame of the game: the player saw a sudden move now and then on jumping with the camera moving, in some scenes, and does not count it much (2026-12-14). The bubble stays still in the frames between.
 - Smooth motion above 60 Hz: the pictures between the game's frames move by whole pixels of the 320x224 picture, so a soldier walking at 3 pixels a step goes half a pixel a refresh at 180 Hz, which shows as a pixel every second refresh. Moving by less than a game pixel would need the picture put together on the GPU at the window's size (`ROADMAP.md`, item 12). About one frame in a hundred is not ready for its refresh, as the game took longer than usual, and shows a refresh late (measured with no window); and with the screen's own clock read from Windows' compositor, a full screen that is exclusive (mode 2) goes by the rate alone, which was not tried.
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: what the 2026-11-29 entries add. A whole game with two players was played a few days before 2026-12-28, with nothing odd, by what the player said that day.
 
 ## 2026-12-29
+
+### A mission won is saved by itself
+
+2026-12-29, the player's wish, so that not much is lost.
+
+- As a mission is won, right after its cards are given, the game saves in the file in use, as with SAVE, with no question and no wait, and a small `GAME SAVED` shows in the top right corner for two and a half seconds. In all the modes, and in the Dungeon and after the end of the game too. SAVE in Base Camp is still there for the rest, as who is chosen or cards turned on and off.
+- Measured with no window: winning a mission with nobody saving, in ARCADE and ORIGINAL Mission 1, Mission 5 and the Dungeon, left the stage, the cards and the three prisoners freed in the file; that file chosen in File Select says STAGE 2/5, HARD, 1 card and 3 prisoners, and goes on to Base Camp. The sign in pictures.
+- Not played yet.
+
+### The rewind, made anew
+
+2026-12-29, the player's wish: that the music does not stick, smoother and better to look at, as it may stay as part of the game.
+
+- Held, the button (1, or the left trigger) goes back through what was seen, picture by picture at the game's own pace, and quicker the longer it is held, up to a minute. Let go, the game goes on from that very picture. It was a jump of a second, seven times a second.
+- The music goes on under it, lower, with no cut or jump. The other sounds are quiet meanwhile.
+- Over the picture, thin still lines, and at the bottom a bar with how far back it is. Nothing blinks.
+- Lives, credits, the continue's count, the bodies on the ground, the explosions, the points in the air and the place of the view come back too: before, a life lost before going back stayed lost.
+- It goes as far as the start of the mission, also over a change of part, and does nothing in the pause or in the menus.
+- `Rewind` in GAMEPLAY turns it off, and in CONTROLS its key and its button can be changed, to one that no other control has. `rewind_key` and `rewind_pad`, in `[game]` of `settings.ini`. The `rewind` line of `keybinds.ini` does nothing now.
+- Measured with no window: the last picture seen going back is the first one of the game after it, pixel by pixel; and with the same buttons after it, the fights of Mission 3's and Mission 4's bosses went on with 0 pixels of difference from the first time. In a scene with a tank, 4 to 420 pixels differ for a while. The music's place in the file, looked for in the sound, goes on through two rewinds. In real time as on a screen of 180 Hz the sound never ran dry. A death gone back over gives the life back, and so does the continue's screen. 10 random games with 14 to 19 rewinds each, one and two players, bosses among them, ended well. With a key, a trigger, other buttons and none. Over a change of part and of mission. A whole minute takes 163 MB at most in that scene, and 279 MB the whole game.
+- Not played yet.
+
+### Whose work is in the game
+
+2026-12-29, the player's wish: all the credits in a place of their own.
+
+- `Credits`, the last row of the options' SYSTEM: SNK, GBARecomp and SDL, RetroAchievements, who ripped or edited each sheet, the music, and the wikis looked up. They go up by themselves, and UP and DOWN or the wheel go quicker or back.
+- They are read from `credits.txt`, so a line there is all it takes. `CREDITS.md` has the same with the files.
+- From the tags of the music's files: ten of the songs are SNK's own, by Takushi Hiyamuta, of Metal Slug, 2 and 3. The nine others do not say who remastered them, so the credits say so with no name.
+- Measured with no window, in pictures.
+- Not played yet.
+
+### Cards and prisoners count in the arcade's modes too
+
+2026-12-29, the player's wish.
+
+- In ARCADE and MS6-MS7 the game's cards are found again and kept in the file, with the game's own box of `You got a card`. They still give nothing in the levels: no ammo, power, armor nor other tanks. What had a card gives it until you have it, and from then on the food or the weapon that `spawns.txt` puts there. The first time each of the game's own foods is eaten gives its card too, and so do a mission's end by its time and what has been done, as on the GBA. In ORIGINAL a place whose card you have is empty, as always.
+- The rule `Without cards` is called `Cards do nothing` now.
+- Prisoners rescued in those modes already went to the file as the mission was won, and still do: they are in Base Camp's PRISONER. As with the cards, those of a mission that is not won are lost, and the file is only written with SAVE, as in the game.
+- The box is in the middle of the screen, in a level wherever the camera is, and between two missions. It was at the left, where the canvas's corner put it, and a first version of the same day went up and down with the camera.
+- Measured with no window: the box at the same place, 91 to 228 of 320 and 99 to 124 of 224, in four levels with the camera at other places and between Missions 1 and 2. And the same hidden place of Mission 1 in the four cases, ARCADE and ORIGINAL with and without its card: the card, the melon of `spawns.txt`, the card, and nothing. In ARCADE, with that card taken and three prisoners set as rescued, all four were in the file after winning.
+- Not played yet.
+
+### A table of high scores for each mode
+
+2026-12-29, the player's wish, so that no score is made with easier rules than the ones beside it.
+
+- RECORDS has four, ARCADE, MS6-MS7, ORIGINAL and CUSTOM, and L and R, the sides or the mouse go from one to another. It opens on the mode in use. The final result says which one a score is for.
+- A game counts for the mode it was played in. It goes to CUSTOM's if the mode changed on the way, if you went back with the rewind or loaded a state, if the test menu was used, or if the same mission was won twice in it, which would make a score of any size.
+- The scores there were from before go to CUSTOM's, as nobody can say with which rules they were made. In `saves/records.ini` each table has its name over it, so a line can be moved by hand.
+- Measured with no window: the same game over with 600,000 points in ARCADE and in MS6-MS7 after loading a state: the first one's went to ARCADE's table and the second one's to CUSTOM's, with the old scores under it.
+- Not played yet.
+
+### Achievements
+
+2026-12-29, the player's wish: a system like that of RetroAchievements.
+
+- 43 of them, 605 points. The first 23 are those that RetroAchievements has for this game, with their names and points, from the list that the player gave: the five missions, the five in Hard, card 004 and a mission with it, Allen, the Dungeon, the hidden area of Mission 1, each boss in its time, 999 soldiers, the 100 prisoners and the 100 cards. The other 20 are this port's: the end with no continue, a mission with no life lost, all of the Dungeon, prisoners and cards on the way, the six kinds of Slug, the roads under water, Rumi and Hyakutaro, getting fat, coins, the knife, scores and two players. They are the last page of RECORDS, with what each one asks for.
+- As there, each comes in two ways: gold in any mode, CUSTOM too, and silver after the rewind, a loaded state or the test menu, the player's word. A silver one can be got again in gold. In the test rooms there are none.
+- As one is got a notice comes in at the bottom right corner, out of the way of the game and only as wide as its name, with a sound, which is `achievement` in `sounds.ini`. At a mission's end only one comes before the prisoners are counted, and the rest wait for the next mission or Base Camp.
+- Those of prisoners and cards go by the file, so who has them already gets them on reaching Base Camp.
+- They are kept in `saves/achievements.ini`, with how many soldiers have been killed in all the games.
+- Measured with no window: all 43, some by doing it, as a knife's kill or a card taken, and most by writing the number that they go by, as 100 prisoners in the file; the list and the notice in pictures, at 1536 by 1024, 1920 by 1080 and a small window; three random games of some 1,200 steps, one and two players, which ended well.
+- Not played yet.
+
+### The white flashes are off unless you ask for them, and the small shotgun has its own
+
+- The whole screen does not turn white any more as it comes: `White flashes` in VIDEO, off, turns that on. It was `Big shotgun flash`, on. It is one option for all of them: both shotguns, the fat soldiers' too, and the Slug Flyer or the Slug Copter as it blows up.
+- With it on, the small shotgun also flashes as it fires, for one step, as the big one.
+- Why: in two of the player's clips the arcade's small shotgun does it. They asked for it, and for both to be off, as such flashes can harm who is sensitive to light. For the same reason it stays off if the line is missing from `settings.ini`, where the other features are on.
+- Measured, with no window: one step of white with each shotgun with it on, and none with it off or with no line; and turned on from the menu, which saves it. Not played yet.
+
+### The big shotgun's blast is clean and comes out of the gun
+
+- Its last pictures had some white and yellow dots away from the smoke, in every direction, which the player marked firing up. They belong to the red blast that lies right under that row in `fx.png`: the two share those colors, and the row was cut a few pixels too far down. The orange sparks around the blast are its own and stay.
+- Fired up it starts 10 pixels nearer to the gun, where a gap could be seen, and down 5 nearer and 3 ahead, and there it goes behind the soldier's boots and not over them.
+- The smoke goes on ahead as it ends, up to 32 pixels further than it did, in every direction.
+- Why: the GBA has no blast for this gun, so its pictures had been put where the small one's go. In the arcade each has its own place, and up and down the first ones are 1 to 5% shorter.
+- Measured in the player's clip of 2026-12-22, each of the pictures looked for in it: aside 92 to 100% of their pixels are the same at the places they have now, up and down 77 to 97%. The down shot's distance from the body is partly by eye, as the soldier's pose in the clip is not the same as ours on each step. The small shotgun was compared in two other clips and starts where it should, so it stays as it was.
+- Seen with no window: the player's own mark played again with their buttons, up, down looking to both sides, and aside; two random games of 3,500 frames with that gun ended well. Not played yet.
+
+### Each Marksnell of a row sounds as its points come
+
+- With the red leader beaten, each helicopter that blows up after it plays the sound of taking something for points, once for each number, over its explosion. Asked by the player.
+- Measured, with no window: a row of five, five numbers from 10,000 to 50,000 and five sounds, each on the step of its number. Not played yet.
 
 ### The Sarubia takes as much as in the arcade, and the Bradley less
 

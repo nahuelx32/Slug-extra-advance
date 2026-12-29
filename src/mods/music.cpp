@@ -64,6 +64,7 @@ constexpr std::size_t kHeaderBytes = 24u;
 constexpr std::size_t kBufferFrames = 16384u;  // A quarter of a second.
 // How fast the level follows what is asked, per sample: about 20 ms to get most of the way, so a pause and the engine's fade steps make no click.
 constexpr float kLevelStep = 1.0f / 1300.0f, kSilent = 0.0005f;
+constexpr float kUnderARewind = 0.45f;  // Lower while the picture goes back.
 
 Track g_tracks[kFiles];
 bool g_any = false, g_on = true, g_log = false;
@@ -188,7 +189,7 @@ bool fill_buffer() {
 std::size_t read_frames(void*, std::int16_t* out, std::size_t frames) {
     if (!g_file || (!g_running && g_level < kSilent)) return 0u;
     for (std::size_t i = 0u; i < frames; ++i) {
-        const float asked = g_running ? g_level_asked : 0.0f;
+        const float asked = !g_running ? 0.0f : gbarecomp::g_runtime_rewind.active ? g_level_asked * kUnderARewind : g_level_asked;
         g_level += (asked - g_level) * kLevelStep;
         if (!g_running && g_level < kSilent) {
             // Held: the rest is silence, and the file stays where it is.
@@ -296,7 +297,11 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
         frames = 0u;
         was_fading = faded = false;
     } else {
-        if (!g_started && (g_song != file || restored)) {
+        // A rewind leaves a song that goes round as it was, and does not take it back: it went on under it, and each jump of it was heard as a stumble.
+        static unsigned rewinds = 0u;
+        const bool rewound = rewinds != gbarecomp::g_runtime_rewind.count && g_song == file && g_running && !g_ended && g_tracks[file].loop_end != 0u && alive && !stopped;
+        rewinds = gbarecomp::g_runtime_rewind.count;
+        if (!g_started && !rewound && (g_song != file || restored)) {
             bool ended = false;
             if (!open_file(file, place_after(file, frames, alive, &ended))) return;
             g_running = false;

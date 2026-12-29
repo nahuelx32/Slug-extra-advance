@@ -225,53 +225,14 @@ void goes_in_air(std::uint32_t) { g_cpu.R[2] = faster(g_cpu.R[5], g_cpu.R[2]); }
 
 void damage(std::uint32_t) { msa::adjust_hit(); }
 
-// The game's own food gives a card, each kind the first time it is eaten, by a list at 0x080A1670 that goes by the item's kind, as 0x08059EB4 takes the item away. Without cards it
-// gives none: a kind that is not in that list. An item that is a card, or a prisoner's, stays as it is.
-constexpr std::uint32_t kItemTaken = 0x08059EB4u, kItemKind = 0x14u, kFirstFood = 24u, kLastFood = 28u;
-
-void item_leaves(std::uint32_t) {
-    const std::uint32_t kind = msa::read32(g_cpu.R[0] + kData) + kItemKind;
-    if (g_no_cards && msa::read16(kind) >= kFirstFood && msa::read16(kind) <= kLastFood) write16(kind, 0xFFFFu);
-}
-
-// And no other card is given either. 0x08007B78(card) says it is not in the file yet, and what goes by it leaves its card out by itself once it is: a hidden place, crate or trunk with
-// it is not made (0x0805B378), a prisoner gives nothing (0x0804FD36) and nor does Allen (0x0805442A). 0x08007BFC(card) gives one, and 0x08007C30 those of what has been done, after a
-// mission and the ending. In the Dungeon taking the card is what wins, so there it lies as always, and only the win is left of it.
-constexpr std::uint32_t kCardMissing = 0x08007B78u, kGiveCard = 0x08007BFCu, kGiveTrophy = 0x08007C30u, kWinsMission = 0x08009A50u;
-constexpr std::uint32_t kAfterPlaceAsks = 0x0805B397u;  // For a record of the level's script, in r4.
-constexpr std::uint32_t kFileMission = 0x0200CDECu, kDungeon = 5u, kCardCount = 100u, kFirstPathCard = 0x31u, kLastPathCard = 0x36u;
-
-// With the ways closed, those that open them are still needed.
-bool no_such_card(std::uint32_t card) { return g_no_cards && card < kCardCount && (g_open_paths || card < kFirstPathCard || card > kLastPathCard); }
-
-void guest_call(std::uint32_t target) {
-    constexpr std::uint32_t kReturnsHere = 0xF0000001u;
-    const ArmCpuState saved = g_cpu;
-    g_cpu.R[14] = kReturnsHere;
-    g_cpu.R[15] = target;
-    runtime_call_push_return(kReturnsHere);
-    runtime_dispatch(target);
-    runtime_call_cancel_return(kReturnsHere);
-    g_cpu = saved;
-}
+// The cards themselves are found and kept as always, also with no_cards, which only takes away what they do (the player's word of 2026-12-29; until then none was given). 0x08007B78(card)
+// says it is not in the file yet, and once it is, what goes by it leaves the card out: a hidden place, crate or trunk with it is not made (0x0805B378, the record in r4). Where the player
+// has put something else in the card's place, that is what is there from then on.
+constexpr std::uint32_t kCardMissing = 0x08007B78u, kAfterPlaceAsks = 0x0805B397u;
 
 bool card_missing(std::uint32_t, ArmCpuState* cpu) {
-    const bool other_thing = cpu->R[14] == kAfterPlaceAsks && msa::contents_changed(cpu->R[4]);  // The player's own in place of the card.
-    if (!other_thing && (!no_such_card(cpu->R[0] & 0xFFFFu) || msa::read8(kFileMission) == kDungeon)) return false;
-    cpu->R[0] = other_thing ? 1u : 0u;
-    msa::guest_return(cpu);
-    return true;
-}
-
-bool card_given(std::uint32_t, ArmCpuState* cpu) {
-    if (!no_such_card(cpu->R[0] & 0xFFFFu)) return false;
-    if (msa::read8(kFileMission) == kDungeon) guest_call(kWinsMission);
-    msa::guest_return(cpu);
-    return true;
-}
-
-bool trophy_given(std::uint32_t, ArmCpuState* cpu) {
-    if (!no_such_card(cpu->R[0] & 0xFFFFu)) return false;
+    if (cpu->R[14] != kAfterPlaceAsks || !msa::contents_changed(cpu->R[4])) return false;
+    cpu->R[0] = 1u;
     msa::guest_return(cpu);
     return true;
 }
@@ -286,10 +247,7 @@ void paths_install() {}
 void cards_install() {
     msa::replace("card_owned", kCardOwned, card_asked);
     msa::replace("card_on", kCardOn, card_asked);
-    msa::before(kItemTaken, item_leaves);
     msa::replace("card_missing", kCardMissing, card_missing);
-    msa::replace("card_given", kGiveCard, card_given);
-    msa::replace("trophy_given", kGiveTrophy, trophy_given);
 }
 
 void changed(bool on) { g_abilities = on; }

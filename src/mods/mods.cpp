@@ -81,9 +81,11 @@ bool in_disable_list(const char* name) {
     return false;
 }
 
+// What has no line there is on, but for these: the white flashes, which can harm who is sensitive to light, so nobody gets them without asking.
 bool off_in_settings(const char* name) {
     const auto setting = g_settings.find(std::string("features.") + name);
-    return setting != g_settings.end() && setting->second == "0";
+    if (setting == g_settings.end()) return std::strcmp(name, "white_flash") == 0;
+    return setting->second == "0";
 }
 
 Feature* find_feature(const char* name) {

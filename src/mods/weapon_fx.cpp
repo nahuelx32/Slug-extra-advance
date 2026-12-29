@@ -84,6 +84,8 @@ constexpr int kBigTurn = 32;
 // By the player's clip of 2026-12-22: a puff behind the big rocket every two steps, 16 apart, and the big shotgun's blast leaves the whole screen
 // white on its first step, and its last pictures, from this one on, stay two steps each, past the GBA's actor. The big machine gun's flash at its mouth, white
 // and then orange, is in the soldier's own frames on the GBA too.
+// The one fired down goes behind who fires it, by the same clip, whose depth is 0x8834, where the GBA's shots go in front of everyone.
+constexpr std::uint32_t kBlastStarts = 0x08019C38u, kDepth = 0x32u, kDepth2 = 0x34u, kBehindTheSoldier = 0x8833u;
 constexpr std::uint32_t kEndDepth = 0xE001u, kBufferToOam = 0x08002B00u, kSpritesBeingBuilt = 0x03000C88u;
 constexpr int kBigTrailEvery = 2, kBlastEnds = 8, kWhiteFrames = 3, kWidest = 640;
 
@@ -129,13 +131,20 @@ std::unordered_map<std::uint32_t, std::uint16_t> g_blasts;
 bool g_white_next = false, g_white = false, g_white_wanted = false;  // The last is the feature white_flash.
 int g_white_frames = 0;
 
+void blast_starts(std::uint32_t) {
+    const std::uint32_t actor = g_cpu.R[0];
+    if (!g_on || !g_loaded || msa::actor_number(actor) < 0 || msa::fat_shot(actor) || !is_big(actor, kBlastOf, kBigShotgun) || (msa::read8(actor + kFlip) & kUpsideDown) == 0u) return;
+    for (const std::uint32_t depth : {kDepth, kDepth2}) write16(actor + depth, kBehindTheSoldier);
+}
+
 void blast_ends(std::uint32_t actor, const char* set, bool flipped) {
     const std::uint16_t now = msa::read16(kSteps);
     const auto [found, added] = g_blasts.try_emplace(actor, now);
     if (!added && found->second == now) return;
     found->second = now;
     const std::uint32_t body = msa::read32(actor + kBody);
-    msa::sheet_effect(g_sheet, set, static_cast<std::int16_t>(msa::read16(body + kBodyX)), static_cast<std::int16_t>(msa::read16(body + kBodyY)), msa::read8(actor + kPriority) & 3, kEndDepth, 1, true, flipped);
+    msa::sheet_effect(g_sheet, set, static_cast<std::int16_t>(msa::read16(body + kBodyX)), static_cast<std::int16_t>(msa::read16(body + kBodyY)), msa::read8(actor + kPriority) & 3,
+                      msa::read16(actor + kDepth2) == kBehindTheSoldier ? kBehindTheSoldier : kEndDepth, 1, true, flipped);
 }
 
 // The shotgun's blast: 13 frames to a side and 13 up, which upside down are the shot down.
@@ -144,9 +153,9 @@ bool shotgun_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (frame < 0 || frame >= kShotgunFrames) return false;
     const bool down = frame >= kShotgunUp && (msa::read8(actor + kFlip) & kUpsideDown) != 0u;
     const bool big = is_big(actor, kBlastOf, kBigShotgun);
+    const int age = frame % kShotgunUp;
+    if (age == 0) g_white_next = true;  // The small one too, by two clips of the player's of 2026-12-21.
     if (big) {
-        const int age = frame % kShotgunUp;
-        if (age == 0) g_white_next = true;
         if (age == kBlastEnds) blast_ends(actor, frame < kShotgunUp ? "bshend" : down ? "bshenddn" : "bshendup", flipped);
         if (age >= kBlastEnds) return cel_of("blank", 0, false, picture);
     }
@@ -427,6 +436,7 @@ void install() {
     msa::install_sheets();
     msa::actor_art(art);
     msa::before(kRocketFlies & ~1u, rocket_flies);
+    msa::before(kBlastStarts, blast_starts);
     msa::before(kChaserFlies & ~1u, chaser_flies);
     msa::before(kItemTaken, item_taken);
     msa::before(kItemGoes, item_goes);

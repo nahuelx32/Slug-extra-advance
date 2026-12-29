@@ -308,6 +308,7 @@ void blows_up(std::uint32_t) {
     write16(row + kGiven, given);
     msa::score_points(by == 2u ? 1 : 0, given * kChainPoints);
     msa::show_number(given * kChainPoints, false, x_of(who), y_of(who) - kNumberUnder);
+    msa::play_sound("food", true);  // What anything taken for points sounds as, once for each number: the player's word.
     if (g_log) std::fprintf(stderr, "[heli] step %u: number %u of the row goes at %d,%d, %u points for player %u\n", msa::read16(kSteps), msa::read8(data_of(who) + kPlaceInRow), x_of(who), y_of(who), given * kChainPoints, by == 2u ? 2u : 1u);
 }
 
