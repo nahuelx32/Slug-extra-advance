@@ -99,6 +99,9 @@ Measured in the player's three clips of 2026-12-24 (16.22 the mines, 16.24 and 1
 - The mines: two or three bullets, and they follow whoever is near, by the player's word and the clip: about 40 pixels each time, with a rest in between.
 - The Mini-Sub 88: 11 bullets of the Slug Mariner's gun or one torpedo. Three torpedoes a volley, 11 steps apart. It stays about 130 ahead, and goes past the player and turns around, 30 steps.
 - The U25U: 37 bullets and three torpedoes. An attack every 119 steps, and every 74 near its end. Its first spread attack has five balls, and its first one over the player too; all the later ones have four. The player says four, always.
+- The Mini-Sub's torpedoes climb some 33 pixels as they light and go straight from there, also with the player much higher.
+- By the Namu wiki, "모덴군/해상 전력" (the player's notes of 2026-12-28). The U25U is in gray, the common one, which goes with grenades, and in red, which takes 4 or 5 torpedoes of the Slug Mariner in Normal. It sends 3 balls to where the player is, or 5 down in a row. It has an unused attack: the lower side of the hull opens and lets out sensor mines, or soldiers with mines. The Mini-Sub 88 goes with one or two torpedoes; its own follow a little, up and down, can be broken with some work, and miss who is close to it.
+- The sensor mines of Metal Slug 5 take more to break, come in groups, and blow up by themselves after a while of following.
 - The rock covers the ends of its hull. It lets go of a doll, an object, which the player does not want here.
 
 ## Rumi's things (Metal Slug X, the player's clip of 2026-12-27)
@@ -118,6 +121,19 @@ Measured in the player's clips `unknown_2026.12.23-17.38` and `unknown_2026.12.2
 - Under 10 its colors go to a dark red and back in 32 steps: the green to nothing and the red to 5 parts in 6. A sound at the start of each. The digits are 16 by 16 at 136 and 152, row 8. TIME OVER is in the 16 by 16 letters, row 104, at 85, 100, 115, 132, 152, 169, 186 and 203.
 - Choosing: with START, for a continue or to join, faces of 24 by 24, 26 apart, at row 8, with a tall number at the outer side, from 9, 32 steps each. The one pointed at is bright, the rest dark, one taken gray. At 0 the one pointed at comes.
 - Jump on a continue: the next number at once and whole, which starts to narrow 36 pictures later and lasts 60.
+
+## Hyakutaro (Metal Slug 2, the desert)
+
+From the player's clip of 2026-12-28, 60 pictures a second, two a step, with the soldier on a camel and invincible, and from the wiki's page they sent.
+
+- He gathers for 42 steps (4, then 2 for each of 7 pictures, 22 of two pictures by turns, 2) and lets go for 8, and 4 more until he starts again: 54 in all, over and over while there is anyone.
+- The ball comes with the first picture of the flash, 72 ahead of his place and 20 over the ground, 16 a step, turning up to a 32nd of a turn a step, a large picture and a small one by turns, tilted as it goes. With someone within some 56 ahead there is no ball: it blows up there, and hits everyone in it.
+- He goes for soldiers and tanks to either side, and throws up at the planes or what they drop when there is nobody else. The wiki: for hidden items too, and its damage is 1, enough for a soldier.
+- The kick, at a soldier next to him, also at his back: 21 steps, the hit on 13 to 16, voice at its start. The wiki: a melee attack, with the knife's points.
+- Out of 64 to 288 of the screen's 304 he walks 20 steps back into it, 4 a step, 3 steps a picture. He goes on with a throw while the soldier goes away.
+- Hit by the ball a soldier bursts, three of five seen, or falls to pieces, two, and by the kick to pieces. Sounds: `hyakutaro` as he lets go and as he kicks, `impacto con iron lizar y rocket launcher` for the ball, and `muerte soldado 2` or `muerte soldado cuchillo` for who dies.
+- With nobody around he looks from one side to the other: 15 steps, 3, 2, 2, 3, then 10, and back.
+- The wiki: when the player dies he salutes and runs away, and 30,000 at the end.
 
 ## The Japanese soldiers (Metal Slug 3, Mission 3's cave)
 

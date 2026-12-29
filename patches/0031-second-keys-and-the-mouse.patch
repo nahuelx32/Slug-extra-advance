@@ -1,0 +1,555 @@
+diff --git a/src/runtime/host_mouse.h b/src/runtime/host_mouse.h
+new file mode 100644
+index 0000000..7ab01bf
+--- /dev/null
++++ b/src/runtime/host_mouse.h
+@@ -0,0 +1,21 @@
++// The mouse over the game's picture, for a game whose own menus take it. The window writes it as it reads its events, and the counts only go up, so
++// that whoever looks once a frame misses nothing by comparing them with those of the last time.
++#pragma once
++
++struct HostMouse {
++    float x = 0, y = 0;   // On the canvas of g_host_layer, or on the game's picture if that has none.
++    int inside = 0;       // Over the game's picture, and not around it.
++    int last = 0;         // The last thing touched, and not the keyboard or a pad. The arrow shows by it.
++    unsigned moves = 0, lefts = 0, rights = 0;  // Moves, and presses of each button.
++    int wheel = 0;        // Up less down.
++    int left_held = 0;
++};
++
++extern HostMouse g_host_mouse;
++extern "C" {
++// Buttons of the GBA, by their bits, that go in KEYINPUT for so many frames as if a key had them: for a click that is one of them.
++extern unsigned g_host_press;
++extern int g_host_press_frames;
++// Not 0 closes the game, as the window's own button does.
++extern int g_host_quit_asked;
++}
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index d1704e2..d9a2898 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -21,6 +21,7 @@
+ #include "color_lut.h"
+ #include "hd_gpu_renderer.h"
+ #include "host_layer.h"
++#include "host_mouse.h"
+ #include "host_overlay.h"
+ #include "presentation_layout.h"
+ #include "touch_input.h"
+@@ -79,6 +80,9 @@ extern "C" { int g_host_menu_two = 0; }
+ // before its register (GbaIo::composed_keyinput). Physical keys of opposite directions are let go here, so that only this makes such a pair. The second
+ // player's, whose buttons are apart from KEYINPUT, is if it is held.
+ extern "C" { int g_host_switch_on = 0, g_host_switch2 = 0; }
++// See host_mouse.h.
++HostMouse g_host_mouse;
++extern "C" { unsigned g_host_press = 0; int g_host_press_frames = 0, g_host_quit_asked = 0; }
+ 
+ // See host_window.h.
+ namespace gbarecomp { int g_host_typing = 0; std::string g_host_typed; }
+@@ -585,6 +589,8 @@ struct Backend {
+         SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN,
+         SDL_SCANCODE_SLASH, SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_KP_0,
+     };
++    // Each player's second key for each of those, with the button's name and a 2 in the file, as "start2". Escape pauses, unless the file says other.
++    SDL_Scancode bind_more[2][kBinds] = {{SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_ESCAPE}, {}};
+     // The same for a controller; overridden by keybinds.ini [gamepad].
+     int          pad_bind[kBinds][kPadBindsPerButton] = {
+         { pad_button(SDL_CONTROLLER_BUTTON_A) },
+@@ -623,6 +629,12 @@ struct Backend {
+         pad_button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER),
+         pad_button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER),
+     };
++    // A second key and a second control of a pad for OK and BACK: "menu_ok2" and "menu_back2", and a second name in the pad's lines.
++    SDL_Scancode menu_more[2] = { SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_ESCAPE };
++    int          menu_pad_more[2] = {};
++    // The arrow: when it last moved, and if it is shown. The game's menus are for it, and in play it goes away by itself.
++    Uint32       mouse_moved_at = 0;
++    int          arrow_shown = -1;
+     bool         assist_tools = true;
+     int          assist_fast_forward_multiplier = 4;
+     bool         assist_rewind_was_down = false;
+@@ -1845,13 +1857,15 @@ void draw_layer(Backend* b, const PresentationLayout& layout) {
+ #endif
+ 
+ // GBARECOMP_PRESENT_DUMP=file.bmp writes what one present drew, the window's own picture, for tests with no window: the present whose number is
+-// GBARECOMP_PRESENT_DUMP_AT, 600 if it is not said. GBARECOMP_PRESENT_DUMP_COUNT=n writes n in a row, each with its number before the extension.
++// GBARECOMP_PRESENT_DUMP_AT, 600 if it is not said. GBARECOMP_PRESENT_DUMP_COUNT=n writes n in a row, each with its number before the extension,
++// or one of each GBARECOMP_PRESENT_DUMP_EVERY.
+ void dump_present(Backend* b, int drawable_w, int drawable_h) {
+     static const char* path = std::getenv("GBARECOMP_PRESENT_DUMP");
+     if (path == nullptr || path[0] == '\0') return;
+     static const unsigned at = std::getenv("GBARECOMP_PRESENT_DUMP_AT") ? static_cast<unsigned>(std::atoi(std::getenv("GBARECOMP_PRESENT_DUMP_AT"))) : 600u;
+     static const unsigned count = std::getenv("GBARECOMP_PRESENT_DUMP_COUNT") ? static_cast<unsigned>(std::max(1, std::atoi(std::getenv("GBARECOMP_PRESENT_DUMP_COUNT")))) : 1u;
+-    if (b->presents < at || b->presents >= at + count || drawable_w <= 0 || drawable_h <= 0) return;
++    static const unsigned every = std::getenv("GBARECOMP_PRESENT_DUMP_EVERY") ? static_cast<unsigned>(std::max(1, std::atoi(std::getenv("GBARECOMP_PRESENT_DUMP_EVERY")))) : 1u;
++    if (b->presents < at || b->presents >= at + count * every || (b->presents - at) % every != 0u || drawable_w <= 0 || drawable_h <= 0) return;
+     std::string name(path);
+     if (count > 1u) {
+         const std::size_t dot = name.rfind('.');
+@@ -3318,6 +3332,18 @@ static void switch_pad_gives_way(int (&pads)[kBinds][kPadBindsPerButton]) {
+     }
+ }
+ 
++// A line of a second key, a button's name and a 2: whether it is one.
++static bool second_key(const char* key, const char* value, SDL_Scancode (&more)[kBinds]) {
++    const std::string name(key);
++    if (name.empty() || name.back() != '2') return false;
++    for (const auto& bk : kBindKeys) {
++        if (SDL_strcasecmp(name.substr(0, name.size() - 1).c_str(), bk.name) != 0) continue;
++        more[bk.bit] = scancode_from_name(value);
++        return true;
++    }
++    return false;
++}
++
+ void HostWindow::load_input_config(const char* dir,
+                                    bool assist_tools_default,
+                                    int fast_forward_multiplier_default) {
+@@ -3339,6 +3365,9 @@ void HostWindow::load_input_config(const char* dir,
+             b->bind_sc[bk.bit] = sc;   // "None"/unknown => unbound (UNKNOWN)
+             return;
+         }
++        if (second_key(key, val, b->bind_more[0])) return;
++        if (SDL_strcasecmp(key, "menu_ok2") == 0) b->menu_more[0] = scancode_from_name(val);
++        if (SDL_strcasecmp(key, "menu_back2") == 0) b->menu_more[1] = scancode_from_name(val);
+         if (SDL_strcasecmp(key, "menu_ok") == 0) b->menu_key[0] = scancode_from_name(val);
+         else if (SDL_strcasecmp(key, "menu_back") == 0) b->menu_key[1] = scancode_from_name(val);
+         else if (SDL_strcasecmp(key, "menu_prev") == 0) b->menu_key[2] = scancode_from_name(val);
+@@ -3353,7 +3382,9 @@ void HostWindow::load_input_config(const char* dir,
+             if (SDL_strcasecmp(key, bk.name) != 0) continue;
+             switch_said = switch_said || bk.bit == kSwitchBind;
+             b->bind_sc2[bk.bit] = scancode_from_name(val);
++            return;
+         }
++        second_key(key, val, b->bind_more[1]);
+     });
+     if (!switch_said) switch_key_gives_way(b->bind_sc2);
+ 
+@@ -3368,7 +3399,7 @@ void HostWindow::load_input_config(const char* dir,
+             parse_pad_inputs(key, val, b->pad_bind[bk.bit]);
+             return;
+         }
+-        int assist[1] = {0};
++        int assist[2] = {0, 0};
+         if (SDL_strcasecmp(key, "rewind") == 0) {
+             parse_pad_inputs(key, val, assist);
+             b->assist_pad[0] = assist[0];
+@@ -3378,9 +3409,11 @@ void HostWindow::load_input_config(const char* dir,
+         } else if (SDL_strcasecmp(key, "menu_ok") == 0) {
+             parse_pad_inputs(key, val, assist);
+             b->menu_pad[0] = assist[0];
++            b->menu_pad_more[0] = assist[1];
+         } else if (SDL_strcasecmp(key, "menu_back") == 0) {
+             parse_pad_inputs(key, val, assist);
+             b->menu_pad[1] = assist[0];
++            b->menu_pad_more[1] = assist[1];
+         } else if (SDL_strcasecmp(key, "menu_prev") == 0) {
+             parse_pad_inputs(key, val, assist);
+             b->menu_pad[2] = assist[0];
+@@ -3512,73 +3545,98 @@ extern "C" void host_set_menu_pad(int which, const char* name) {
+     b->menu_pad[which] = binding;
+ }
+ 
+-// If another button has that key, it takes this one's, so that none goes without.
+-extern "C" void host_set_key(int bit, const char* name) {
+-    Backend* b = g_controls_backend;
+-    if (!b || bit < 0 || bit >= kBinds) return;
+-    const SDL_Scancode key = scancode_from_name(name);
+-    if (key == SDL_SCANCODE_UNKNOWN) return;
+-    const SDL_Scancode old = b->bind_sc[bit];
+-    for (SDL_Scancode& other : b->bind_sc) {
+-        if (other == key) other = old;
++// ----- Each control's two keys and two controls of a pad. A control is a GBA KEYINPUT bit, kSwitchBind, or past those the menus' OK and BACK, which only
++// the first player has. What the options menu changes goes by these.
++static constexpr int kMenuControl = kSwitchBind + 1;
++
++static SDL_Scancode* key_place(Backend* b, int player, int control, int slot) {
++    if (control < 0 || control > kMenuControl + 1 || slot < 0 || slot > 1) return nullptr;
++    if (control >= kMenuControl) return player != 0 ? nullptr : slot == 0 ? &b->menu_key[control - kMenuControl] : &b->menu_more[control - kMenuControl];
++    return slot != 0 ? &b->bind_more[player == 1 ? 1 : 0][control] : player == 1 ? &b->bind_sc2[control] : &b->bind_sc[control];
++}
++
++static int* pad_place(Backend* b, int player, int control, int slot) {
++    if (control < 0 || control > kMenuControl + 1 || slot < 0 || slot > 1) return nullptr;
++    if (control >= kMenuControl) return player != 0 ? nullptr : slot == 0 ? &b->menu_pad[control - kMenuControl] : &b->menu_pad_more[control - kMenuControl];
++    return player == 1 ? &b->pad_bind2[control][slot] : &b->pad_bind[control][slot];
++}
++
++// What already has it takes what this place had, so that no control goes without. If that is nothing and it was all the other one had, it stays there, and
++// this says 0. The second one's own again takes it off.
++template <typename Place, typename Value>
++static int give_control(Place&& place, int control, int slot, Value value) {
++    Value* const here = place(control, slot);
++    if (here == nullptr) return 0;
++    const Value nothing{}, old = *here;
++    if (old == value) {
++        if (slot == 1) *here = nothing;
++        return 1;
++    }
++    const int first = control >= kMenuControl ? kMenuControl : 0, end = control >= kMenuControl ? kMenuControl + 2 : kMenuControl;
++    if (old == nothing) {
++        for (int other = first; other < end; ++other) {
++            if (other != control && *place(other, 0) == value && *place(other, 1) == nothing) return 0;
++        }
++        if (slot == 1 && *place(control, 0) == value) return 1;
+     }
+-    b->bind_sc[bit] = key;
++    for (int other = first; other < end; ++other) {
++        for (int which = 0; which < 2; ++which) {
++            Value* const at = place(other, which);
++            if (at != here && *at == value) *at = old;
++        }
++        if (*place(other, 0) == nothing) std::swap(*place(other, 0), *place(other, 1));
++    }
++    *place(control, slot) = value;
++    return 1;
+ }
+ 
+-// That one control for the button. A button left with none by this takes what this one had.
+-extern "C" void host_set_pad(int bit, const char* name) {
++// By SDL's names, or "" for none.
++extern "C" const char* host_control_key(int player, int control, int slot) {
++    const SDL_Scancode* key = g_controls_backend ? key_place(g_controls_backend, player, control, slot) : nullptr;
++    return key ? SDL_GetScancodeName(*key) : "";
++}
++
++extern "C" const char* host_control_pad(int player, int control, int slot) {
++    const int* binding = g_controls_backend ? pad_place(g_controls_backend, player, control, slot) : nullptr;
++    for (const auto& input : kPadInputs) {
++        if (binding && *binding != 0 && input.binding == *binding) return input.name;
++    }
++    return "";
++}
++
++// These say 0 if it could not be. With no name the second one is taken off.
++extern "C" int host_set_control_key(int player, int control, int slot, const char* name) {
+     Backend* b = g_controls_backend;
+-    if (!b || bit < 0 || bit >= kBinds) return;
++    SDL_Scancode* here = b ? key_place(b, player, control, slot) : nullptr;
++    if (!here) return 0;
++    const SDL_Scancode key = name && *name ? scancode_from_name(name) : SDL_SCANCODE_UNKNOWN;
++    if (key != SDL_SCANCODE_UNKNOWN) return give_control([&](int other, int which) { return key_place(b, player, other, which); }, control, slot, key);
++    if (slot == 1) *here = key;
++    return slot;
++}
++
++extern "C" int host_set_control_pad(int player, int control, int slot, const char* name) {
++    Backend* b = g_controls_backend;
++    int* here = b ? pad_place(b, player, control, slot) : nullptr;
++    if (!here) return 0;
+     int binding = 0;
+     for (const auto& input : kPadInputs) {
+-        if (SDL_strcasecmp(name, input.name) == 0) binding = input.binding;
+-    }
+-    if (binding == 0) return;
+-    int old[kPadBindsPerButton];
+-    std::copy(std::begin(b->pad_bind[bit]), std::end(b->pad_bind[bit]), std::begin(old));
+-    std::fill(std::begin(b->pad_bind[bit]), std::end(b->pad_bind[bit]), 0);
+-    b->pad_bind[bit][0] = binding;
+-    for (int other = 0; other < kBinds; ++other) {
+-        if (other == bit) continue;
+-        auto& inputs = b->pad_bind[other];
+-        auto* kept = std::remove(std::begin(inputs), std::end(inputs), binding);
+-        if (kept == std::end(inputs)) continue;
+-        std::fill(kept, std::end(inputs), 0);
+-        if (inputs[0] == 0) std::copy(std::begin(old), std::end(old), std::begin(inputs));
++        if (name && SDL_strcasecmp(name, input.name) == 0) binding = input.binding;
+     }
++    int done = slot;
++    if (binding != 0) done = give_control([&](int other, int which) { return pad_place(b, player, other, which); }, control, slot, binding);
++    else if (slot == 1) *here = 0;
+     keep_assist_pads_apart(b);
++    return done;
+ }
+ 
+-static bool key_is_free_for_a_button(const Backend* b, SDL_Scancode key) {
+-    // Escape quits, F1 to F12 are states and the like, and the system's own keys are not the game's.
+-    if (key == SDL_SCANCODE_ESCAPE || (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12) ||
+-        key == SDL_SCANCODE_LGUI || key == SDL_SCANCODE_RGUI)
+-        return false;
+-    if (SDL_GetScancodeName(key)[0] == '\0') return false;
+-    for (const SDL_Scancode assist : b->assist_key) {
+-        if (key == assist) return false;
+-    }
+-    const SDL_Keycode code = SDL_GetKeyFromScancode(key);
+-    for (const HotkeyBind& hotkey : b->hotkeys) {
+-        if (hotkey.key == code && hotkey.mods == 0) return false;
+-    }
+-    // Directions, Start and Select stay as they are: there would be no way to move in this menu.
+-    for (int bit = 0; bit < 10; ++bit) {
+-        if (b->bind_sc[bit] == key && bit != 0 && bit != 1 && bit != 8 && bit != 9) return false;
+-    }
+-    return true;
++// The first one of a control, as these were.
++extern "C" void host_set_key(int bit, const char* name) {
++    host_set_control_key(0, bit, 0, name);
+ }
+ 
+-// A key being held that a game button can take, or null.
+-extern "C" const char* host_key_down() {
+-    const Backend* b = g_controls_backend;
+-    if (!b) return nullptr;
+-    const Uint8* keys = SDL_GetKeyboardState(nullptr);
+-    for (int key = SDL_SCANCODE_A; key < SDL_NUM_SCANCODES; ++key) {
+-        const SDL_Scancode scancode = static_cast<SDL_Scancode>(key);
+-        if (keys[key] && key_is_free_for_a_button(b, scancode)) return SDL_GetScancodeName(scancode);
+-    }
+-    return nullptr;
++extern "C" void host_set_pad(int bit, const char* name) {
++    host_set_control_pad(0, bit, 0, name);
+ }
+ 
+ // A control being held on the pad in use that a game button can take, or null.
+@@ -3637,22 +3695,16 @@ extern "C" const char* host_player_pad_of(int player, int bit) {
+     return names.c_str();
+ }
+ 
+-// A key that the other player has is not free, and the same goes for this player's directions, Start and Select.
+-static bool key_is_free_for(const Backend* b, int player, SDL_Scancode key) {
+-    if (player != 1) {
+-        for (const SDL_Scancode other : b->bind_sc2) {
+-            if (other == key) return false;
+-        }
+-        return key_is_free_for_a_button(b, key);
+-    }
+-    for (const SDL_Scancode other : b->bind_sc) {
+-        if (other == key) return false;
+-    }
+-    for (int bit = 0; bit < 10; ++bit) {
+-        if (b->bind_sc2[bit] == key && bit != 0 && bit != 1 && bit != 8 && bit != 9) return false;
+-    }
+-    if (key == SDL_SCANCODE_ESCAPE || (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12) || key == SDL_SCANCODE_LGUI || key == SDL_SCANCODE_RGUI) return false;
++// If a control can take a key. Each player's Start and Select keep theirs, and so do the directions, but among themselves. Escape is for pausing and going
++// back. The other player's are not free, but for a second key of the first one's, which stands aside while two play (see pump).
++static bool key_is_free_for(Backend* b, int player, int control, int slot, SDL_Scancode key) {
+     if (SDL_GetScancodeName(key)[0] == '\0') return false;
++    for (int which = 0; which < 2; ++which) {
++        const SDL_Scancode* own = key_place(b, player, control, which);
++        if (own && *own == key) return true;
++    }
++    if (key == SDL_SCANCODE_ESCAPE) return control == 3 || control == kMenuControl + 1;
++    if ((key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12) || key == SDL_SCANCODE_LGUI || key == SDL_SCANCODE_RGUI) return false;
+     for (const SDL_Scancode assist : b->assist_key) {
+         if (key == assist) return false;
+     }
+@@ -3660,62 +3712,41 @@ static bool key_is_free_for(const Backend* b, int player, SDL_Scancode key) {
+     for (const HotkeyBind& hotkey : b->hotkeys) {
+         if (hotkey.key == code && hotkey.mods == 0) return false;
+     }
++    const auto direction = [](int bit) { return bit >= 4 && bit <= 7; };
++    for (int bit = 0; bit < kBinds; ++bit) {
++        for (int which = 0; which < 2; ++which) {
++            if (*key_place(b, 1 - player, bit, which) == key && !(player == 0 && slot == 1)) return false;
++            if (*key_place(b, player, bit, which) != key) continue;
++            if (bit == 2 || bit == 3 || (direction(bit) && !direction(control))) return false;
++        }
++    }
+     return true;
+ }
+ 
+ extern "C" void host_player_set_key(int player, int bit, const char* name) {
+-    if (player != 1) {
+-        host_set_key(bit, name);
+-        return;
+-    }
+-    Backend* b = g_controls_backend;
+-    if (!b || bit < 0 || bit >= kBinds) return;
+-    const SDL_Scancode key = scancode_from_name(name);
+-    if (key == SDL_SCANCODE_UNKNOWN) return;
+-    const SDL_Scancode old = b->bind_sc2[bit];
+-    for (SDL_Scancode& other : b->bind_sc2) {
+-        if (other == key) other = old;
+-    }
+-    b->bind_sc2[bit] = key;
++    host_set_control_key(player == 1 ? 1 : 0, bit, 0, name);
+ }
+ 
+ extern "C" void host_player_set_pad(int player, int bit, const char* name) {
+-    if (player != 1) {
+-        host_set_pad(bit, name);
+-        return;
+-    }
+-    Backend* b = g_controls_backend;
+-    if (!b || bit < 0 || bit >= kBinds) return;
+-    int binding = 0;
+-    for (const auto& input : kPadInputs) {
+-        if (SDL_strcasecmp(name, input.name) == 0) binding = input.binding;
+-    }
+-    if (binding == 0) return;
+-    int old[kPadBindsPerButton];
+-    std::copy(std::begin(b->pad_bind2[bit]), std::end(b->pad_bind2[bit]), std::begin(old));
+-    std::fill(std::begin(b->pad_bind2[bit]), std::end(b->pad_bind2[bit]), 0);
+-    b->pad_bind2[bit][0] = binding;
+-    for (int other = 0; other < kBinds; ++other) {
+-        if (other == bit) continue;
+-        auto& inputs = b->pad_bind2[other];
+-        auto* kept = std::remove(std::begin(inputs), std::end(inputs), binding);
+-        if (kept == std::end(inputs)) continue;
+-        std::fill(kept, std::end(inputs), 0);
+-        if (inputs[0] == 0) std::copy(std::begin(old), std::end(old), std::begin(inputs));
+-    }
++    host_set_control_pad(player == 1 ? 1 : 0, bit, 0, name);
+ }
+ 
+-extern "C" const char* host_player_key_down(int player) {
+-    const Backend* b = g_controls_backend;
++// A key being held that a control of that player's can take, or null.
++extern "C" const char* host_control_key_down(int player, int control, int slot) {
++    Backend* b = g_controls_backend;
+     if (!b) return nullptr;
+     const Uint8* keys = SDL_GetKeyboardState(nullptr);
+     for (int key = SDL_SCANCODE_A; key < SDL_NUM_SCANCODES; ++key) {
+         const SDL_Scancode scancode = static_cast<SDL_Scancode>(key);
+-        if (keys[key] && key_is_free_for(b, player, scancode)) return SDL_GetScancodeName(scancode);
++        if (keys[key] && key_is_free_for(b, player == 1 ? 1 : 0, control, slot, scancode)) return SDL_GetScancodeName(scancode);
+     }
+     return nullptr;
+ }
+ 
++extern "C" const char* host_player_key_down(int player) {
++    return host_control_key_down(player, 0, 0);
++}
++
+ // On the pad that player has, as it would be with two, or else on the pad in use.
+ extern "C" const char* host_player_pad_down(int player) {
+     const Backend* b = g_controls_backend;
+@@ -4130,6 +4161,42 @@ void HostWindow::service_events() {
+     SDL_PumpEvents();
+ }
+ 
++// What the mouse does, for the game's own menus, on the canvas of its layer.
++static void mouse_event(Backend* b, const SDL_Event& e) {
++    HostMouse& mouse = g_host_mouse;
++    if (e.type == SDL_KEYDOWN || e.type == SDL_CONTROLLERBUTTONDOWN || (e.type == SDL_CONTROLLERAXISMOTION && std::abs(e.caxis.value) >= 16000)) mouse.last = 0;
++    if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) mouse.left_held = 0;
++    const bool moved = e.type == SDL_MOUSEMOTION && e.motion.which != SDL_TOUCH_MOUSEID && (e.motion.xrel != 0 || e.motion.yrel != 0);
++    const bool pressed = e.type == SDL_MOUSEBUTTONDOWN && e.button.which != SDL_TOUCH_MOUSEID;
++    if (moved || pressed) {
++        int across = 0, down = 0;
++        SDL_GetWindowSize(b->window, &across, &down);
++        const int x = moved ? e.motion.x : e.button.x, y = moved ? e.motion.y : e.button.y;
++        const int width = g_host_layer.width > 0 ? g_host_layer.width : b->base_w, height = g_host_layer.height > 0 ? g_host_layer.height : b->base_h;
++        mouse.inside = across > 0 && down > 0 && presentation_point_to_logical(b->last_layout, width, height, x * static_cast<float>(b->last_drawable_w) / across,
++                                                                               y * static_cast<float>(b->last_drawable_h) / down, &mouse.x, &mouse.y) ? 1 : 0;
++        b->mouse_moved_at = SDL_GetTicks();
++        mouse.last = 1;
++        if (moved) ++mouse.moves;
++    }
++    if (pressed && e.button.button == SDL_BUTTON_LEFT) {
++        ++mouse.lefts;
++        mouse.left_held = 1;
++    }
++    if (pressed && e.button.button == SDL_BUTTON_RIGHT) ++mouse.rights;
++    if (e.type == SDL_MOUSEWHEEL) mouse.wheel += e.wheel.y;
++}
++
++// In the menus the arrow is there while the mouse is what is in use, and in play only for a moment after it moves, as nothing there takes it.
++static void show_the_arrow(Backend* b) {
++    const bool focused = (SDL_GetWindowFlags(b->window) & SDL_WINDOW_INPUT_FOCUS) != 0;
++    const bool just_moved = b->mouse_moved_at != 0 && SDL_GetTicks() - b->mouse_moved_at < 1500u;
++    const int shown = !focused || just_moved || (g_host_menu_controls != 0 && g_host_mouse.last != 0) ? 1 : 0;
++    if (shown == b->arrow_shown) return;
++    b->arrow_shown = shown;
++    SDL_ShowCursor(shown ? SDL_ENABLE : SDL_DISABLE);
++}
++
+ HostWindow::Events HostWindow::pump() {
+     Events ev{};
+     if (!open_) { ev.quit = true; return ev; }
+@@ -4163,6 +4230,7 @@ HostWindow::Events HostWindow::pump() {
+         } else if (e.type == SDL_KEYDOWN) {
+             g_host_pad_touched_last = 0;
+         }
++        mouse_event(b, e);
+ #if SDL_VERSION_ATLEAST(2,0,4)
+         if (e.type == SDL_RENDER_DEVICE_RESET || e.type == SDL_RENDER_TARGETS_RESET) {
+             if (b->hd_gpu) b->hd_gpu->reset(e.type == SDL_RENDER_DEVICE_RESET);
+@@ -4357,9 +4425,7 @@ HostWindow::Events HostWindow::pump() {
+             // keycodes are contiguous, so slot = sym - F1 + 1.
+             SDL_Keycode sym = e.key.keysym.sym;
+             Uint16 mods = e.key.keysym.mod;
+-            if (sym == SDLK_ESCAPE) {
+-                ev.quit = true;
+-            } else if (sym >= SDLK_F1 && sym <= SDLK_F9) {
++            if (sym >= SDLK_F1 && sym <= SDLK_F9) {
+                 int slot = static_cast<int>(sym - SDLK_F1) + 1;
+                 if (mods & KMOD_SHIFT) ev.save_slot = slot;
+                 else                   ev.load_slot = slot;
+@@ -4411,6 +4477,9 @@ HostWindow::Events HostWindow::pump() {
+     runtime_ui_repeat(b);
+ #endif
+ 
++    show_the_arrow(b);
++    if (g_host_quit_asked != 0) ev.quit = true;
++
+     // Build the GBA KEYINPUT value from current keyboard state via the
+     // rebindable table (keybinds.ini; defaults in kDefaultBinds).
+     const Uint8* ks = SDL_GetKeyboardState(nullptr);
+@@ -4418,9 +4487,19 @@ HostWindow::Events HostWindow::pump() {
+     // In the menus A, B, L and R are OK, BACK and the tabs, on controls of their own.
+     const bool in_menus = g_host_menu_controls != 0;
+     const auto menu_control = [](int bit) { return bit <= 1 ? bit : bit == 9 ? 2 : bit == 8 ? 3 : -1; };
++    const auto down = [ks](SDL_Scancode key) { return key != SDL_SCANCODE_UNKNOWN && ks[key] != 0; };
++    const auto is_one_of = [](const auto& list, SDL_Scancode key) { return std::find(std::begin(list), std::end(list), key) != std::end(list); };
++    // The first player's second key of a button stands aside in the menus if it is one of theirs, as Escape, which pauses in play and goes back there, and
++    // with two players if the second one has it.
++    const auto second_down = [&](int bit) {
++        const SDL_Scancode key = b->bind_more[0][bit];
++        if (!down(key)) return false;
++        if (in_menus) return !is_one_of(b->menu_key, key) && !is_one_of(b->menu_more, key);
++        return g_host_two_players == 0 || (!is_one_of(b->bind_sc2, key) && !is_one_of(b->bind_more[1], key));
++    };
+     for (int bit = 0; bit < 10; ++bit) {
+-        SDL_Scancode sc = in_menus && menu_control(bit) >= 0 ? b->menu_key[menu_control(bit)] : b->bind_sc[bit];
+-        if (sc != SDL_SCANCODE_UNKNOWN && ks[sc])
++        const int menu = in_menus ? menu_control(bit) : -1;
++        if (menu >= 0 ? down(b->menu_key[menu]) || (menu < 2 && down(b->menu_more[menu])) : down(b->bind_sc[bit]) || second_down(bit))
+             keys &= static_cast<uint16_t>(~(1u << bit));
+     }
+ 
+@@ -4436,8 +4515,7 @@ HostWindow::Events HostWindow::pump() {
+     uint16_t keys_two = 0x03FFu;
+     if (two) {
+         for (int bit = 0; bit < 10; ++bit) {
+-            const SDL_Scancode sc = b->bind_sc2[bit];
+-            if (sc != SDL_SCANCODE_UNKNOWN && ks[sc]) keys_two &= static_cast<uint16_t>(~(1u << bit));
++            if (down(b->bind_sc2[bit]) || down(b->bind_more[1][bit])) keys_two &= static_cast<uint16_t>(~(1u << bit));
+             for (int binding : b->pad_bind2[bit]) {
+                 if (pad_two && SDL_GameControllerGetAttached(pad_two) && assist_pad_down(pad_two, binding))
+                     keys_two &= static_cast<uint16_t>(~(1u << bit));
+@@ -4450,7 +4528,8 @@ HostWindow::Events HostWindow::pump() {
+     if (pad_one && SDL_GameControllerGetAttached(pad_one)) {
+         for (int bit = 0; bit < 10; ++bit) {
+             if (in_menus && menu_control(bit) >= 0) {
+-                if (assist_pad_down(pad_one, b->menu_pad[menu_control(bit)]))
++                const int menu = menu_control(bit);
++                if (assist_pad_down(pad_one, b->menu_pad[menu]) || (menu < 2 && b->menu_pad_more[menu] != 0 && assist_pad_down(pad_one, b->menu_pad_more[menu])))
+                     keys &= static_cast<uint16_t>(~(1u << bit));
+                 continue;
+             }
+@@ -4464,15 +4543,20 @@ HostWindow::Events HostWindow::pump() {
+         const uint16_t touch_buttons = active_touch_buttons(b);
+         keys &= static_cast<uint16_t>(~touch_buttons);
+     }
+-    const auto switch_held = [&](const SDL_Scancode key, const int (&inputs)[kPadBindsPerButton], SDL_GameController* pad) {
+-        if (key != SDL_SCANCODE_UNKNOWN && ks[key]) return true;
++    const auto switch_held = [&](bool by_key, const int (&inputs)[kPadBindsPerButton], SDL_GameController* pad) {
++        if (by_key) return true;
+         if (!pad || !SDL_GameControllerGetAttached(pad)) return false;
+         return std::any_of(std::begin(inputs), std::end(inputs), [&](int input) { return assist_pad_down(pad, input); });
+     };
+-    g_host_switch2 = two && switch_held(b->bind_sc2[kSwitchBind], b->pad_bind2[kSwitchBind], pad_two) ? 1 : 0;
+-    const bool switch_now = switch_held(b->bind_sc[kSwitchBind], b->pad_bind[kSwitchBind], pad_one);
++    g_host_switch2 = two && switch_held(down(b->bind_sc2[kSwitchBind]) || down(b->bind_more[1][kSwitchBind]), b->pad_bind2[kSwitchBind], pad_two) ? 1 : 0;
++    const bool switch_now = switch_held(down(b->bind_sc[kSwitchBind]) || second_down(kSwitchBind), b->pad_bind[kSwitchBind], pad_one);
+     if (switch_now && !b->switch_was && g_host_switch_on != 0 && !in_menus) b->switch_left = 4;
+     b->switch_was = switch_now;
++    // A click that is a button of the game's.
++    if (g_host_press_frames > 0) {
++        --g_host_press_frames;
++        keys &= static_cast<uint16_t>(~g_host_press);
++    }
+     constexpr uint16_t kAcross = 0x0030u, kUpAndDown = 0x00C0u;
+     if ((keys & kAcross) == 0) keys |= kAcross;
+     if ((keys & kUpAndDown) == 0) keys |= kUpAndDown;

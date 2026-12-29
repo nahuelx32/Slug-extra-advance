@@ -46,7 +46,8 @@ constexpr std::uint32_t kPlayerAnew = 0x080125B8u, kSetForm = 0x08012B84u, kSetG
 // What the level manager does to the player when it takes the controls away, as at a way out and the mission's end, and when it gives them back.
 constexpr std::uint32_t kControlsOff = 0x08012D4Cu, kControlsOn = 0x08012D84u;
 constexpr std::uint32_t kCameraPoint = 0x08008624u, kCameraUpAndDown = 0x0800879Cu, kCameraLeastY = 0x0300222Cu, kCameraMostY = 0x03002230u;
-constexpr std::uint32_t kZones = 0x08008BC0u, kAfterZones = 0x08008BECu, kCameraZone = 0x03002274u, kZoneList = 0x03004434u, kZoneSize = 0x10u, kZoneBox = 8u;
+constexpr std::uint32_t kCameraSideways = 0x080086B0u, kCameraLeastX = 0x0300222Au, kCameraMostX = 0x0300222Eu, kCameraMiddleX = 0x03002232u;
+constexpr std::uint32_t kZones = 0x08008BC0u, kAfterZones = 0x08008BECu, kCameraZone = 0x03002274u, kZoneList = 0x03004434u, kZonesOfALock = 0x03002648u, kZoneSize = 0x10u, kZoneBox = 8u;
 constexpr std::uint32_t kLevelFlags = 0x03002286u, kVehicleParts = 0x48u;
 constexpr std::uint32_t kSoldierTables = 0x083CE0E4u, kFrameTable = 0x3Cu, kGroupTable = 0x38u, kOtherTable = 0x40u;
 constexpr std::uint32_t kPlayerVehicle = 0x03004730u, kVehicleSize = 0x40u;
@@ -1217,6 +1218,18 @@ void camera_up_and_down(std::uint32_t) {
     write16(kCameraMostY, middle);
 }
 
+// In a fight the camera goes to its place, whoever is where. With one near each side the game holds it for both to be seen (0x080086B0), and the fight, which waits for it, did not
+// start until they came closer (measured: 307 for 300).
+void camera_sideways(std::uint32_t) {
+    if (!g_on || msa::read32(kZoneList) != kZonesOfALock) return;
+    std::uint32_t one = 0u, also = 0u;
+    msa::followed_soldiers(&one, &also);
+    if (also == 0u) return;
+    const std::uint32_t middle = msa::read16(kCameraMiddleX);
+    write16(kCameraLeastX, middle);
+    write16(kCameraMostX, middle);
+}
+
 // The camera's zone goes by where "the player" is, and not while it is out of the game (0x08008BC0): by the one the view goes with, for this part of the level manager's step.
 void zones_looked(std::uint32_t) {
     if (!g_on) return;
@@ -1239,6 +1252,9 @@ std::uint32_t zone_at(int x, int y) {
 // With both in the view, the camera can go where the zone of either one lets it, in a box of its own: with only the first one's it could not reach the second one.
 void zones_seen(std::uint32_t) {
     g_second_runs = false;
+    // A lock of the camera has a single zone, as wide as the GBA's picture, and this one is 40 wider to each side: whoever stands there is in the fight too. With the zone from before
+    // for one of them, the camera could stop short of the lock's place, which waits for it to start (measured with two players, 303 for 300, for good).
+    if (msa::read32(kZoneList) == kZonesOfALock) return msa::write32(kCameraZone, kZonesOfALock + kZoneBox);
     if (!g_on) return;
     std::uint32_t one = 0u, also = 0u;
     msa::followed_soldiers(&one, &also);
@@ -1483,6 +1499,7 @@ int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
 void install() {
     msa::before(kCameraPoint, camera_point);
     msa::before(kCameraUpAndDown, camera_up_and_down);
+    msa::before(kCameraSideways, camera_sideways);
     msa::before(kZones, zones_looked);
     msa::before(kAfterZones, zones_seen);
     msa::before(kActorLoop, actor_runs);

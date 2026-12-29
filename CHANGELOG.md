@@ -44,7 +44,107 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Smooth motion above 60 Hz: the pictures between the game's frames move by whole pixels of the 320x224 picture, so a soldier walking at 3 pixels a step goes half a pixel a refresh at 180 Hz, which shows as a pixel every second refresh. Moving by less than a game pixel would need the picture put together on the GPU at the window's size (`ROADMAP.md`, item 12). About one frame in a hundred is not ready for its refresh, as the game took longer than usual, and shows a refresh late (measured with no window); and with the screen's own clock read from Windows' compositor, a full screen that is exclusive (mode 2) goes by the rate alone, which was not tried.
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: what the 2026-11-29 entries add. A whole game with two players was played a few days before 2026-12-28, with nothing odd, by what the player said that day.
 
+## 2026-12-29
+
+### The mouse in all the menus
+
+- The player asked for it. The arrow goes to what is chosen, a click is OK, the right button is BACK and the wheel is up and down. It works in the title, the saved games, the difficulty, Soldier Select, Base Camp and what it opens, the missions' map, the options, MODES, the cards, the prisoners, the pause, its map, and Mission Failed.
+- In the options a click on a tab opens it, on a number it goes down at its left half and up at its right one, and on either button of a control it waits for the new one. In the cards the wheel moves the rows, and in the prisoners' large map holding the left button drags it. Where there is nothing to choose, as in the title and before a mission, a click anywhere goes on.
+- The arrow is seen in the menus while the mouse is the last thing touched, and in play only for a second and a half after it moves: it does nothing there. The buttons written at the bottom of each menu can be clicked too.
+- Rows that scroll, in the options, stay where they are while the one chosen is in view. They used to have it always at the bottom.
+- Measured, with no window and a mouse made up by a test: each of those screens, moving to what there is and clicking on it. Not tried: the letters of the final result, but for their buttons at the bottom, which are the same as everywhere. Not played yet.
+
+### Escape pauses, and a second button for each control
+
+- Escape closed the game at once, also in the middle of a mission. Now it pauses in play and closes the pause, and in the menus it is BACK. It never closes the game by itself.
+- Each control has room for a second key and a second button of the pad, for either player, side by side in `CONTROLS`: LEFT and RIGHT go from one to the other. The second one pressed again takes it off, and one that is all another control has is not taken from it, which the help says. Up, down, left and right are in there too now, for a key.
+- With two players, a second key of the first one's gives way to the second player if it is one of theirs, as the arrows. Escape is only for `Start` and `Menu BACK`, where it can be taken off or changed.
+- In `keybinds.ini` they are lines with a 2 after the name, as `start2 = Escape`, and a pad's go in the same line, as `r = b l3`.
+- Measured, with no window: setting them, swapping, taking them off, a denied one, the defaults, what each writes in the file, reading it back at the next start, jumping and walking with them alone and with two players, and Escape in play, in the menus and with the original game's own. With no pad but one made up by the test. Not played yet.
+
+### BACK in Base Camp, and QUIT in the saved games
+
+- Base Camp's QUIT went back to the logos, as if the game started again. In its place is BACK, which goes to the saved games. It asks first, and then whether to save, as QUIT did, with its words changed. The menus' BACK button does the same from anywhere in that list.
+- QUIT is now beside DELETE and COPY in the saved games, and closes the game. It asks "Close the game?", with NO chosen. BACK there, and in the title, asks the same.
+- Measured, with no window: going back with and without saving, loading the file again and on to Soldier Select, with the music of each; and QUIT with YES, which ended the game, and with NO. Not played yet.
+
+### Walter's shots no longer jump
+
+- The player saw his pictures jump as he fired the pistol, next to Tyra's. The ones that the GBA does not have were 3 pixels lower than the rest: they were placed by one of the GBA's whose gun is drawn 3 rows shorter than the arcade's.
+- Corrected for the pistol, the weapons of both hands, the shots down and the knife: 36 pictures in all, by the arcade's own places. Two of them, of the heavy machine gun going up and down, show in none of the game's animations.
+- Measured, with no window: the pistol beside Tyra's, step by step, the shotgun and the heavy machine gun, this one also upwards, step by step, and each picture's body against the one before. Not played yet.
+- Tyra had two of her own off in the same way, 3 pixels to a side, those same two of the heavy machine gun, which are corrected too. As they show in none of the game's animations, nothing changes for whoever plays. Measured by her body against the picture before, and her sweeps up and down run beside Walter's.
+- Seen on the way, and left as it is: as her gun comes back down from firing up, Tyra goes high, low, high and low again, where Walter goes down at once. The GBA's own animations have it so for each.
+
+### Hyakutaro fights as in the arcade
+
+- From the player, who tried him: he moved well enough but his attacks did not work, and brought a clip of Metal Slug 2 with 75 seconds of him, and what the wiki says of him.
+- What was wrong: the ROM has his code but never uses it, and it was left half done. What he threw came out of his back and not his hands, 10 steps after the light it comes with. And he threw at whatever takes a hit, nearest or not: with soldiers in front of him he turned round and threw at a hidden item up in the leaves.
+- Now he goes for the nearest enemy in the view, vehicles, bosses and the bombs that helicopters drop too, and with no enemy for what holds something: a hidden place, a crate or a trunk, as in the arcade, if what he throws can get there, and up to 24 times at the same one.
+- The throw is the arcade's, step by step: he gathers for 42 steps and lets go with the flash, every 54, where he did it every 28. The ball flies as it did, which was already the arcade's to the pixel, but is drawn turned to where it goes. The flash hits whoever is right in front of him, several at once.
+- New: his kick, a turn with the leg up, at a soldier next to him on either side. The ROM has its hit, which nothing asked for, and the player's sheet its 12 pictures, which were not used.
+- Soldiers burst or are cut to pieces by what he throws, by chance, and by his kick always the second, as in the clip, with the screams that go with each. The points are for the player who freed him: 100 a hit, and 500 for the kick, as the knife's. The explosion has the arcade's sound, the rocket launcher's in the player's files, and he says his "hoy!" as he throws and as he kicks.
+- He looks around while there is nobody, walks with the arcade's 12 pictures at its pace, and stays from 64 to 288 pixels of the left side of what the view shows, which is the arcade's rule: the game had it for its own smaller picture. Where a wall keeps him from getting there he stays and fights, where he walked against it without end, as in Mission 3 part 4, where the player put him.
+- As in the arcade, and as the game had it: he takes no damage, and when the player who freed him dies he salutes and runs away.
+- Measured, with no window: his pictures and the ball beside the clip's, at the same places; in the forest, against tanks, a Bradley, an R-Shobu with missiles, the boss of Mission 1 and the natives of Mission 3 part 4; freed by the second player, with the points for them; a state saved and loaded as he gathers; and a throw at 180 Hz, picture by picture. In the player's other two places, Mission 2 part 1 and Mission 5 part 5, he was not freed from where he hangs or hides: only others put nearby. Not played yet.
+- In the arcade he is drawn in front of what the player rides. Here he goes behind the soldier, as the other prisoners.
+
+### The editor says which levels the player changed
+
+- Asked by the player, who had to open them one by one. Each part's number has a blue mark with how many changes of theirs it has, and each mission's button one with how many of its parts have any. The full words come out with the mouse over them.
+- There was a small dot for this, on nearly every part: it counted also what comes with the port, the food in place of cards and the soldiers on the look-out or behind a step. Now only what the player put, changed or took out counts, compared with `tools/editor/came_with.txt`, which has those 60.
+- Tried in a copy of the editor with the player's file: the marks are right for the 30 parts that have changes, and change at once on adding something and on undoing it. An editor that is open has to be closed and opened again to have them.
+
 ## 2026-12-28
+
+### The shotgun and the tank have one scream alone
+
+- Asked by the player, who heard other screams as they killed soldiers with the shotgun. All deaths but those by fire and explosions had one of four at random. Now the shotgun, big and small, has only `muerte soldado 2 (por tanque, shotgun, etc)`, and so have a slug that runs into a soldier, the shell of its cannon that goes through one, and the Slug Copter's rotor.
+- Bullets and blows, the knife's too, go on with any of the four, by the player's word, as in the arcade: in their clip of the helicopter a soldier shot down screams with that very number 2. Fire has its own and explosions one of two, half and half, as before.
+- It is the line `death heavy` of `sounds.ini`, so another choice needs no build.
+- Measured, with no window, by the log of each death with its scream: 50 by the two shotguns on four kinds of soldier, 3 by the tank and 12 by the rotor, all with that one; 21 by the machine gun, with all four; and 7 by the knife, with three of the four. Not played yet.
+
+### The R-Shobu's launcher with no gap, and the sound of its explosions
+
+- From two of the player's bug marks, both with the R-Shobu with bombs and missiles.
+- With its launcher out and its nose up, as it goes off to a side, one could see through between the body and the launcher's arm. It had the launcher of the level one, for any tilt, until it fired. Now it is the one of each tilt, and as high as that body is, also as it comes out and goes back. One more tilt was a pixel low, also as it fired.
+- On a screen of more than 60 pictures a second, the launcher, as it comes out, and the rotor now move with the helicopter also in the pictures in between.
+- Its bombs went off with the sound of the Mini-Sub's torpedo. Both had the same number inside the game, and the submarines, which came later, took it. They have the player's `sonido de impacto de bomba de helicoptero` again, and the torpedo has a number of its own.
+- Looking into it, the usual R-Shobu had that sound partly by chance too: some of its explosions could come with another one. Now all that is the R-Shobu's always has it: the bombs, the missiles, for which the arcade has that very sound in the player's clip, and its own explosions as it falls. For those last ones the clip has another sound, which is none of the player's files.
+- Measured, with no window: both marks played again with the player's buttons, the opening and the shots at 180 Hz picture by picture, the three R-Shobus dropping, firing and being lost with each sound written down, and the Mini-Sub's torpedo, which keeps its own. Not played yet.
+
+### The U25U in gray and with mines, and the Mini-Sub's torpedoes
+
+- From the player's two notes, of the Namu wiki's page on Morden's sea forces.
+- The U25U has its two models: the red one, as it was, and the gray one, the common one, with a third of its life. It breaks with two of the Slug Mariner's missiles or three grenades, where the red one takes five missiles. The gray one throws five balls in a row or three over the soldier, by the wiki, and the red one goes on with four, as in the player's clip.
+- What the arcade has drawn and never uses: the door low on its side opens and lets a sea mine out, every other attack, up to two mines at a time from each. It is a choice for each U25U in the editor, `Compuerta del costado`, off as it comes, so the ones already placed are as they were. The sheet has the door in all its positions, with its bubbles. When it opens and where the bubbles go are by eye, as nobody has seen it in play.
+- The Mini-Sub 88's torpedoes go up or down about 33 pixels to the side where the soldier is and then straight ahead, however far up or down that one is. They went all the way to the soldier's height. Measured in the player's clip of 2026-12-24, in the seven of its torpedoes that go up: from 28 to 36.
+- They can be shot down, with three bullets, which is not easy at their size and speed. And they hurt nobody for their first second, so close to the sub one is safe, as the wiki says and as the clip shows them going by. Neither they nor those mines give coins, as there is no end to them.
+- Left out: the wiki also says that the door could let out soldiers with mines, of whom there is no sheet.
+- Measured, with no window, in both waters: each model broken with missiles, the mines coming out to either side, torpedoes with the soldier far above, close and next to the sub, some shot down, a state saved and loaded with the door open, and two players; and the editor's page on copies of the player's files. Not played yet.
+
+### Fights in the editor: new ones, and the game's changed
+
+- For whoever uses the editor: `Pelea nueva` puts a fight of one's own anywhere in a level. The camera is held there, enemies come in as many waves as one wants, each once the last one is over, and at the end there can be a prize, as a prisoner, a crate or a hidden place. The sign drags the whole fight.
+- The game's own fights can be changed too: anyone in them can be moved, taken out or changed for one of the player's, more waves and a prize can be added, and a button leaves it all as in the game.
+- `Probar si termina` plays the fight by itself, without opening the game, and says how long it takes, or in which wave it stops and for whom it waits, or whom of the player's nobody could get to.
+- Where it cannot be done: no new fights in the parts of the bosses and in the air battle, whose camera is already taken, though the air battle's own fight can be changed. Bosses, and things such as doors and ways out, stay as they are. Up to 8 fights of one's own in a part, and 14 waves in each.
+- Why: asked by the player. The game's scripts are not touched in the ROM: with `Arcade enemies` off, as in ORIGINAL, each fight is the game's.
+- Who comes in by a side now does so only if one can walk from there to its place, and if not, falls from above. In one room, Mission 3 part 5, there is a narrow hole at the edge of the view, and a soldier in it kept the fight waiting. One in such a hole is brought back.
+- Two players: a fight could be late to start with one of them near each side of the view, as the camera waited for them to come closer. It now goes to its place whoever is where. This is for the game's fights too.
+- Measured, with no window: the 37 fights of the game with waves, as they are, and with two waves and a prize more, some taken out and some moved, all of them end; a fight of three waves in each part of the missions and the Dungeon, water and narrow rooms too, but for the two shores, where the scene of the submarine takes the soldier away, and the air battle; two fights at one place, one of ours over one of the game's; saved and loaded in the middle; the file changed as it was played; the 37 with two players; prizes changed and moved; and the editor's page on copies of the player's files. Not played yet.
+
+### The rooms of the Dungeon that were skipped
+
+- From the player's mark in the Dungeon, where going into a room dropped the soldier into the void, and all the other rooms looked at after it.
+- That room, part 43, has a way in under its floor that no door of the game leads to, and Go to in the test menu used it. It now comes in by the one that works. Go to, and `Jugar desde acá` in the editor, also went on to another room at once in about 25 parts, as the soldier was for a moment at the place it had in the part before.
+- Walking, three rooms were skipped: from part 32 to 39, from 26 to 20 and from 20 to 26 of the Dungeon one went on to the next room without seeing it, as the way out by which one came in was already there, sooner than on the GBA, by the wider view. Ways out appear as near as on the GBA now.
+- Measured, with no window: Go to into the 102 parts, and the 148 ways out of the game, each taken. Some 26 of those could not be, as their fights were not over. Not played yet.
+
+### The bat over a dead soldier
+
+- From the player's mark in Mission 3 part 0: bats close to a soldier who has just died shook in one place, as they go on hitting. Now they fly around over the body until the soldier comes back. Measured from the mark, with no window. Not played yet.
+- The mark of a sound stuck in Mission 2's boss room, from before the last changes: the tanks' engine now starts and stops with them there. It was most likely the two songs that shared a file, corrected in the entry about the sounds.
 
 ### Rumi and Madoka give different things
 

@@ -26,7 +26,9 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 #parts.many + .act { margin-left: auto; }
 #parts button { position: relative; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 6px; background: var(--tile); font-variant-numeric: tabular-nums; }
 #parts button[aria-pressed=true] { background: var(--ink); color: var(--deep); font-weight: 700; }
-#parts button.has::after { content: ""; position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--mine); }
+#missions button, #parts button { display: flex; align-items: center; justify-content: center; gap: 5px; }
+#missions i, #parts i { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--mine); color: var(--deep); font: 700 12px/18px "Segoe UI", system-ui, sans-serif; text-align: center; font-variant-numeric: tabular-nums; }
+#parts button:has(i) { padding-right: 4px; }
 .act { display: flex; gap: 6px; align-items: center; }
 .small { width: 34px; height: 34px; border-radius: 8px; background: var(--tile); display: grid; place-items: center; font-size: 18px; }
 .small:disabled { opacity: .35; cursor: default; }
@@ -78,12 +80,23 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .wide.bad:hover { background: #613434; }
 input[type=range] { width: 100%; accent-color: var(--sun); }
 .wave { margin: 0 0 12px; padding: 8px 10px 10px; border-radius: 10px; background: var(--deep); }
+.drop { float: right; width: 24px; height: 24px; margin: -3px -4px 0 0; border-radius: 6px; background: #4a2a2a; color: #ffd9d4; font: 700 16px/1 "Segoe UI", sans-serif; }
+.drop:hover { background: #613434; }
 .wave > b { display: block; margin-bottom: 4px; font-size: 13px; }
 .who { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; margin-bottom: 8px; color: var(--soft); font-size: 13px; }
 .one { position: relative; width: 52px; height: 42px; border-radius: 6px; border-bottom: 3px solid var(--theirs); background: var(--tile); }
 button.one { border-color: var(--mine); }
 button.one:hover { background: var(--tile-on); }
 .one canvas { width: 52px; height: 39px; display: block; image-rendering: pixelated; }
+.one.game { border-color: var(--theirs); }
+.one.gone { opacity: .3; }
+#newfight[aria-pressed=true] { background: var(--sun); color: var(--sun-ink); }
+#newfight:disabled { opacity: .45; cursor: not-allowed; }
+.wide.go { background: var(--go); color: var(--go-ink); margin-bottom: 8px; }
+.wide.go:hover { background: var(--go); filter: brightness(1.08); }
+.wide.go:disabled { opacity: .6; cursor: progress; }
+#side p.right { color: var(--go); font-weight: 600; }
+#side p.wrong { color: var(--theirs); font-weight: 600; }
 .items { display: flex; flex-wrap: wrap; gap: 4px; }
 .items .one { border-color: transparent; }
 .items .one[aria-pressed=true] { background: var(--sun); }

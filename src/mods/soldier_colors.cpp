@@ -70,7 +70,7 @@ bool has_colors(std::uint32_t actor) {
 
 // The script has just put a record's words in a new actor, in r5, with the script's own data in r7.
 void made_by_script(std::uint32_t) {
-    const std::uint32_t actor = g_cpu.R[5], record = msa::read32(g_cpu.R[7] + kManagerRecord);
+    const std::uint32_t actor = g_cpu.R[5], record = msa::script_record(msa::read32(g_cpu.R[7] + kManagerRecord));
     if (!msa::arcade_enemies() || !has_colors(actor)) return;
     const auto found = std::find_if(std::begin(kDressed), std::end(kDressed), [record](const Dressed& one) { return one.record == record; });
     if (found != std::end(kDressed)) mark(actor, found->color);

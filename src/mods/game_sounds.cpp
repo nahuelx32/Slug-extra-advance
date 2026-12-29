@@ -64,6 +64,9 @@ constexpr std::uint32_t kLizardSong = 87u, kLizardLeaves = 0x08019795u;
 constexpr std::uint32_t kGrenadeBlows = 0x0802CE72u;
 // The same of a Japanese soldier who blows himself up.
 constexpr std::uint32_t kKamikazeBlows = 0x0803EEC0u;
+// Right after a bomb of the R-Shobu, one of its missiles, and itself at its end, have made their own, in r0. An explosion keeps the type of whatever had its place, so that says
+// nothing. And the state of the small ones along it as it falls.
+constexpr std::uint32_t kRshobuBlows[] = {0x08036B2Cu, 0x080360D0u, 0x08035E0Cu}, kRshobuFalls = 0x08037239u, kHyakutaroBlows = 0x08051672u;
 constexpr std::uint32_t kExplosion = 0x0802C951u, kParent = 0x14u, kSlotNow = 0x26u, kFireBomb = 0x03Cu, kFreeActor = 0x080040A9u;
 // A native letting go of the torch: far, near or in between. The ROM has a cry for it, song 107, that nothing asks for.
 constexpr std::uint32_t kNativeThrows[] = {0x08063DD0u, 0x08063DF8u, 0x08063E20u};
@@ -106,7 +109,7 @@ unsigned g_volume_version = ~0u;
 unsigned g_frames = 0u;
 unsigned g_asked[kSongs] = {};
 bool g_shell_blows = false;
-// The explosions of soldiers' grenades, and of kamikazes, that have not asked for their sound yet, with the frame each was made on: they do on their first step.
+// The explosions of soldiers' grenades, of kamikazes and of what an R-Shobu fires, that have not asked for their sound yet, with the frame each was made on: they do on their first step.
 struct GrenadeBlast {
     std::uint32_t actor;
     unsigned made;
@@ -171,7 +174,7 @@ bool shell_landed(std::uint32_t actor, std::uint32_t state, bool by_animation) {
     return msa::actor_number(maker) >= 0 && msa::read32(maker + kState) == kFreeActor && event("enemy shell hits") != nullptr;
 }
 
-// If that explosion is a soldier's grenade's or a kamikaze's, once: the event it has.
+// If that explosion is a soldier's grenade's, a kamikaze's or an R-Shobu's bomb's or missile's, once: the event it has.
 const char* grenade_landed(std::uint32_t actor) {
     const auto old = [](const GrenadeBlast& blast) { return g_frames - blast.made > kBlastAsksWithin; };
     g_grenade_blasts.erase(std::remove_if(g_grenade_blasts.begin(), g_grenade_blasts.end(), old), g_grenade_blasts.end());
@@ -206,6 +209,7 @@ bool song_asked(std::uint32_t, ArmCpuState* cpu) {
     const bool players = state == kRocketBlows || state == kLizardBlows || state == kChaserBlows;
     if (song == kLargeBlast && g_on && players && event("rocket hits") != nullptr) uses = event("rocket hits");
     if (song == kLargeBlast && g_on && uses == nullptr && made && shell_landed(actor, state, cpu->R[14] == kAfterAnimationSound)) uses = event("enemy shell hits");
+    if (song == kLargeBlast && g_on && state == kRshobuFalls && event("helicopter bomb hits") != nullptr) uses = event("helicopter bomb hits");
     if (const char* const its = song >= kGrenadeSong && song <= kRocketSong && g_on && made ? grenade_landed(actor) : nullptr; its != nullptr && event(its) != nullptr) uses = event(its);
     if (const char* const its = song == kLargeBlast && g_on && made && state == kExplosion ? msa::subs_blast(actor) : nullptr; its != nullptr) {
         if (*its == '\0' && event("minisub breaks") != nullptr) {
@@ -284,6 +288,15 @@ void grenade_blows(std::uint32_t) {
 
 void kamikaze_blows(std::uint32_t) {
     if (msa::actor_number(g_cpu.R[0]) >= 0) g_grenade_blasts.push_back({g_cpu.R[0], g_frames, "kamikaze blast"});
+}
+
+// What Hyakutaro throws goes off with the arcade's sound for a rocket (the player's clip of 2026-12-28).
+void hyakutaro_blows(std::uint32_t) {
+    if (msa::actor_number(g_cpu.R[0]) >= 0) g_grenade_blasts.push_back({g_cpu.R[0], g_frames, "rocket hits"});
+}
+
+void rshobu_blows(std::uint32_t) {
+    if (msa::actor_number(g_cpu.R[0]) >= 0) g_grenade_blasts.push_back({g_cpu.R[0], g_frames, "helicopter bomb hits"});
 }
 
 void native_throws(std::uint32_t) {
@@ -405,6 +418,8 @@ void install_arcade() {
     msa::before(kBombStarts, bomb_starts);
     msa::before(kGrenadeBlows, grenade_blows);
     msa::before(kKamikazeBlows, kamikaze_blows);
+    for (const std::uint32_t pc : kRshobuBlows) msa::before(pc, rshobu_blows);
+    msa::before(kHyakutaroBlows, hyakutaro_blows);
     msa::before(kPlaneIsShut, plane_is_shut);
     for (const std::uint32_t pc : kNativeThrows) msa::before(pc, native_throws);
     msa::before(kStepDrawn, step_drawn);
@@ -442,14 +457,17 @@ Scream scream_of(DeathKind kind) {
     switch (kind) {
         case DeathKind::Burn: return Scream::Fire;
         case DeathKind::Blown: case DeathKind::Vanish: return Scream::Blast;
+        // What a vehicle or its shell hits and the shotgun have one alone, and bullets and blows, the knife's too, any of them (the player, 2026-12-28).
+        case DeathKind::Pierced: case DeathKind::Thrown: case DeathKind::Blasted: return Scream::Heavy;
         default: return Scream::Any;
     }
 }
 
 bool scream(Scream which) {
-    static constexpr const char* kNames[] = {"death", "death blast", "death fire"};
+    static constexpr const char* kNames[] = {"death", "death blast", "death fire", "death heavy"};
     if (which == Scream::None || !g_on || !feature_on("game_sounds")) return false;
     const char* name = kNames[static_cast<int>(which) - 1];
+    if (event(name) == nullptr && which == Scream::Heavy) name = kNames[0];
     if (event(name) == nullptr) return false;
     // One at a time, so that six soldiers burned at once are not six echoes (the player's rule).
     for (const char* other : kNames) stop_sound(other);

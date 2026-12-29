@@ -1,0 +1,120 @@
+# What spawns.txt has from the port itself, in its format: food where the game had a card, soldiers on the look-out and riflemen behind a step. The editor counts as
+# the player's only what is not here, or what is missing of this, for the marks beside the missions and the parts. The game does not read it.
+
+# Mission 1, part 0
+0:0    40  188  contents    type=66 gives=turkey
+0:0  1214   65  soldier     start=lookout
+0:0  1519   66  contents    type=66 gives=turkey
+0:0  1731   58  contents    type=66 gives=apple
+0:0  2007   52  contents    type=66 gives=bread
+
+# Mission 1, part 3
+0:3    65  105  contents    type=62 gives=melon
+0:3   217  148  contents    type=c0 gives=fish
+
+# Mission 1, part 5
+0:5    98  448  soldier     start=lookout look=right
+0:5   206  192  soldier     start=lookout
+
+# Mission 2, part 0
+1:0   666  251  contents    type=64 gives=carrot
+1:0   896  299  contents    type=5d gives=meat
+1:0  1349  342  contents    type=5d gives=banana
+1:0  1350  224  soldier     start=lookout
+1:0  1609  536  contents    type=5d gives=can
+1:0  1683  332  contents    type=5c gives=pear
+
+# Mission 2, part 1
+1:1   215  294  contents    type=62 gives=dimsum
+1:1   846  208  contents    type=62 gives=cabbage
+1:1   850   67  contents    type=62 gives=basket
+1:1  1287  218  contents    type=64 gives=single
+
+# Mission 2, part 3
+1:3   122  155  contents    type=62 gives=radish
+
+# Mission 3, part 0
+2:0   335  396  contents    type=62 gives=apple
+2:0   681  415  contents    type=5c gives=bread
+2:0   822  176  contents    type=62 gives=fish
+
+# Mission 3, part 1
+2:1   388  297  contents    type=64 gives=carrot
+2:1   886  210  contents    type=69 gives=banana
+2:1   969  564  contents    type=5d gives=can
+2:1  1046  137  contents    type=64 gives=pear
+
+# Mission 3, part 3
+2:3    39   88  contents    type=5c gives=cabbage
+
+# Mission 3, part 4
+2:4    54  162  contents    type=64 gives=basket
+2:4   167  104  contents    type=62 gives=single
+2:4   203   53  contents    type=5c gives=radish
+
+# Mission 3, part 9
+2:9  1430   80  soldier     start=lookout
+
+# Mission 4, part 0
+3:0   542  134  contents    type=62 gives=turkey
+3:0  1949  121  contents    type=5e gives=bread
+
+# Mission 4, part 1
+3:1   631  706  contents    type=5d gives=melon
+3:1  1024  544  contents    type=69 gives=fish
+3:1  1062  928  soldier     start=lookout
+3:1  1177  914  contents    type=69 gives=carrot
+3:1  1208  313  contents    type=5c gives=meat
+
+# Mission 4, part 2
+3:2   552  315  contents    type=62 gives=banana
+3:2  1051  522  contents    type=62 gives=can
+3:2  1053  333  contents    type=64 gives=pear
+3:2  1595  538  contents    type=62 gives=dimsum
+
+# Mission 5, part 1
+4:1  1026  128  rifle       start=cover
+
+# Mission 5, part 4
+4:4   176  151  contents    type=64 gives=basket
+
+# Mission 5, part 6
+4:6   107  126  contents    type=62 gives=single
+
+# Mission 5, part 8
+4:8   114  126  contents    type=62 gives=radish
+
+# Mission 5, part 9
+4:9    64   90  contents    type=64 gives=turkey
+
+# Mission 5, part 10
+4:10   183   33  contents    type=62 gives=apple
+
+# Mission 5, part 11
+4:11   476  182  contents    type=62 gives=bread
+
+# Mission 5, part 12
+4:12    80  141  contents    type=62 gives=melon
+
+# Mission 5, part 17
+4:17   161  173  contents    type=62 gives=fish
+4:17   167  136  contents    type=62 gives=carrot
+4:17   241   46  contents    type=5e gives=meat
+
+# Mission 5, part 18
+4:18   617  228  contents    type=69 gives=banana
+
+# Mission 5, part 19
+4:19   302  102  contents    type=62 gives=can
+
+# Mission 5, part 20
+4:20    78  140  contents    type=62 gives=pear
+
+# Dungeon, part 8
+5:8   338   64  rifle       start=cover
+
+# Dungeon, part 10
+5:10   394   64  rifle       start=cover
+
+# Dungeon, part 20
+5:20   466   96  rifle       start=cover

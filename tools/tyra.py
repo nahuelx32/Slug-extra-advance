@@ -128,6 +128,7 @@ MEASURED = {
     ("lowdraw", 5): (-13, -28), ("lowdraw", 6): (-13, -28),  # Not from the clip: by their bodies, as they have the same head, a pixel further back in the second.
     # The blows and the weapons of both hands, from the player's second clip of Fio of the same day (logs/clips/ty2).
     ("heavy", 2): (-7, -18), ("heavy", 3): (-7, -17),
+    ("heavyarc", 2): (-7, -56), ("arcdown", 2): (-11, -17),  # Not from the clip: by their bodies, the same as in the picture before.
     ("rocket", 1): (-8, -18), ("rocket", 2): (-9, -18), ("rocket", 3): (-10, -18), ("rocket", 4): (-10, -18), ("rocket", 5): (-10, -18), ("rocket", 6): (-9, -18), ("rocket", 7): (-8, -18), ("rocket", 8): (-7, -18), ("rocket", 9): (-7, -18),
     ("pump", 1): (-9, -18), ("pump", 2): (-10, -18), ("pump", 3): (-9, -18), ("pump", 5): (-7, -18),
     ("gunknife", 0): (-12, -18), ("gunknife", 1): (-16, -18), ("gunknife", 2): (-18, -19), ("gunknife", 3): (-20, -25), ("gunknife", 4): (-22, -29), ("gunknife", 5): (-22, -30),

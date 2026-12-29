@@ -10,6 +10,11 @@
 // Prisoners, hidden places and crates of the player's own go by the same list, once each: they are over once freed or broken. And what the game's own ones
 // give can be another thing: their record in the level's script is not touched, but the word of it that the actor just made has got (0x0802EF26).
 //
+// Fights of the player's own, and the game's with something changed in them, are scripts of ours in memory where the ROM has nothing, in the ROM's own
+// orders: what is not changed is copied from the game's. One of ours is a lock of the game's (type 0x6B) made as the view gets near, so the camera, the
+// zones and the time go as in any other, and the script it is given is changed for ours (0x0802EA64). Their waits do not go by the game's counts, which
+// some levels have all in use, but by those of the player's in that wave: it is an order to wait some steps that is not let end (0x0802ECDC).
+//
 // The game's own mines, squids and loose rocks of the two waters, where no fight waits for anyone, can be somewhere else or not at all: for those the place in
 // their record is changed, in the copy of the ROM in memory, so all that goes by it, as when one is near enough to appear, goes by the new one.
 //
@@ -49,6 +54,9 @@ constexpr std::uint32_t kKept = 0x0200FD40u, kMost = 128u;
 // What the editor asks for, through the debug port: kGo and then where, for the game to go there, with its record of a way in made here.
 constexpr std::uint32_t kAsked = 0x0200FF40u, kAskedPart = kAsked + 4u, kAskedX = kAsked + 8u, kAskedY = kAsked + 0xCu, kWayMade = 0x0200FF50u, kSinceLoad = 0x0200FF60u;
 constexpr std::uint32_t kGo = 0x4F474445u, kGoing = 0x474E4F47u;
+// Which fights of ours have their lock there, a word each: its actor's number and one, and whether it has started, which it does once. And what the editor
+// writes to have a fight end by itself, as it tries whether it does.
+constexpr std::uint32_t kFightsKept = 0x0200FF70u, kHasStarted = 0x8000u, kTry = 0x0200FF80u, kTrying = 0x21595254u;
 // How many of a part's fights are over is a count too, as each leaves one actor in a group (type 0xCF), and the next one only comes with it. So for one who
 // starts past some, the group and how many: as asked, and then for the part.
 constexpr std::uint32_t kAskedDone = kAskedPart + 2u, kDone = 0x0200FF64u;
@@ -60,13 +68,22 @@ constexpr int kNearX = 216, kNearY = 190, kShownX = 176, kShownY = 120, kInsideX
 constexpr int kWaterNearX = 200, kWaterNearY = 150, kSquid = 0xCC, kSeaMine = 0xCD, kLooseRock = 0xB7;
 constexpr int kPastTheSide = 14, kOverTheTop = 216, kFloorReach = 56, kNarrow = 320, kRoomSide = 4;
 constexpr int kStepsOfASecond = 30, kFirstSteps = 12;
+constexpr int kStepUp = 24;  // The most that who walks goes up between two tiles.
+constexpr std::uint32_t kWalls = 0xC8u;  // The first of four shapes of the map that only hold sideways.
 constexpr int kLostSteps = 180, kGivenUpSteps = 420;  // Out of the view in a fight: put where the player has it, and then not waited for any more.
+
+// The scripts of fights, one for each number of a fight of the part, the game's first. The first order of a lock and of a script, and what gives a script
+// to its actor. A lock's data has its place, how near it the camera has to be, and past what the game uses, that it is one of ours.
+constexpr std::uint32_t kOurScripts = 0x087C8000u, kOneScript = 0x600u, kFightsOfTheGame = 9u, kMostFights = kFightsOfTheGame + 8u;
+constexpr std::uint32_t kLock = 0x6Bu, kLockStarts = 0x0802F6C4u, kScriptGiven = 0x0802EA64u, kScriptRuns = 0x0802EB10u, kWaitsSteps = 0x0802ECDCu, kParent = 0x14u, kLockMark = 0x40u, kIsOurLock = 0xF160u;
+constexpr std::uint32_t kZonesNow = 0x03004434u, kZonesOfALock = 0x03002648u, kStepsToWait = 8u, kHit = 0x0805D948u, kGrenadeHits = 0x0807F360u, kLife = 0xA8u, kCanBeHit = 0xACu;
+constexpr int kLockReach = 120, kTryAfter = 30, kTryEvery = 10;
 
 enum From { kFromPlace, kFromLeft, kFromRight, kFromSky };
 enum Start { kAsItIs, kLooksOut, kTakesCover };
 // It can come in by a side, it needs no floor, it always comes from the sky, and it never does. And in a fight, it is at its place from before.
-// And it gives something, once: a prisoner, a hidden place or a crate.
-enum Flags { kMoves = 1, kFlies = 2, kFalls = 4, kRolls = 8, kStays = 16, kGives = 32 };
+// And it gives something, once: a prisoner, a hidden place or a crate. And one of those that comes as a fight ends.
+enum Flags { kMoves = 1, kFlies = 2, kFalls = 4, kRolls = 8, kStays = 16, kGives = 32, kPrize = 64 };
 
 // What gives something, by its type: the word of its record with the kind of item (the table at 0x083E0B1C), and the one with how long it lies there.
 struct Giver {
@@ -110,6 +127,27 @@ struct Place {
     }
 };
 
+// A fight's script, as tools/spawns.py writes it: copies of the game's orders, some with another place, waits of so many steps, waits for a wave of the
+// player's, and its end.
+struct Order {
+    char what;  // c, m, p, w or e.
+    std::uint32_t from;
+    int x, y;
+    bool operator==(const Order& o) const { return what == o.what && from == o.from && x == o.x && y == o.y; }
+};
+struct Fight {
+    int mission = 0, part = 0;
+    std::uint32_t number = 0u, script = 0u;  // The script of the game's in whose place it is, or 0.
+    int x = 0, y = 0, reach_x = 0, reach_y = 0;
+    std::vector<Order> orders;
+    bool ours() const { return script == 0u; }
+    bool operator==(const Fight& o) const { return mission == o.mission && part == o.part && number == o.number && script == o.script && x == o.x && y == o.y && orders == o.orders; }
+};
+struct Written {
+    std::uint32_t at;
+    Order order;
+};
+
 struct Change {
     std::uint32_t record;
     int item, many;  // How many of it, 0 for as many as it had.
@@ -133,6 +171,8 @@ std::vector<Change> g_changes;        // What the game's own give in place of th
 std::vector<Place> g_places, g_here;  // All of them, and those of the part being played, in the order of their words.
 std::vector<bool> g_new;              // Just put there in the editor: it shows at once.
 std::vector<std::uint32_t> g_take_away;
+std::vector<Fight> g_fights, g_fights_here;  // All of them, and those of the part being played.
+std::vector<Written> g_written;              // The orders now in memory, by their place.
 int g_mission = -1, g_part = -1;
 std::string g_file, g_text;
 std::filesystem::file_time_type g_file_time;
@@ -189,9 +229,105 @@ std::vector<Place> of_part(int mission, int part) {
     return found;
 }
 
+// ----- The scripts of fights.
+
+std::uint8_t* rom_at(std::uint32_t address) { return const_cast<std::uint8_t*>(gbarecomp::active_bus()->rom_ptr()) + (address - kRomBase); }
+
+bool in_our_scripts(std::uint32_t at) { return at >= kOurScripts && at < kOurScripts + kMostFights * kOneScript; }
+
+bool is_a_wait(const Order& order) { return order.what == 'w' || (order.what == 'c' && msa::read8(order.from) == 5u); }
+
+std::vector<std::uint32_t> scripts_running() {
+    std::vector<std::uint32_t> found;
+    for (int i = 0; i < msa::actors_made(); ++i) {
+        const std::uint32_t actor = msa::actor_at(i), state = msa::read32(actor + kState);
+        if (state >= kScripts && state < kScriptsEnd) found.push_back(actor);
+    }
+    return found;
+}
+
+// Where a script goes on: it keeps it twice, as it is given back at each step.
+void go_on_at(std::uint32_t script, std::uint32_t at) {
+    const std::uint32_t data = msa::read32(script + kData);
+    msa::write32(data, at), msa::write32(data + kScriptAt, at), write16(data + kStepsToWait, 0u);
+}
+
+// The scripts of this part's fights, in memory. One that runs by now goes on at the same wait of the new one, or at its end.
+void write_fights() {
+    if (gbarecomp::active_bus() == nullptr || kOurScripts - kRomBase + kMostFights * kOneScript > gbarecomp::active_bus()->rom_size()) return;
+    const std::vector<Written> before = std::move(g_written);
+    g_written.clear();
+    std::vector<std::uint8_t> bytes(kMostFights * kOneScript, 0xFFu);
+    for (std::uint32_t number = 0u; number < kMostFights; ++number) {
+        std::uint32_t at = number * kOneScript;
+        const auto put = [&bytes, &at](std::initializer_list<std::uint32_t> all) {
+            for (const std::uint32_t one : all) bytes[at++] = static_cast<std::uint8_t>(one);
+        };
+        const auto fight = std::find_if(g_fights_here.begin(), g_fights_here.end(), [number](const Fight& one) { return one.number == number; });
+        if (fight != g_fights_here.end()) {
+            for (const Order& order : fight->orders) {
+                if (at + 0x40u > (number + 1u) * kOneScript) break;
+                g_written.push_back({kOurScripts + at, order});
+                if (order.what == 'p' || order.what == 'w') put({6u, 4u, order.from & 0xFFu, order.from >> 8 & 0xFFu});
+                if (order.what != 'c' && order.what != 'm') continue;
+                const std::uint32_t start = at, length = msa::read8(order.from + 1u);
+                for (std::uint32_t i = 0u; i < length; ++i) put({msa::read8(order.from + i)});
+                if (order.what != 'm') continue;
+                bytes[start + kRecordX] = static_cast<std::uint8_t>(order.x), bytes[start + kRecordX + 1u] = static_cast<std::uint8_t>(order.x >> 8);
+                bytes[start + kRecordY] = static_cast<std::uint8_t>(order.y), bytes[start + kRecordY + 1u] = static_cast<std::uint8_t>(order.y >> 8);
+            }
+        } else {
+            g_written.push_back({kOurScripts + at, {'e', 0u, 0, 0}});
+        }
+        put({0xFFu, 0u});
+    }
+    if (std::equal(bytes.begin(), bytes.end(), rom_at(kOurScripts))) return;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> to;
+    for (const std::uint32_t script : scripts_running()) {
+        const std::uint32_t at = msa::read32(msa::read32(script + kData) + kScriptAt);
+        if (!in_our_scripts(at)) continue;
+        const std::uint32_t start = at - (at - kOurScripts) % kOneScript;
+        const auto same = [start](std::uint32_t one) { return one >= start && one < start + kOneScript; };
+        auto waits = std::count_if(before.begin(), before.end(), [&same, at](const Written& one) { return same(one.at) && one.at < at && is_a_wait(one.order); });
+        std::uint32_t next = start;
+        for (const Written& one : g_written) {
+            if (!same(one.at)) continue;
+            next = one.at;
+            if (is_a_wait(one.order) && waits-- == 0) break;
+        }
+        to.emplace_back(script, next);
+    }
+    std::copy(bytes.begin(), bytes.end(), rom_at(kOurScripts));
+    for (const auto& [script, at] : to) go_on_at(script, at);
+    if (g_log) std::fprintf(stderr, "[spawns] step %u: %zu fights written, %zu running\n", msa::read16(kSteps), g_fights_here.size(), to.size());
+}
+
+void fights_of_part() {
+    g_fights_here.clear();
+    for (const Fight& fight : g_fights)
+        if (fight.mission == g_mission && fight.part == g_part) g_fights_here.push_back(fight);
+}
+
+bool take_fight(const std::string& line, Fight* fight) {
+    std::istringstream in(line);
+    char mark = 0;
+    if (!(in >> mark >> fight->mission >> fight->part >> fight->number >> fight->script >> fight->x >> fight->y >> fight->reach_x >> fight->reach_y) || fight->number >= kMostFights) return false;
+    for (std::string one; in >> one;) {
+        Order order{one[0], 0u, 0, 0};
+        char comma = 0;
+        std::istringstream rest(one.substr(1));
+        rest >> order.from;
+        if (order.what == 'm' && !(rest >> comma >> order.x >> comma >> order.y)) return false;
+        if ((order.what == 'c' || order.what == 'm') && (order.from < kScriptsFirst || order.from >= kScriptsLast)) return false;
+        fight->orders.push_back(order);
+    }
+    return !fight->orders.empty();
+}
+
 void take(const std::string& text) {
     std::istringstream lines(text);
     std::vector<Place> places;
+    std::vector<Fight> fights;
     g_changes.clear();
     const std::vector<Move> moves_before = std::move(g_moves);
     g_moves.clear();
@@ -210,6 +346,10 @@ void take(const std::string& text) {
             if (in >> mark >> move.record >> move.x >> move.y && move.record >= kScriptsFirst && move.record < kScriptsLast) g_moves.push_back(move);
             continue;
         }
+        if (line[0] == '!') {
+            if (Fight fight; take_fight(line, &fight)) fights.push_back(std::move(fight));
+            continue;
+        }
         Place p;
         if (!(in >> p.id >> p.mission >> p.part >> p.x >> p.y >> p.type >> p.flags >> p.from >> p.start >> p.times >> p.wait >> p.after >> p.right >> p.color)) continue;
         for (int word = 0; in >> word;) p.words.push_back(word);
@@ -219,9 +359,20 @@ void take(const std::string& text) {
         places.push_back(std::move(p));
     }
     g_places = std::move(places);
+    g_fights = std::move(fights);
     if (!(g_moves == moves_before)) g_moves_new = true;
-    if (g_log) std::fprintf(stderr, "[spawns] read: %zu places, %zu changes, %zu moved\n", g_places.size(), g_changes.size(), g_moves.size());
+    if (g_log) std::fprintf(stderr, "[spawns] read: %zu places, %zu changes, %zu moved, %zu fights\n", g_places.size(), g_changes.size(), g_moves.size(), g_fights.size());
     if (g_mission < 0) return;
+    // A lock of ours that waits for the camera somewhere else goes, and comes again where it is now.
+    const std::vector<Fight> fights_before = g_fights_here;
+    fights_of_part();
+    for (const Fight& before : fights_before) {
+        const std::uint32_t word = before.ours() ? msa::read16(kFightsKept + (before.number - kFightsOfTheGame) * 2u) : 0u;
+        const auto now = std::find_if(g_fights_here.begin(), g_fights_here.end(), [&before](const Fight& one) { return one.number == before.number; });
+        if (word == 0u || (word & kHasStarted) != 0u || (now != g_fights_here.end() && now->x == before.x && now->y == before.y)) continue;
+        g_take_away.push_back(word - 1u);
+    }
+    write_fights();
     // With the part being played, those that are the same go on as they were, and one that is not there any more goes away.
     const std::vector<Place> before = std::move(g_here);
     std::vector<Kept> were;
@@ -307,6 +458,24 @@ bool gets_near(const Place& place, int away_x, int away_y) {
 }
 
 // Past a side of what the view shows, on a floor near that height.
+// Whether one can walk from a floor to a place. Mission 3 part 5 has a hole 16 wide between two walls at the edge of the view, and whoever came in by there fell in it: the top of a
+// wall holds nobody. In Mission 5 part 2 the floor at the side is 40 rows lower, under the picture, and nobody got up from there.
+bool walks_to(int x, int y, int to, int to_y) {
+    const int way = to > x ? 8 : -8;
+    int missing = 0;
+    for (int height = y; (to - x) * way > 0; x += way) {
+        int next = height;
+        const std::uint32_t shape = floor_near(x, height, &next) ? msa::map_flags_at(x, next - 1) & 0xFFu : kWalls;
+        if (shape >= kWalls && shape < kWalls + 4u) {
+            if (++missing > 1) return false;
+            continue;
+        }
+        if (next - height > kStepUp) return false;
+        missing = 0, height = y = next;
+    }
+    return std::abs(y - to_y) <= kStepUp;
+}
+
 bool at_a_side(const Place& place, bool right_side, int* x, int* y) {
     int left = 0, right = 0;
     view_sides(&left, &right);
@@ -315,7 +484,7 @@ bool at_a_side(const Place& place, bool right_side, int* x, int* y) {
     if (room > kNarrow) *x = std::clamp(*x, kRoomSide, room - kRoomSide);
     if (*x > left + 24 && *x < right - 24) return false;
     *y = place.y;
-    return (place.flags & kFlies) != 0 || floor_near(*x, place.y, y);
+    return (place.flags & kFlies) != 0 || (floor_near(*x, place.y, y) && walks_to(*x, *y, place.x, place.y));
 }
 
 // Over the view, or as high as it can go without something of the map in the way.
@@ -397,7 +566,7 @@ const Change* change_of(std::uint32_t record) {
 
 // One of the level's own, just made, with its record's words in its data and none of its steps run.
 void made_by_script(std::uint32_t) {
-    const std::uint32_t record = msa::read32(g_cpu.R[7] + kManagerRecord);
+    const std::uint32_t record = msa::script_record(msa::read32(g_cpu.R[7] + kManagerRecord));
     if (const int number = msa::actor_number(g_cpu.R[5]); g_editor && number >= 0) {
         if (g_made.size() <= static_cast<std::size_t>(number)) g_made.resize(static_cast<std::size_t>(number) + 1u, 0u);
         g_made[static_cast<std::size_t>(number)] = record;
@@ -497,7 +666,8 @@ void look_for(std::size_t i, Kept now, std::uint32_t actor) {
     int left = 0, right = 0;
     view_sides(&left, &right);
     const int x = s16(body + kBodyX), y = s16(body + kBodyY), bottom = s16(kCameraY) - 48;
-    if (x >= left && x < right && y >= bottom && y < bottom + 272) {
+    const bool in_a_hole = (x < left + 8 || x >= right - 8) && y + 40 < place.y;  // Right at the edge, and far under where it was to be.
+    if (x >= left && x < right && y >= bottom && y < bottom + 272 && !in_a_hole) {
         if (now.wait != 0u) now.wait = 0u, keep(i, now);
         return;
     }
@@ -511,10 +681,26 @@ void look_for(std::size_t i, Kept now, std::uint32_t actor) {
     }
 }
 
+// Whether it still has what it gives, as long as it is there.
+void keep_what_it_has(std::size_t i, Kept now) {
+    const std::uint32_t state = msa::read32(msa::actor_at(static_cast<int>(now.actor) - 1) + kState);
+    const bool not_yet = std::find(std::begin(kNotYet), std::end(kNotYet), state) != std::end(kNotYet) || std::find(std::begin(kRumiWalks), std::end(kRumiWalks), state) != std::end(kRumiWalks);
+    if (not_yet != now.counted) now.counted = not_yet, keep(i, now);
+}
+
 void consider_in_fight(std::size_t i, bool just_loaded) {
     const Place& place = g_here[i];
     const bool going = script_between(place.wave.starts, place.wave.ends), stays = (place.flags & kStays) != 0;
     Kept now = kept(i);
+    if ((place.flags & kPrize) != 0) {
+        // As the fight ends, falling to its place, as the game has them. A hidden place is just there, and who hangs stays where it is made, so only its picture comes down.
+        if (now.actor != 0u) return keep_what_it_has(i, now);
+        if (!going || now.made != 0u) return;
+        const bool held = (place.flags & kFlies) != 0;
+        make(i, place.x, held ? place.y : in_the_sky(place), now);
+        if (const Kept made = kept(i); held && made.actor != 0u) msa::comes_down_to_its_place(msa::actor_at(static_cast<int>(made.actor) - 1));
+        return;
+    }
     if (now.actor != 0u) {
         const std::uint32_t actor = msa::actor_at(static_cast<int>(now.actor) - 1);
         if (!going || place.times == 0 || (msa::read8(actor + kDeadByte) & kIsDead) != 0u) return;
@@ -541,8 +727,12 @@ void consider_in_fight(std::size_t i, bool just_loaded) {
 
 std::vector<bool> g_added;  // Whose one more is in this step's counts.
 
+bool waits_by_itself(std::uint32_t at) {
+    return in_our_scripts(at) && std::any_of(g_written.begin(), g_written.end(), [at](const Written& one) { return one.at == at && one.order.what == 'w'; });
+}
+
 void add_one(std::size_t i) {
-    if (g_added[i] || !more_to_come(g_here[i], kept(i))) return;
+    if (g_added[i] || (g_here[i].flags & kPrize) != 0 || waits_by_itself(g_here[i].wave.waits) || !more_to_come(g_here[i], kept(i))) return;
     g_added[i] = true;
     count(g_here[i].wave.group, 1u);
 }
@@ -565,15 +755,133 @@ void script_waits(std::uint32_t) {
         if (g_here[i].wave.waits == at) add_one(i);
 }
 
+// ----- Fights of ours.
+
+// Whether a wave still has someone of the player's to beat: more of one to come, or one there and in its group, which the game takes it out of as it dies.
+bool still_waited(std::size_t i) {
+    const Place& place = g_here[i];
+    const Kept now = kept(i);
+    if ((place.flags & kPrize) != 0 || place.times == 0) return false;
+    if (more_to_come(place, now)) return true;
+    return now.actor != 0u && (!now.counted || msa::read8(msa::actor_at(static_cast<int>(now.actor) - 1) + kGroup) == place.wave.group);
+}
+
+// An order to wait some steps: for as long as its wave is not beaten, it has two more.
+void waits_steps(std::uint32_t) {
+    const std::uint32_t data = msa::read32(g_cpu.R[0] + kData), at = msa::read32(data + kScriptAt);
+    if (!waits_by_itself(at)) return;
+    for (std::size_t i = 0; i < g_here.size(); ++i)
+        if (g_here[i].wave.waits == at && still_waited(i)) return write16(data + kStepsToWait, 2u);
+}
+
+// A script about to run, by a state from before the file changed: only where one of its orders is.
+void script_runs(std::uint32_t) {
+    const std::uint32_t at = msa::read32(msa::read32(g_cpu.R[0] + kData) + kScriptAt);
+    if (!in_our_scripts(at)) return;
+    std::uint32_t order = at - (at - kOurScripts) % kOneScript;
+    for (const Written& one : g_written)
+        if (one.at <= at) order = std::max(order, one.at);
+    if (order != at) go_on_at(g_cpu.R[0], order);
+}
+
+int our_lock(std::uint32_t actor) {
+    if (msa::read16(actor + kType) != kLock) return -1;
+    const std::uint32_t mark = msa::read16(msa::read32(actor + kData) + kLockMark);
+    return (mark & 0xFFF0u) == kIsOurLock ? static_cast<int>(mark & 0xFu) : -1;
+}
+
+// A lock has the camera and gives its script to the one that runs it: ours has none of its own, and one of the game's with something changed, another.
+void script_given(std::uint32_t) {
+    const std::uint32_t lock = msa::read32(g_cpu.R[0] + kParent);
+    if (!on() || msa::read16(lock + kType) != kLock) return;
+    const int ours = our_lock(lock);
+    const auto fight = std::find_if(g_fights_here.begin(), g_fights_here.end(), [ours](const Fight& one) {
+        return ours >= 0 ? one.number == kFightsOfTheGame + static_cast<std::uint32_t>(ours) : !one.ours() && one.script == g_cpu.R[1];
+    });
+    if (ours >= 0) write16(kFightsKept + static_cast<std::uint32_t>(ours) * 2u, kHasStarted | static_cast<std::uint32_t>(msa::actor_number(lock) + 1));
+    if (fight == g_fights_here.end() && ours < 0) return;
+    write_fights();  // Again, as what is copied can have changed with the options.
+    g_cpu.R[1] = kOurScripts + (ours >= 0 ? kFightsOfTheGame + static_cast<std::uint32_t>(ours) : fight->number) * kOneScript;
+    if (g_log) std::fprintf(stderr, "[spawns] step %u: a fight starts, %08X\n", msa::read16(kSteps), g_cpu.R[1]);
+}
+
+// A lock goes away for good if another one has the camera. With one of ours, whichever comes second waits.
+bool lock_waits(std::uint32_t, ArmCpuState* cpu) {
+    if (msa::read32(kZonesNow) != kZonesOfALock) return false;
+    bool with_ours = our_lock(cpu->R[0]) >= 0;
+    for (std::uint32_t i = 0u; i < kMostFights - kFightsOfTheGame; ++i) {
+        // By its state too: it has the camera some steps before its script starts, and the game's went away in them.
+        const std::uint32_t word = msa::read16(kFightsKept + i * 2u), number = word & ~kHasStarted;
+        if (number != 0u && ((word & kHasStarted) != 0u || msa::read32(msa::actor_at(static_cast<int>(number) - 1) + kState) != (kLockStarts | 1u))) with_ours = true;
+    }
+    if (!with_ours) return false;
+    msa::guest_return(cpu);
+    return true;
+}
+
+void forget_fights() {
+    for (std::uint32_t i = 0u; i < kMostFights - kFightsOfTheGame; i += 2u) msa::write32(kFightsKept + i * 2u, 0u);
+}
+
+// The lock of each fight of ours, as the camera gets near its place, once.
+void consider_fights() {
+    for (const Fight& fight : g_fights_here) {
+        if (!fight.ours()) continue;
+        const std::uint32_t kept_at = kFightsKept + (fight.number - kFightsOfTheGame) * 2u, word = msa::read16(kept_at);
+        if ((word & ~kHasStarted) != 0u) {
+            const std::uint32_t actor = msa::actor_at(static_cast<int>(word & ~kHasStarted) - 1);
+            if (msa::read32(actor + kState) == kFreeActor || our_lock(actor) != static_cast<int>(fight.number - kFightsOfTheGame)) write16(kept_at, word & kHasStarted);
+            continue;
+        }
+        if (word != 0u || std::abs(s16(kCameraX) - fight.x) > kLockReach || std::abs(s16(kCameraY) - fight.y) > kLockReach) continue;
+        const std::uint32_t lock = msa::spawn_enemy(kLock, fight.x + 120, fight.y + 80);
+        if (lock == 0u) continue;
+        const std::uint32_t data = msa::read32(lock + kData);
+        std::uint32_t at = data;
+        for (const int one : {fight.x, fight.y, fight.reach_x, fight.reach_y, 0}) write16(at, static_cast<std::uint32_t>(one)), at += 2u;
+        write16(data + kLockMark, kIsOurLock | (fight.number - kFightsOfTheGame));
+        write16(kept_at, static_cast<std::uint32_t>(msa::actor_number(lock)) + 1u);
+    }
+}
+
+// The editor tries a fight: whoever it waits for and has been in the view for a while is hit as by a grenade, with its life at its last point. And what those made, if it can be
+// hit, as the bats that come out of a place that goes once they are gone.
+void try_it() {
+    static std::vector<int> seen;
+    seen.resize(static_cast<std::size_t>(msa::actors_made()), 0);
+    int left = 0, right = 0;
+    view_sides(&left, &right);
+    std::vector<std::uint32_t> groups;
+    for (const std::uint32_t script : scripts_running()) {
+        const std::uint32_t at = msa::read32(msa::read32(script + kData) + kScriptAt);
+        if (msa::read8(at) == 5u) groups.push_back(msa::read8(at + 4u) & 0x7Fu);
+        for (const Place& place : g_here)
+            if (place.wave.waits == at) groups.push_back(place.wave.group);
+    }
+    const int lowest = msa::feature_on("view") ? gba::g_ws_native_view_top - 60 : 0;  // What is seen under the GBA's picture, where one can be shot at too.
+    const auto in_a_group = [&groups](std::uint32_t actor) { return std::find(groups.begin(), groups.end(), msa::read8(actor + kGroup)) != groups.end(); };
+    for (int i = 0; i < msa::actors_made(); ++i) {
+        const std::uint32_t actor = msa::actor_at(i), body = msa::read32(actor + kBody), from = msa::read32(actor + kParent);
+        int& steps = seen[static_cast<std::size_t>(i)];
+        const bool there = msa::read32(actor + kState) != kFreeActor && (msa::read8(actor + kDeadByte) & kIsDead) == 0u;
+        const bool waited = there && (in_a_group(actor) || (msa::actor_number(from) >= 0 && in_a_group(from) && msa::read32(actor + kCanBeHit) != 0u));
+        const int x = waited ? s16(body + kBodyX) : 0, y = waited ? s16(body + kBodyY) - s16(kCameraY) : 0;
+        if (!waited || x < left || x >= right || y < lowest || y > 200) {
+            steps = 0;
+            continue;
+        }
+        if (++steps < kTryAfter || steps % kTryEvery != 0) continue;
+        write16(actor + kLife, 1u);
+        guest_call(kHit, kPlayer, actor, kGrenadeHits);
+    }
+}
+
 void consider(std::size_t i, bool just_loaded) {
     const Place& place = g_here[i];
     if (place.in_fight()) return consider_in_fight(i, just_loaded);
     Kept now = kept(i);
     if (now.actor != 0u) {
-        if ((place.flags & kGives) == 0) return;
-        const std::uint32_t state = msa::read32(msa::actor_at(static_cast<int>(now.actor) - 1) + kState);
-        const bool not_yet = std::find(std::begin(kNotYet), std::end(kNotYet), state) != std::end(kNotYet) || std::find(std::begin(kRumiWalks), std::end(kRumiWalks), state) != std::end(kRumiWalks);
-        if (not_yet != now.counted) now.counted = not_yet, keep(i, now);
+        if ((place.flags & kGives) != 0) keep_what_it_has(i, now);
         return;
     }
     if (place.times != 0 && now.made >= static_cast<std::uint32_t>(place.times)) return;
@@ -605,6 +913,8 @@ void step(std::uint32_t) {
         g_mission = mission, g_part = part;
         g_here = of_part(mission, part);
         g_new.assign(g_here.size(), false);
+        fights_of_part();
+        write_fights();
     }
     for (const std::uint32_t number : g_take_away) {
         const std::uint32_t actor = msa::actor_at(static_cast<int>(number));
@@ -621,8 +931,12 @@ void step(std::uint32_t) {
     g_to_new_place.clear();
     const std::uint32_t since = std::min(msa::read32(kSinceLoad), 0xFFFFu);
     msa::write32(kSinceLoad, since + 1u);
+    // Now, and not as the part loads: the old one goes on for the steps of the fade, and a fight of it could start in them.
+    if (since == 0u) forget_fights();
+    consider_fights();
     look_at_scripts();
     for (std::size_t i = 0; i < g_here.size(); ++i) consider(i, since < static_cast<std::uint32_t>(kFirstSteps));
+    if (g_editor && msa::read32(kTry) == kTrying) try_it();
 }
 
 // One that goes with the view and alive was not beaten: it can come again.
@@ -641,8 +955,8 @@ void actor_leaves(std::uint32_t) {
         now.actor = 0u;
         now.counted = false;
         now.wait = std::min(static_cast<std::uint32_t>(std::max(g_here[i].wait, 0) * kStepsOfASecond), kMostWait);
-        // In a fight, one that went is done with, as the game's own.
-        if (gives_once ? not_yet && now.made > 0u : !dead && away && now.made > 0u && !g_here[i].in_fight()) --now.made, now.wait = kStepsOfASecond;
+        // In a fight, one that went is done with, as the game's own, also what it leaves.
+        if (gives_once ? not_yet && now.made > 0u && !g_here[i].in_fight() : !dead && away && now.made > 0u && !g_here[i].in_fight()) --now.made, now.wait = kStepsOfASecond;
         keep(i, now);
         if (g_log) std::fprintf(stderr, "[spawns] step %u: %d is gone%s\n", msa::read16(kSteps), g_here[i].id, gives_once ? not_yet ? ", with what it had" : ", done with" : dead ? ", beaten" : away ? " with the view" : "");
     }
@@ -705,6 +1019,10 @@ void install() {
     msa::replace("spawns.prisoner_saved", kPrisonerSaved, prisoner_saved);
     msa::before(kCounted, counted);
     msa::before(kScriptWaits, script_waits);
+    msa::before(kScriptGiven, script_given);
+    msa::before(kScriptRuns, script_runs);
+    msa::before(kWaitsSteps, waits_steps);
+    msa::replace("spawns.lock_waits", kLockStarts, lock_waits);
     if (g_editor) msa::before(kWaysKnown, ways_known);
 }
 
@@ -712,6 +1030,12 @@ void install() {
 
 bool msa::is_madoka(std::uint32_t actor) {
     return msa::actor_number(actor) >= 0 && (msa::read16(actor + kType) & ~1u) == kRumi && msa::read16(msa::read32(actor + kData) + kRumiMark) == kIsOurMadoka;
+}
+
+std::uint32_t msa::script_record(std::uint32_t record) {
+    if (!in_our_scripts(record)) return record;
+    const auto found = std::find_if(g_written.begin(), g_written.end(), [record](const Written& one) { return one.at == record; });
+    return found != g_written.end() && found->order.from != 0u ? found->order.from : record;
 }
 
 bool msa::contents_changed(std::uint32_t record) {

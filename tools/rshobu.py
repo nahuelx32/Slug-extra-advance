@@ -46,8 +46,9 @@ BOMB, SMOKES = 0x1C, {0: 0x17, 2: 0x18, 4: 0x19, 5: 0x1A, 7: 0x1B}
 SAME = {("fly", 0): 0x13, ("fly", 2): 0x14, ("turn", 0): 3, ("turn", 2): 4, ("turn", 4): 5, ("turn", 6): 6, ("rotor", 0): 7, ("rotor", 4): 9, ("rotor", 10): 0xA, ("rotor", 12): 0xB,
         ("rotor", 14): 0xC, ("rotor", 20): 0xD, ("rotor", 22): 0xE, ("rotor", 24): 0xF, ("rotor", 30): 0x10, ("rotor", 32): 0x11, ("rotor", 34): 0x12, ("bomb", 3): 0x1C}
 # The launcher: how far to the left each one's first column is and its first row, as it comes out, and then by tilt, from nose up to down, which one and its row.
-LAUNCHER, OPENS_LEFT, OPENS_TOP, LAUNCHER_LEFT = (186, 207, 15), (1, 2, 2, -2, -8, -13, -17, -20, -21), 16, -21
-LAUNCHER_BY_TILT = ((10, 14), (9, 15), (11, 16), (8, 16), (12, 17), (13, 16), (14, 17))
+LAUNCHER, OPENS_LEFT, LAUNCHER_LEFT = (186, 207, 15), (1, 2, 2, -2, -8, -13, -17, -20, -21), -21
+# The rows of the third, fourth and sixth are the clip's. The rest are not in it: the lowest with nothing to be seen between the body and it, which is those three's too.
+LAUNCHER_BY_TILT = ((10, 14), (9, 15), (11, 16), (8, 16), (12, 16), (13, 16), (14, 17))
 # The missiles, in cells of 55 by 16, two for each lie, with a short fire and a long one: the first four level, then with the tail lower, and then with it higher.
 MISSILE_CELLS = [(7 + 55 * i, 433) for i in range(14)] + [(x, 456) for x in (7, 62, 117, 161, 216, 271, 326, 381)]
 MISSILE_WIDE, MISSILE_NEXT, MISSILE_HIGH, MISSILE_LEFT, MISSILE_TOP = 53, 44, 16, -15, -8
@@ -132,12 +133,14 @@ def main():
             cels["smoke", i] = (*places[i], codes[b:d, a:c])
 
     boxes = row(*LAUNCHER, "the launcher")
-    for i, left in enumerate(OPENS_LEFT):
-        a, b, c, d = boxes[i]
-        cels["opens", i] = (left, OPENS_TOP, codes[b:d, a:c])
     for tilt, (i, top) in enumerate(LAUNCHER_BY_TILT):
         a, b, c, d = boxes[i]
         cels["launch", tilt] = (LAUNCHER_LEFT, top, codes[b:d, a:c])
+        # As it comes out, which the sheet has for the level one: at each tilt as low as its last one is, and that one its own.
+        for step, left in enumerate(OPENS_LEFT[:-1]):
+            a, b, c, d = boxes[step]
+            cels["opens", tilt * len(OPENS_LEFT) + step] = (left, top, codes[b:d, a:c])
+        cels["opens", (tilt + 1) * len(OPENS_LEFT) - 1] = cels["launch", tilt]
     for i, (x, y) in enumerate(MISSILE_CELLS):
         wide = MISSILE_WIDE if y == MISSILE_CELLS[0][1] else MISSILE_NEXT
         if x + 44 in [at for at, line in MISSILE_CELLS if line == y]:
@@ -220,7 +223,7 @@ def preview(out, cels):
     for i in range(8):
         draw(5 + i % 3, i // 3, ("smoke", i))
     for i in range(9):
-        draw(i % 8, TILTS + 2 + i // 8, ("fly", LEVEL), ("opens", i))
+        draw(i % 8, TILTS + 2 + i // 8, ("fly", LEVEL), ("opens", LEVEL * len(OPENS_LEFT) + i))
     for i in range(TILTS):
         draw(1 + i, TILTS + 3, ("fly", i), ("launch", i))
     for i in range(16):

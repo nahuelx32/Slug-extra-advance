@@ -96,6 +96,7 @@ int worth(std::uint32_t record) {
 // 1 to 7 and from 0x80 on the things of the levels, with what prisoners are tied in or hang from, 0x62 to 0x70 items, locks and ways out, and 0 what an actor makes, as its shots.
 bool is_enemy(std::uint32_t target) {
     const std::uint32_t type = msa::read16(target + 4u);
+    if (msa::shot_of_a_sub(target)) return false;
     return (type >= 0x08u && type <= 0x61u) || (type >= 0x71u && type <= 0x7Fu) || (type >= 0xC7u && type <= 0xCEu) || type == 0xD2u;
 }
 

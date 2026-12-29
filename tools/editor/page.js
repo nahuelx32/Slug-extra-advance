@@ -6,6 +6,7 @@ const VIEW_W = 320, VIEW_H = 224, MARGIN = 64, MINE = "#57d9ff", THEIRS = "#ff8f
 
 let data, level = null, part = null, places = [], here = [], swaps = [], moved = [];  // All the places, those of this part, what the game's own have in place of theirs here, and which of those are somewhere else.
 let view = { x: 0, y: 0, zoom: 2 }, armed = null, linking = null, joining = null, chosen = null, theirs = null, drag = null, carried = null, pointer = null;
+let lines = [], owns = {}, placing = false, swapping = null, tried = null;  // The fights' lines of this part, the player's own fights by their number, a new one looking for its place, whom one of the player's takes the place of, and the last fight that played itself.
 let undo = [], redo = [], saving = null, live = { running: false }, starting = false;
 const icons = {}, pictures = {}, kinds = {}, views = {}, flags = {}, faces = [];
 
@@ -44,8 +45,10 @@ const CARD = 34, itemNamed = name => data.items.find(i => i.name === name), item
 const swapOf = one => swaps.find(s => s.type === one.type && s.x === one.x && s.y === one.y);
 const thingsOf = place => place.gives.split(",");  // What one of the player's has, by name: only Rumi and Madoka can have several.
 const inside = one => { const swap = swapOf(one); return swap ? itemNamed(swap.gives).number : one.gives; };
-// ----- The game's own of the two waters, which can be somewhere else or not be there: a "moved" of the places says which, by where the game has it.
-const GONE = "gone", moveOf = one => moved.find(m => m.type === one.type && m.x === one.x && m.y === one.y), isGone = one => { const move = moveOf(one); return !!move && move.to === GONE; };
+// ----- The game's own of the two waters and of the fights, which can be somewhere else or not be there: a "moved" of the places says which, by where the game has it, and in a fight
+// also by its wave and which of it, as two of them can come from one place.
+const GONE = "gone", sameOne = (m, one) => m.type === one.type && m.x === one.x && m.y === one.y && (m.fight || 0) === (one.nth ? one.fight : 0) && (!one.nth || (m.wave === one.wave && m.nth === one.nth));
+const moveOf = one => moved.find(m => sameOne(m, one)), isGone = one => { const move = moveOf(one); return !!move && move.to === GONE; };
 function spotOf(one) {
   const move = moveOf(one);
   if (!move || move.to === GONE) return one;
@@ -56,10 +59,16 @@ function spotOf(one) {
 function putTheirs(one, to) {
   const move = moveOf(one), next = to === GONE ? GONE : to && (to.x !== one.x || to.y !== one.y) ? `${to.x}:${to.y}` : null;
   if (move) places.splice(places.indexOf(move), 1);
-  if (next) places.push({ mission: part.mission, part: part.part, x: one.x, y: one.y, kind: "moved", type: one.type, to: next });
+  if (next) places.push({ mission: part.mission, part: part.part, x: one.x, y: one.y, kind: "moved", type: one.type, to: next, ...(one.nth ? { fight: one.fight, wave: one.wave, nth: one.nth } : {}) });
   ofPart();
 }
 const kindOfTheirs = one => data.kinds.find(k => k.type === one.type) || data.kinds.find(k => k.en === one.en);
+// One of a fight keeps the height it has unless there is a floor right there, as many come down from over the picture.
+function settleTheirs(one, x, y, free) {
+  if (!one.nth) return settle(kindOfTheirs(one).name, x, y, free);
+  const at = { x: Math.round(x), y: Math.round(y) }, floor = free ? null : floorAt(at.x, at.y);
+  return floor !== null && Math.abs(floor - at.y) <= 12 ? { x: at.x, y: floor } : at;
+}
 const AMOUNTS = [1, 2, 3, 4, 5, 6, 8], manyIn = one => { const swap = swapOf(one); return (swap && swap.amount) || one.many || 1; };
 function itemTitle(number) {
   const item = itemNumbered(number);
@@ -129,13 +138,19 @@ function remember(before) {
 }
 function ofPart() {
   const all = places.filter(p => p.mission === part.mission && p.part === part.part);
-  here = all.filter(p => p.kind !== "contents" && p.kind !== "moved");
+  here = all.filter(p => !["contents", "moved", "fight"].includes(p.kind));
+  lines = all.filter(p => p.kind === "fight");
+  const kept = owns;
+  owns = {};
+  for (const line of lines) if (line.number >= data.own.first) owns[line.number] = Object.assign(kept[line.number] || {}, { what: "lock", own: true, fight: line.number, line, waves: 0 });
+  if (theirs && theirs.own && owns[theirs.fight] !== theirs) theirs = null;
   moved = all.filter(p => p.kind === "moved");
   swaps = all.filter(p => p.kind === "contents");
 }
 function changed() {
   ofPart();
   if (chosen && !here.includes(chosen)) chosen = null;
+  if (tried && !["starting", "running"].includes(tried.state)) tried = null;  // What it said was of what there was before.
   showParts(); showSide(); showButtons(); showHint();
   clearTimeout(saving);
   saving = setTimeout(save, 150);
@@ -169,16 +184,19 @@ function say(text, bad) {
   clearTimeout(sayTimer);
   sayTimer = setTimeout(() => { box.hidden = true; }, bad ? 9000 : 3500);
 }
-function add(kind, at, more) {
+function add(kind, at, more, also = () => {}) {
+  const wave = (more && more.fight ? more : joining && joining.fight ? joining : null)?.wave;
+  if (wave === 0 && !kinds[kind].gives) return say(T.onlygivers, true);
+  if (wave > 0 && kinds[kind].gives) return say(T.nogivers, true);
   if (here.length >= data.most) return say(T.full(data.most), true);
-  const place = { mission: part.mission, part: part.part, kind, color: "green", look: "left", start: "stand", from: "place", times: 1, wait: 2, after: 0, fight: 0, wave: 1, crew: "any", ...joining, ...more, ...at, id: 0 };
+  const place = { mission: part.mission, part: part.part, kind, color: "green", look: "left", start: "stand", from: "place", times: 1, wait: 2, after: 0, fight: 0, wave: 1, crew: "any", door: "shut", ...joining, ...more, ...at, id: 0 };
   if (kinds[kind].gives) {
     for (const [name, usual] of [["gives", kinds[kind].gives], ["size", kinds[kind].sizes.length && "medium"], ["tough", kinds[kind].toughs.length && "normal"], ["rope", kinds[kind].ropes.length && "short"]]) if (usual) place[name] ||= usual;
     place.amount ||= kinds[kind].amount;
-    Object.assign(place, { fight: 0, wave: 1, after: 0 });
+    Object.assign(place, { after: 0 }, place.fight && place.wave === 0 ? {} : { fight: 0, wave: 1 });
   }
   if (place.fight && stays(place)) place.times = 1;
-  change(() => { places.push(place); chosen = place; theirs = null; });
+  change(() => { also(); places.push(place); chosen = place; theirs = null; });
 }
 function erase(place) {
   change(() => {
@@ -198,12 +216,56 @@ function twin() {
 const nameOf = kind => kinds[kind][LANG];
 
 // ----- The fights of this part: the game's locks of the camera, by their number, from 1.
-const fightsHere = () => level.originals.filter(one => one.what === "lock" && one.waves);
-const fightName = number => level.originals.filter(one => one.what === "lock").length > 1 ? T.fightof(number) : T.fightname;
+const fightsHere = () => [...level.originals.filter(one => one.what === "lock" && one.waves), ...Object.values(owns)];
+const fightName = number => number >= data.own.first ? T.ownfight(number - data.own.first + 1) : level.originals.filter(one => one.what === "lock").length > 1 ? T.fightof(number) : T.fightname;
+const fightShort = number => number >= data.own.first ? T.ownshort(number - data.own.first + 1) : String(number);
+const lineOf = one => one.own ? one.line : lines.find(line => line.number === one.fight), wavesOf = one => { const line = lineOf(one); return line ? line.waves : one.waves; };
+// Where its camera is held, and all that this port shows from there: the view keeps to the level, as the game's does, so near its ends it is not around the camera.
+const cameraOf = one => one.own ? [one.line.x, one.line.y] : one.box;
+function seenFrom(cx, cy) {
+  const left = level.width > VIEW_W ? Math.max(0, Math.min(level.width - VIEW_W, cx - 40)) : (level.width - VIEW_W) / 2, top = Math.max(VIEW_H, Math.min(level.height + MARGIN, cy + 192));
+  return [left, top - VIEW_H, VIEW_W, VIEW_H];
+}
+// The nearest place that the camera can be at with a soldier in its picture, as camera_near in tools/fights.py.
+function cameraNear(x, y) {
+  let best = null;
+  for (const [[x0, y0, x1, y1], [left, bottom, right, top]] of level.zones) {
+    const cx = Math.max(left, Math.min(right, x)), cy = Math.max(bottom, Math.min(top, y)), away = Math.abs(cx - x) + Math.abs(cy - y);
+    if (x0 < cx + 240 && x1 > cx && y0 < cy + 160 && y1 > cy && (!best || away < best.away)) best = { x: Math.round(cx), y: Math.round(cy), away };
+  }
+  return best ? { x: best.x, y: best.y } : { x: Math.round(x), y: Math.round(y) };
+}
+// For a fight around a place, whose floor is as high in the picture as the game keeps it.
+const cameraAround = (x, y) => { const floor = floorAt(x, y); return cameraNear(x - 120, (floor === null ? y : floor) - 40); };
+function newFight(x, y) {
+  const number = [...Array(data.own.most).keys()].map(i => i + data.own.first).find(one => !owns[one]);
+  if (!number) return say(T.fullfights(data.own.most), true);
+  change(() => { places.push({ mission: part.mission, part: part.part, ...cameraAround(x, y), kind: "fight", number, waves: 1 }); chosen = null; ofPart(); theirs = owns[number]; });
+}
+function setWaves(one, waves) {
+  const line = lineOf(one);
+  if (line) line.waves = waves;
+  else places.push({ mission: part.mission, part: part.part, x: one.box[0], y: one.box[1], kind: "fight", number: one.fight, waves });
+  if (!one.own && waves === one.waves) places.splice(places.indexOf(lineOf(one) || places[places.length - 1]), 1);
+}
+const inFight = one => here.filter(p => p.fight === one.fight);
+function dropWave(one, wave) {
+  change(() => {
+    places = places.filter(p => !(here.includes(p) && p.fight === one.fight && p.wave === wave));
+    inFight(one).forEach(p => { if (p.wave > wave) --p.wave; });
+    setWaves(one, wavesOf(one) - 1);
+  });
+}
+// As in the game, or none of it if it is one of the player's.
+function clearFight(one) {
+  const its = level.originals.filter(o => !one.own && o.what !== "lock" && o.fight === one.fight).map(swapOf);
+  change(() => { places = places.filter(p => !(here.includes(p) && p.fight === one.fight) && p !== lineOf(one) && !(moved.includes(p) && p.fight === one.fight) && !its.includes(p)); });
+}
+const isChanged = one => !!lineOf(one) || inFight(one).length > 0 || moved.some(m => m.fight === one.fight) || level.originals.some(o => o.what !== "lock" && o.fight === one.fight && swapOf(o));
 // One that stays where it is put, or is doing something there, cannot come into a view that does not move: it is there from before, so it is one.
 const stays = place => !(kinds[place.kind].moves || kinds[place.kind].falls) || place.start !== "stand";
 function fightNear(place) {
-  const away = ({ box: [x, y, w, h] }) => Math.max(x - place.x, place.x - x - w, 0) + Math.max(y - place.y, place.y - y - h, 0);
+  const away = one => { const [x, y, w, h] = seenFrom(...cameraOf(one)); return Math.max(x - place.x, place.x - x - w, 0) + Math.max(y - place.y, place.y - y - h, 0); };
   return fightsHere().reduce((a, b) => away(b) < away(a) ? b : a);
 }
 
@@ -258,16 +320,19 @@ function outline(one, place, flip, color, ratio) {
   ctx.strokeStyle = color; ctx.lineWidth = 2 * ratio; ctx.beginPath();
   ctx.roundRect(toX(place.x) + b.l * z - 4, toY(place.y) + b.t * z - 4, (b.r - b.l) * z + 8, (b.b - b.t) * z + 10 * ratio, 8); ctx.stroke();
 }
+function drawFight(one, ratio) {
+  const color = one.own ? MINE : THEIRS, ink = one.own ? "#04222c" : "#3b1204", [x, y, w, h] = seenFrom(...cameraOf(one)), z = view.zoom;
+  const shown = one === theirs || (chosen && chosen.fight === one.fight) || (joining && joining.fight === one.fight);
+  ctx.setLineDash([8 * ratio, 6 * ratio]); ctx.strokeStyle = color; ctx.lineWidth = (shown ? 3 : 1.5) * ratio;
+  ctx.strokeRect(toX(x), toY(y + h), w * z, h * z); ctx.setLineDash([]);
+  one.tag = tag(fightName(one.fight), toX(x + w / 2), toY(y + h) + 18 * ratio, shown ? "#fff" : color, ink, ratio);
+}
 function drawTheirs(ratio) {
   const z = view.zoom;
   const signs = [];
   for (const one of level.originals) {
     if (one.what === "lock") {
-      if (!$("showfights").checked || !one.box) continue;
-      const [x, y, w, h] = one.box, shown = one === theirs || (chosen && chosen.fight === one.fight) || (joining && joining.fight === one.fight);
-      ctx.setLineDash([8 * ratio, 6 * ratio]); ctx.strokeStyle = THEIRS; ctx.lineWidth = (shown ? 3 : 1.5) * ratio;
-      ctx.strokeRect(toX(x), toY(y + h), w * z, h * z); ctx.setLineDash([]);
-      one.tag = tag(fightName(one.fight), toX(x + w / 2), toY(y + h) + 18 * ratio, shown ? "#fff" : THEIRS, "#3b1204", ratio);
+      if ($("showfights").checked && one.box) drawFight(one, ratio);
       continue;
     }
     if (one.what === "enemy" ? !$("showtheirs").checked : !$("showthings").checked) continue;
@@ -287,10 +352,11 @@ function drawTheirs(ratio) {
       ctx.strokeStyle = MINE; ctx.lineWidth = 3 * ratio; ctx.beginPath(); ctx.moveTo(mx - r, my - r); ctx.lineTo(mx + r, my + r); ctx.moveTo(mx + r, my - r); ctx.lineTo(mx - r, my + r); ctx.stroke();
     } else if (one.what === "enemy") { ctx.fillStyle = move ? MINE : THEIRS; ctx.fillRect(toX(at.x) - 5 * ratio, toY(at.y) + 2, 10 * ratio, 3 * ratio); }
     if (one.over && one.what === "enemy") tag(T.withover(one.over), toX(one.x), toY(one.y) + boxOf(found).t * z - 6 * ratio, THEIRS, "#3b1204", ratio);
-    if (one.gives) signs.push([one, toY(one.y) + boxOf(found).t * z]);
+    if (one.gives && !gone) signs.push([one, toX(at.x), toY(at.y) + boxOf(found).t * z]);
     if (one === theirs) outline(found, at, false, THEIRS, ratio);
   }
-  for (const [one, top] of signs) drawInside(inside(one), toX(one.x), top, swapOf(one) ? MINE : "#22323f", ratio, one === theirs, manyIn(one));
+  if ($("showfights").checked) Object.values(owns).forEach(one => drawFight(one, ratio));
+  for (const [one, x, top] of signs) drawInside(inside(one), x, top, swapOf(one) ? MINE : "#22323f", ratio, one === theirs, manyIn(one));
 }
 function drawMine(ratio) {
   const z = view.zoom;
@@ -300,8 +366,8 @@ function drawMine(ratio) {
     ctx.fillStyle = MINE; ctx.fillRect(x - 7 * ratio, y + Math.max(0, kinds[place.kind].sizes.length ? boxOf(one).b * z : 0) + 2, 14 * ratio, 4 * ratio);
     if (place.gives) drawInside(thingsOf(place).map(name => itemNamed(name).number), x, y + boxOf(one, flip).t * z, MINE, ratio, false, place.amount);
     const way = place.fight && stays(place) ? "" : place.from === "left" ? "→" : place.from === "right" ? "←" : place.from === "sky" || kinds[place.kind].falls ? "↓" : "";
-    const note = [way, place.times === 0 ? "∞" : place.times > 1 ? `×${place.times}` : "", place.fight ? T.waveof(place.wave) : ""].filter(Boolean).join(" ");
-    if (note) tag(note, x, y + boxOf(one, flip).t * z - 6 * ratio, MINE, "#04222c", ratio);
+    const note = [way, place.times === 0 ? "∞" : place.times > 1 ? `×${place.times}` : "", place.fight ? place.wave ? T.waveof(place.wave) : T.theend : ""].filter(Boolean).join(" ");
+    if (note) tag(note, x, y + boxOf(one, flip).t * z - (place.gives ? 32 : 6) * ratio, MINE, "#04222c", ratio);
     if (place === chosen) outline(one, place, flip, "#fff", ratio);
   }
   for (const place of here) {  // Who waits for whom.
@@ -323,9 +389,8 @@ function drawFlag(ratio) {
 function drawLive(ratio) {
   const [cx, cy] = live.camera, [x, y] = live.player, z = view.zoom;
   ctx.strokeStyle = GO; ctx.lineWidth = 2 * ratio;
-  // The view keeps to the level, as the game's does, so near its ends it is not around the camera.
-  const left = level.width > VIEW_W ? Math.max(0, Math.min(level.width - VIEW_W, cx - 40)) : (level.width - VIEW_W) / 2, top = Math.max(VIEW_H, Math.min(level.height + MARGIN, cy + 192));
-  ctx.strokeRect(toX(left), toY(top), VIEW_W * z, VIEW_H * z);
+  const [left, bottom, w, h] = seenFrom(cx, cy);
+  ctx.strokeRect(toX(left), toY(bottom + h), w * z, h * z);
   for (const [, ex, ey] of live.enemies || []) circle(ctx, toX(ex), toY(ey + 18), 5 * ratio, "#ff6b5e");
   circle(ctx, toX(x), toY(y + 18), 9 * ratio, "#fff");
   circle(ctx, toX(x), toY(y + 18), 7 * ratio, GO);
@@ -357,6 +422,11 @@ function paint() {
     if (one) drawThing(ctx, one, toX(at.x), toY(at.y), z, false, true);
     ctx.globalAlpha = 1;
     ctx.fillStyle = "#ffc83d"; ctx.fillRect(toX(at.x) - 9 * ratio, toY(at.y) + 2, 18 * ratio, 4 * ratio);
+  }
+  if (placing && pointer && pointer.inside) {
+    const at = cameraAround(fromX(pointer.x), fromY(pointer.y)), [x, y, wide, tall] = seenFrom(at.x, at.y);
+    ctx.globalAlpha = .18; ctx.fillStyle = MINE; ctx.fillRect(toX(x), toY(y + tall), wide * z, tall * z); ctx.globalAlpha = 1;
+    ctx.strokeStyle = MINE; ctx.lineWidth = 3 * ratio; ctx.strokeRect(toX(x), toY(y + tall), wide * z, tall * z);
   }
   if (live.running && live.playing && live.mission === part.mission && live.part === part.part) drawLive(ratio);
   paintSmall(ratio);
@@ -413,6 +483,7 @@ async function openPart(next) {
   if (part !== next) return;
   found.side = Math.min(0, ...found.layers.map(l => l.left));
   level = found;
+  showNew();
   size();
   if (views[partKey()]) view = { ...views[partKey()] };
   else {
@@ -433,6 +504,9 @@ function over(x, y) {
     const b = boxOf(one, flip), dx = wx - place.x, dy = place.y - wy;
     return dx >= b.l - 3 && dx <= b.r + 3 && dy >= b.t - 3 && dy <= b.b + 5;
   };
+  // The one selected first: those of two waves can be at one place.
+  if (chosen && hit(chosen, iconOf(chosen), chosen.look === "right")) return { mine: chosen };
+  if (theirs && theirs.nth && hit(spotOf(theirs), theirIcon(theirs), false)) return { theirs };
   for (let i = here.length - 1; i >= 0; --i) if (hit(here[i], iconOf(here[i]), here[i].look === "right")) return { mine: here[i] };
   const fight = $("showfights").checked && fightsHere().find(({ tag: t }) => t && x >= t.x - 4 && x <= t.x + t.w + 4 && y >= t.y - 4 && y <= t.y + t.h + 4);
   if (fight) return { theirs: fight };
@@ -453,7 +527,7 @@ canvas.addEventListener("pointerdown", event => {
   if (!level) return;
   const at = where(event), found = over(at.x, at.y), moveView = () => ({ what: "view", x: at.x, y: at.y, vx: view.x, vy: view.y });
   canvas.setPointerCapture(event.pointerId);
-  if (event.button === 2) return armed || joining ? arm(null) : found.mine ? erase(found.mine) : found.theirs && found.theirs.free && takeAway(found.theirs);
+  if (event.button === 2) return armed || joining || placing || swapping ? arm(null) : found.mine ? erase(found.mine) : found.theirs && found.theirs.free && takeAway(found.theirs);
   if (event.button === 1) { event.preventDefault(); drag = moveView(); return; }
   if (linking) {
     const place = linking, first = found.mine;
@@ -469,8 +543,9 @@ canvas.addEventListener("pointerdown", event => {
     showHint(); showSide();
     return;
   }
-  if (armed && !(found.theirs && found.theirs.waves)) return add(armed, settle(armed, fromX(at.x), fromY(at.y), at.free));
-  if (armed || joining) arm(null);
+  if (placing) { placing = false; showHint(); showNew(); return newFight(fromX(at.x), fromY(at.y)); }
+  if (armed && !(found.theirs && found.theirs.what === "lock")) return add(armed, settle(armed, fromX(at.x), fromY(at.y), at.free));
+  if (armed || joining || swapping) arm(null);
   if (found.mine) {
     chosen = found.mine;
     theirs = null;
@@ -479,7 +554,8 @@ canvas.addEventListener("pointerdown", event => {
   else {
     theirs = found.theirs || null; chosen = null;
     const at_ = theirs && spotOf(theirs);
-    drag = theirs && theirs.free && !isGone(theirs) ? { what: "theirs", place: theirs, dx: fromX(at.x) - at_.x, dy: fromY(at.y) - at_.y, before: JSON.stringify(places), moved: false } : moveView();
+    if (theirs && theirs.own) drag = { what: "fight", one: theirs, x: fromX(at.x), y: fromY(at.y), from: cameraOf(theirs), its: inFight(theirs).map(p => [p, p.x, p.y]), before: JSON.stringify(places), moved: false };
+    else drag = theirs && theirs.free && !isGone(theirs) ? { what: "theirs", place: theirs, dx: fromX(at.x) - at_.x, dy: fromY(at.y) - at_.y, before: JSON.stringify(places), moved: false } : moveView();
   }
   showSide();
 });
@@ -495,8 +571,15 @@ window.addEventListener("pointermove", event => {
     if (drag.what === "view") { view.x = drag.vx - (at.x - drag.x) / view.zoom; view.y = drag.vy - (at.y - drag.y) / view.zoom; hold(); }
     else if (drag.what === "flag") flags[partKey()] = settle("soldier", fromX(at.x), fromY(at.y), at.free);
     else if (drag.what === "theirs") {
-      const to = settle(kindOfTheirs(drag.place).name, fromX(at.x) - drag.dx, fromY(at.y) - drag.dy, at.free), was = spotOf(drag.place);
+      const to = settleTheirs(drag.place, fromX(at.x) - drag.dx, fromY(at.y) - drag.dy, at.free), was = spotOf(drag.place);
       if (to.x !== was.x || to.y !== was.y) { putTheirs(drag.place, to); drag.moved = true; }
+    } else if (drag.what === "fight") {  // With all that comes in it.
+      const [x, y] = drag.from, to = cameraNear(x + fromX(at.x) - drag.x, y + fromY(at.y) - drag.y);
+      if (to.x !== drag.one.line.x || to.y !== drag.one.line.y) {
+        Object.assign(drag.one.line, to);
+        for (const [place, px, py] of drag.its) Object.assign(place, settle(place.kind, px + to.x - x, py + to.y - y, false));
+        drag.moved = true;
+      }
     } else {
       const to = settle(drag.place.kind, fromX(at.x) - drag.dx, fromY(at.y) - drag.dy, at.free);
       if (to.x !== drag.place.x || to.y !== drag.place.y) { Object.assign(drag.place, to); drag.moved = true; }
@@ -506,11 +589,11 @@ window.addEventListener("pointermove", event => {
     pointer.over = found.mine;
     pointer.overTheirs = found.theirs;
     pointer.overFlag = found.flag;
-    canvas.style.cursor = armed ? "copy" : linking ? "crosshair" : found.mine || found.flag || (found.theirs && found.theirs.free && !isGone(found.theirs)) ? "grab" : found.theirs ? "pointer" : "default";
+    canvas.style.cursor = armed || placing ? "copy" : found.theirs && found.theirs.own ? "grab" : linking ? "crosshair" : found.mine || found.flag || (found.theirs && found.theirs.free && !isGone(found.theirs)) ? "grab" : found.theirs ? "pointer" : "default";
   }
 });
 window.addEventListener("pointerup", event => {
-  if (drag && (drag.what === "mine" || drag.what === "theirs") && drag.moved) { remember(drag.before); changed(); }
+  if (drag && ["mine", "theirs", "fight"].includes(drag.what) && drag.moved) { remember(drag.before); changed(); }
   drag = null;
   if (!carried) return;
   const at = where(event), was = carried;
@@ -542,7 +625,7 @@ small.addEventListener("pointerup", () => { smallDown = false; });
 window.addEventListener("keydown", event => {
   if (!level) return;
   const key = event.key.toLowerCase(), control = event.ctrlKey || event.metaKey;
-  if (key === "escape") { if (armed || joining || linking) { linking = null; arm(null); showSide(); return; } chosen = theirs = null; showSide(); showHint(); return; }
+  if (key === "escape") { if (armed || joining || linking || placing || swapping) { linking = null; arm(null); showSide(); return; } chosen = theirs = null; showSide(); showHint(); return; }
   if (control && "zyd".includes(key)) {
     event.preventDefault();
     if (key === "z" && !event.shiftKey) turnBack(undo, redo);
@@ -552,7 +635,7 @@ window.addEventListener("keydown", event => {
   }
   if (event.target.matches("input[type=range]")) return;
   const free = !chosen && theirs && theirs.free ? theirs : null;
-  if ((key === "delete" || key === "backspace") && (chosen || free)) { event.preventDefault(); chosen ? erase(chosen) : takeAway(free); }
+  if ((key === "delete" || key === "backspace") && (chosen || free || (theirs && theirs.own))) { event.preventDefault(); chosen ? erase(chosen) : free ? takeAway(free) : clearFight(theirs); }
   else if (key.startsWith("arrow")) {
     const dx = key === "arrowleft" ? -1 : key === "arrowright" ? 1 : 0, dy = key === "arrowup" ? 1 : key === "arrowdown" ? -1 : 0, by = event.shiftKey ? 8 : 1;
     event.preventDefault();
@@ -574,18 +657,35 @@ function make(name, more = {}, ...inside) {
   return one;
 }
 function arm(kind) {
+  if (kind && swapping) return swapTheirs(kind);
   armed = kind;
-  if (!kind) joining = null;
+  placing = false;
+  showNew();
+  if (!kind) joining = swapping = null;
   document.querySelectorAll(".kind").forEach(b => b.setAttribute("aria-pressed", b.dataset.kind === kind));
   if (kind) { chosen = linking = null; if (!joining) theirs = null; showSide(); }
   showHint();
 }
+// One of the player's like one of the game's in a fight: in the same wave, where it is seen, and from above if that one is.
+const FROM_ABOVE = 150, fightOf = one => fightsHere().find(f => f.fight === one.fight), isAbove = (one, at) => at.y - cameraOf(fightOf(one))[1] >= FROM_ABOVE;  // In spawns.cpp and view.cpp, what is put that high falls from out of the view.
+function addLike(one, kind, also) {
+  const at = spotOf(one), [left, , w] = seenFrom(...cameraOf(fightOf(one))), { colors, moves, flies, rolls } = kinds[kind];
+  add(kind, settle(kind, Math.max(left + 16, Math.min(left + w - 16, at.x)), at.y), { fight: one.fight, wave: one.wave, color: one.color && colors ? COLORS[one.color] : "green", from: isAbove(one, at) && moves && !flies && !rolls ? "sky" : "place" }, also);
+}
+function swapTheirs(kind) {
+  const one = swapping;
+  swapping = carried = null;
+  addLike(one, kind, () => putTheirs(one, GONE));
+  showHint();
+}
+function showNew() { const one = $("newfight"); if (one) { one.setAttribute("aria-pressed", placing); one.disabled = !level || !level.fights; one.title = level && !level.fights ? T.nofights : ""; } }
 function showHint() {
-  const text = linking ? T.link : joining && !armed ? T.joining(joining.wave) : armed ? T.stamp(nameOf(armed), joining && joining.wave) : here.length ? "" : T.idle;
+  const text = placing ? T.placing : swapping ? T.swapping : linking ? T.link : joining && !armed ? joining.wave ? T.joining(joining.wave) : T.joiningend : armed ? joining && joining.wave === 0 ? T.stampend(nameOf(armed)) : T.stamp(nameOf(armed), joining && joining.wave) : here.length ? "" : T.idle;
   $("hint").textContent = text;
   $("hint").hidden = !text;
 }
 function showList() {
+  $("list").append(make("h2", {}, T.fights), make("button", { className: "wide", id: "newfight", "aria-pressed": "false", on: () => { const now = !placing; arm(null); placing = now; showNew(); showHint(); } }, T.newfight));
   for (const group of ["soldiers", "vehicles", "others", "sea", "givers"]) {
     const grid = make("div", { className: "grid" });
     for (const kind of data.kinds.filter(k => k.group === group)) {
@@ -616,15 +716,32 @@ function paintFaces() {
     one.moving = moves;
   }
 }
+// How many changes of the player's each part has: what they put or changed, and what they took out of what spawns.txt came with, which is not theirs. One of those moved or given
+// something else is one change and not two.
+function changesByPart() {
+  const own = {}, add = (p, n) => { const key = `${p.mission}:${p.part}`; own[key] = (own[key] || 0) + n; };
+  const came = [...data.came || []], theirs = [];
+  for (const p of places) {
+    const at = came.findIndex(c => Object.keys(c).every(k => k === "id" || String(c[k]) === String(p[k])));
+    if (at >= 0) came.splice(at, 1); else theirs.push(p);
+  }
+  for (const p of theirs) add(p, 1);
+  for (const c of came) {
+    const at = theirs.findIndex(p => p.mission === c.mission && p.part === c.part && p.kind === c.kind && (c.kind !== "contents" || (p.type === c.type && p.x === c.x && p.y === c.y)));
+    if (at >= 0) theirs.splice(at, 1); else add(c, 1);
+  }
+  return own;
+}
 function showParts() {
-  const own = {};
-  for (const p of places) own[`${p.mission}:${p.part}`] = (own[`${p.mission}:${p.part}`] || 0) + 1;
-  $("missions").replaceChildren(...[0, 1, 2, 3, 4, 5].map(m =>
-    make("button", { "aria-pressed": m === part.mission, on: () => go(data.parts.find(p => p.mission === m)) }, m < 5 ? `${T.mission} ${m + 1}` : T.dungeon)));
+  const own = changesByPart(), chip = n => n ? [make("i", { "aria-hidden": "true" }, String(n))] : [];
+  $("missions").replaceChildren(...[0, 1, 2, 3, 4, 5].map(m => {
+    const changed = data.parts.filter(p => p.mission === m && own[`${p.mission}:${p.part}`]).length, name = m < 5 ? `${T.mission} ${m + 1}` : T.dungeon, label = changed ? `${name} · ${T.changedparts(changed)}` : name;
+    return make("button", { "aria-pressed": m === part.mission, title: label, "aria-label": label, on: () => go(data.parts.find(p => p.mission === m)) }, name, ...chip(changed));
+  }));
   $("parts").className = data.parts.filter(p => p.mission === part.mission).length > 30 ? "many" : "";
   $("parts").replaceChildren(...data.parts.filter(p => p.mission === part.mission).map(p => {
-    const count = own[`${p.mission}:${p.part}`] || 0, label = `${T.part} ${p.part}${count ? ` · ${T.count(count)}` : ""}`;
-    return make("button", { className: count ? "has" : "", "aria-pressed": p === part, title: label, "aria-label": label, on: () => go(p) }, String(p.part));
+    const count = own[`${p.mission}:${p.part}`] || 0, label = `${T.part} ${p.part} · ${count ? T.count(count) : T.nochanges}`;
+    return make("button", { "aria-pressed": p === part, title: label, "aria-label": label, on: () => go(p) }, String(p.part), ...chip(count));
   }));
 }
 const go = next => openPart(next).catch(error => say(T.failed + error.message, true));
@@ -637,6 +754,7 @@ function showMine(side) {
   const place = chosen, kind = kinds[place.kind], set = name => value => change(() => { place[name] = value; });
   side.append(make("h2", {}, kind[LANG]), make("p", {}, `${place.x}, ${place.y}`));
   if (kind.gives) return showGiver(side, place, kind, set);
+  if (kind.doors.length) side.append(row(T.door, segment(kind.doors.map(d => [d, T.doors[d]]), place.door, set("door"))));
   if (kind.crews.length) side.append(row(T.crew, segment(kind.crews.map(c => [c, T.crews[c]]), place.crew, set("crew"))));
   if (kind.colors && place.crew !== "nobody") side.append(row(kind.crews.length ? T.crewcolor : T.color, segment(COLORS.map((c, i) => [c, "", { className: "dot", title: T.colors[i], "aria-label": T.colors[i], style: `background:${SWATCH[i]}` }]), place.color, set("color"))));
   side.append(row(T.look, segment([["left", T.left], ["right", T.right]], place.look, set("look"))));
@@ -672,14 +790,22 @@ function showMine(side) {
   }), first ? make("p", { style: "margin:6px 0 0" }, T.afterwho(nameOf(first.kind))) : null));
   const fight = place.fight && fights.find(one => one.fight === place.fight);
   if (fight) {
-    if (fights.length > 1) side.append(row(T.fightname, segment(fights.map(one => [one.fight, String(one.fight)]), place.fight, v => change(() => { place.fight = v; place.wave = 1; }))));
-    side.append(row(T.wave, segment([...Array(fight.waves).keys()].map(i => [i + 1, String(i + 1)]), place.wave, set("wave"))), whoComes(place.fight, place.wave));
+    if (fights.length > 1) side.append(row(T.fightname, segment(fights.map(one => [one.fight, fightShort(one.fight)]), place.fight, v => change(() => { place.fight = v; place.wave = 1; }))));
+    side.append(row(T.wave, segment([...Array(wavesOf(fight)).keys()].map(i => [i + 1, String(i + 1)]), place.wave, set("wave"))), whoComes(place.fight, place.wave));
     if (!still) side.append(make("p", {}, place.times === 0 ? T.unending : T.waits));
   }
   side.append(buttonsOf(place));
 }
 const buttonsOf = place => make("div", { className: "two" }, make("button", { className: "wide", on: twin }, T.copy), make("button", { className: "wide bad", on: () => erase(place) }, T.remove));
+// One that gives something is there as one arrives, or comes down once a fight is over.
+function whenGiver(place) {
+  const fights = fightsHere();
+  if (!fights.length) return [];
+  return [row(T.when, segment([["near", T.near], ["end", T.atend]], place.fight ? "end" : "near", v => v === (place.fight ? "end" : "near") || change(() => { place.fight = v === "end" ? fightNear(place).fight : 0; place.wave = place.fight ? 0 : 1; }))),
+    ...(place.fight && fights.length > 1 ? [row(T.fightname, segment(fights.map(one => [one.fight, fightShort(one.fight)]), place.fight, v => change(() => { place.fight = v; })))] : [])];
+}
 function showGiver(side, place, kind, set) {
+  side.append(...whenGiver(place));
   if (kind.sizes.length) {
     side.append(make("p", {}, T.unseen), row(T.size, segment(kind.sizes.map(s => [s, T.sizes[s]]), place.size, set("size"))), row(T.tough, segment(kind.toughs.map(s => [s, T.toughs[s]]), place.tough, set("tough"))));
   }
@@ -731,26 +857,76 @@ function face(one, how_many, place, name = place ? nameOf(place.kind) : "", pres
     picture, how_many === 0 ? make("i", {}, "∞") : how_many > 1 ? make("i", {}, `×${how_many}`) : null);
 }
 function whoComes(fight, wave) {
-  const groups = new Map();
+  const groups = new Map(), nobody = !level.originals.some(one => one.fight === fight && one.wave === wave && one.what !== "lock");
   for (const one of level.originals) {
     if (one.fight !== fight || one.wave !== wave || one.what === "lock") continue;
-    const key = `${one.type}_${one.color || 0}`;
+    const key = one.nth ? groups.size : `${one.type}_${one.color || 0}`;  // Each that can be changed by itself.
     groups.set(key, [...(groups.get(key) || []), one]);
   }
-  const faces_ = [...groups.values()].map(([one, ...more]) => { const box = face(theirIcon(one), more.length + 1); box.title = one[LANG]; return box; });
+  const faces_ = [...groups.values()].map(([one, ...more]) => {
+    const box = one.nth ? face(theirIcon(one), 1, null, one[LANG], () => { arm(null); chosen = null; theirs = one; showSide(); }) : face(theirIcon(one), more.length + 1);
+    box.title = one[LANG];
+    box.classList.add("game");
+    if (one.nth && isGone(one)) box.classList.add("gone");
+    return box;
+  });
   const mine = here.filter(p => p.fight === fight && p.wave === wave).map(p => face(iconOf(p), p.times, p));
-  return make("div", { className: "who" }, ...(faces_.length ? faces_ : [T.nobody]), ...mine);
+  return make("div", { className: "who" }, ...(faces_.length || mine.length ? faces_ : [wave === 0 || !nobody || wave > (level.originals.find(o => o.what === "lock" && o.fight === fight)?.waves || 0) ? wave ? T.empty : T.nothingyet : T.nobody]), ...mine);
 }
 function showFight(side) {
-  const { fight, waves } = theirs;
-  side.append(make("h2", {}, fightName(fight)), make("p", {}, T.fight));
+  const one = theirs, { fight } = one, waves = wavesOf(one), least = one.own ? 1 : one.waves;
+  side.append(make("h2", {}, fightName(fight)), make("p", {}, one.own ? T.ownsays : T.fight));
+  if (!one.own && !one.waves) return side.append(make("p", {}, T.original));
+  const join = wave => () => { arm(null); joining = { fight, wave }; showHint(); };
   for (let wave = 1; wave <= waves; ++wave) {
-    const join = () => { const at = { fight, wave }; arm(null); joining = at; showHint(); };
-    side.append(make("div", { className: "wave" }, make("b", {}, T.waveof(wave)), whoComes(fight, wave), make("button", { className: "wide", on: join }, T.addhere)));
+    const drop = wave > (one.own ? 0 : one.waves) && waves > least ? make("button", { className: "drop", title: T.dropwave, "aria-label": T.dropwave, on: () => dropWave(one, wave) }, "×") : null;
+    side.append(make("div", { className: "wave" }, drop, make("b", {}, T.waveof(wave)), whoComes(fight, wave), make("button", { className: "wide", on: join(wave) }, T.addhere)));
   }
+  if (waves < data.own.waves) side.append(make("button", { className: "wide", style: "margin-bottom:12px", on: () => change(() => setWaves(one, waves + 1)) }, T.addwave));
+  side.append(make("div", { className: "wave" }, make("b", {}, T.prize), whoComes(fight, 0), make("button", { className: "wide", on: join(0) }, T.addprize)));
+  side.append(make("button", { className: "wide go", id: "try", on: () => tryFight(one) }, T.tryit), make("p", { id: "tried", role: "status" }));
+  if (one.own || isChanged(one)) side.append(make("button", { className: `wide${one.own ? " bad" : ""}`, on: () => clearFight(one) }, one.own ? T.dropfight : T.asitwas));
+  showTried();
+}
+// ----- A fight played by itself, with no window: whether it ends, and if not, for whom it waits.
+const isTried = one => tried && tried.mission === part.mission && tried.part === part.part && tried.fight === one.fight;
+const listed = who => who.map(one => `${one.kind ? kinds[one.kind] ? nameOf(one.kind) : one.kind : one[LANG]} (${one.x}, ${one.y})`).join(", ");
+function triedSays({ state, wave, waves, frames, lost, left, error }) {
+  if (state === "starting") return [T.trying, ""];
+  if (state === "running") return [wave ? T.tryingwave(wave, waves) : T.trying, ""];
+  if (state === "over") return lost.length ? [T.trylost(listed(lost)), "wrong"] : [T.tryover(waves, Math.max(1, Math.round(frames / 60))), "right"];
+  if (state === "stuck") return [left.length ? T.trystuck(wave, listed(left)) : T.trystuckalone(wave), "wrong"];
+  return [state === "never" ? T.trynever : state === "cut" ? wave ? T.trycut(wave) : T.trynever : T.failed + (error || ""), "wrong"];
+}
+function showTried() {
+  const box = $("tried");
+  if (!box || !theirs || theirs.what !== "lock") return;
+  const [text, kind] = isTried(theirs) ? triedSays(tried) : ["", ""];
+  box.textContent = text; box.className = kind; box.hidden = !text;
+  $("try").disabled = !!tried && ["starting", "running"].includes(tried.state);
+}
+async function tryFight(one) {
+  const which = { mission: part.mission, part: part.part, fight: one.fight };
+  tried = { ...which, state: "starting" };
+  showTried();
+  try {
+    clearTimeout(saving);
+    await ask("/save", { places });
+    await ask("/try", which);
+    do {
+      await new Promise(done => setTimeout(done, 300));
+      tried = await ask("/try");
+      showTried();
+    } while (["starting", "running"].includes(tried.state));
+  } catch (error) { tried = null; showTried(); say(T.failed + error.message, true); }
 }
 // One that only comes with some fights over, and those are further on: who goes by for the first time does not see it.
 const comesBack = one => one.x < (level.originals.filter(o => o.what === "lock" && o.box).map(o => o.box[0]).sort((a, b) => a - b)[one.over - 1] ?? 0);
+// The game's own come in from out of its picture. One put inside of what is seen is there all of a sudden.
+function popsIn(one, at) {
+  const [x, y, w] = seenFrom(...cameraOf(fightOf(one)));
+  return at.x > x + 12 && at.x < x + w - 12 && at.y > y && !isAbove(one, at);
+}
 function showTheirs(side) {
   if (theirs.what === "lock") return showFight(side);
   const one = theirs, same = kindOfTheirs(one), at = spotOf(one), move = moveOf(one);
@@ -759,13 +935,17 @@ function showTheirs(side) {
   else if (one.fight || one.what === "enemy") side.append(make("p", {}, one.fight ? T.comes(fightName(one.fight), one.wave) : T.alone));
   if (one.free) {
     side.append(make("p", {}, isGone(one) ? T.takenout : T.free));
+    if (one.nth && one.wave && move && !isGone(one) && popsIn(one, at)) side.append(make("p", { className: "wrong" }, T.popsin));
+    if (one.number && isGone(one)) side.append(make("p", { className: "wrong" }, T.notall));
     if (move) side.append(make("button", { className: "wide", on: () => change(() => putTheirs(one, null)) }, T.asitwas));
     if (!isGone(one)) side.append(make("button", { className: "wide bad", on: () => takeAway(one) }, T.takeout));
+    if (one.nth && !isGone(one)) side.append(make("button", { className: "wide", on: () => { arm(null); swapping = one; showHint(); } }, T.swap));
+    if (one.gives && !isGone(one)) { side.append(make("div", { style: "height:14px" })); showInside(side, one); }
   } else if (one.gives) showInside(side, one);
   else side.append(make("p", {}, T.original));
   if (one.over) side.append(make("button", { className: "wide", on: () => play(settle("soldier", one.x + (comesBack(one) ? 100 : -60), one.y + 8), one.over) }, T.playover(one.over)));
   if (same && one.what === "enemy") {
-    side.append(make("button", { className: "wide", on: () => add(same.name, settle(same.name, at.x + 24, at.y), { color: same.colors ? COLORS[one.color || 0] : "green" }) }, T.mineof));
+    side.append(make("button", { className: "wide", on: () => one.nth ? addLike(one, same.name) : add(same.name, settle(same.name, at.x + 24, at.y), { color: same.colors ? COLORS[one.color || 0] : "green" }) }, T.mineof));
   }
 }
 function showSide() {

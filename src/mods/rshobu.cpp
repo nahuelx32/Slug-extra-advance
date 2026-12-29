@@ -59,17 +59,19 @@ int turning(const msa::SheetCel* cel) {
     return found == set.end() ? -1 : static_cast<int>(found - set.begin());
 }
 
-// How the launcher looks, by the round of its helicopter, or for the one with no round by what it does and how far out it is, `lower` rows short.
+// How the launcher looks, by the round of its helicopter, or for the one with no round by what it does and how far out it is, `lower` rows short. As it comes out
+// and goes back it is also by the tilt: with the level one's, as it was, there was a gap under a body with its nose up (the player's mark of 2026-12-28).
 const msa::SheetCel* launcher_of(std::uint32_t helicopter, std::uint32_t state, int lower) {
     const std::uint32_t data = msa::read32(helicopter + kData);
+    const auto opened = [helicopter](int step) { return msa::sheet_cel(g_sheet, "opens", static_cast<std::size_t>(tilt_of(helicopter) * (kLastOpen + 1) + step)); };
     if (msa::read16(data + kMark) != kMarked) {
         if (state < kLauncherOpens) return msa::sheet_cel(g_sheet, "blank", 0u);
-        if (state < kLauncherFires || state >= kLauncherShuts) return msa::sheet_cel(g_sheet, "opens", static_cast<std::size_t>(std::clamp((kSlides - lower) / 2, 0, kLastOpen)));
+        if (state < kLauncherFires || state >= kLauncherShuts) return opened(std::clamp((kSlides - lower) / 2, 0, kLastOpen));
         return msa::sheet_cel(g_sheet, "launch", static_cast<std::size_t>(tilt_of(helicopter)));
     }
     const int phase = static_cast<int>(msa::read16(data + kPhase)) - 1;  // Which it has moved on by then.
-    if (phase >= kOpensAt && phase < kOpensAt + static_cast<int>(std::size(kOpening))) return msa::sheet_cel(g_sheet, "opens", kOpening[phase - kOpensAt]);
-    if (phase >= kClosesAt && phase < kClosesAt + static_cast<int>(std::size(kClosing))) return msa::sheet_cel(g_sheet, "opens", kClosing[phase - kClosesAt]);
+    if (phase >= kOpensAt && phase < kOpensAt + static_cast<int>(std::size(kOpening))) return opened(kOpening[phase - kOpensAt]);
+    if (phase >= kClosesAt && phase < kClosesAt + static_cast<int>(std::size(kClosing))) return opened(kClosing[phase - kClosesAt]);
     if (phase < kOpensAt || phase >= kClosesAt) return msa::sheet_cel(g_sheet, "blank", 0u);
     return msa::sheet_cel(g_sheet, "launch", static_cast<std::size_t>(tilt_of(helicopter)));
 }
@@ -96,6 +98,7 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
         const int turn = turning(msa::sheet_cel(g_sheet, msa::read32(actor + kParent))), tilt = turn >= 0 ? kLevel : tilt_of(actor);
         cel = msa::sheet_cel(g_sheet, "rotor", static_cast<std::size_t>(tilt * kBlades) + msa::read16(kSteps) / 2u % kBlades);
         if (turn >= 0) back = kMastMoves[turn];
+        msa::picture_goes_with(actor, msa::read32(actor + kParent));  // It is not drawn in the step before.
     } else if (state >= kBombFirst && state < kBombEnd) {
         cel = msa::sheet_cel(g_sheet, "bomb", kSwing[falling_for(actor) / kSwingPace % std::size(kSwing)]);
     } else if (state >= kBombEnd && state < kSmokeEnd) {
@@ -103,6 +106,7 @@ bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     } else if (state >= kLauncherFirst && state < kLauncherEnd) {
         lower = static_cast<std::int16_t>(msa::read16(msa::read32(actor + kBody) + kLocalY));
         cel = launcher_of(msa::read32(actor + kParent), state & ~1u, lower);
+        msa::picture_goes_with(actor, msa::read32(actor + kParent));  // Its own place goes down and up as it comes out, and its picture does not.
     } else if (state >= kMissileFirst && state < kMissileEnd) {
         cel = missile_of(actor, state);
     }
@@ -119,7 +123,8 @@ void changed(bool on) { g_on = on; }
 
 void install() {
     g_loaded = msa::load_sheet("rshobu.bin", kPalette, {"fly", "turn", "rotor", "bomb", "opens", "launch", "missile", "blast", "blank"}, &g_sheet) && g_sheet.sets["fly"].size() == static_cast<std::size_t>(kTilts) &&
-               g_sheet.sets["turn"].size() == std::size(kMastMoves) && g_sheet.sets["rotor"].size() == static_cast<std::size_t>(kTilts * kBlades);
+               g_sheet.sets["turn"].size() == std::size(kMastMoves) && g_sheet.sets["rotor"].size() == static_cast<std::size_t>(kTilts * kBlades) &&
+               g_sheet.sets["opens"].size() == static_cast<std::size_t>(kTilts * (kLastOpen + 1));
     if (!g_loaded) return;
     msa::install_sheets();
     msa::actor_art(art);

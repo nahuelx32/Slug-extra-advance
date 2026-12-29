@@ -193,7 +193,7 @@ void freed(int who, std::uint32_t name) {
 
 void hit_made(std::uint32_t) {
     const std::uint32_t record = g_record = g_cpu.R[2];
-    g_knife = msa::read16(record + kRecordClass) == kKnife || (record >= kKnifeFirst && record <= kKnifeLast);
+    g_knife = msa::read16(record + kRecordClass) == kKnife || (record >= kKnifeFirst && record <= kKnifeLast) || msa::kick_of_hyakutaro(record);
 }
 
 bool card_on(std::uint32_t card) { return msa::card_helps(card, false); }
@@ -226,11 +226,12 @@ void damage(std::uint32_t) {
     g_record = 0u;
     // The players' records are all in this stretch of the ROM. The rest are the enemies': what they do to each other and to their own things, as the second tank's fire to the
     // floor, is nobody's points.
-    if (!g_on || (record != 0u && (record < kPlayersRecords || record >= kPlayersRecordsEnd) && !msa::of_big_weapon(record) && !msa::of_stone(record) && !msa::of_copter(record))) return;
+    if (!g_on || (record != 0u && (record < kPlayersRecords || record >= kPlayersRecordsEnd) && !msa::of_big_weapon(record) && !msa::of_stone(record) && !msa::of_copter(record) && !msa::of_hyakutaro(record))) return;
     msa::adjust_hit();
     const std::uint32_t attacker = g_cpu.R[0], target = g_cpu.R[1];
     if (msa::actor_number(target) < 0 || is_a_player(target)) return;
-    const int who = msa::is_seconds(attacker) ? 1 : 0;
+    // What Hyakutaro hits is for the one who freed him.
+    const int who = (msa::of_hyakutaro(record) ? msa::hyakutaro_is_seconds(attacker) : msa::is_seconds(attacker)) ? 1 : 0;
     const std::uint32_t state = msa::read32(target + kState);
     // A prisoner counts when it thanks someone (thanked), not when it is shot.
     const std::uint32_t type = msa::read16(target + kType);

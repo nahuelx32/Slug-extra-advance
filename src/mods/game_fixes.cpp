@@ -27,6 +27,10 @@
 // twice as tall, the most the GBA can, and hits with a box up to 160 over itself (the record at 0x083CB8E4). That ended at the top of the GBA's picture, and
 // 32 rows under the view's. So a third piece goes over those, and the box is 40 taller, in the copy of the ROM in memory.
 //
+// A bat over a soldier who has died. One that goes for a soldier (0x080346BC, its data +0x28 at 1) flies to 31 over their feet, and once there it hits at each step
+// and is thrown 4 pixels to any side (0x08034EF0), which is its attack. On the GBA the mission ended soon after a death. Here the soldier lies there for a while and
+// comes back, or a countdown goes by, and the bat went on shaking over the body. So while its soldier is dead it goes around, over the body.
+//
 // The beam's end. As it goes out the cannon makes two more actors (0x08069C5C, and 0x08069A56 from its wait, first state 0x08069E01), at 0 and 32 over
 // their parent, the second one mirrored sideways, each with frames 32 tall that sit 97 to 128 over its place: wisps from 105 to 168 over the train, with the
 // cannon's own under them. The view's top is 56 rows over that. So two more go over them, as the player asked, by mirrors: the third is the second one
@@ -338,6 +342,30 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     hold_under(msa::second_soldier());
 }
 
+// ----- Bats.
+
+constexpr std::uint32_t kBatHits = 0x08034EF0u, kBatGoesFor = 0x14u, kActorDead = 0xBCu, kActorFlips = 0x27u, kSteps = 0x03002B00u;
+constexpr std::uint8_t kIsDead = 0x80u;
+constexpr double kRoundAcross = 30.0, kRoundUp = 10.0, kRoundOver = 30.0, kRoundSteps = 72.0, kComesRound = 8.0, kRoundFastest = 3.5;
+
+bool bat_hits(std::uint32_t, ArmCpuState* cpu) {
+    const std::uint32_t bat = cpu->R[0], leads = msa::read32(bat + kActorParent);
+    if (!g_on || msa::is_golden_bat(bat) || msa::actor_number(leads) < 0) return false;
+    const std::uint32_t soldier = msa::read32(msa::read32(leads + kActorData) + kBatGoesFor);
+    if (soldier == 0u || (msa::read8(soldier + kActorDead) & kIsDead) == 0u) return false;
+    const std::uint32_t body = msa::read32(bat + kActorBody), aim = msa::read32(leads + kActorBody);
+    // Each one at another point of the round.
+    const double along = (msa::read16(kSteps) + msa::actor_number(bat) * 29) * 2.0 * 3.14159265358979 / kRoundSteps;
+    const auto away = [body, aim](std::uint32_t axis, double more) { return (static_cast<std::int32_t>(msa::read32(aim + axis)) - static_cast<std::int32_t>(msa::read32(body + axis))) / 65536.0 + more; };
+    const auto speed = [](double way) { return static_cast<std::int32_t>(std::clamp(way / kComesRound, -kRoundFastest, kRoundFastest) * 65536.0); };
+    const std::int32_t x = speed(away(kBodyX, kRoundAcross * std::cos(along))), y = speed(away(kBodyY, kRoundOver + kRoundUp * std::sin(2.0 * along)));
+    msa::write32(body + kBodySpeedX, static_cast<std::uint32_t>(x));
+    msa::write32(body + kBodySpeedY, static_cast<std::uint32_t>(y));
+    gbarecomp::active_bus()->write8(bat + kActorFlips, static_cast<std::uint8_t>((msa::read8(bat + kActorFlips) & 0xFEu) | (x >= 0 ? 1u : 0u)));
+    msa::guest_return(cpu);
+    return true;
+}
+
 void install() {
     msa::before(kBossHomeSet, boss_home_set);
     msa::before(kBounceTimed, bounce_timed);
@@ -354,6 +382,7 @@ void install() {
     msa::before(kEndStepTest, end_step);
     for (const std::uint32_t place : kSarubiaEnds) msa::before(place, sarubia_stands);
     msa::replace("game_fixes_pit", kPitHeight, pit_height);
+    msa::replace("game_fixes_bat", kBatHits, bat_hits);
 }
 
 void changed(bool on) {

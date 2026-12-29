@@ -110,13 +110,13 @@ def scan(level):
 
 def fights_of(level, listed=None):
     """A level's fights, from left to right. Each has the box that the GBA's picture can go over in it, its waves and the addresses of its prize's
-    records. A wave is where it starts in the script, where it waits for its group and which that is, and the addresses of who comes."""
+    records, and where its script starts and all its orders. A wave is where it starts in the script, where it waits for its group and which that is, and the addresses of who comes."""
     found = []
     for address, _, kind, _, _, words in listed if listed is not None else scan(level):
         if kind != LOCK or len(words) < 5:
             continue
         at = script_of(level) + words[4]
-        waves, start, waits, who = [], at, [], []
+        waves, start, waits, who, starts, orders = [], at, [], [], at, []
         for _ in range(400):
             opcode, length = u8(at), u8(at + 1)
             if opcode >= 0x80 or length == 0:
@@ -128,6 +128,7 @@ def fights_of(level, listed=None):
                 start, waits, who = at, [], []
             if opcode == SPAWNS:
                 who.append(at)
+            orders.append((at, opcode))
             at += length
         if waits:
             waves.append(wave(start, waits, who))
@@ -135,8 +136,28 @@ def fights_of(level, listed=None):
         # Right before it, what it asks: how many of this part's fights are over, which is one more in a group that stays (type 0xCF, of the prize).
         before = [u8(address - 8 + k) for k in range(8)]
         needs = (before[2] - 0x80, before[3]) if before[:2] == [0x0A, 8] and 0x80 <= before[2] < 0x80 + GROUPS and before[4] == 0x99 else None
-        found.append({"at": address, "needs": needs, "box": [words[0], words[1], 240 + words[2], 160 + words[3]], "waves": [one for one in waves if one], "prize": who, "end": at})
+        found.append({"at": address, "starts": starts, "orders": orders, "needs": needs, "box": [words[0], words[1], 240 + words[2], 160 + words[3]], "waves": [one for one in waves if one], "prize": who, "end": at})
     return sorted(found, key=lambda one: one["box"][0])
+
+
+def zones(level):
+    """Where the camera can go while the player is in each rectangle of a level: (the rectangle, the camera's), each x0, y0, x1, y1. See tools/zones.py."""
+    at, found = u32(LEVELS + level * 0x24 + 0xC), []
+    while s16(at + 4) != -1 and s16(at + 6) != -1:
+        x, top, width, height, camera_x, camera_top, camera_width, camera_height = (s16(at + i * 2) for i in range(8))
+        found.append(((x, top - height, x + width, top), (camera_x, camera_top - camera_height, camera_x + camera_width, camera_top)))
+        at += 16
+    return found
+
+
+def camera_near(level, x, y):
+    """The nearest place that the camera can be at, with the player in what it shows from there."""
+    found = []
+    for (x0, y0, x1, y1), (left, bottom, right, top) in zones(level):
+        at_x, at_y = max(left, min(right, x)), max(bottom, min(top, y))
+        if x0 < at_x + 240 and x1 > at_x and y0 < at_y + 160 and y1 > at_y:
+            found.append((abs(at_x - x) + abs(at_y - y), at_x, at_y))
+    return min(found)[1:] if found else (x, y)
 
 
 def done_before(level, x, y, over=0):

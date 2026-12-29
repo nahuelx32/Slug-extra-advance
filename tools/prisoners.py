@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import by_shape
 import japanese  # Which puts Pillow and numpy in reach.
 import natives
+import weapon_fx
 from by_shape import r
 import numpy as np
 from PIL import Image
@@ -43,6 +44,7 @@ ROWS = {
     "burst": (571, 614, [386, 473, 562], True),
     "blast2": (619, 649, [6, 97, 189, 282, 376, 470, 562], True),
     "ball": (651, 670, [6, 35, 57], True),
+    "kick": (671, 720, [6, 36, 65, 92, 120, 148, 169, 199, 229, 264, 303, 342, 374], True),
     "rumi": (733, 774, [6, 46, 85, 123, 164, 210, 256, 305, 346, 385, 424, 465, 508, 554], False),
     "rumib": (776, 815, [6, 54, 100, 140], False),
     "light": (818, 859, [6, 46, 84, 122, 161, 203, 247, 293, 332, 370, 407, 445, 484, 525, 568], False),
@@ -73,6 +75,16 @@ THROWS = ([r("blast", 0, 1), r("blast", 2, 3), r("blast", 4, 5), r("blast", 6, 7
 # Rumi steps by what she weighs, so each of the pictures of a round goes half of the GBA's one.
 RUMI = [r("rumi", 2 * i, 2 * i + 1) for i in range(6)] + [[("rumi", 12), ("rumib", 0)], r("rumib", 1, 2)]
 LIGHT = [r("light", 2 * i, 2 * i + 1) for i in range(7)] + [r("lightb", 0, 1)]
+# Hyakutaro by the player's clip of 2026-12-28, a picture for each step: hyakutaro.cpp shows them by its own count. Where the kick's go is from there too, as the GBA has none of it.
+THROW = r("blast", 0, 0) + r("blast", 1, 1) * 3 + sum((r("blast", i, i) * 2 for i in range(2, 9)), []) + r("blast", 9, 10) * 11 + r("blast", 11, 11) * 2 + r("burst", 0, 1) + r("blast2", 0, 5) + \
+    r("give", 1, 1) + r("blast", 2, 2) * 3
+KICK = sum((r("kick", i, i) * (1 if i in (4, 5, 6) else 2) for i in range(12)), [])
+LOOK = r("look", 0, 0) * 15 + r("look", 1, 1) * 3 + r("look", 2, 2) * 2 + r("look", 3, 3) * 2 + r("look", 4, 4) * 3 + r("look", 5, 5) * 10 + [("look", i) for i in (4, 3, 2, 1)]
+KICK_AT = [(-11, -36), (-11, -35), (-10, -33), (-14, -41), (-10, -42), (-10, -44), (-16, -46), (-12, -47), (-10, -45), (-14, -44), (-13, -41), (-13, -37)]
+# And those of what he throws, measured there too: from the fifth on, up to 3 pixels further back than the GBA has them.
+THROW_AT = {("blast", 5): (-13, -32), ("blast", 6): (-20, -31), ("blast", 7): (-18, -30), ("blast", 8): (-19, -30), ("blast", 9): (-20, -29), ("blast", 10): (-20, -29), ("blast", 11): (-18, -29),
+            ("burst", 0): (-19, -42), ("burst", 1): (-19, -37), **{("blast2", i): (-19, -29) for i in range(6)}}
+BALL_WAYS = 16  # Of half a turn, as the other half is the same.
 # For the tally of a mission (score.cpp): each of the two who are no prisoners, he with his ball in his hands, as he looks like any other old one without it.
 SPECIAL = {"rumi": ("rumi", 2), "hyakutaro": ("blast", 9)}
 # Madoka is Rumi in other colors, which the sheet has beside hers, each in its place: two rows of eight squares, the first of each at these.
@@ -92,12 +104,15 @@ ANIMATIONS = {
 def main():
     if not by_shape.ready(SHEET, TARGET, os.path.abspath(__file__), "prisoners"):
         return
-    cut = by_shape.Cut(SHEET, (255, 255, 255), ROWS, FRAMES, FRAMES_AT, ERASED)
+    cut = by_shape.Cut(SHEET, (255, 255, 255), ROWS, FRAMES, FRAMES_AT, ERASED, measured={**THROW_AT, **{("kick", i): place for i, place in enumerate(KICK_AT)}})
     # The ball of what Hyakutaro throws, larger than the GBA's, on the same middle.
     left, top, image = natives.rom_frame(0x41, table=FRAMES_AT)
     for i in range(2):
         picture = cut.cels["ball", i][2]
         cut.cels["ball", i] = (left + (image.shape[1] - picture.shape[1]) // 2, top + (image.shape[0] - picture.shape[0]) // 2, picture)
+        # And turned to where it goes, on its own place, as in the arcade.
+        weapon_fx.at_angles(cut.cels, f"ball{i}", 0, (-(picture.shape[1] // 2), -(picture.shape[0] // 2)), picture)
+    balls = [(f"ball{i}", n * weapon_fx.TURN // (2 * BALL_WAYS)) for i in range(2) for n in range(BALL_WAYS)]
     animations = dict(ANIMATIONS)
     for number, lists in ((0x1A, RUMI), (0x1B, RUMI), (0x1C, RUMI), (0x1D, RUMI), (0x1E, LIGHT)):
         if len(natives.waits(number, ANIMATIONS_AT)) == len(lists):
@@ -112,7 +127,8 @@ def main():
     sheet = np.array(Image.open(SHEET).convert("RGBA"))
     colors = np.array([[sheet[y, left + i * SWATCH_APART] for y in SWATCH_ROWS for i in range(SWATCH_COUNT)] for left in SWATCHES.values()])
     cut.cels["madoka", 0] = (0, 0, japanese.codes_of(colors, np.ones(colors.shape[:2], bool)))
-    cut.write(TARGET, animations, ANIMATIONS_AT, FRAMES, {"ball": r("ball", 0, 1), "special": [SPECIAL["rumi"], SPECIAL["hyakutaro"]], "rumiwalk": sum(RUMI, []), "rumilite": sum(LIGHT, []), "madoka": [("madoka", 0)]}, "prisoners")
+    cut.write(TARGET, animations, ANIMATIONS_AT, FRAMES, {"ball": r("ball", 0, 1), "special": [SPECIAL["rumi"], SPECIAL["hyakutaro"]], "rumiwalk": sum(RUMI, []), "rumilite": sum(LIGHT, []), "madoka": [("madoka", 0)],
+                                                            "balls": balls, "hythrow": THROW, "hykick": KICK, "hylook": LOOK, "hywalk": sum((r("walk", i, i) * 3 for i in range(12)), []), "hyturn": r("give", 0, 0)}, "prisoners")
     if "--preview" in sys.argv:
         out = sys.argv[sys.argv.index("--preview") + 1]
         cut.animated(out) if out.endswith(".gif") else cut.strips(out)

@@ -198,6 +198,12 @@ bool is_copter(std::uint32_t actor);
 bool copter_bomb(std::uint32_t actor);
 bool copter_shot(std::uint32_t actor);
 bool of_copter(std::uint32_t record);
+// Hyakutaro. Whether a hit's record is one of his, or his kick's, and whether it is the second player he goes with, by him or by what he throws. And what he shows, or that, by a set of
+// the prisoners' sheet and a number in it, which goes round. From hyakutaro.cpp.
+bool of_hyakutaro(std::uint32_t record);
+bool kick_of_hyakutaro(std::uint32_t record);
+bool hyakutaro_is_seconds(std::uint32_t attacker);
+bool hyakutaro_shows(std::uint32_t actor, const char** set, std::size_t* index);
 bool copter_waits();
 void make_copter(std::uint32_t plane);  // A plane just made is one from now on.
 bool copter_with(int who);
@@ -273,6 +279,8 @@ void actor_art(ActorArt provider);
 // steps leave it in its place in the level. From view.cpp.
 void picture_moved(std::uint32_t actor, int pixels);
 int picture_moved_by(std::uint32_t actor);  // That, for what else is drawn of it in the step.
+// The same, for a part of another actor, whose picture stays where it is on that one: between two steps it goes as that one does.
+void picture_goes_with(std::uint32_t actor, std::uint32_t other);
 // If an actor is Allen as he hits with the gun in his hands, which arcade_difficulty.cpp draws.
 bool allen_hits(std::uint32_t actor);
 // The sign that goes over a soldier's head, as it is this step, from the middle of its bottom. who is 0 or 1.
@@ -347,8 +355,10 @@ void hold_sound(const char* name);
 // What the game's explosion with the large sound sounds as when a submarine of subs.cpp made it: the name of its torpedo's, "" for none, as the ones of one that
 // breaks are in that one's own sound, or null for any other explosion.
 const char* subs_blast(std::uint32_t explosion);
+// Whether that is a Mini-Sub's torpedo or a mine that a U25U let out, which are shots of theirs and no enemies to be paid for: there is no end to them.
+bool shot_of_a_sub(std::uint32_t actor);
 // A soldier's scream as it dies, by what killed it, in place of the game's voice, which is left out if this gives true. A new one stops the last.
-enum class Scream { None, Any, Blast, Fire };
+enum class Scream { None, Any, Blast, Fire, Heavy };  // Heavy is by a tank or the shotgun.
 Scream scream_of(DeathKind kind);
 bool scream(Scream which);
 // The songs of the game that go on with no sound, with a file of the player's that goes round in their place. From game_sounds.cpp.
@@ -419,9 +429,15 @@ std::string records_file();
 int other_immediate(std::uint32_t pc, std::uint32_t original, std::uint32_t* value);
 // An enemy made as a level's script makes one, by its type, at a place of the world, in no group. Only from a hook in the game's logic. Its actor, or 0. From test_rooms.cpp.
 std::uint32_t spawn_enemy(std::uint32_t type, int x, int y);
+// The record of a level's script that one being made comes from: the game's own, for one of a fight with something changed, whose script is a copy. From spawns.cpp.
+std::uint32_t script_record(std::uint32_t record);
 // Makes a soldier just spawned one on the look-out (type 0x0C), from lookouts.cpp, or one who takes cover behind the step ahead of him (type 0x17), from cover.cpp.
 void look_out(std::uint32_t actor, bool right);
 void take_cover(std::uint32_t actor, bool right);
+// The picture of someone just made comes down from over the view to its place, with those of what it made. From entrances.cpp.
+void comes_down_to_its_place(std::uint32_t actor);
+// Which way in one gets into a part by that is not entered by one of the game's ways out, from 0. The part that loads next is that one. From cheats.cpp.
+int way_by_hand(int mission, int part);
 // Goes to a part of a mission as the test menu's Go to does, from the level being played. From cheats.cpp.
 void go_to_part(int mission, int part);
 // Which picture of his look a soldier on the look-out shows, from ahead to behind him, 0 to 4, or -1 if it is none. From lookouts.cpp.

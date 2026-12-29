@@ -45,6 +45,7 @@ constexpr std::uint32_t kGiveWeapon = 0x08012BD8u;  // (player, weapon)
 constexpr std::uint32_t kFellInPit = 0x08016BB8u;
 constexpr std::uint32_t kPlayerStanding = 0x080142F5u;
 constexpr std::uint32_t kPitHeights = 0x03002270u;
+constexpr std::uint32_t kWaysKnown = 0x080091F2u, kWays = 0x030022A8u, kWayNow = 0x030022A6u;  // As a part loads: its list of ways in, 16 bytes each, and which one.
 
 // The game's camera, and its step counter, which goes up once for each step of its logic.
 constexpr std::uint32_t kCameraX = 0x0300443Au, kCameraY = 0x0300443Eu;
@@ -408,9 +409,11 @@ void change_part(int change) {
 bool g_level_asked = false;
 
 // Where the manager goes next, once both can leave.
+bool g_by_hand = false;  // The part that is loading was asked for here, and not by a way out.
+
 void ask_for_part(std::uint32_t mission, std::uint32_t part) {
     msa::write32(kNextLevelWord, (msa::read32(kNextLevelWord) & 0xFFFFu) | mission << 16 | part << 24);
-    msa::write32(kNextEntryWord, msa::read32(kNextEntryWord) & 0x00FFFFFFu);
+    msa::write32(kNextEntryWord, (msa::read32(kNextEntryWord) & 0x00FFFFFFu) | static_cast<std::uint32_t>(msa::way_by_hand(static_cast<int>(mission), static_cast<int>(part))) << 24);
     g_level_asked = true;
 }
 
@@ -431,6 +434,18 @@ bool players_can_leave(std::uint32_t, ArmCpuState* cpu) {
 
 void level_loading(std::uint32_t) {
     g_level_asked = false;
+}
+
+// The list of ways in is known, and the player is still where the part before had it, until that way places it. A way out of the new part that is there takes it
+// at once, which the game's own ways do not have, as they lead where nothing is: so it is where the way in is from the start.
+void ways_known(std::uint32_t) {
+    if (!g_by_hand) return;
+    g_by_hand = false;
+    const std::uint32_t way = msa::read32(kWays) + msa::read8(kWayNow) * 16u, body = msa::read32(kPlayerActor + kActorBody);
+    for (const std::uint32_t at : {0u, 0x14u, 0x1Cu}) {
+        msa::write32(body + at, msa::read32(way) << 16);
+        msa::write32(body + at + 4u, msa::read32(way + 4u) << 16);
+    }
 }
 
 bool close_menu(ArmCpuState* cpu) {
@@ -558,10 +573,17 @@ void install() {
     msa::before(kCopySprites, sprites_copied);
     msa::replace("cheats_leave", 0x08009944u, players_can_leave);
     msa::before(0x08009090u, level_loading);
+    msa::before(kWaysKnown, ways_known);
     msa::before(0x080137ECu, comes_in);
 }
 
 }  // namespace
+
+int msa::way_by_hand(int mission, int part) {
+    g_by_hand = true;
+    // The first way into that room is under its floor, and the second one out of the level: the only two like that, and no way out leads to them. One falls into it.
+    return mission == 5 && part == 43 ? 2 : 0;
+}
 
 void msa::go_to_part(int mission, int part) {
     room_wanted(0);

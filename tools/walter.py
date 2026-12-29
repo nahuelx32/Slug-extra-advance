@@ -124,8 +124,8 @@ FRAMES = {
 
 # Left and top of the pictures that the GBA has not, as measured in the clip next to the legs, or next to a picture of the GBA's on screen near them.
 MEASURED = {
-    ("blast", 3): (-15, -20), ("blast", 5): (-15, -20), ("fire", 2): (-12, -15), ("fire", 3): (-12, -16), ("fire", 5): (-11, -18), ("fire", 6): (-11, -16),
-    ("fire", 7): (-11, -16), ("fire", 8): (-11, -16), ("fire", 9): (-11, -17), ("grenade", 3): (-12, -19), ("grenade", 4): (-12, -19),
+    ("blast", 3): (-13, -20), ("blast", 5): (-13, -20), ("fire", 2): (-12, -18), ("fire", 3): (-12, -19), ("fire", 5): (-11, -21), ("fire", 6): (-11, -19),
+    ("fire", 7): (-11, -19), ("fire", 8): (-11, -19), ("fire", 9): (-11, -20), ("grenade", 3): (-12, -19), ("grenade", 4): (-12, -19),
     ("grenade", 5): (-11, -20), ("gunduck", 0): (-11, -37), ("gunslash", 4): (-16, -24), ("gunup", 0): (-11, -30),
     ("gunup", 3): (-11, -30), ("idle", 3): (-11, -20), ("jump", 2): (-18, -21), ("jump", 3): (-18, -20), ("knife", 1): (-18, -20), ("leap", 3): (-12, -19),
     ("lowblast", 5): (-16, -26),
@@ -138,8 +138,8 @@ MEASURED = {
     ("radio", 1): (-11, -19), ("radio", 2): (-12, -20), ("radio", 4): (-12, -20), ("radio", 5): (-11, -19), ("radio", 6): (-11, -19),
     ("reload", 0): (-11, -19), ("reload", 2): (-11, -18), ("reload", 4): (-12, -18), ("reload", 7): (-12, -18), ("reload", 8): (-12, -18),
     ("rocket", 1): (-12, -20), ("rocket", 5): (-15, -20), ("rocket", 6): (-14, -20), ("rocket", 7): (-13, -20), ("rocket", 9): (-12, -20),
-    ("sandwich", 1): (-11, -20), ("sandwich", 3): (-11, -21), ("sandwich", 4): (-11, -21), ("sandwich", 5): (-12, -21), ("sandwich", 7): (-11, -24),
-    ("slash", 0): (-14, -19), ("slash", 4): (-13, -23), ("sneeze", 0): (-11, -19), ("sneeze", 1): (-11, -19), ("sneeze", 2): (-11, -18),
+    ("sandwich", 1): (-11, -19), ("sandwich", 3): (-11, -20), ("sandwich", 4): (-11, -20), ("sandwich", 5): (-12, -20), ("sandwich", 7): (-11, -23),
+    ("slash", 0): (-13, -20), ("slash", 4): (-12, -24), ("sneeze", 0): (-11, -19), ("sneeze", 1): (-11, -19), ("sneeze", 2): (-11, -18),
     ("start", 0): (-11, -37),
     # Crouched, by the feet, which stay as in the pictures of the GBA.
     ("lowfire", 1): (-13, -26), ("lowfire", 2): (-14, -26), ("lowfire", 3): (-14, -27), ("lowrocket", 3): (-16, -28), ("lowrocket", 4): (-17, -31),
@@ -149,6 +149,11 @@ MEASURED = {
     ("yawn", 0): (-12, -20), ("gunyawn", 0): (-12, -20), ("scratch", 0): (-11, -20), ("gunscratch", 0): (-11, -20),
     # By the light under him, which is in one place in both rows.
     ("board", 3): (-21, -35), ("board", 5): (-16, -13), ("gunboard", 2): (-22, -38), ("gunboard", 3): (-14, -35), ("gunboard", 5): (-16, -13),
+    # Standing and in the air, against the legs in the clip, also where the GBA has them a pixel or more from there: next to the others they jumped.
+    ("blast", 2): (-13, -20), ("blast", 4): (-13, -20), ("heavy", 2): (-13, -18), ("heavy", 3): (-13, -18), ("firedown", 0): (-8, -17),
+    ("firedown", 1): (-8, -17), ("firedown", 2): (-8, -17), ("firedown", 3): (-8, -17), ("firedown", 4): (-8, -17), ("firedown", 5): (-8, -17),
+    ("sandwich", 2): (-11, -20), ("sandwich", 8): (-11, -26), ("sandwich", 9): (-11, -26), ("slash", 1): (-16, -20), ("slash", 3): (-12, -20),
+    ("slash", 5): (-11, -24), ("radio", 3): (-13, -20), ("pump", 6): (-11, -20), ("heavyarc", 2): (-12, -56), ("arcdown", 2): (-15, -19),
 }
 
 

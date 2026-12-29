@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <set>
+#include <string_view>
 #include <unordered_map>
 
 namespace {
@@ -87,6 +88,16 @@ bool goes_back(std::uint32_t actor, int* pixels) {
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_loaded || msa::actor_number(actor) < 0 || msa::read32(actor + kFrames) != kPrisonerFrames) return false;
     const bool madoka = msa::is_madoka(actor);
+    // Hyakutaro, by the steps of what he does, as in the arcade. The GBA has no picture of his kick.
+    const char* set = nullptr;
+    std::size_t index = 0u;
+    if (msa::hyakutaro_shows(actor, &set, &index) && (g_on || std::string_view(set) == "hykick")) {
+        const std::size_t count = g_sheet.sets[set].size();
+        const msa::SheetCel* const his = count != 0u ? msa::sheet_cel(g_sheet, set, index % count) : nullptr;
+        if (his == nullptr) return false;
+        *picture = msa::sheet_picture(*his, flipped);
+        return true;
+    }
     if (!g_on && !madoka) return false;
     msa::Sheet& sheet = madoka ? g_madoka : g_sheet;
     const std::uint32_t at = msa::read32(msa::read32(actor + kAnimation));
@@ -128,7 +139,7 @@ void changed(bool on) { g_on = on; }
 
 void install() {
     g_log = std::getenv("MSA_SHEETS_LOG") != nullptr;
-    g_loaded = msa::load_sheet("prisoners.bin", kPalette, {"ball", "special", "rumiwalk", "rumilite", "madoka"}, &g_sheet) && g_sheet.sets["ball"].size() == 2u && g_sheet.sets["special"].size() == 2u &&
+    g_loaded = msa::load_sheet("prisoners.bin", kPalette, {"ball", "special", "rumiwalk", "rumilite", "madoka", "balls", "hythrow", "hykick", "hylook", "hywalk", "hyturn"}, &g_sheet) && g_sheet.sets["ball"].size() == 2u && g_sheet.sets["special"].size() == 2u &&
                g_sheet.sets["rumiwalk"].size() == 16u && g_sheet.sets["rumilite"].size() == 16u;
     if (!g_loaded) return;
     make_madoka();

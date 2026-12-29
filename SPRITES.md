@@ -66,7 +66,7 @@ The Metal Slug wiki's names, the player's wish of 2026-12-17, so that both sides
 | Di-Cokka | 0x46, when marked | The same |
 | M-15A Bradley | 0x4B | The missile launcher of the arcade, a new one. Not the Rocket Turret, which is the game's own |
 | Mini-Sub 88 | 0x56 | The small submarine of the arcade, a new one |
-| U25U | 0x57 | The large submarine of the arcade, a new one |
+| U25U | 0x57 | The large submarine of the arcade, a new one, in red, the tough one, and in gray |
 | Melty Honey | 0x4F, 0x51 | Gray tank with a blade, a cannon and its crew |
 | Sarubia | 0x4E | Tower tank, the tall one |
 | Rocket Turret | 0x74 | Missile launcher |
@@ -107,7 +107,7 @@ says of the wiki's pages, as it does not let a program read them. The Marksnell'
 | Eaca-B, its propeller and its missiles | 0x3B, 0x3C | `vehiculos/Flying Tara & Eaca-B.png` | `eacab` | `eacab_art` |
 | Marksnell, the flames of its gun and its bullets, and the red one that leads a row | 0x55 to 0x58 | `vehiculos/MH-6J Masknell.png` | `masknell` | `masknell_art` |
 | R-Shobu, its rotor, bombs and their smoke, and the launcher, the missiles and their fire of the one with them | 0x4D, 0x59 | `vehiculos/R-Shobu.png`, `estela de humo.png` | `rshobu` | `rshobu_art` |
-| Old prisoners, Hyakutaro and Rumi, with their ropes, the trunk and his shot | 0x5C to 0x61, 0x64, 0x65 | `REHENES.png` | `prisoners` | `prisoner_art` |
+| Old prisoners, Hyakutaro, with his kick, and Rumi, with their ropes, the trunk and his shot | 0x5C to 0x61, 0x64, 0x65 | `REHENES.png` | `prisoners` | `prisoner_art` |
 | Allen Jr., all of him, and the officer of the first scene's boat | 0x75 | `ALLEN JR.png`, and `allen ataque cuerpo a cuerpo.png` for his hit with the gun in hand | `allen`, and `arcade_difficulty` for that hit | `allen_art`, and `arcade_difficulty` |
 | Poison Maggots, but for their gas | 0xC6, 0xC7 | `29137.png` | `maggots` | `maggot_art` |
 | Recruits walking, running, with the rifle and saluting | 0x66, 0x67, 0xBF to 0xC4 | `RECRUIT.png`, `prisionero recluta.png` | `recruits` | `recruit_art` |

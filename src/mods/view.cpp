@@ -448,6 +448,7 @@ struct Anchor {
     int own_x = 0, own_y = 0;  // Its last move in the world, for the frames between two steps.
     int moved = 0;             // By how much its picture is to a side of that place, which x has, for one that goes by leaps: see picture_moved.
     bool leaps = false;
+    std::uint32_t with = 0u;   // The actor it goes with, 0 for none: see picture_goes_with.
 };
 std::vector<Anchor> g_building_anchors, g_built_anchors, g_shown_anchors;
 unsigned g_shown_generation = 0u;  // One more each time a step's sprites are shown.
@@ -667,8 +668,13 @@ int floor_under_spot(int x, int y) {
     return y;
 }
 
+// A way out, which nobody sees. It is there from when the GBA had it, as some rooms count on that: one comes into them in the box of a way out that the GBA's picture was too
+// far from, and with the canvas it was there by then and took the soldier on to another room, as from the Dungeon's part 32 to 39, which went on to 40 at once.
+constexpr int kWayOutType = 0x70;
+
 bool object_appears(std::uint32_t, ArmCpuState* cpu) {
     const std::uint32_t record = cpu->R[0];
+    if (msa::read16(record + 8u) == kWayOutType) return false;
     if (msa::rock_is_broken(record)) {
         cpu->R[0] = 0u;
         msa::guest_return(cpu);
@@ -1678,14 +1684,16 @@ const std::uint8_t* between_begin(const std::uint8_t* io) {
     }
     // Each sprite by its actor's move, or what has no actor in the world with the level. What is in front of the world, as the HUD, stays.
     g_between_moves.clear();
-    for (const Anchor& now : g_now.anchors) {
+    for (const Anchor& own : g_now.anchors) {
+        const Anchor* const other = own.with != 0u ? anchor_of(g_now.anchors, own.with) : nullptr;
+        const Anchor& now = other != nullptr ? *other : own;
         const Anchor* const before = anchor_of(g_before.anchors, now.actor);
         if (before == nullptr) continue;
         int dx = now.x - before->x + native_dx + fix_x, dy = now.y - before->y + native_dy + fix_y;
         if (now.leaps || goes_by_pixels(now.own_x, before->own_x)) dx -= now.own_x;
         if (goes_by_pixels(now.own_y, before->own_y)) dy -= now.own_y;
         if (std::abs(dx) > kMostMove || std::abs(dy) > kMostMove) dx = dy = 0;
-        g_between_moves.push_back({now.actor, part_of(dx, part), part_up_and_down(dy, part)});
+        g_between_moves.push_back({own.actor, part_of(dx, part), part_up_and_down(dy, part)});
     }
     for (int index = 0; index < g_shown_count; ++index) {
         gba::WsObj obj = g_shown_objs[index];
@@ -2128,6 +2136,11 @@ std::uint32_t msa::between_part() { return g_between_part; }
 void msa::picture_moved(std::uint32_t actor, int pixels) {
     for (Anchor& anchor : g_building_anchors)
         if (anchor.actor == actor && !anchor.leaps) anchor.x += pixels, anchor.moved = pixels, anchor.leaps = true;
+}
+
+void msa::picture_goes_with(std::uint32_t actor, std::uint32_t other) {
+    for (Anchor& anchor : g_building_anchors)
+        if (anchor.actor == actor) anchor.with = other;
 }
 
 int msa::picture_moved_by(std::uint32_t actor) {

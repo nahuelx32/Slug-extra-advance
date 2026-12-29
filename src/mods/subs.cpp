@@ -1,9 +1,12 @@
 // The two submarines of Metal Slug 3, which this game does not have, and its sea mine as the arcade has it. The Mini-Sub 88 keeps about 130 ahead of the
-// soldier, going up and down, and lets go of three torpedoes one after the other: each sinks for a second, goes up or down to the height the soldier is at,
-// and then ahead, faster and faster. After a volley or two it goes past the soldier and turns around. The U25U, the large one, goes slowly from side to
-// side, opens the hatch behind its bow and throws four balls, in one of two ways: spread in a row, all of them up or all of them down at once, to the side
-// where the soldier is; or one by one over the soldier, each stopping there and then up or down. With 60% of its life left it does so much more often.
-// Placed with the editor (tools/spawns.py). See CLAUDE.md, "The submarines".
+// soldier, going up and down, and lets go of three torpedoes one after the other: each sinks for a second, in which it hurts nobody, goes a little up or
+// down to the side where the soldier is, about 33 pixels and no more, and then ahead, faster and faster. They can be shot, with some work. After a volley or
+// two it goes past the soldier and turns around. The U25U, the large one, goes slowly from side to side, opens the hatch behind its bow and throws balls, in
+// one of two ways: spread in a row, all of them up or all of them down at once, to the side where the soldier is; or one by one over the soldier, each
+// stopping there and then up or down. With 60% of its life left it does so much more often. There is a red one, the hard one, which throws four each time as
+// in the player's clip, and the gray one, the common one, with a third of its life, which throws five in a row or three over the soldier, by the Namu wiki.
+// And one of either can have what the arcade has drawn and never uses: every other time the door low on its side opens too and lets a mine out.
+// Placed with the editor (tools/spawns.py), which says which one it is in the first two words of its record. See CLAUDE.md, "The submarines".
 //
 // They are types 0x56 and 0x57, of the small helicopter's, which no level has: their first states are this file's from their first step, and their torpedo and
 // ball are actors in two more first states that nothing uses. All the ways and times were measured in the player's clip of the arcade, 60 pictures a second,
@@ -13,7 +16,7 @@
 // The mine, type 0xCD, is the game's own, with "Arcade enemies": two shots of a pistol in place of ten, and it goes after who is near again and again, about 40
 // pixels each time, where the game's makes five short moves and then blows up by itself.
 //
-// Without their sheets, build/minisub.bin and build/u25u.bin from tools/subs.py, those types are what the ROM has. MSA_SUBS_LOG=1 prints what each one does.
+// Without their sheets, build/minisub.bin, build/u25u.bin and build/u25ugray.bin from tools/subs.py, those types are what the ROM has. MSA_SUBS_LOG=1 prints what each one does.
 #include "enemy_sheets.h"
 
 #include <algorithm>
@@ -22,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iterator>
+#include <string>
 #include <vector>
 
 #include "gba_bus.h"
@@ -33,8 +37,8 @@ constexpr std::uint32_t kSteps = 0x03002B00u, kCameraX = 0x0300443Au, kReturnsHe
 constexpr std::uint32_t kType = 4u, kState = 8u, kFlip = 0x27u, kFlash = 0x29u, kPriority = 0x2Fu, kDepth = 0x32u, kDepthNow = 0x34u, kTable = 0x38u, kFrames = 0x3Cu, kBody = 0xA4u, kLife = 0xA8u,
                         kBox = 0xACu, kHitKind = 0xB4u, kDeadByte = 0xBCu, kData = 0xCCu, kBodyX = 0x16u, kBodyY = 0x1Au;
 constexpr std::uint32_t kLooksRight = 1u, kIsDead = 0x80u;
-constexpr std::uint32_t kSmall = 0x0803A028u, kLarge = 0x0803A5E0u, kTorpedo = 0x0803C440u, kBall = 0x0804834Cu, kBeaten = 0x0805BB61u;
-constexpr std::uint32_t kSmallType = 0x56u, kLargeType = 0x57u, kTorpedoType = 0x59u, kShotType = 0xBBu;  // A torpedo's is the R-Shobu's third, in no level either, for its sound.
+constexpr std::uint32_t kSmall = 0x0803A028u, kLarge = 0x0803A5E0u, kTorpedo = 0x0803C440u, kBall = 0x0804834Cu, kBeaten = 0x0805BB61u, kFreeActor = 0x080040A9u;
+constexpr std::uint32_t kSmallType = 0x56u, kLargeType = 0x57u, kTorpedoType = 0x5Bu, kShotType = 0xBBu;  // A torpedo's is one that nothing else has, for its sound: 0x59, as it was, is the R-Shobu with missiles.
 constexpr std::uint32_t kAnimates = 0x0801162Cu, kAnimation = 0x080115BCu, kAttacks = 0x0805E018u, kTakesHits = 0x0805E654u, kNew = 0x080041E0u, kPlaced = 0x0800750Cu, kRemove = 0x08004334u,
                         kLeavesGroup = 0x0802E620u, kSong = 0x08071FA8u, kShellEnds = 0x0804C308u, kExplosion = 0x0802C679u, kBigExplosion = 0x0802C6D1u;
 // The green tank's tables: one frame that never changes, which is never seen, as an actor is only asked for its picture while it draws one.
@@ -46,9 +50,9 @@ constexpr int kSmallSoundAt = 7;  // Steps after the hit, with its first explosi
 
 // In each one's data, from +0x30 on. Speeds are in 256ths of a pixel, with up more.
 constexpr std::uint32_t kDoes = 0x30u, kStep = 0x32u, kSpeedX = 0x34u, kSpeedY = 0x36u, kPitch = 0x38u, kShaken = 0x3Au, kLifeWas = 0x3Cu, kMark = 0x3Eu, kWantX = 0x40u, kWantY = 0x42u, kWait = 0x44u,
-                        kVolley = 0x46u, kVolleys = 0x48u, kClock = 0x4Au, kKind = 0x4Cu, kOrder = 0x4Eu, kHomeX = 0x50u, kHomeY = 0x52u, kRest = 0x54u, kHatch = 0x56u, kChurned = 0x58u, kLast = 0x5Au;
+                        kVolley = 0x46u, kVolleys = 0x48u, kClock = 0x4Au, kKind = 0x4Cu, kOrder = 0x4Eu, kHomeX = 0x50u, kHomeY = 0x52u, kRest = 0x54u, kHatch = 0x56u, kChurned = 0x58u, kLast = 0x5Au, kDoor = 0x5Cu, kTimes = 0x5Eu;
 constexpr std::uint32_t kMarked = 0x50B5u;
-constexpr std::uint32_t kHowMany = 4u;
+constexpr std::uint32_t kModel = 0u, kHasMines = 2u, kHowMany = 4u;  // The words of a large one's record.
 
 constexpr std::uint32_t kPriorityBehind = 2u;  // Behind the level's own layer, over the sea.
 constexpr std::uint32_t kSubDepth = 0x8700u, kShotDepth = 0x8740u, kBubbleDepth = 0x8760u;
@@ -74,21 +78,30 @@ constexpr std::int8_t kSinksPicture[] = {4, 4, 4, 4, 3, 3, 3, 2, 2, 2, 1, 1, 1, 
 constexpr int kSinks = static_cast<int>(std::size(kSinksAhead)), kLevelPicture = 5, kLastPicture = 10;
 enum TorpedoDoes : std::uint32_t { kSinking, kClimbing, kRunning };
 constexpr double kTorpedoClimbs = 2.0, kTorpedoClimbGains = 0.18, kTorpedoRuns = 5.0, kTorpedoGains = 0.36;
-constexpr int kSameHeight = 9, kTorpedoLasts = 260, kPuffBehind = 15;
+constexpr int kSameHeight = 14, kMostClimb = 33, kTorpedoLasts = 260, kPuffBehind = 15;  // The climb was 28 to 36 in the seven of the clip that did, also with the soldier much higher, or nearer than that.
+constexpr int kTorpedoLife = 30, kCanBeShotAt = 10;  // Three of a machine gun or the vulcan, which at its size and speed is not easy.
 
 // ----- The large one.
 enum LargeDoes : std::uint32_t { kFloats, kCracks, kSinksApart };
 enum Attack : std::uint32_t { kSpread, kOverYou };
-constexpr int kLargeLife = 900;  // 37 of the vulcan and three missiles, in the clip.
+constexpr int kLargeLife = 900;  // 37 of the vulcan and three missiles, in the clip: five missiles.
+constexpr int kGrayLife = 300;   // Three grenades, or two missiles.
 constexpr int kHurtPart = 60;    // In percent: with less than that left it attacks more often.
-constexpr int kPeriod = 119, kHurtPeriod = 74, kFirstClock = -45, kBalls = 4, kHatchSteps = 8, kClosesAfter = 11;
-constexpr int kSpreadAt[] = {16, 24, 33, 41}, kOverAt[] = {9, 18, 27, 36};
-constexpr int kColumns[] = {-102, -34, 34, 102}, kColumnShakes = 3;  // From the middle of the view.
+constexpr int kPeriod = 119, kHurtPeriod = 74, kFirstClock = -45, kMostBalls = 5, kHatchSteps = 8, kClosesAfter = 11;
+constexpr int kRedBalls = 4, kGraySpread = 5, kGrayOver = 3;
+constexpr int kSpreadAt[kMostBalls] = {16, 24, 33, 41, 49}, kOverAt[kMostBalls] = {9, 18, 27, 36, 45};
+constexpr int kBetweenColumns = 68, kColumnShakes = 3;  // Around the middle of the view.
 constexpr int kBallX = -22, kBallUp = 4;
 constexpr int kLargeRoom = 95, kFromHome = 240, kLargeOut = 98, kSmallOut = 46;
 constexpr double kLargeSpeed = 3.0, kLargeGains = 0.06, kLargeRises = 0.35, kLargeRiseGains = 0.02;
 constexpr std::int8_t kLargeRocks[] = {0, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 5, 6, 6, 6};
 constexpr int kStrongHit = 30, kCrackSteps = 5, kStoneAt = 46, kLargeGone = 74;
+
+// The door on its side, by eye, as nobody has seen it in use: it opens with the hatch of the deck already open, as its pictures have it, two steps for each.
+constexpr int kDoorAt = 10, kDoorOpen = 7, kDoorSteps = kDoorOpen * 2, kMineOut = 20, kDoorCloses = 44, kMostMines = 2;
+constexpr int kMineX = 12, kMineDown = 24, kMineDrops = 18;
+constexpr double kMineSinks = 1.7;
+constexpr std::uint32_t kMineMark = 0x60u, kMineBoat = 0x62u, kMineDrop = 0x64u, kOfABoat = 0x50B6u, kMineDepth = 0xE0EFu, kMinePriority = 1u;  // In the mine's data, which the game uses up to +0x2C.
 
 // The balls. Spread: they slow down evenly to their column, going up a little, and all start up or down at once, so many steps after the first one was
 // thrown. Over the soldier: up at once, a wait, sideways to the soldier, another, and off.
@@ -99,11 +112,12 @@ constexpr int kBallLasts = 330, kBallGone = 200;
 
 // Where the ROM has nothing, past what bradley.cpp writes: what each is hit in, up more, looking to the left, and what a torpedo and a ball hit. With more than
 // one box the first is what holds them all, by which the game puts it in its grid, and only the ones after it are compared with a shot (0x0805DD46).
-constexpr std::uint32_t kOurs = 0x087D8200u, kRomBase = 0x08000000u, kSmallBox = kOurs, kLargeBox = kOurs + 0x28u, kTorpedoHits = kOurs + 0x50u, kBallHits = kOurs + 0x68u;
+constexpr std::uint32_t kOurs = 0x087D8200u, kRomBase = 0x08000000u, kSmallBox = kOurs, kLargeBox = kOurs + 0x28u, kTorpedoHits = kOurs + 0x50u, kBallHits = kOurs + 0x68u, kTorpedoBox = kOurs + 0x80u;
 constexpr std::int16_t kWritten[] = {2, 2, 0, 0, 0, 0, -34, -24, 68, 54, -34, -24, 68, 40, -15, 16, 24, 14, -32768, -32768,  // The first word is what it is made of: metal.
                                      2, 2, 0, 0, 0, 0, -78, -36, 150, 70, -78, -36, 150, 44, -22, 8, 54, 26, -32768, -32768,
                                      -10, -6, 20, 12, 9, 0x0109, 20, 0, -32768, -32768, -32768, -32768,  // Of the class and kind of a tank's shell.
-                                     -6, -6, 12, 12, 9, 0x0109, 20, 0, -32768, -32768, -32768, -32768};
+                                     -6, -6, 12, 12, 9, 0x0109, 20, 0, -32768, -32768, -32768, -32768,
+                                     4, 4, 0, 0, 0, 0, -14, -9, 28, 18, -32768, -32768};  // Made as a shell is.
 
 // What of them keeps off the rock, from the middle, with up more. Less than their pictures: the rock may cover the ends of the tower and the keel, as it
 // covers the large one's hull in the clip.
@@ -118,8 +132,8 @@ constexpr std::uint32_t kArcadeMineSpeed = 0x21900u, kArcadeMinePause = 18u, kAr
 constexpr std::int32_t kMineIsStill = 0x100;  // In 65536ths of a pixel a step.
 const std::vector<std::array<int, 2>> kMineEdge = {{-9, 0}, {-6, 7}, {0, 9}, {6, 7}, {9, 0}, {6, -7}, {0, -9}, {-6, -7}};
 
-msa::Sheet g_small, g_large, g_bubbles;  // The last one is the Slug Mariner's.
-bool g_has_small = false, g_has_large = false, g_has_bubbles = false, g_log = false;
+msa::Sheet g_small, g_large, g_gray, g_bubbles;  // The last one is the Slug Mariner's.
+bool g_has_small = false, g_has_large = false, g_has_gray = false, g_has_bubbles = false, g_log = false;
 
 int s16(std::uint32_t address) { return static_cast<std::int16_t>(msa::read16(address)); }
 
@@ -212,7 +226,7 @@ void view_middle(int* left, int* middle, int* right) {
 }
 
 void begin(std::uint32_t actor, std::uint32_t depth) {
-    for (std::uint32_t at = kDoes; at <= kLast; at += 2u) set(actor, at, 0);
+    for (std::uint32_t at = kDoes; at <= kTimes; at += 2u) set(actor, at, 0);
     write16(data_of(actor) + kMark, kMarked);
     msa::write32(actor + kTable, kAnyAnimations);
     msa::write32(actor + kFrames, kAnyFrames);
@@ -310,6 +324,9 @@ void launches(std::uint32_t sub) {
     guest_call(kPlaced, sub, made, static_cast<std::uint32_t>(-kTubeAhead), static_cast<std::uint32_t>(-kTubeDown));
     write16(made + kType, kTorpedoType);
     begin(made, kShotDepth);
+    write16(made + kLife, kTorpedoLife);
+    write8(made + kFlash, 0xFFu);
+    set(made, kLifeWas, kTorpedoLife);
     set(made, kHomeX, x_of(made));
     set(made, kHomeY, y_of(made));
 }
@@ -447,6 +464,7 @@ bool small_step(std::uint32_t, ArmCpuState* cpu) {
 bool torpedo_step(std::uint32_t, ArmCpuState* cpu) {
     const std::uint32_t torpedo = cpu->R[0];
     if (!g_has_small || !ours(torpedo)) return false;
+    msa::write32(torpedo + kBox, 0u);
     remembers(torpedo);
     const int step = get(torpedo, kStep), way = way_of(torpedo);
     set(torpedo, kStep, step + 1);
@@ -457,10 +475,10 @@ bool torpedo_step(std::uint32_t, ArmCpuState* cpu) {
         goes_to(torpedo, get(torpedo, kHomeX) + way * kSinksAhead[step], get(torpedo, kHomeY) - kSinksDown[step]);
         picture = kSinksPicture[std::min(step, static_cast<int>(std::size(kSinksPicture)) - 1)];
     } else if (doing == kSinking) {
-        // As it lights it takes the soldier's height, once: up or down to it, or ahead if it is about there.
-        const bool someone = target_of(torpedo, &px, &py) != 0u;
-        set(torpedo, kWantY, someone ? py : y_of(torpedo));
-        set(torpedo, kDoes, static_cast<int>(std::abs(get(torpedo, kWantY) - y_of(torpedo)) <= kSameHeight ? kRunning : kClimbing));
+        // As it lights it looks at where the soldier is, once: so much up or down to that side, or ahead if they are at about its height or it is past them.
+        const int off = target_of(torpedo, &px, &py) != 0u && (px - x_of(torpedo)) * way > 0 ? py - y_of(torpedo) : 0;
+        set(torpedo, kWantY, y_of(torpedo) + sign(off) * kMostClimb);
+        set(torpedo, kDoes, static_cast<int>(std::abs(off) <= kSameHeight ? kRunning : kClimbing));
         vx = 1.0, vy = 0.0;
         moves(torpedo, way * vx, 0.0);
     } else if (doing == kClimbing) {
@@ -480,8 +498,9 @@ bool torpedo_step(std::uint32_t, ArmCpuState* cpu) {
     set(torpedo, kPitch, picture);
     if (step >= 10 && step % (step < kSinks ? 8 : 4) == 0) bubbles(torpedo, "puff", kPuffBehind, 0, to_the_right(torpedo));
     guest_call(kAnimates, torpedo);
-    const bool hits = (guest_call(kAttacks, torpedo, kTorpedoHits) & 0xFFFFu) != 0u;
-    if (hits || (step > 6 && msa::rock_at(x_of(torpedo) + way * 8, y_of(torpedo))) || step > kTorpedoLasts) guest_call(kShellEnds, torpedo);
+    // Sinking it hurts nobody: who is close to the sub is safe from it (the wiki's word, and in the clip they go off under the player).
+    const bool hits = step >= kSinks && (guest_call(kAttacks, torpedo, kTorpedoHits) & 0xFFFFu) != 0u;
+    if (hits || (step >= kCanBeShotAt && takes_hits(torpedo, kTorpedoBox, 0u, kTorpedoLife * 100)) || (step > 6 && msa::rock_at(x_of(torpedo) + way * 8, y_of(torpedo))) || step > kTorpedoLasts) guest_call(kShellEnds, torpedo);
     else if (is_far(torpedo)) guest_call(kRemove, torpedo);
     msa::guest_return(cpu);
     return true;
@@ -489,7 +508,10 @@ bool torpedo_step(std::uint32_t, ArmCpuState* cpu) {
 
 // ----- The large one.
 
-int hurt_life() { return kLargeLife * kHurtPart / 100; }
+bool is_gray(std::uint32_t boat) { return g_has_gray && get(boat, kModel) == 1; }
+int whole_life(std::uint32_t boat) { return is_gray(boat) ? kGrayLife : kLargeLife; }
+int hurt_life(std::uint32_t boat) { return whole_life(boat) * kHurtPart / 100; }
+int balls_of(std::uint32_t boat) { return !is_gray(boat) ? kRedBalls : get(boat, kKind) == static_cast<int>(kSpread) ? kGraySpread : kGrayOver; }
 
 void throws(std::uint32_t boat, int which) {
     const std::uint32_t attack = static_cast<std::uint32_t>(get(boat, kKind));
@@ -508,8 +530,46 @@ void throws(std::uint32_t boat, int which) {
     // All four go by where the first one left from, so that they go the same way.
     if (which == 0) set(boat, kLast, y_of(made));
     set(made, kLast, get(boat, kLast));
-    set(made, kWantX, middle + kColumns[get(boat, kOrder) >> (which * 2) & 3] + static_cast<int>(chance(made, 4u) % (2u * kColumnShakes + 1u)) - kColumnShakes);
+    const int column = (get(boat, kOrder) >> (which * 3) & 7) * 2 - (balls_of(boat) - 1);  // In halves of what there is between two.
+    set(made, kWantX, middle + column * kBetweenColumns / 2 + static_cast<int>(chance(made, 4u) % (2u * kColumnShakes + 1u)) - kColumnShakes);
     set(made, kWait, kSpreadGoes - (kSpreadAt[which] - kSpreadAt[0]));
+}
+
+int mines_of(std::uint32_t boat) {
+    int count = 0;
+    for (int number = 0; number < msa::actors_made(); ++number) {
+        const std::uint32_t mine = msa::actor_at(number);
+        if (type_of(mine) == kMineType && msa::read32(mine + kState) != kFreeActor && msa::read16(data_of(mine) + kMineMark) == kOfABoat && get(mine, kMineBoat) == msa::actor_number(boat)) ++count;
+    }
+    return count;
+}
+
+// It drops out of the hull, behind it, and from there on it is a mine as the others.
+void lets_a_mine_out(std::uint32_t boat) {
+    const std::uint32_t mine = msa::spawn_enemy(kMineType, x_of(boat) - way_of(boat) * kMineX, y_of(boat) - kMineDown);
+    if (mine == 0u || mine == kNoActor || msa::actor_number(mine) < 0) return;
+    write16(data_of(mine) + kMineMark, kOfABoat);
+    set(mine, kMineBoat, msa::actor_number(boat));
+    set(mine, kMineDrop, kMineDrops);
+    effect(boat, g_large, "out", 0, 0, 2);
+    if (g_log) std::fprintf(stderr, "[subs] step %u: %08X lets a mine out, %08X\n", msa::read16(kSteps), boat, mine);
+}
+
+void door_goes_on(std::uint32_t boat) {
+    const int step = get(boat, kDoor);
+    if (step == 0) return;
+    set(boat, kDoor, step + 1 >= kDoorCloses + kDoorSteps ? 0 : step + 1);
+    if (step == kDoorSteps - 4) {
+        effect(boat, g_large, "door", 0, 0, 2);
+        effect(boat, g_large, "fardoor", 0, 0, 2);
+    }
+    if (step == kMineOut) lets_a_mine_out(boat);
+}
+
+// How far open it is, from 0 to 7.
+int door_of(std::uint32_t boat) {
+    const int step = get(boat, kDoor);
+    return step < kDoorCloses ? std::min(step / 2, kDoorOpen) : std::max(0, kDoorOpen - (step - kDoorCloses) / 2);
 }
 
 void attacks(std::uint32_t boat) {
@@ -518,21 +578,24 @@ void attacks(std::uint32_t boat) {
     if (clock < 0) return;
     if (clock == 0) {
         set(boat, kKind, static_cast<int>(chance(boat, 5u) % 3u == 0u ? kOverYou : kSpread));
-        int order[kBalls] = {0, 1, 2, 3}, all = 0;
-        for (int i = kBalls - 1; i > 0; --i) std::swap(order[i], order[chance(boat, 6u + static_cast<std::uint32_t>(i)) % static_cast<std::uint32_t>(i + 1)]);
-        for (int i = 0; i < kBalls; ++i) all |= order[i] << (i * 2);
+        int order[kMostBalls] = {0, 1, 2, 3, 4}, all = 0;
+        for (int i = balls_of(boat) - 1; i > 0; --i) std::swap(order[i], order[chance(boat, 6u + static_cast<std::uint32_t>(i)) % static_cast<std::uint32_t>(i + 1)]);
+        for (int i = 0; i < balls_of(boat); ++i) all |= order[i] << (i * 3);
+        set(boat, kTimes, (get(boat, kTimes) + 1) % 1000);
         set(boat, kOrder, all);
         effect(boat, g_large, "puff", 0, 0, 1);
     }
+    if (clock == kDoorAt && get(boat, kHasMines) == 1 && get(boat, kDoor) == 0 && get(boat, kTimes) % 2 == 1 && mines_of(boat) < kMostMines) set(boat, kDoor, 1);
     const int* const at = get(boat, kKind) == static_cast<int>(kSpread) ? kSpreadAt : kOverAt;
-    for (int i = 0; i < kBalls; ++i) {
+    const int balls = balls_of(boat);
+    for (int i = 0; i < balls; ++i) {
         if (clock == at[i] - 1) effect(boat, g_large, "splash", 0, 0, 1);
         if (clock == at[i]) throws(boat, i);
     }
     // How far open the hatch is, from 0 to 8.
-    const int closes = at[kBalls - 1] + kClosesAfter;
+    const int closes = at[balls - 1] + kClosesAfter;
     set(boat, kHatch, clock < closes ? std::min(clock, kHatchSteps) : std::max(0, closes + kHatchSteps - clock));
-    if (clock + 1 >= (s16(boat + kLife) < hurt_life() ? kHurtPeriod : kPeriod)) set(boat, kClock, 0);
+    if (clock + 1 >= (s16(boat + kLife) < hurt_life(boat) ? kHurtPeriod : kPeriod)) set(boat, kClock, 0);
 }
 
 // ----- What it stops. Its hull by the picture of it, from the first to the last pixel of each column, a little in: nobody goes through it, and it stops at who is
@@ -632,6 +695,7 @@ void large_alive(std::uint32_t boat) {
     // Against the rock or a soldier it goes somewhere else.
     if (rest == 0 && std::fabs(off) >= 4.0 && speed(boat, kSpeedX) == 0.0 && was_going) set(boat, kRest, 20);
     if (std::abs(x - middle) < kAwakeX) attacks(boat);
+    door_goes_on(boat);
     const int churned = get(boat, kChurned) + 1;
     set(boat, kChurned, churned % kChurnEvery);
     if (churned == kChurnEvery && std::fabs(vx) > 0.8) bubbles(boat, "churn", 78, -20, !to_the_right(boat));
@@ -642,7 +706,7 @@ void large_breaks(std::uint32_t boat) {
     set(boat, kStep, step + 1);
     if (get(boat, kDoes) == static_cast<int>(kCracks)) {
         if (step + 1 < kCrackSteps) return;
-        for (const char* const half : {"stern", "bow", "bones"}) effect(boat, g_large, half, 0, 0, 1, kSubDepth);
+        for (const char* const half : {"stern", "bow", "bones"}) effect(boat, is_gray(boat) ? g_gray : g_large, half, 0, 0, 1, kSubDepth);
         return does(boat, kSinksApart);
     }
     // At the break, and then each half as it goes to pieces on the bottom.
@@ -660,9 +724,9 @@ bool large_step(std::uint32_t, ArmCpuState* cpu) {
     if (!ours(boat) && msa::read16(data_of(boat) + kHowMany) != 0u) return false;
     if (!ours(boat)) {
         begin(boat, kSubDepth);
-        write16(boat + kLife, kLargeLife);
+        write16(boat + kLife, static_cast<std::uint32_t>(whole_life(boat)));
         write8(boat + kFlash, 0u);
-        set(boat, kLifeWas, kLargeLife);
+        set(boat, kLifeWas, whole_life(boat));
         set(boat, kHomeX, x_of(boat));
         set(boat, kHomeY, y_of(boat));
         starts_out(boat, kLargeOut);
@@ -775,10 +839,26 @@ void mine_stops(std::uint32_t) {
         if (std::abs(static_cast<std::int32_t>(msa::read32(body + at))) < kMineIsStill) msa::write32(body + at, 0u);
 }
 
+// One that a U25U lets out: down, behind the hull, and it looks at nobody until it is out.
+void drops(std::uint32_t mine) {
+    if (msa::read16(data_of(mine) + kMineMark) != kOfABoat || get(mine, kMineDrop) <= 0) return;
+    const int left = get(mine, kMineDrop) - 1;
+    set(mine, kMineDrop, left);
+    double x = 0.0, y = -kMineSinks * std::min(1.0, (left + 1) / 6.0);
+    msa::moves_by_rock(kMineEdge, exact(mine, 0x14u), exact(mine, 0x18u), &x, &y);
+    moves(mine, x, y);
+    write8(mine + kPriority, left > 0 ? kPriorityBehind : kMinePriority);
+    write16(mine + kDepth, left > 0 ? kSubDepth - 1u : kMineDepth);
+    write16(mine + kDepthNow, left > 0 ? kSubDepth - 1u : kMineDepth);
+    write16(data_of(mine) + kMineLeft, std::max<std::uint32_t>(msa::read16(data_of(mine) + kMineLeft), 2u));
+}
+
 // With nobody near it stays, going up and down.
 void mine_waiting(std::uint32_t) {
     const std::uint32_t mine = g_cpu.R[0];
-    if (!msa::arcade_enemies() || type_of(mine) != kMineType) return;
+    if (type_of(mine) != kMineType) return;
+    drops(mine);
+    if (!msa::arcade_enemies()) return;
     if (s16(mine + kLife) > kMineLife) write16(mine + kLife, kMineLife);  // The game gives it its life after its first wait has started.
     int x = 0, y = 0;
     if (target_of(mine, &x, &y) != 0u && std::hypot(x - x_of(mine), y - y_of(mine)) <= kMineFar) return;
@@ -802,11 +882,16 @@ const msa::SheetCel* large_cel(std::uint32_t boat) {
     const std::uint32_t doing = static_cast<std::uint32_t>(get(boat, kDoes));
     const int count = static_cast<std::int8_t>(msa::read8(boat + kFlash)), step = std::max(0, get(boat, kStep) - 1), shaken = get(boat, kShaken), hatch = get(boat, kHatch);
     const bool lit = count >= 0 && (count & 1) != 0, open = hatch > kHatchSteps / 2;
+    msa::Sheet& sheet = is_gray(boat) ? g_gray : g_large;
+    const int door = door_of(boat);
+    const bool wide = door > kDoorOpen / 2;  // The one on its side, as it is rocked or cracks.
     if (doing == kSinksApart) return nullptr;
-    if (doing == kCracks) return msa::sheet_cel(g_large, open ? "cracko" : "crack", static_cast<std::size_t>(std::min(step, 3)));
-    if (shaken > 0) return msa::sheet_cel(g_large, open ? (lit ? "hitol" : "hito") : (lit ? "hitl" : "hit"), static_cast<std::size_t>(kLargeRocks[std::size(kLargeRocks) - std::min<std::size_t>(static_cast<std::size_t>(shaken), std::size(kLargeRocks))]));
-    if (hatch > 0 && hatch < kHatchSteps) return msa::sheet_cel(g_large, lit ? "openl" : "open", static_cast<std::size_t>(hatch / 2));
-    return msa::sheet_cel(g_large, hatch != 0 ? (lit ? "idleol" : "idleo") : (lit ? "idlel" : "idle"), msa::read16(kSteps) / 2u % 2u);
+    if (doing == kCracks) return msa::sheet_cel(sheet, wide ? (open ? "crackst" : "cracks") : open ? "cracko" : "crack", static_cast<std::size_t>(std::min(step, 3)));
+    if (shaken > 0) return msa::sheet_cel(sheet, wide ? (open ? (lit ? "hitstl" : "hitst") : (lit ? "hitsl" : "hits")) : open ? (lit ? "hitol" : "hito") : (lit ? "hitl" : "hit"), static_cast<std::size_t>(kLargeRocks[std::size(kLargeRocks) - std::min<std::size_t>(static_cast<std::size_t>(shaken), std::size(kLargeRocks))]));
+    if (door == kDoorOpen && hatch > 0 && hatch < kHatchSteps) return msa::sheet_cel(sheet, lit ? "opensl" : "opens", static_cast<std::size_t>(hatch / 2));
+    if (door > 0) return msa::sheet_cel(sheet, open ? (lit ? "sidetl" : "sidet") : (lit ? "sidel" : "side"), static_cast<std::size_t>(door));
+    if (hatch > 0 && hatch < kHatchSteps) return msa::sheet_cel(sheet, lit ? "openl" : "open", static_cast<std::size_t>(hatch / 2));
+    return msa::sheet_cel(sheet, hatch != 0 ? (lit ? "idleol" : "idleo") : (lit ? "idlel" : "idle"), msa::read16(kSteps) / 2u % 2u);
 }
 
 bool art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
@@ -849,7 +934,11 @@ void install() {
     msa::before(kMineMoves, mine_moves);
     msa::before(kMapRead, map_word);
     g_has_small = msa::load_sheet("minisub.bin", 0u, {"swim", "swiml", "turn", "turnl", "hit", "hitl", "fall", "torp", "launch", "breath", "deb0", "deb1", "deb2", "deb3", "deb4", "deb5", "deb6"}, &g_small);
-    g_has_large = msa::load_sheet("u25u.bin", 0u, {"idle", "idlel", "hit", "hitl", "open", "openl", "idleo", "idleol", "hito", "hitol", "crack", "cracko", "stern", "bow", "bones", "ball", "tail0", "tail1", "puff", "splash"}, &g_large);
+    std::vector<std::string> boat = {"idle", "idlel", "hit", "hitl", "open", "openl", "idleo", "idleol", "hito", "hitol", "crack", "cracko", "stern", "bow", "bones", "side", "sidel", "sidet", "sidetl", "hits", "hitsl",
+                                           "hitst", "hitstl", "opens", "opensl", "cracks", "crackst"};
+    g_has_gray = msa::load_sheet("u25ugray.bin", 0u, boat, &g_gray);
+    boat.insert(boat.end(), {"ball", "tail0", "tail1", "puff", "splash", "door", "fardoor", "out"});
+    g_has_large = msa::load_sheet("u25u.bin", 0u, boat, &g_large);
     if (!g_has_small && !g_has_large) return;
     g_has_bubbles = msa::load_sheet("mariner.bin", 0u, {"churn", "puff"}, &g_bubbles);
     msa::install_sheets();
@@ -875,6 +964,11 @@ bool msa::large_subs() {
 
 bool msa::in_large_sub(int x, int y) {
     return std::any_of(g_solid.begin(), g_solid.end(), [x, y](const Solid& one) { return in_hull(one.x, one.y, one.right, x, y); });
+}
+
+bool msa::shot_of_a_sub(std::uint32_t actor) {
+    if (actor_number(actor) < 0) return false;
+    return (g_has_small && (read32(actor + kState) & ~1u) == kTorpedo && ours(actor)) || (type_of(actor) == kMineType && read16(data_of(actor) + kMineMark) == kOfABoat);
 }
 
 const char* msa::subs_blast(std::uint32_t explosion) {

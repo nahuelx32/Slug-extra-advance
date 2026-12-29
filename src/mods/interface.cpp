@@ -13,6 +13,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <map>
@@ -26,6 +27,7 @@
 #include "gba_io.h"
 #include "gba_ppu.h"
 #include "host_layer.h"
+#include "host_mouse.h"
 #include "runtime_bus_bridge.h"
 
 // From the host: see patches/0008-controls-at-run-time.patch.
@@ -39,20 +41,17 @@ extern int g_host_window_mode, g_host_window_scale, g_host_window_mode_asked, g_
 extern int g_host_display_hz;  // The screen's rate, 0 when not known (patches/0023-presents-at-the-screens-rate.patch).
 const char* host_menu_key(int which);
 const char* host_menu_pad(int which);
-void host_set_menu_key(int which, const char* name);
-void host_set_menu_pad(int which, const char* name);
 const char* host_key_of(int bit);
 const char* host_pad_of(int bit);
-void host_set_key(int bit, const char* name);
-void host_set_pad(int bit, const char* name);
-const char* host_key_down();
-const char* host_pad_down();
 // From patches/0012-controls-for-each-player.patch: player 0 is the first one, 1 the second one.
-const char* host_player_key_of(int player, int bit);
 const char* host_player_pad_of(int player, int bit);
-void host_player_set_key(int player, int bit, const char* name);
-void host_player_set_pad(int player, int bit, const char* name);
-const char* host_player_key_down(int player);
+// Each control's first and second key and button of a pad, by its KEYINPUT bit, 10 the switch, 11 and 12 the menus' OK and BACK. Setting one says 0 if it cannot be, as another
+// control would have none, and the second one set again, or with no name, goes off.
+const char* host_control_key(int player, int control, int slot);
+const char* host_control_pad(int player, int control, int slot);
+int host_set_control_key(int player, int control, int slot, const char* name);
+int host_set_control_pad(int player, int control, int slot, const char* name);
+const char* host_control_key_down(int player, int control, int slot);
 const char* host_player_pad_down(int player);
 const char* host_player_pad_down_for_start(int player);
 int host_device(int player);
@@ -72,7 +71,7 @@ constexpr std::uint16_t kDraws = 0x8000u;
 constexpr int kA = 0x01, kB = 0x02, kStart = 0x08, kRight = 0x10, kLeft = 0x20, kUp = 0x40, kDown = 0x80;
 constexpr int kDirections = kRight | kLeft | kUp | kDown;
 constexpr int kR = 0x100, kL = 0x200;
-constexpr int kBitA = 0, kBitB = 1, kBitStart = 3, kBitRight = 4, kBitLeft = 5, kBitR = 8, kBitL = 9, kBitSwitch = 10;  // Of the same buttons, in KEYINPUT, and the one more that keybinds.ini has.
+constexpr int kBitA = 0, kBitB = 1, kBitStart = 3, kBitRight = 4, kBitLeft = 5, kBitUp = 6, kBitDown = 7, kBitR = 8, kBitL = 9, kBitSwitch = 10;  // Of the same buttons, in KEYINPUT, and the one more that keybinds.ini has.
 constexpr int kRepeatFirst = 20, kRepeatEvery = 6;  // In frames, for what is held.
 
 constexpr std::uint32_t kReadButtons = 0x08002FD0u, kNewButtons = 0x03004448u, kHeldButtons = 0x0300444Cu, kRepeatedButtons = 0x03004450u;
@@ -1065,6 +1064,92 @@ bool read_buttons(std::uint32_t, ArmCpuState* cpu) {
     return true;
 }
 
+// ----- The mouse, the player's wish of 2026-12-29: in all the menus, the game's own and this port's. As each screen is drawn it says what is where, and at the next frame what the
+// arrow has gone to is the one chosen, as the directions would have it, and a click is OK on it. The right button is BACK anywhere, and the wheel is up and down. A button that a click
+// stands for goes in KEYINPUT, as from a key, so that the game's menus and these take it the same way.
+
+void write_half(std::uint32_t addr, std::uint32_t value);
+void play_song(std::uint32_t song);
+void call_with(std::uint32_t function, std::uint32_t argument);
+
+struct Spot {
+    double left, top, right, bottom;
+    bool chosen;
+    std::function<void()> point;  // Has it chosen. With none it only takes clicks.
+    std::function<void()> click;  // With none, OK.
+};
+std::vector<Spot> g_spots;
+int g_anywhere = -1;                    // The button that a click is where there is no spot, or -1.
+std::function<void(int)> g_turns;       // What the wheel does, 1 for up and -1 for down, in place of the directions.
+std::function<void(double, double)> g_drags;  // What moving with the left button held does.
+constexpr int kPressFrames = 4;         // The game's menus look every second frame.
+int g_wheel_left = 0, g_wheel_waits = 0;
+bool g_right_clicked = false;
+
+void press(int bit) {
+    g_host_press = 1u << bit;
+    g_host_press_frames = kPressFrames;
+}
+
+// A box of the canvas. Of a screen that is behind another one, or on its way out, there are none.
+void spot(double x, double y, double width, double height, bool chosen, std::function<void()> point, std::function<void()> click = nullptr) {
+    if (g_still || g_leaves > 0.0) return;
+    g_spots.push_back({x, y, x + width, y + height, chosen, std::move(point), std::move(click)});
+}
+
+// A button drawn is one that can be clicked.
+void button_spot(int bit, int x, int y, int width) {
+    const double size = g_to_layer ? g_size : 1.0;
+    if (bit < 10) spot(g_from_x + x * size, g_from_y + y * size, width * size, 16.0 * size, true, nullptr, [bit] { press(bit); });
+}
+
+void mouse_step(bool taken) {
+    static HostMouse before;
+    const HostMouse now = g_host_mouse;
+    const bool moved = now.moves != before.moves, left = now.lefts != before.lefts, right = now.rights != before.rights;
+    const int turned = now.wheel - before.wheel;
+    const double across = now.x - before.x, down = now.y - before.y;
+    const bool held = now.left_held != 0 && before.left_held != 0;
+    before = now;
+    g_right_clicked = right;
+    const std::vector<Spot> spots = std::move(g_spots);
+    g_spots.clear();
+    const std::function<void(int)> turns = std::move(g_turns);
+    const std::function<void(double, double)> drags = std::move(g_drags);
+    g_turns = nullptr;
+    g_drags = nullptr;
+    const int anywhere = g_anywhere;
+    g_anywhere = -1;
+    if (g_host_menu_controls == 0 || taken) {
+        g_wheel_left = 0;
+        return;
+    }
+    if (turned != 0 && turns) turns(turned > 0 ? 1 : -1);
+    else g_wheel_left = std::clamp(g_wheel_left + turned, -3, 3);
+    // A step of the wheel is a press and letting go.
+    if (g_wheel_waits > 0) --g_wheel_waits;
+    else if (g_wheel_left != 0) {
+        press(g_wheel_left > 0 ? kBitUp : kBitDown);
+        g_wheel_left += g_wheel_left > 0 ? -1 : 1;
+        g_wheel_waits = 2 * kPressFrames;
+    }
+    if (right) press(kBitB);
+    if (held && moved && drags) drags(across, down);
+    if (now.inside == 0 || (!moved && !left)) return;
+    const Spot* under = nullptr;
+    for (const Spot& one : spots) {
+        if (now.x >= one.left && now.x < one.right && now.y >= one.top && now.y < one.bottom) under = &one;
+    }
+    if (under == nullptr) {
+        if (left && anywhere >= 0) press(anywhere);
+        return;
+    }
+    if (!under->chosen && under->point) under->point();
+    if (!left) return;
+    if (under->click) under->click();
+    else press(kBitA);
+}
+
 // ----- The buttons on screen, as the pad in use or the keyboard has them. A menu asks for a button of the GBA, and what it shows is what the player has to press for it.
 
 enum class Family { Xbox, PlayStation, Switch, Keyboard };
@@ -1107,7 +1192,7 @@ void draw_pad_icon(std::string control, Family family, int x, int y) {
 std::string key_label(const std::string& name) {
     static const struct { const char* from; const char* to; } kShort[] = {
         {"Return", "ENTER"}, {"Right Shift", "RSHFT"}, {"Left Shift", "LSHFT"}, {"Right Ctrl", "RCTRL"}, {"Left Ctrl", "LCTRL"}, {"Right Alt", "RALT"}, {"Left Alt", "LALT"},
-        {"Backspace", "BKSP"}, {"CapsLock", "CAPS"}, {"PageUp", "PGUP"}, {"PageDown", "PGDN"}, {"Delete", "DEL"}, {"Insert", "INS"},
+        {"Escape", "ESC"}, {"Backspace", "BKSP"}, {"CapsLock", "CAPS"}, {"PageUp", "PGUP"}, {"PageDown", "PGDN"}, {"Delete", "DEL"}, {"Insert", "INS"},
     };
     for (const auto& change : kShort) {
         if (name == change.from) return change.to;
@@ -1153,6 +1238,7 @@ int button_width(int bit) {
 }
 
 void draw_button(int bit, int x, int y) {
+    button_spot(bit, x, y, button_width(bit));
     const Family family = family_shown();
     if (family == Family::Keyboard) draw_key(key_of_button(bit), x, y);
     else draw_pad_icon(pad_of_button(bit), family, x, y);
@@ -1169,6 +1255,7 @@ int hint_width(const Hint& hint) {
 }
 
 void draw_hint(const Hint& hint, int x, int y) {
+    button_spot(hint.bit, x, y, hint_width(hint));
     draw_button(hint.bit, x, y);
     write(g_small, x + button_width(hint.bit) + kHintGap, y + 4, hint.word);
 }
@@ -1201,31 +1288,39 @@ constexpr int kBugMark = 13;
 constexpr int kListenFrames = 300;
 int g_listening = -1;  // The button a row is waiting for.
 int g_listen_left = 0;
-bool g_listen_armed = false;
-std::string g_saved_keys[2][kControls], g_saved_pads[2][kControls];
+bool g_listen_armed = false, g_listen_denied = false;
+int g_slot = 0;  // Each control has two keys, and two buttons of a pad (the player's wish of 2026-12-29): which of the two the rows are on.
+std::string g_saved_keys[2][kControls][2], g_saved_pads[2][kControls];
 int g_controls_player = 0;  // Whose controls the options show: 0 the first player, 1 the second.
 // keybinds.ini [devices], for host_device: which pad each player plays with.
 constexpr const char* kDeviceNames[] = {"AUTO", "KEYBOARD", "PAD 1", "PAD 2"};
 constexpr const char* kDeviceWords[] = {"auto", "keyboard", "pad1", "pad2"};
 
-// The menus' own are the first player's: the second one has none.
-std::string key_of_control(int player, int control) {
-    if (control == kBugMark) return player == 0 ? msa::mark_button(false, false) : "";
-    if (control >= kMenuOk) return player == 0 ? host_menu_key(control - kMenuOk) : "";
-    return host_player_key_of(player, control);
+// The menus' own are the first player's: the second one has none. And the mark has only one.
+std::string key_of_control(int player, int control, int slot = 0) {
+    if (control == kBugMark) return player == 0 && slot == 0 ? msa::mark_button(false, false) : "";
+    return host_control_key(player, control, slot);
 }
 
-std::string pad_of_control(int player, int control) {
-    if (control == kBugMark) return player == 0 ? msa::mark_button(false, true) : "";
-    if (control >= kMenuOk) return player == 0 ? host_menu_pad(control - kMenuOk) : "";
-    return host_player_pad_of(player, control);
+std::string pad_of_control(int player, int control, int slot = 0) {
+    if (control == kBugMark) return player == 0 && slot == 0 ? msa::mark_button(false, true) : "";
+    return host_control_pad(player, control, slot);
 }
+
+// All of a pad's, as keybinds.ini has them, in one line.
+std::string pad_line(int player, int control) {
+    if (control < kMenuOk) return host_player_pad_of(player, control);
+    const std::string first = pad_of_control(player, control), second = pad_of_control(player, control, 1);
+    return second.empty() ? first : first + " " + second;
+}
+
+bool is_direction(int control) { return control >= kBitRight && control <= kBitDown; }
 
 void remember_controls() {
     for (int player = 0; player < 2; ++player) {
         for (int control = 0; control < kControls; ++control) {
-            g_saved_keys[player][control] = key_of_control(player, control);
-            g_saved_pads[player][control] = pad_of_control(player, control);
+            for (int slot = 0; slot < 2; ++slot) g_saved_keys[player][control][slot] = key_of_control(player, control, slot);
+            g_saved_pads[player][control] = pad_line(player, control);
         }
     }
 }
@@ -1235,10 +1330,15 @@ void save_controls() {
     for (int player = 0; player < 2; ++player) {
         for (int control = 0; control < kControls; ++control) {
             if (player == 1 && control >= kMenuOk) continue;
-            const std::string key = key_of_control(player, control), pad = pad_of_control(player, control);
-            if (key != g_saved_keys[player][control]) msa::save_keybind(player == 0 ? "player1" : "player2", kControlNames[control], key);
+            // The second key is in a line of its own, with a 2 after the control's name, and a pad's second one in the same line.
+            for (int slot = 0; slot < 2; ++slot) {
+                const std::string key = key_of_control(player, control, slot);
+                std::string& saved = g_saved_keys[player][control][slot];
+                if (key != saved) msa::save_keybind(player == 0 ? "player1" : "player2", (std::string(kControlNames[control]) + (slot == 0 ? "" : "2")).c_str(), key);
+                saved = key;
+            }
+            const std::string pad = pad_line(player, control);
             if (pad != g_saved_pads[player][control]) msa::save_keybind(player == 0 ? "gamepad" : "gamepad2", kControlNames[control], pad);
-            g_saved_keys[player][control] = key;
             g_saved_pads[player][control] = pad;
         }
     }
@@ -1247,16 +1347,23 @@ void save_controls() {
 // As keybinds.ini comes, for the player shown.
 void default_controls() {
     static const struct { int bit; const char* key; const char* key2; const char* pad; } kDefaults[] = {
-        {kBitA, "K", ".", "a"}, {kBitB, "J", ",", "x"}, {kBitR, "L", "/", "b"}, {kBitL, "U", ";", "lb"}, {kBitSwitch, "E", "Keypad 0", "rb"}, {kBitStart, "Return", "Right Ctrl", "start"}};
+        {kBitUp, "W", "Up", nullptr}, {kBitDown, "S", "Down", nullptr}, {kBitLeft, "A", "Left", nullptr}, {kBitRight, "D", "Right", nullptr},
+        {kBitA, "K", ".", "a"}, {kBitB, "J", ",", "x"}, {kBitR, "L", "/", "b"}, {kBitL, "U", ";", "lb"}, {kBitSwitch, "E", "Keypad 0", "rb"}, {kBitStart, "Return", "Right Ctrl", "start"},
+        {kMenuOk, "K", nullptr, "a"}, {kMenuBack, "J", nullptr, "b"}};
+    const int player = g_controls_player;
+    // Nothing on the second ones first, so that none of them is in the way.
     for (const auto& control : kDefaults) {
-        host_player_set_key(g_controls_player, control.bit, g_controls_player == 0 ? control.key : control.key2);
-        host_player_set_pad(g_controls_player, control.bit, control.pad);
+        host_set_control_key(player, control.bit, 1, "");
+        if (control.pad != nullptr) host_set_control_pad(player, control.bit, 1, "");
     }
-    if (g_controls_player == 0) {
-        host_set_menu_key(0, "K");
-        host_set_menu_key(1, "J");
-        host_set_menu_pad(0, "a");
-        host_set_menu_pad(1, "b");
+    for (const auto& control : kDefaults) {
+        const char* const key = player == 0 ? control.key : control.key2;
+        if (key != nullptr) host_set_control_key(player, control.bit, 0, key);
+        if (key != nullptr && control.pad != nullptr) host_set_control_pad(player, control.bit, 0, control.pad);
+    }
+    if (player == 0) {
+        host_set_control_key(0, kBitStart, 1, "Escape");
+        host_set_control_key(0, kMenuBack, 1, "Escape");
         for (const bool attack : {false, true}) {
             msa::set_mark_button(attack, false, attack ? "F10" : "F9");
             msa::set_mark_button(attack, true, attack ? "l3" : "r3");
@@ -1274,11 +1381,11 @@ bool in_use(bool pad, const std::string& name) {
     if (pad && (name == "lt" || name == "rt")) return true;
     for (int player = 0; player < 2; ++player) {
         for (int control = 0; control < kControls; ++control) {
-            std::istringstream names(pad ? pad_of_control(player, control) : "");
+            std::istringstream names(pad ? pad_line(player, control) : "");
             for (std::string one; names >> one;) {
                 if (same_name(one, name)) return true;
             }
-            if (!pad && same_name(key_of_control(player, control), name)) return true;
+            if (!pad && (same_name(key_of_control(player, control), name) || same_name(key_of_control(player, control, 1), name))) return true;
         }
     }
     return false;
@@ -1311,9 +1418,12 @@ bool set_bug_mark(bool pad, const std::string& name) {
     return true;
 }
 
+// Escape ends it with nothing changed, but where it can be one of the two: to pause and to go back. A pad's directions stay as they are.
 void listen_step() {
-    const char* key = host_player_key_down(g_controls_player);
-    const char* pad = g_listening == kBitStart ? host_player_pad_down_for_start(g_controls_player) : host_player_pad_down(g_controls_player);
+    const int player = g_controls_player, slot = g_listening == kBugMark ? 0 : g_slot;
+    const char* key = host_control_key_down(player, g_listening == kBugMark ? 0 : g_listening, slot);
+    const char* pad = is_direction(g_listening) ? nullptr : g_listening == kBitStart ? host_player_pad_down_for_start(player) : host_player_pad_down(player);
+    const bool escapes = !key && !pad && (g_right_clicked || host_key_held("Escape"));
     bool done = --g_listen_left <= 0;
     if (g_listening == kBugMark && !key) {
         // The keys that no control can have, but those that only load a state.
@@ -1321,26 +1431,25 @@ void listen_step() {
             if (host_key_held(name)) key = name;
         }
     }
-    const std::string old_key = first_word(key_of_control(g_controls_player, g_listening)), old_pad = first_word(pad_of_control(g_controls_player, g_listening));
+    const std::string old_key = key_of_control(player, g_listening, slot), old_pad = pad_of_control(player, g_listening, slot);
+    const auto denied = [] {
+        g_menu_song = kDeniedSound;
+        g_listen_armed = false;
+        g_listen_denied = true;
+    };
     if (!g_listen_armed) {
         // What opened it has to be let go first.
-        g_listen_armed = !key && !pad;
+        g_listen_armed = !key && !pad && !escapes;
+    } else if (escapes) {
+        done = true;
     } else if (g_listening == kBugMark && (pad || key)) {
         done = set_bug_mark(pad != nullptr, pad ? pad : key);
-        if (!done) {
-            g_menu_song = kDeniedSound;
-            g_listen_armed = false;
-        }
-    } else if (pad) {
-        if (g_listening >= kMenuOk) host_set_menu_pad(g_listening - kMenuOk, pad);
-        else host_player_set_pad(g_controls_player, g_listening, pad);
-        marks_give_way(true, pad, old_pad);
-        done = true;
-    } else if (key) {
-        if (g_listening >= kMenuOk) host_set_menu_key(g_listening - kMenuOk, key);
-        else host_player_set_key(g_controls_player, g_listening, key);
-        marks_give_way(false, key, old_key);
-        done = true;
+        if (!done) denied();
+    } else if (pad || key) {
+        // Not if another control would be left with none.
+        done = (pad ? host_set_control_pad(player, g_listening, slot, pad) : host_set_control_key(player, g_listening, slot, key)) != 0;
+        if (done) marks_give_way(pad != nullptr, pad ? pad : key, pad ? old_pad : old_key);
+        else denied();
     }
     if (!done) return;
     save_controls();
@@ -1358,13 +1467,19 @@ Family family_of_pad(int index) {
     return family >= 1 ? static_cast<Family>(family - 1) : Family::Keyboard;
 }
 
-void draw_controls_of(int control, int right, int y) {
-    const std::string label = key_label(key_of_control(g_controls_player, control));
-    const int x = right - key_width(label);
-    draw_key(label, x, y);
+void draw_controls_of(int control, int slot, int right, int y) {
+    const std::string key = key_label(key_of_control(g_controls_player, control, slot)), pad = pad_of_control(g_controls_player, control, slot);
     // The first player's pad is the one in use, as the menus go by it. The second one's is the pad it plays with.
     const Family family = g_controls_player == 0 ? family_of_the_pad() : family_of_pad(pad_of_player(1));
-    if (family != Family::Keyboard) draw_pad_icon(first_word(pad_of_control(g_controls_player, control)), family, x - kIconSize - kHintGap, y);
+    const bool with_pad = family != Family::Keyboard && !pad.empty() && !(slot == 1 && is_direction(control));
+    // Where there is none, a line where its key would be.
+    if (key.empty() && !with_pad) {
+        fill(right - 16, y + 7, 8, 2, rgb(0x505058u));
+        return;
+    }
+    const int x = right - key_width(key);
+    draw_key(key, x, y);
+    if (with_pad) draw_pad_icon(pad, family, x - (key.empty() ? 0 : kHintGap) - kIconSize, y);
 }
 
 // What a player plays with, as the device row says it: its keys, and the name of its pad if it has one.
@@ -1471,14 +1586,18 @@ Row g_rows[] = {
     {"CONTROLS", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
     {"Player", nullptr, Kind::Player, When::Now, 0, 1, 0, "Whose controls the rows below are. The menus go by the first player's."},
     {"Plays with", nullptr, Kind::Device, When::Now, 0, 3, 0, "Which pad. AUTO: alone, any pad; with two, the second pad is player 2's, or the only one. Each player's keys work too."},
-    {"Jump", "a", Kind::Control, When::Now, kBitA, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
-    {"Fire", "b", Kind::Control, When::Now, kBitB, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
-    {"Grenade", "r", Kind::Control, When::Now, kBitR, 0, 0, "Only in play: the menus keep their OK and BACK. If the new button is in use, the two swap."},
+    {"Jump", "a", Kind::Control, When::Now, kBitA, 0, 0, "In play only. LEFT, RIGHT: first or second one. The second one again takes it off."},
+    {"Fire", "b", Kind::Control, When::Now, kBitB, 0, 0, "In play only. LEFT, RIGHT: first or second one. The second one again takes it off."},
+    {"Grenade", "r", Kind::Control, When::Now, kBitR, 0, 0, "In play only. LEFT, RIGHT: first or second one. The second one again takes it off."},
     {"Throw/Self-destruct", "l", Kind::Control, When::Now, kBitL, 0, 0, "On foot, with Two weapons on, throws the one in hand. In a vehicle, out, and it blows up."},
     {"Switch weapon", "switch", Kind::Control, When::Now, kBitSwitch, 0, 0, "With Two weapons on: the first, the second, the pistol. If the button is in use, they swap."},
-    {"Start", "start", Kind::Control, When::Now, kBitStart, 0, 0, "To pause, to join and to continue. On a pad it can also be its START or BACK. If the new button is in use, the two swap."},
-    {"Menu OK", "menu_ok", Kind::Control, When::Now, kMenuOk, 0, 0, "To choose in all the menus. If the other menu button has the new one, the two swap."},
-    {"Menu BACK", "menu_back", Kind::Control, When::Now, kMenuBack, 0, 0, "To go back in all the menus. If the other menu button has the new one, the two swap."},
+    {"Start", "start", Kind::Control, When::Now, kBitStart, 0, 0, "To pause, to join and to continue. Escape can be one of its two, and a pad's START or BACK."},
+    {"Menu OK", "menu_ok", Kind::Control, When::Now, kMenuOk, 0, 0, "In all the menus. LEFT, RIGHT: first or second one. The second one again takes it off."},
+    {"Menu BACK", "menu_back", Kind::Control, When::Now, kMenuBack, 0, 0, "To go back in all the menus. Escape can be one of its two, and the mouse's right button is it too."},
+    {"Up", "up", Kind::Control, When::Now, kBitUp, 0, 0, "A key, here and in the menus. LEFT, RIGHT: first or second one. The second one again takes it off."},
+    {"Down", "down", Kind::Control, When::Now, kBitDown, 0, 0, "A key, here and in the menus. LEFT, RIGHT: first or second one. The second one again takes it off."},
+    {"Left", "left", Kind::Control, When::Now, kBitLeft, 0, 0, "A key, here and in the menus. LEFT, RIGHT: first or second one. The second one again takes it off."},
+    {"Right", "right", Kind::Control, When::Now, kBitRight, 0, 0, "A key, here and in the menus. LEFT, RIGHT: first or second one. The second one again takes it off."},
     {"Bug report", "bug", Kind::Control, When::Now, kBugMark, 0, 0, "Marks where a bug starts, and again where it ends, with a note. It takes a button that nothing else uses, also F9 to F12."},
     {"Auto fire", "game.auto_fire", Kind::OnOff, When::Now, 0, 1, 0, "Hold the fire button to keep firing."},
     {"Button icons", "game.button_icons", Kind::Choice, When::Now, 0, 4, 0, "Which buttons the menus show. AUTO goes by what was touched last.", kIconChoices},
@@ -1819,13 +1938,24 @@ void leave(Own screen) {
 
 // What changes in the options as they are used: another tab, whose rows come in from the side it is at, a value, and where the band of light and the rows are.
 int g_tab_clock = kBuilt, g_tab_side = 1, g_value_clock = kBuilt;
+int g_options_first = 0;  // The first row in view of the tab that is open.
 double g_band_row = 0.0, g_rows_scroll = 0.0, g_line_middle = 0.0, g_line_width = 0.0;
+
+void go_to_tab(int section, int side) {
+    g_tab_clock = 0;
+    g_tab_side = side;
+    g_menu_song = kChosenSound;
+    g_options_first = 0;
+    open_section(section);
+}
 
 void open_options() {
     read_rows();
     keep_mode();
     remember_controls();
     g_listening = -1;
+    g_slot = 0;
+    g_options_first = 0;
     g_options_open = true;
     g_capture = true;
     g_tab_clock = g_value_clock = kBuilt;
@@ -1846,18 +1976,13 @@ void options_step() {
     }
     tick(g_tab_clock);
     tick(g_value_clock);
-    if (g_pressed & (kL | kR)) {
-        g_tab_clock = 0;
-        g_tab_side = (g_pressed & kR) ? 1 : -1;
-        g_menu_song = kChosenSound;
-    }
     if (g_pressed & kR) {
         const int next = section_end(g_section);
-        open_section(next < kRowCount && g_rows[next].kind == Kind::Section ? next : 0);
+        go_to_tab(next < kRowCount && g_rows[next].kind == Kind::Section ? next : 0, 1);
     } else if (g_pressed & kL) {
         int previous = g_section == 0 ? kRowCount - 1 : g_section - 1;
         while (g_rows[previous].kind != Kind::Section) --previous;
-        open_section(previous);
+        go_to_tab(previous, -1);
     }
     const int first = g_section + 1, count = section_end(g_section) - first;
     if (g_repeated & kDown) g_option = first + (g_option - first + 1) % count;
@@ -1878,11 +2003,15 @@ void options_step() {
             msa::save_keybind("devices", g_controls_player == 0 ? "player1" : "player2", kDeviceWords[device]);
         }
     } else if (row.kind == Kind::Control) {
+        if ((g_repeated & (kLeft | kRight)) && row.low != kBugMark) {
+            g_slot = 1 - g_slot;
+            g_menu_song = kCursorSound;
+        }
         // The second player has no menu buttons of its own.
         if ((g_pressed & kA) && !(g_controls_player == 1 && row.low >= kMenuOk)) {
             g_listening = row.low;
             g_listen_left = kListenFrames;
-            g_listen_armed = false;
+            g_listen_armed = g_listen_denied = false;
         }
     } else if (row.kind == Kind::Modes) {
         if ((g_pressed & kA) || (g_repeated & kRight)) open_modes();
@@ -1915,6 +2044,8 @@ constexpr OptionsLayout kFineOwnOptions = {7, 65, 22, 31, 244, 252, 296, 22, 176
 constexpr int kOwnTabLines[] = {8, 79, 153, 206, 254, 311}, kOwnTabsMiddle = 44, kOwnPlateLeft = 123, kOwnPlateRight = 198, kOwnTabButtonsMiddle = 21;
 constexpr Way kHintsWay = {0, 12, 1, 1, 0, 26, 9};  // The buttons' hints, on all the screens.
 constexpr double kFineTabs = 0.85, kFineHints = 0.85, kFineTabButtons = 0.75;
+// A control's two, each a button of the pad and a key of up to 5 letters.
+constexpr double kSlotWidth = kIconSize + kHintGap + 48, kSlotsApart = kSlotWidth + 6;
 
 // The hints of a row that changes, around a middle. A number only goes with the sides, which on a pad are one icon.
 void draw_change_hints(bool number, const char* word) {
@@ -1933,7 +2064,9 @@ void draw_options_help(const OptionsLayout& at, bool waiting) {
     const Moving moving({0, 8, 1, 1, 0, 24, 9}, g_clock);
     const Row& row = g_rows[g_option];
     const char* applies = row.when == When::Now ? "Changes now." : row.when == When::NextMission ? "Changes from the next mission." : "Changes when the game starts again.";
-    const std::string asked = "Press the new button or key for " + std::string(row.label) + ". This ends in " + std::to_string((g_listen_left + 59) / 60) + ".";
+    const bool one = row.kind == Kind::Control && row.low == kBugMark, keys = row.kind == Kind::Control && is_direction(row.low);
+    const std::string asked = std::string(g_listen_denied ? "That one is all another control has. " : "") + "Press the " + std::string(one ? "new" : g_slot == 0 ? "first" : "second") + (keys ? " key for " : " button or key for ") + std::string(row.label) + ". This ends in " +
+                              std::to_string((g_listen_left + 59) / 60) + ".";
     // With a change waiting for it the last line says so, and there is no room for both.
     std::string help = waiting && row.when == When::Restart ? std::string(row.help) : std::string(row.help) + " " + applies;
     if (row.kind == Kind::Modes) help = row.help;
@@ -2007,6 +2140,10 @@ void draw_options() {
             const Moving moving({0, -9, 1, 1, 0, 14.0 + 2 * tab, 8}, g_clock);
             const Placed placed(middle, row, size);
             write(g_small, -width / 2, -4, g_rows[index].label, index == g_section ? &g_yellow : &g_gray);
+            const double wide = in_cells ? kOwnTabLines[tab + 1] - kOwnTabLines[tab] - 1.0 : width + kTabsApart;
+            if (g_listening < 0) spot(middle - wide / 2.0, row - 9.0, wide, 18.0, true, nullptr, [index] {
+                if (index != g_section) go_to_tab(index, index > g_section ? 1 : -1);
+            });
             if (index == g_section && !g_to_layer) fill(-width / 2, 5, width, 1, rgb(0xF8B800u));
         }
         // The line under the tab that is open, which goes from one to another.
@@ -2030,8 +2167,10 @@ void draw_options() {
         if (row.key && row.when == When::Restart && row.value != row.at_start) waiting = true;
     }
     const int rows_end = section_end(g_section);
-    // More rows than fit scroll with the one chosen.
-    const int scroll = std::max(0, g_option - (g_section + 1) - (at.rows - 1));
+    // More rows than fit scroll with the one chosen, which stays in view.
+    const int row_chosen = g_option - (g_section + 1);
+    g_options_first = std::clamp(g_options_first, std::max(0, row_chosen - (at.rows - 1)), row_chosen);
+    const int scroll = g_options_first;
     const bool glides = g_to_layer && motion_on() && !g_still;
     if (!glides || g_clock == 0 || g_tab_clock == 0) {
         g_rows_scroll = scroll;
@@ -2062,6 +2201,16 @@ void draw_options() {
         const Moving moving(new_tab ? Way{38.0 * g_tab_side, 0, 1, 1, 0, 0.8 * i, 9} : Way{70, 0, 1, 1, 0, 14 + 1.6 * i, 12}, rows_clock);
         const bool chosen = index == g_option;
         const Colors* colors = chosen ? &g_yellow : nullptr;
+        if (g_listening < 0 && i < at.rows) {
+            const auto point = [index] {
+                g_option = index;
+                g_menu_song = kCursorSound;
+            };
+            // A click on a number is less at its left half and more at its right one, and on the rest the next one.
+            const double middle = at.value_right - static_cast<double>(row.kind == Kind::Number ? value_text(row).size() : 0u) * g_tall.width * at.size / 2.0;
+            const bool number = row.kind == Kind::Number;
+            spot(at.cursor - 4, y - 1.0, at.scroll - at.cursor + 4, at.row_height, chosen, point, [number, middle] { press(!number ? kBitA : g_host_mouse.x < middle ? kBitLeft : kBitRight); });
+        }
         const auto tag = [&](const char* word, const Colors* in) { write_from(g_small, at.tag, y + at.beside, at.size, word, in); };
         const auto value = [&](const std::string& text, const Colors* in) {
             // One that has just changed is larger for a moment.
@@ -2082,10 +2231,30 @@ void draw_options() {
             continue;
         }
         if (row.kind == Kind::Control) {
-            if (g_listening != row.low) {
-                const Placed placed(at.value_right, y, at.size);
-                draw_controls_of(row.low, 0, 0);
-            } else if (g_listen_left / 8 % 2 == 0) value("PRESS", &g_yellow);
+            // Its two, side by side, or with whole letters only the one that LEFT and RIGHT are on.
+            const bool two = fine && row.low != kBugMark;
+            const int shown = row.low == kBugMark ? 0 : fine ? 0 : chosen ? g_slot : 0;
+            for (int slot = shown; slot <= (two ? 1 : shown); ++slot) {
+                const double right = at.value_right - (two && slot == 0 ? kSlotsApart * at.size : 0.0), wide = kSlotWidth * at.size;
+                const bool here = chosen && (row.low == kBugMark || slot == g_slot);
+                // The mouse goes to either.
+                if (two && g_listening < 0) spot(right - wide - 1.0, y - 1.0, wide + 2.0, at.row_height, here, [index, slot] {
+                    g_option = index;
+                    g_slot = slot;
+                    g_menu_song = kCursorSound;
+                });
+                if (two && here) layer_fill(right - wide - 1.0, y - 0.5, wide + 2.0, at.row_height - 3.0, 0x40FFD060u);
+                if (g_listening == row.low && here) {
+                    if (g_listen_left / 8 % 2 == 0) write_up_to(g_tall, right - (two ? 10.0 * at.size : 0.0), y, at.size, "PRESS", &g_yellow);
+                } else {
+                    const Placed placed(right, y, at.size);
+                    draw_controls_of(row.low, slot, 0, 0);
+                }
+            }
+            if (!fine && chosen && row.low != kBugMark) {
+                tag(g_slot == 0 ? "1ST" : "2ND", &g_yellow);
+                continue;
+            }
         } else {
             const bool gray = row.kind == Kind::OnOff && row.value == 0 && !chosen;
             value(row.kind == Kind::Modes ? kModes[game_mode()] : value_text(row), gray ? &g_gray : colors);
@@ -2103,13 +2272,117 @@ void draw_options() {
     g_to_layer = false;
 }
 
+// The map of the missions, whose step has at its data +8 the one chosen, from 1, and at +0 on, for each number, the one it goes to, as they go round.
+constexpr std::uint32_t kMapStep = 0x08027B88u, kMapCursor = 8u;
+// Where the game has a star for each, on the canvas, for the mouse.
+constexpr int kMapStars[][2] = {{97, 98}, {129, 106}, {153, 90}, {169, 162}, {227, 90}, {73, 59}}, kMapStar = 11;
+void map_spots() {
+    for (std::uint32_t i = 0u; i < kPoolSize; ++i) {
+        const std::uint32_t actor = kPool + i * kActorSize;
+        if (msa::read32(actor + kActorState) != (kMapStep | 1u)) continue;
+        const std::uint32_t data = msa::read32(actor + kActorData);
+        for (std::uint32_t mission = 1u; mission <= std::size(kMapStars); ++mission) {
+            if (msa::read8(data + mission) != mission) break;  // From here on they are not there yet.
+            spot(kMapStars[mission - 1u][0] - kMapStar, kMapStars[mission - 1u][1] - kMapStar, 2 * kMapStar, 2 * kMapStar, msa::read8(data + kMapCursor) == mission, [data, mission] {
+                write_byte(data + kMapCursor, mission);
+                g_menu_song = kCursorSound;
+            });
+        }
+        return;
+    }
+}
+
 constexpr int kAlwaysHardY = 171, kHintsY = 206;  // On the screens with nothing else there.
 
 // ----- File Select.
 
+// QUIT, the player's wish of 2026-12-29, as Base Camp's goes back to here: beside DELETE and COPY, and the game knows nothing of it. While it is chosen the game's cursor stays on COPY,
+// from which RIGHT goes to it, and gets no buttons but UP. It asks first, and so does BACK in the list of files and in the title.
+//
+// The list's step, 0x08026B54, has at its data +8 the row, 0 to 3, or 4 for the bar, with +5 then 1 for DELETE and 2 for COPY, and going from the rows to the bar calls two functions that
+// shut the row that was open. Bit 0 of +0x16 is the game's own mark that the cursor has moved.
+constexpr std::uint32_t kFileListStep = 0x08026B54u, kFileBarSide = 5u, kFileMoved = 0x16u, kFileShutsRow = 0x08026638u, kFileShutsBox = 0x0802665Cu, kCopyTo = 0x15u;
+constexpr std::uint32_t kFileDeletes = 0x08026E5Du, kFileCopies = 0x0802701Du, kFileCopiesTo = 0x080270A9u;
+constexpr int kFileQuit = 6;
+bool g_file_quit = false;
+int g_file_goes = -1;  // Where the mouse has it go at the list's next step: a row, kFileDelete, kFileCopy or kFileQuit.
+
+bool g_quit_asks = false, g_quit_yes = false;
+int g_quit_clock = kBuilt;
+
+void ask_to_quit() {
+    g_quit_asks = true;
+    g_quit_yes = false;
+    g_quit_clock = 0;
+    g_menu_song = kChosenSound;
+}
+
+void quit_step() {
+    tick(g_quit_clock);
+    if (g_repeated & (kLeft | kRight)) {
+        const bool yes = (g_repeated & kLeft) != 0;
+        if (yes != g_quit_yes) g_menu_song = kCursorSound;
+        g_quit_yes = yes;
+    }
+    if ((g_pressed & (kA | kB | kStart)) == 0) return;
+    g_menu_song = kChosenSound;
+    if ((g_pressed & kB) == 0 && g_quit_yes) {
+        g_host_quit_asked = 1;
+        return;
+    }
+    g_quit_asks = false;
+    g_until_released = g_wait_release = true;
+}
+
+void file_moves(std::uint32_t data) {
+    write_byte(data + kFileMoved, (msa::read8(data + kFileMoved) & 4u) | 1u);
+}
+
+void file_list(std::uint32_t) {
+    play_menu_song();
+    const std::uint32_t actor = g_cpu.R[0], data = msa::read32(actor + kActorData);
+    const int asked = g_file_goes;
+    g_file_goes = -1;
+    if (asked >= 0) {
+        g_file_quit = asked == kFileQuit;
+        if (asked < kFileDelete) {
+            write_byte(data + kFileCursor, static_cast<std::uint32_t>(asked));
+            write_byte(data + kFileBarSide, 0u);
+            file_moves(data);
+        } else {
+            if (msa::read8(data + kFileCursor) != kFileDelete) {
+                write_byte(data + kFileCursor, static_cast<std::uint32_t>(kFileDelete));
+                call_with(kFileShutsRow, actor);
+                call_with(kFileShutsBox, actor);
+            }
+            write_byte(data + kFileBarSide, asked == kFileDelete ? 1u : 2u);
+        }
+    }
+    const auto taken = [](int buttons) { msa::write32(kNewButtons, msa::read32(kNewButtons) & ~static_cast<std::uint32_t>(buttons)); };
+    taken(kB);
+    if (msa::read8(data + kFileCursor) != kFileDelete) {
+        g_file_quit = false;
+        return;
+    }
+    const int pressed = static_cast<int>(msa::read16(kNewButtons));
+    if (!g_file_quit) {
+        if ((pressed & kRight) == 0 || msa::read8(data + kFileBarSide) != 2u) return;
+        g_file_quit = true;
+        play_song(kCursorSound);
+        taken(kRight);
+        return;
+    }
+    if (pressed & kUp) {
+        g_file_quit = false;
+        return;
+    }
+    if (pressed & kLeft) g_file_quit = false;
+    if (pressed & (kLeft | kRight | kDown)) play_song((pressed & kLeft) != 0 ? kCursorSound : kDeniedSound);
+    taken(kA | kB | kLeft | kRight | kDown | kStart);
+}
+
 // With OPTIONS chosen, LEFT and RIGHT would change auto fire unseen, with its sound, and that belongs to the options menu now.
 void file_rows(std::uint32_t) {
-    play_menu_song();
     if (msa::read8(msa::read32(g_cpu.R[0] + kActorData) + kFileCursor) != kFileOption) return;
     msa::write32(kNewButtons, msa::read32(kNewButtons) & ~static_cast<std::uint32_t>(kLeft | kRight));
 }
@@ -2122,6 +2395,12 @@ constexpr std::uint32_t kFilesTitleId = 0x16Bu, kFilesRowsId = 0x16Au;
 constexpr int kFilesRows = 16, kFilesBar = 138;  // Where its rows and its bar start, on the game's picture.
 constexpr int kFilesTitleY = 12, kFilesRowsDown = 30, kFilesBarDown = 44, kFilesMiddle = (kWidth - kGameWidth) / 2;
 constexpr int kFilesSeamLeft = 40, kFilesSeamRight = 210, kFilesSplit = 125;
+// On the bar, by the game's columns: a cap of 7, DELETE's field of 65, what is between the two, COPY's field and another cap. QUIT is a plate of its own, a cap, a field and a cap, and the
+// bar goes as much to the left as both take to be in the middle.
+constexpr int kBarX = 32, kBarWidth = 176, kBarCap = 7, kBarDelete = 39, kBarCopy = 136, kBarField = 65, kBarEnd = 201, kQuitField = 48, kQuitWidth = 2 * kBarCap + kQuitField, kQuitApart = 10;
+constexpr int kBarAside = (kQuitWidth + kQuitApart) / 2, kQuitX = kFilesMiddle + kBarX - kBarAside + kBarWidth + kQuitApart;
+constexpr int kBarTop = 184, kBarHeight = 16;
+constexpr int kFileRowsTop = 46, kFileRow = 24, kFileRowOpens = 24;  // The row that is open is as much taller.
 
 // Around what is chosen in a row, as the game's own, which is on a layer: Difficulty's NORMAL and HARD.
 void cursor_box(int x, int y, int width, int height) {
@@ -2156,11 +2435,22 @@ void draw_file_texts(const Layer& text, const Layer& prompts, std::uint32_t stat
             for (const char* name : kFileLabels) label = label || line == name;
             const bool at_bar = bar && row * 8 >= kFilesBar - 2;
             if (at_bar != on_the_bar) continue;
-            const int x = label ? 0 : kFilesMiddle, y = row * 8 + (at_bar ? kFilesBarDown : kFilesRowsDown);
+            const int x = label ? 0 : at_bar ? kFilesMiddle - kBarAside : kFilesMiddle, y = row * 8 + (at_bar ? kFilesBarDown : kFilesRowsDown);
             if (options && !label && !at_bar) {
                 ++options_rows;
                 options_y += y;
                 continue;
+            }
+            for (int hard = 0; hard < 2 && state == kDifficulty; ++hard) {
+                const std::string name = kDifficulties[hard];
+                const std::size_t there = whole.find(name);
+                if (there == std::string::npos) continue;
+                spot(x + static_cast<double>(there) * g_white->width - 8, y - 4, static_cast<double>(name.size()) * g_white->width + 16, 16, name == difficulty, [data, hard] {
+                    const Row* const row = row_of(kDifficultyKey);
+                    if (row != nullptr && set_by_mode(*row)) return;
+                    write_byte(data + kDifficultyCursor, static_cast<std::uint32_t>(hard));
+                    g_menu_song = kCursorSound;
+                });
             }
             const std::size_t at = difficulty.empty() ? std::string::npos : whole.find(difficulty);
             if (at != std::string::npos) cursor_box(x + static_cast<int>(at) * g_white->width - 6, y - 3, static_cast<int>(difficulty.size()) * g_white->width + 12, 14);
@@ -2195,9 +2485,46 @@ void draw_file_select(std::uint32_t state, std::uint32_t data) {
     if (bar) {
         const Moving moving({0, 52, 1, 1, 1, 12, 13, Ease::Slam}, g_clock);
         for (const Sheet* sheet : sheets) {
-            if (sheet->id != kFilesTitleId) put(*sheet, 0, kFilesBar, kGameWidth, kGameHeight - kFilesBar, kFilesMiddle, kFilesBar + kFilesBarDown);
+            if (sheet->id == kFilesTitleId) continue;
+            const int rows = kGameHeight - kFilesBar, y = kFilesBar + kFilesBarDown, x = kFilesMiddle - kBarAside;
+            put(*sheet, 0, kFilesBar, kGameWidth, rows, x, y);
+            // With QUIT chosen the game has COPY so: each takes the field of the other.
+            const bool copy = state == kFileList && msa::read8(data + kFileCursor) == kFileDelete && msa::read8(data + kFileBarSide) == 2u;
+            if (g_file_quit) put(*sheet, kBarDelete - 1, kFilesBar, kBarField + 1, rows, x + kBarCopy - 1, y);
+            put(*sheet, kBarX, kFilesBar, kBarCap, rows, kQuitX, y);
+            put(*sheet, copy == g_file_quit ? kBarCopy : kBarDelete, kFilesBar, kQuitField, rows, kQuitX + kBarCap, y);
+            put(*sheet, kBarEnd, kFilesBar, kBarCap, rows, kQuitX + kBarCap + kQuitField, y);
         }
         draw_file_texts(text, prompts, state, data, bar, true);
+        write_centered(*g_white, kQuitX + kQuitWidth / 2, kBarTop + 4, "QUIT");
+        if (state == kFileList) {
+            const int side = msa::read8(data + kFileCursor) == kFileDelete ? static_cast<int>(msa::read8(data + kFileBarSide)) : 0, x = kFilesMiddle + kBarX - kBarAside;
+            const auto place = [](int left, int width, bool chosen, int to) {
+                spot(left, kBarTop - 2, width, kBarHeight + 4, chosen, [to] { g_file_goes = to; g_menu_song = kCursorSound; });
+            };
+            place(x, kBarWidth / 2, side == 1, kFileDelete);
+            place(x + kBarWidth / 2, kBarWidth / 2, side == 2 && !g_file_quit, kFileCopy);
+            place(kQuitX, kQuitWidth, g_file_quit, kFileQuit);
+        }
+    }
+    // Its rows, one under another, with the one chosen open. In the copy's second step that is still the one copied, and what is chosen is where it goes.
+    if (state == kFileList || state == kFileDeletes || state == kFileCopies || state == kFileCopiesTo) {
+        const bool goes = state == kFileCopiesTo;
+        const int cursor = static_cast<int>(msa::read8(data + kFileCursor)), open = goes ? static_cast<int>(msa::read8(data + kCopyTo - 1u)) : cursor;
+        for (int row = 0, y = kFileRowsTop; row < (state == kFileList ? 4 : 3); ++row) {
+            const int height = kFileRow + (row == open ? kFileRowOpens : 0);
+            if (!goes || row != open) spot(8, y, kWidth - 16, height, row == cursor, [data, state, row, goes] {
+                g_menu_song = kCursorSound;
+                if (state == kFileList) {
+                    g_file_goes = row;
+                    return;
+                }
+                write_byte(data + kFileCursor, static_cast<std::uint32_t>(row));
+                if (goes) write_byte(data + kCopyTo, static_cast<std::uint32_t>(row));
+                file_moves(data);
+            });
+            y += height;
+        }
     }
     {
         // In strips, each a little after the one over it: they come as one that leans.
@@ -2224,9 +2551,10 @@ void draw_file_select(std::uint32_t state, std::uint32_t data) {
         }
     }
     const Moving moving(kHintsWay, g_clock);
-    // In the list of files and in Difficulty, B does nothing.
+    // In Difficulty B does nothing, and in the list of files it is QUIT's.
     if (!on_a.empty()) draw_hints(kWidth / 2, kHintsY, {{kBitA, on_a.c_str()}, {kBitB, on_b.c_str()}});
-    else if (state == kFileList || state == kDifficulty || state == kMenuLeaves) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
+    else if (state == kFileList) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "QUIT"}});
+    else if (state == kDifficulty || state == kMenuLeaves) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
     else draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
 }
 
@@ -2487,6 +2815,7 @@ int g_flip_clock = kBuilt;                       // Since another mode was point
 std::string g_words_before[kRuleCount];          // And what they said before.
 double g_mode_band = 0.0, g_rule_band = 0.0;
 int g_rule = -1;  // Of kRulesShown, the one being changed, or none, with the modes to choose from.
+int g_rules_first = 0;  // The first one in view, where they do not all fit.
 
 void open_modes() {
     read_rows();
@@ -2548,6 +2877,13 @@ void rules_step() {
 
 std::string rule_words(const RuleShown& rule, int mode);
 
+void point_at_mode(int mode) {
+    for (int i = 0; i < kRuleCount; ++i) g_words_before[i] = rule_words(kRulesShown[i], kModesShown[g_mode_cursor].mode);
+    g_flip_clock = 0;
+    g_mode_cursor = mode;
+    g_menu_song = kCursorSound;
+}
+
 void modes_step() {
     tick(g_flip_clock);
     tick(g_value_clock);
@@ -2555,12 +2891,7 @@ void modes_step() {
         rules_step();
         return;
     }
-    if (g_repeated & (kDown | kUp)) {
-        for (int i = 0; i < kRuleCount; ++i) g_words_before[i] = rule_words(kRulesShown[i], kModesShown[g_mode_cursor].mode);
-        g_flip_clock = 0;
-        g_mode_cursor = (g_mode_cursor + ((g_repeated & kDown) ? 1 : kModeCount - 1)) % kModeCount;
-        g_menu_song = kCursorSound;
-    }
+    if (g_repeated & (kDown | kUp)) point_at_mode((g_mode_cursor + ((g_repeated & kDown) ? 1 : kModeCount - 1)) % kModeCount);
     const int mode = kModesShown[g_mode_cursor].mode;
     const bool chosen = mode == game_mode(), a = (g_pressed & (kA | kStart)) != 0;
     if (a) choose_mode(mode);
@@ -2637,6 +2968,15 @@ void draw_modes() {
         const Moving moving({-80, 0, 1, 1, 0, 10.0 + 2.5 * i, 12}, g_clock);
         const double y = at.modes_first + i * at.modes_apart;
         const bool pointed = i == g_mode_cursor;
+        // From the rules, only a click goes to a mode.
+        const auto point = [i] {
+            if (g_rule < 0) point_at_mode(i);
+        };
+        spot(at.band_x, y - 5.0, at.band_width, at.modes_apart, pointed, point, [i] {
+            g_rule = -1;
+            if (i != g_mode_cursor) point_at_mode(i);
+            press(kBitA);
+        });
         if (pointed && g_rule < 0) write_from(g_tall, at.modes_x, y, 1.0, ">", &g_yellow);
         write_from(g_tall, at.modes_x + 12, y, 1.0, kModes[kModesShown[i].mode], pointed ? &g_yellow : nullptr);
         if (kModesShown[i].mode == now) write_from(g_small, at.modes_x + 12, y + (fine ? 15.5 : 15.0), fine ? 0.75 : 1.0, "NOW", &g_yellow);
@@ -2644,7 +2984,9 @@ void draw_modes() {
     box.reset();
     box.emplace(at.stripe_x, 0, at.stripe_x + at.stripe_width + 2, kHeight);
     const ModeShown& shown = kModesShown[g_mode_cursor];
-    const int skipped = std::clamp(g_rule - at.rules_shown + 2, 0, kRuleCount - at.rules_shown);
+    if (g_rule >= 0) g_rules_first = std::clamp(g_rules_first, std::min(g_rule - at.rules_shown + 2, kRuleCount - at.rules_shown), std::max(g_rule - 1, 0));
+    else g_rules_first = 0;
+    const int skipped = g_rules_first = std::clamp(g_rules_first, 0, kRuleCount - at.rules_shown);
     if (g_rule < 0 || at.rules_shown < kRuleCount) g_rule_band = std::max(g_rule, 0);
     glide(g_rule_band, g_rule, 0.45);
     if (g_to_layer && g_rule >= 0) layer_fill(at.stripe_x, at.rules_first + (g_rule_band - skipped) * at.rules_apart - (at.rules_apart - 7.0 * at.size) / 2.0, at.stripe_width, at.rules_apart, 0x48FFD060u);
@@ -2654,6 +2996,20 @@ void draw_modes() {
         const RuleShown& rule = kRulesShown[index];
         const double y = at.rules_first + i * at.rules_apart, band = y - (at.rules_apart - 7.0 * at.size) / 2.0;
         const bool chosen = index == g_rule;
+        // Those of the mode there is that it leaves to the player.
+        if (shown.mode == now && rule_changes(index)) {
+            const auto point = [index] {
+                if (g_rule < 0) return;
+                g_rule = index;
+                g_menu_song = kCursorSound;
+            };
+            const bool number = rule.also == nullptr && row_of(rule.key)->kind == Kind::Number;
+            const double half = at.rules_right - 8.0 * at.size;
+            spot(at.stripe_x, band, at.stripe_width, at.rules_apart, chosen, point, [index, number, half] {
+                g_rule = index;
+                press(!number ? kBitA : g_host_mouse.x < half ? kBitLeft : kBitRight);
+            });
+        }
         if (fine && index % 2 == 0) layer_fill(at.stripe_x, band, at.stripe_width, at.rules_apart, 0x12FFFFFFu);
         if (fine && rule.starts) layer_fill(at.stripe_x, band - 0.25, at.stripe_width, 0.5, 0x90FFD060u);
         std::string words = rule_words(rule, shown.mode);
@@ -2917,13 +3273,14 @@ bool result_over() {
     return g_result_finished >= 0 && g_result_frames - g_result_finished >= kResultHold + kResultFadeOut;
 }
 
-constexpr const char* kCampItems[] = {"MISSION", "CARD", "PRISONER", "SAVE", "MODES", "OPTION", "RECORDS", "QUIT"};
+constexpr const char* kCampItems[] = {"MISSION", "CARD", "PRISONER", "SAVE", "MODES", "OPTION", "RECORDS", "BACK"};  // The last one is the game's QUIT.
 // MODES, OPTION and RECORDS are this port's, between the game's SAVE and QUIT.
 constexpr int kCampShown = 8, kCampOptionRow = 4, kCampExtras = 3, kCampGameRows = 5;
 constexpr std::uint32_t kCampTitleId = 0x157u, kCampButtonsId = 0x156u, kCampBarId = 0x159u;
 // On the game's picture: its buttons, 24 apart, each with its end, which reaches the panel when it is the one chosen, and the middle of what is written on it.
 constexpr int kCampButtonsY = 44, kCampButtonsEvery = 24, kCampButtonWidth = 112, kCampButtonHeight = 16, kCampLabelMiddle = 48;
 // Its bar, 3 in from the panel's sides and 3 past its bottom, and its cursor in a list: an arrow and a box, 24 apart as the rows.
+constexpr std::uint32_t kCampAnswer = 8u;  // Of a question: 1 for YES.
 constexpr int kCampBarX = 104, kCampBarY = 144, kCampBarHalf = 64, kCampBarHeight = 16, kCampBarInset = 3, kCampBarUp = 13;
 constexpr int kCampCursorX = 104, kCampCursorY = 20, kCampCursorWidth = 128, kCampCursorHeight = 24, kCampCursorSeam = 170;
 // On the canvas. The player's back has a frame around its machinery, 6 thick, from 1,38 to 317,189, under a dark band for the title: the buttons go
@@ -2942,6 +3299,19 @@ constexpr std::uint32_t kCampList = 0x08025320u, kCampWait = 0xEu, kPlaySong = 0
 constexpr int kCampCards = 1, kCampPrisoners = 2, kCampSave = 3, kCampQuit = 4, kCampMoveWait = 4;
 int g_camp_extra = 0, g_camp_asks = 0;  // Which of this port's rows is chosen, 1 MODES, 2 OPTION and 3 RECORDS, or 0; and which one A opens, or kAsksCards.
 constexpr int kAsksCards = 4, kAsksPrisoners = 5;
+// QUIT, once it has asked whether to save, went to the logos, as if the game started again. Now it is BACK, to the saved games (the player's wish of 2026-12-29), and closing the game is
+// File Select's QUIT. Base Camp's scene writes what comes next in the dark, at its last block: in place of the logos, the state that the title's leads to, with the title's song, which is
+// File Select's too. The game's own words go as what it is now.
+constexpr std::uint32_t kQuitSaves = 0x08026255u;  // The second question, whether to save.
+constexpr std::uint32_t kCampSceneLeaves = 0x080051B4u, kSceneLogosStart = 0x080046C1u, kSceneFilesStart = 0x08004F99u, kSceneAsked = 0x030020E7u;
+
+void camp_leaves(std::uint32_t) {
+    const std::uint32_t next = g_cpu.R[4] + kActorState;
+    if (msa::read32(next) != kSceneLogosStart) return;
+    msa::write32(next, kSceneFilesStart);
+    write_byte(kSceneAsked, 0u);
+    call_with(kStartSong, kTitleSong);
+}
 
 void write_half(std::uint32_t addr, std::uint32_t value) {
     const std::uint32_t word = addr & ~3u, shift = (addr & 2u) * 8u;
@@ -2971,6 +3341,13 @@ void camp_list(std::uint32_t) {
     const std::uint32_t data = msa::read32(g_cpu.R[0] + kActorData);
     const int cursor = msa::read16(data + kCampCursor), held = static_cast<int>(msa::read16(kHeldButtons));
     play_menu_song();
+    // BACK anywhere in the list is its last button, pressed.
+    if (msa::read16(kNewButtons) & kB) {
+        g_camp_extra = 0;
+        write_half(data + kCampCursor, static_cast<std::uint32_t>(kCampQuit));
+        msa::write32(kNewButtons, (msa::read32(kNewButtons) & ~static_cast<std::uint32_t>(kB)) | static_cast<std::uint32_t>(kA));
+        return;
+    }
     const bool free_to_move = msa::read16(data + kCampWait) == 0u, up = (held & kUp) != 0, down = !up && (held & kDown) != 0;
     // The game does nothing but count down from this, and the cursor's sound is this one's to make.
     const auto moved_here = [&]() {
@@ -3009,7 +3386,7 @@ std::uint32_t camp_panel(std::uint32_t* state) {
     for (std::uint32_t i = 0u; i < kPoolSize; ++i) {
         const std::uint32_t actor = kPool + i * kActorSize;
         const std::uint32_t now = msa::read32(actor + kActorState);
-        if (now == kPrisonerList || now == kSavePrompt || now == kQuitPrompt || now == kProceedPrompt) {
+        if (now == kPrisonerList || now == kSavePrompt || now == kQuitPrompt || now == kQuitSaves || now == kProceedPrompt) {
             *state = now;
             return msa::read32(actor + kActorData);
         }
@@ -3104,9 +3481,23 @@ void draw_base_camp(std::uint32_t list) {
             draw_list(text, bar);
         } else {
             // A question, with YES and NO on the bar, or what is not known by its state, as "Game data saved", which has only text.
+            if (state == kQuitPrompt && !lines.empty()) lines = {"Back to the", "saved games?"};
+            if (state == kQuitSaves && !lines.empty()) lines = {"Save game", "data before", "going back?"};
             write_block(g_tall, kCampPanelMiddle, kCampPanelY + 44, lines, 18);
         }
         draw_camp_bar(bar);
+        // What only says something goes on with a click anywhere.
+        if (panel && data == 0u && !g_still) g_anywhere = kBitA;
+        if (panel && data != 0u && state != kPrisonerList) {
+            const auto answer = [data](int x, int yes) {
+                spot(x, kCampPanelY + kCampPanelHeight - kCampBarUp - 2, kCampBarHalf, kCampBarHeight + 4, msa::read8(data + kCampAnswer) == static_cast<unsigned>(yes), [data, yes] {
+                    write_byte(data + kCampAnswer, static_cast<std::uint32_t>(yes));
+                    g_menu_song = kCursorSound;
+                });
+            };
+            answer(kCampPanelX + kCampBarInset, 1);
+            answer(kCampPanelX + kCampPanelWidth - kCampBarInset - kCampBarHalf, 0);
+        }
     }
     {
         const Moving moving({0, -40, 1, 1, 1, 9, 12, Ease::Slam}, g_clock);
@@ -3119,12 +3510,62 @@ void draw_base_camp(std::uint32_t list) {
         const int own = i < kCampOptionRow ? i : i < kCampOptionRow + kCampExtras ? -1 : i - kCampExtras;
         const bool chosen = g_camp_extra != 0 ? i == kCampOptionRow + g_camp_extra - 1 : own == cursor;
         const Moving moving({-126, 0, 1, 1, 1, 9 + 2.2 * i, 13, Ease::Slam}, g_clock);
+        // This port's are between SAVE and the last one: with one of them chosen the game's cursor waits at SAVE.
+        if (!panel && lines.empty()) spot(kCampLeft - 2, y - 1, kCampButtonWidth - 8, kCampButtonsApart, chosen, [list, own, i] {
+            g_camp_extra = own < 0 ? i - kCampOptionRow + 1 : 0;
+            write_half(list + kCampCursor, static_cast<std::uint32_t>(own < 0 ? kCampSave : own));
+            g_menu_song = kCursorSound;
+        });
         put(camp_button(chosen), 0, kCampButtonsY - kCampButtonsUp, kCampButtonWidth, kCampButtonHeight, kCampLeft, y);
         write_centered(*g_white, kCampLeft + kCampLabelMiddle, y + 4, kCampItems[i]);
     }
     const Moving moving(kHintsWay, g_clock);
-    if (data != 0u || !lines.empty()) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
-    else draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
+    draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
+}
+
+// Base Camp's button with its field as wide as its word: its ends are the first 15 and the last 18 of its 99 columns.
+constexpr int kButtonField = 15, kButtonFieldEnd = 81, kButtonEnd = 99, kButtonEnds = kButtonField + kButtonEnd - kButtonFieldEnd;
+const std::vector<std::uint16_t>& button_cell(bool chosen, int field) {
+    static std::map<std::pair<bool, int>, std::vector<std::uint16_t>> cells;
+    std::vector<std::uint16_t>& cell = cells[{chosen, field}];
+    const int width = field + kButtonEnds;
+    if (cell.empty()) {
+        const Sheet& sheet = camp_button(chosen);
+        cell.resize(static_cast<std::size_t>(width) * kCampButtonHeight);
+        for (int row = 0; row < kCampButtonHeight; ++row) {
+            for (int column = 0; column < width; ++column) {
+                const int from = column < kButtonField ? column : column < kButtonField + field ? kButtonField + 1 : column - field - kButtonField + kButtonFieldEnd;
+                cell[static_cast<std::size_t>(row) * width + column] = sheet.pixels[kCampButtonsY - kCampButtonsUp + row][from];
+            }
+        }
+    }
+    return cell;
+}
+
+// ----- "Close the game?", over File Select or the title, in Base Camp's panel with its buttons.
+void draw_quit() {
+    g_spots.clear();
+    g_turns = nullptr;
+    constexpr int width = 176, height = 104, x = (kWidth - width) / 2, y = (kHeight - height) / 2;
+    const bool layered = motion_on();
+    if (layered) layer_fill(0, 0, kWidth, kHeight, static_cast<std::uint32_t>(std::lround(150.0 * std::min(1.0, g_quit_clock / 8.0))) << 24);
+    else see_through(0, 0, kWidth, kHeight);
+    const Moving moving({0, 0, 0.4, 0.1, 0.2, 0, 9, Ease::Pop}, g_quit_clock, kWidth / 2.0, y + height / 2.0, true);
+    fill(x + kPanelEdge, y + kPanelEdge, width - 2 * kPanelEdge, height - 2 * kPanelEdge, rgb(0x101010u));
+    put_frame(x, y, width, height);
+    write_centered(g_tall, kWidth / 2, y + 15, "Close the game?");
+    for (const bool yes : {true, false}) {
+        constexpr int field = 34, wide = field + kButtonEnds;
+        const int left = kWidth / 2 + (yes ? -4 - wide : 4);
+        const bool chosen = yes == g_quit_yes;
+        draw_cell(button_cell(chosen, field).data(), wide, kCampButtonHeight, left, y + 46);
+        write_centered(*g_white, left + kButtonField + field / 2, y + 50, yes ? "YES" : "NO");
+        spot(left, y + 44, wide, 20, chosen, [yes] {
+            g_quit_yes = yes;
+            g_menu_song = kCursorSound;
+        });
+    }
+    draw_hints(kWidth / 2, y + height - 27, {{kBitA, "OK"}, {kBitB, "BACK"}});
 }
 
 // ----- The cards, the player's wish of 2026-12-27: a screen of their own, as the options have, that opens from CARD in place of the game's list of names, five at a time. All 100 on the
@@ -3164,6 +3605,8 @@ std::vector<CardArt> g_cards;  // One more at the end: the empty one.
 bool g_card_viewed = false;
 int g_card = 0, g_card_zoom = 0, g_card_flip = 0, g_card_flip_from = 0, g_card_view_frames = 0;
 double g_cards_scroll = 0.0;  // In rows.
+int g_cards_first = 0;           // Where it goes, by the one chosen, or by the wheel.
+bool g_cards_by_mouse = false;   // With the mouse the rows stay where they are as another one is chosen.
 
 bool card_bit(int card, int which) {
     return (msa::read16(kCardBits + static_cast<std::uint32_t>(card >> 3) * 2u) >> ((card & 7) * 2 + which) & 1) != 0;
@@ -3269,7 +3712,8 @@ void open_cards() {
     g_cards_open = true;
     g_card_viewed = false;
     g_card_zoom = g_card_flip = 0;
-    g_cards_scroll = std::clamp(g_card / kCardColumns - 1, 0, kCardRows - kCardRowsShown);
+    g_cards_by_mouse = false;
+    g_cards_scroll = g_cards_first = std::clamp(g_card / kCardColumns - 1, 0, kCardRows - kCardRowsShown);
 }
 
 void cards_step() {
@@ -3277,7 +3721,8 @@ void cards_step() {
     g_card_zoom = std::clamp(g_card_zoom + (g_card_viewed ? 1 : -1), 0, kCardZoomFrames);
     ++g_card_view_frames;
     // The rows go after the one chosen, which stays in the middle but at both ends.
-    const double wanted = std::clamp(g_card / kCardColumns - 1, 0, kCardRows - kCardRowsShown);
+    if (!g_cards_by_mouse || g_card_viewed) g_cards_first = std::clamp(g_card / kCardColumns - 1, 0, kCardRows - kCardRowsShown);
+    const double wanted = g_cards_first;
     g_cards_scroll += (wanted - g_cards_scroll) * 0.3;
     if (std::abs(wanted - g_cards_scroll) < 0.005) g_cards_scroll = wanted;
     if (g_card_viewed) {
@@ -3320,6 +3765,7 @@ void cards_step() {
     if ((g_repeated & kL) && g_card >= kCardColumns) next = std::max(g_card - page, g_card % kCardColumns);
     if (next == g_card) return;
     g_card = next;
+    g_cards_by_mouse = false;
     g_menu_song = kCursorSound;
 }
 
@@ -3404,6 +3850,14 @@ void draw_card_in_rows(int card) {
     const CardsLayout& at = cards_layout();
     const double x = card_left(card), y = card_top(card), width = kCardWidth * at.size, height = kCardHeight * at.size;
     if (y + height <= kCardsClipTop || y - kCardOver * at.size >= kCardsClipBottom) return;
+    if (!g_card_viewed) {
+        const double top = std::max(y - 2.0, 1.0 * kCardsClipTop), bottom = std::min(y + at.down - 2.0, 1.0 * kCardsClipBottom);
+        spot(x - 2.0, top, at.across, bottom - top, card == g_card, [card] {
+            g_card = card;
+            g_cards_by_mouse = true;
+            g_menu_song = kCursorSound;
+        });
+    }
     // Two pixels of light around the one chosen, which comes and goes.
     const unsigned glow = static_cast<unsigned>(std::abs(static_cast<int>(g_ticks / 2u % 24u) - 12));
     const std::uint16_t light = static_cast<std::uint16_t>(kDraws | 31u | (18u + glow) << 5 | glow / 2u << 10);
@@ -3454,6 +3908,10 @@ void deal_card(int card) {
 void draw_card_rows() {
     const CardsLayout& at = cards_layout();
     int found = 0;
+    if (!g_card_viewed && !g_still) g_turns = [](int up) {
+        g_cards_by_mouse = true;
+        g_cards_first = std::clamp(g_cards_first - up, 0, kCardRows - kCardRowsShown);
+    };
     for (int card = 0; card < kCardCount; ++card) {
         found += card_found(card) ? 1 : 0;
         if (card != g_card) deal_card(card);
@@ -3485,6 +3943,11 @@ void draw_card_words() {
     write_centered(g_tall, kCardViewMiddle, 36, card_number(g_card));
     write(g_tall, kCardViewMiddle - 48 - sway, 36, "<", &g_yellow);
     write(g_tall, kCardViewMiddle + 40 + sway, 36, ">", &g_yellow);
+    // The card itself is what turns it on and off, its two arrows and the wheel go to the next ones.
+    spot(kCardViewX, kCardViewY, 2 * kCardWidth, 2 * kCardHeight, true, nullptr);
+    spot(kCardViewMiddle - 60, 30, 60, 26, true, nullptr, [] { press(kBitLeft); });
+    spot(kCardViewMiddle, 30, 60, 26, true, nullptr, [] { press(kBitRight); });
+    g_turns = [](int up) { press(up > 0 ? kBitLeft : kBitRight); };
     write_centered(g_tall, kCardViewMiddle, 58, card_text(kCardNames + static_cast<std::uint32_t>(g_card)), &g_yellow);
     const std::vector<std::string> lines = wrapped(card_text(kCardTexts + static_cast<std::uint32_t>(g_card)), 15);
     for (std::size_t i = 0u; i < lines.size() && i < 4u; ++i) write_centered(g_tall, kCardViewMiddle, 82 + static_cast<int>(i) * 17, lines[i]);
@@ -3802,6 +4265,13 @@ void map_step() {
     g_map_y = kept_in(g_map_y + g_map_speed_y, kLargeHeight, of.height);
 }
 
+void go_to_prisoner_tab(int tab, int side) {
+    g_prisoner_tab_side = side;
+    g_prisoner_tab_clock = 0;
+    choose_prisoner(g_prisoner_of_tab[tab] >= 0 ? g_prisoner_of_tab[tab] : start_of_tab(tab));
+    g_menu_song = kChosenSound;
+}
+
 void prisoners_step() {
     tick(g_prisoner_clock);
     tick(g_prisoner_tab_clock);
@@ -3831,11 +4301,8 @@ void prisoners_step() {
     }
     const int tab = g_prisoners[g_prisoner].mission;
     if (g_pressed & (kL | kR)) {
-        g_prisoner_tab_side = (g_pressed & kR) ? 1 : -1;
-        const int next = (tab + g_prisoner_tab_side + kPrisonerTabs) % kPrisonerTabs;
-        g_prisoner_tab_clock = 0;
-        choose_prisoner(g_prisoner_of_tab[next] >= 0 ? g_prisoner_of_tab[next] : start_of_tab(next));
-        g_menu_song = kChosenSound;
+        const int side = (g_pressed & kR) ? 1 : -1;
+        go_to_prisoner_tab((tab + side + kPrisonerTabs) % kPrisonerTabs, side);
         return;
     }
     const int by = (g_repeated & kRight) ? 1 : (g_repeated & kLeft) ? -1 : (g_repeated & kDown) ? kPrisonerColumns : (g_repeated & kUp) ? -kPrisonerColumns : 0;
@@ -4049,6 +4516,9 @@ void draw_prisoner_tabs(const PrisonersLayout& at) {
         const double half = static_cast<double>(name.size()) * 4.0 * at.tab_size, middle = x + half;
         x += 2.0 * half + apart;
         const Colors* const colors = tab == chosen ? &g_yellow : nullptr;
+        if (g_map_zoom == 0) spot(middle - half - 4.0, at.tab_y - 4.0, 2.0 * half + 8.0, 20.0, true, nullptr, [tab] {
+            if (tab != g_prisoners[g_prisoner].mission) go_to_prisoner_tab(tab, tab > g_prisoners[g_prisoner].mission ? 1 : -1);
+        });
         write_around(g_small, middle, at.tab_y, at.tab_size, name, colors);
         int all = 0;
         const int found = found_of(tab, -1, &all);
@@ -4067,6 +4537,10 @@ void draw_prisoner_grid() {
         const Way way = new_tab ? Way{26.0 * g_prisoner_tab_side, 0, 1, 1, 0, 0.45 * (i % kPrisonerColumns + i / kPrisonerColumns), 8}
                                 : Way{0, 0, 0.1, 0.1, 0, 13 + 0.9 * (i % kPrisonerColumns + 1.5 * (i / kPrisonerColumns)), 10, Ease::Pop};
         const Moving moving(way, new_tab ? g_prisoner_tab_clock : g_clock, box.x + box.width / 2.0, box.y + box.height / 2.0);
+        if (g_map_zoom == 0) spot(box.x, box.y, kCellAcross, apart, one == g_prisoner, [one] {
+            choose_prisoner(one);
+            g_menu_song = kCursorSound;
+        });
         const unsigned glow = static_cast<unsigned>(std::abs(static_cast<int>(g_ticks / 2u % 24u) - 12));
         outlined(box, one == g_prisoner ? 0xFFF80000u | (0x90u + glow * 8u) << 8 | glow * 4u : kDimLineColor, one == g_prisoner ? 1.2 : 0.6);
         draw_portrait(one, box, 0.5);
@@ -4107,6 +4581,13 @@ void draw_large_map(const Box& from) {
     int left = 0, top = 0;
     draw_map(box, &left, &top);
     if (g_map_zoom < kMapZoomFrames) return;
+    // Held with the mouse it goes along with it.
+    if (!g_still) g_drags = [](double across, double down) {
+        const PrisonerLevel& of = g_prisoner_levels[static_cast<std::size_t>(g_map_level)];
+        g_map_by_hand = true;
+        g_map_x = kept_in(g_map_x - across, kLargeWidth, of.width);
+        g_map_y = kept_in(g_map_y - down, kLargeHeight, of.height);
+    };
     const bool fine = has_fine_layer();
     const double size = fine ? 0.5 : 1.0;
     {
@@ -4154,6 +4635,7 @@ void draw_prisoners() {
         // It opens from a line at its middle.
         const Moving moving({0, 0, 1, 0, 0, 17, 12}, g_clock, box.x + box.width / 2.0, box.y + box.height / 2.0);
         outlined(box, kLineColor);
+        if (g_map_zoom == 0) spot(box.x, box.y, box.width, box.height, true, nullptr);
         if (g_map_zoom == 0 || !g_to_layer) draw_map(box, &left, &top);
         const double dark = 1.0 - std::min(1.0, 1.0 * g_prisoner_clock / kMapFadeFrames);
         if (dark > 0.0 && g_to_layer && motion_on()) layer_fill(box.x, box.y, box.width, box.height, static_cast<std::uint32_t>(std::lround(dark * 255.0)) << 24 | 0x0A0808u);
@@ -4202,6 +4684,11 @@ const std::vector<PauseItem>& pause_items() {
     static const std::vector<PauseItem> without = {with_map[0], with_map[2], with_map[3]};
     static const std::vector<PauseItem> asks = {{PauseDoes::Stay, "STAY", "Stay"}, {PauseDoes::Leave, "LEAVE", "Leave the mission"}};
     return g_pause_asks ? asks : has_layer() ? with_map : without;  // The map is only drawn on the layer.
+}
+
+void point_at_pause(int item) {
+    g_pause_item = item;
+    g_menu_song = kCursorSound;
 }
 
 void pause_step() {
@@ -4316,24 +4803,10 @@ bool someone_is_low() {
     return false;
 }
 
-// Base Camp's button, as a picture for the layer, with its field as wide as its word: its ends are the first 15 and the last 18 of its 99 columns.
-constexpr int kButtonField = 15, kButtonFieldEnd = 81, kButtonEnd = 99, kButtonEnds = kButtonField + kButtonEnd - kButtonFieldEnd;
+// Base Camp's button, as a picture for the layer.
 int button_field(const std::string& label) { return static_cast<int>(label.size()) * 8 + 2; }
 int pause_button(bool chosen, int field) {
-    static std::map<std::pair<bool, int>, std::vector<std::uint16_t>> cells;
-    std::vector<std::uint16_t>& cell = cells[{chosen, field}];
-    const int width = field + kButtonEnds;
-    if (cell.empty()) {
-        const Sheet& sheet = camp_button(chosen);
-        cell.resize(static_cast<std::size_t>(width) * kCampButtonHeight);
-        for (int row = 0; row < kCampButtonHeight; ++row) {
-            for (int column = 0; column < width; ++column) {
-                const int from = column < kButtonField ? column : column < kButtonField + field ? kButtonField + 1 : column - field - kButtonField + kButtonFieldEnd;
-                cell[static_cast<std::size_t>(row) * width + column] = sheet.pixels[kCampButtonsY - kCampButtonsUp + row][from];
-            }
-        }
-    }
-    return layer_picture(cell.data(), width, kCampButtonHeight);
+    return layer_picture(button_cell(chosen, field).data(), field + kButtonEnds, kCampButtonHeight);
 }
 
 void draw_pause_buttons() {
@@ -4348,6 +4821,7 @@ void draw_pause_buttons() {
         const double wide = (field + kButtonEnds) * kPauseButtonSize, high = kCampButtonHeight * kPauseButtonSize;
         const Moving moving({0, 0, 0.5, 0.5, 0, changed ? 1.0 * i : 5.0 + 1.5 * i, 8, Ease::Pop}, changed ? g_pause_clock : g_clock, x + wide / 2.0, kPauseButtonsY + high / 2.0);
         layer_put(pause_button(static_cast<int>(i) == g_pause_item, field), x, kPauseButtonsY, wide, high);
+        spot(x, kPauseButtonsY - (g_pause_up ? kPauseUp : 0.0) - 2.0, wide, high + 4.0, static_cast<int>(i) == g_pause_item, [i] { point_at_pause(static_cast<int>(i)); });
         write_around(*g_white, x + (kButtonField + field / 2.0) * kPauseButtonSize, kPauseButtonsY + 4.0 * kPauseButtonSize, kPauseButtonSize, items[i].label);
         x += wide + kPauseButtonsApart;
     }
@@ -4498,6 +4972,7 @@ void draw_plain_pause() {
         const Moving moving({-26, 0, 1, 1, 0, 5.0 + 2 * i, 8}, g_clock);
         const bool chosen = i == g_pause_item;
         const std::string item = items[static_cast<std::size_t>(i)].plain;
+        spot(x + 8, y + 32 + i * 20, width - 16, 20, chosen, [i] { point_at_pause(i); });
         write_centered(g_tall, kWidth / 2, y + 34 + i * 20, item, chosen ? &g_yellow : nullptr);
         if (chosen) write(g_tall, kWidth / 2 - static_cast<int>(item.size()) * 4 - 12, y + 34 + i * 20, ">", &g_yellow);
     }
@@ -4616,6 +5091,7 @@ void soldier_select_step(std::uint32_t data) {
 }
 
 void soldier_choosing(std::uint32_t) {
+    play_menu_song();
     if (!two_choose() || !g_second_select.chosen) return;
     const std::uint32_t data = msa::read32(g_cpu.R[0] + kActorData);
     write_byte(data + kSoldierCursor, static_cast<std::uint32_t>(1 - g_second_select.cursor) + 1u);
@@ -4721,6 +5197,13 @@ bool draw_soldier_select() {
         }
         if (stamp.any) plates_meet(hits(falls), middle_x - 40, middle_y + 9, middle_x + 40, middle_y - 9, 0.8, g_stamp_clock);
     } else {
+        for (int soldier = 0; soldier < 2 && data != 0u; ++soldier) {
+            spot(kSoldierFaceX[soldier], kSoldierFaceY, 88, 122, soldier == cursor, [data, soldier] {
+                if (two_choose() && g_second_select.chosen) return;
+                write_byte(data + kSoldierCursor, static_cast<std::uint32_t>(soldier) + 1u);
+                g_menu_song = kCursorSound;
+            });
+        }
         const Moving moving(kHintsWay, g_clock, kWidth / 2.0, kHeight / 2.0, layered);
         draw_hints(kWidth / 2, kSoldierHintY, {{kBitA, "OK"}});
     }
@@ -4738,6 +5221,10 @@ void write_failed_choices(std::uint32_t data, int y, int apart) {
     for (int i = 0; i < 2; ++i) {
         const bool chosen = i == cursor;
         const std::string item = kFailedItems[i];
+        spot(kWidth / 2 - 70, y + i * apart - 1, 140, apart, chosen, [data, i] {
+            write_half(data + kFailedCursor, static_cast<std::uint32_t>(i));
+            g_menu_song = kCursorSound;
+        });
         write_centered(g_tall, kWidth / 2, y + i * apart, item, chosen ? &g_yellow : nullptr);
         if (chosen) write(g_tall, kWidth / 2 - static_cast<int>(item.size()) * 4 - 12, y + i * apart, ">", &g_yellow);
     }
@@ -4769,6 +5256,7 @@ bool arcade_game_over() {
 }
 
 void failed_menu(std::uint32_t) {
+    play_menu_song();
     if (!arcade_game_over()) return;
     const bool waited = g_failed_frames >= kGameOverHold && (g_failed_quiet >= kGameOverQuiet || g_failed_frames >= kGameOverLongest);
     if (g_result == Result::Idle && waited && !start_result(ResultKind::GameOver)) {
@@ -5060,7 +5548,7 @@ void follow_screen(int screen) {
         g_leaves += std::clamp(to - g_leaves, -0.07, 0.07);
     } else g_leaves = 0.0;
     if (!was_leaving && g_leaves > 0.0 && motion_on()) msa::play_sound("menu leaves", true);
-    g_on_planes = game && motion_on() && (g_clock < kBuildFrames || !g_was_light || g_leaves > 0.0);
+    g_on_planes = game && motion_on() && ((screen == kTitleScreen && g_quit_asks) || g_clock < kBuildFrames || !g_was_light || g_leaves > 0.0);
     g_own_screen = own || screen == kResultScreen || (screen == kPauseScreen && pause_on_the_layer());
     // Without the player's picture of it a screen's back is on the canvas, where the other one would be, and only what it says moves.
     const char* const back = screen == kOptionsScreen ? "backopts" : screen == kModesScreen ? "backmode" : screen == kRecordsScreen ? "recfaces" : screen == kPrisonersScreen ? prisoners_back() : nullptr;
@@ -5080,10 +5568,16 @@ void menus_frame() {
         keep_mode();
     }
     read_host_buttons();
+    mouse_step(g_listening >= 0 || g_leave_left > 0);
     const bool in_level = msa::read32(kManagerState) != kFreeActor;
     std::uint32_t state = 0u, data = 0u;
     const Screen menu = in_level ? Screen::None : find_menu(&state, &data);
     const bool paused = in_level && msa::read8(kPaused) != 0u;
+    // Where there is nothing to choose, a click is what goes on.
+    if (menu == Screen::Title || menu == Screen::Logos) g_anywhere = kBitStart;
+    else if ((menu == Screen::Framed && state >= kSceneMissionFirst && state <= kSceneMissionLast) || (menu == Screen::None && !in_level)) g_anywhere = kBitA;
+    if (menu != Screen::Title && menu != Screen::FileSelect) g_quit_asks = false;
+    if (menu != Screen::FileSelect) g_file_quit = false, g_file_goes = -1;
     if (paused && !g_pause_open) {
         g_pause_open = true;
         g_pause_asks = false;
@@ -5109,7 +5603,8 @@ void menus_frame() {
     }
     if (g_options_open && !paused && menu != Screen::FileSelect && menu != Screen::BaseCamp) g_options_open = false;
     if (menu != Screen::BaseCamp) g_camp_extra = g_camp_asks = 0, g_records_open = g_cards_open = g_prisoners_open = false;
-    if (menu != Screen::BaseCamp && menu != Screen::FileSelect && !paused) g_menu_song = 0u;
+    // The rest have no step of the game's that plays it.
+    if (menu == Screen::None || menu == Screen::Logos || (menu == Screen::Framed && state != kSceneMap)) g_menu_song = paused ? g_menu_song : 0u;
     if (menu != Screen::BaseCamp && !g_options_open) g_modes_open = false;
     // The final result, while the ending's start waits for it. A state loaded from somewhere else ends it.
     const std::uint32_t scene = msa::read32(kSceneActor + kActorState);
@@ -5140,6 +5635,8 @@ void menus_frame() {
         if (result_over()) g_result = Result::Done;
     } else if (g_leave_left > 0) {
         if (--g_leave_left == 0) gone(g_leaving);
+    } else if (g_quit_asks) {
+        quit_step();
     } else if (g_modes_open) {
         modes_step();
     } else if (g_options_open) {
@@ -5158,6 +5655,9 @@ void menus_frame() {
         g_menu_song = kChosenSound;
         open_section(0);
         open_options();
+    } else if ((menu == Screen::Title && (g_pressed & kB)) || (menu == Screen::FileSelect && state == kFileList && ((g_pressed & kB) || (g_file_quit && (g_pressed & (kA | kStart)))))) {
+        ask_to_quit();
+        g_wait_release = true;
     } else if (g_camp_asks != 0) {
         // The game saw that button first, and it may be new here only on the next frame.
         if (g_camp_asks == 1) {
@@ -5178,7 +5678,7 @@ void menus_frame() {
 
     // Screens of this port's own, over all of the game's.
     const bool own_screen = g_options_open || g_records_open || g_modes_open || g_cards_open || g_prisoners_open || g_part_map_open || result_up || result_dark;
-    g_capture = own_screen || g_pause_open || g_until_released;
+    g_capture = own_screen || g_pause_open || g_quit_asks || g_until_released;
     const bool continuing = msa::continue_on_screen();
     g_showing = own_screen || g_pause_open || menu != Screen::None || continuing;
     g_use_fade = !g_pause_open && !own_screen && !continuing && menu != Screen::Logos;
@@ -5235,18 +5735,20 @@ void menus_frame() {
     else if (g_part_map_open) draw_map_screen();
     else if (g_pause_open) draw_pause();
     else draw_menu();
+    if (g_quit_asks) draw_quit();
     // The large pictures of the screens that can come next.
     if (g_clock > 6 && (!g_own_screen || screen == kPauseScreen) && (g_pause_open || menu == Screen::FileSelect || menu == Screen::BaseCamp)) {
         for (const auto& [name, picture] : g_large_backs) show_soon(picture, kHeight);
     }
     // Without that picture Soldier Select's art is at the back, with the game's faces and frames over it. The title's logo is part of its art.
-    g_key = own_screen || whole_soldier_select ? 0 : menu == Screen::SoldierSelect ? kKeyOverTheBack : menu == Screen::Title && !g_on_planes ? kKeyBehindAll : 0;
-    if (own_screen || g_pause_open) return;
+    g_key = own_screen || whole_soldier_select ? 0 : menu == Screen::SoldierSelect ? kKeyOverTheBack : menu == Screen::Title && !g_on_planes && !g_quit_asks ? kKeyBehindAll : 0;
+    if (own_screen || g_pause_open || g_quit_asks) return;
     // Beside the arcade's PUSH START, which goes from 120 to 198 and from row 150 to 163.
     if (continuing) draw_button(kBitStart, 202, 149);
     if (menu == Screen::SoldierSelect && !whole_soldier_select) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}});
     const Moving moving(kHintsWay, g_clock);
     if (menu == Screen::Title) draw_hints(kWidth / 2, kHintsY, {{kBitStart, "START"}});
+    if (menu == Screen::Framed && state == kSceneMap) map_spots();
     if (menu == Screen::Framed && state == kSceneMap) draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
     if (map_screen && msa::feature_on("two_players")) {
         if (msa::second_in_game()) write_centered(g_tall, kWidth / 2, 8, "2P READY");
@@ -5320,7 +5822,11 @@ void install() {
     msa::replace("interface_pause_window", kPauseWindow, pause_window);
     msa::before(kPauseRuns, pause_runs);
     msa::before(kSendPalettes, palettes_sent);
+    msa::before(kFileListStep, file_list);
     msa::before(kFileRows, file_rows);
+    msa::before(kTitle & ~1u, [](std::uint32_t) { play_menu_song(); });
+    msa::before(kCampSceneLeaves, camp_leaves);
+    msa::before(kMapStep, [](std::uint32_t) { play_menu_song(); });
     msa::before(kCampList, camp_list);
     msa::before(kSoldierChoosing, soldier_choosing);
     msa::replace("interface_ending", kEndingStarts, ending_starts);

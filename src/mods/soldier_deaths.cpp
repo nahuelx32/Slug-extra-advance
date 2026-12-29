@@ -25,8 +25,8 @@ constexpr std::uint32_t kDrawFrame = 0x080026DCu, kAfterActorDrawn = 0x0801191Fu
 // The game's voice of a soldier's death is in its animation: the command 05 nn, at 0x08011A62 in 0x08011638 with the actor in r8, starts song nn
 // (57, measured) by a call to 0x08071FA8 at 0x08011A66.
 constexpr std::uint32_t kStartSong = 0x08071FA8u, kAfterAnimationSound = 0x08011A6Bu;
-// The player's screams take its place, by the player's word of 2026-12-18: in the arcade every one of them is heard all the time, whatever kills, but for
-// fire, which has its own, and explosions, which have that one or another. msa::scream in game_sounds.cpp, with the files that sounds.ini says.
+// The player's screams take its place, by what kills: any of four by bullets and blows, as in the arcade, and only its own by fire, and by the shotgun or a slug.
+// By an explosion the fire one or another. msa::scream in game_sounds.cpp, with the files that sounds.ini says.
 constexpr std::uint32_t kSortedToOamBuffer = 0x080028E4u, kBufferToOam = 0x08002B00u, kSpritesBeingBuilt = 0x03000C88u;
 constexpr std::uint32_t kFade = 0x030020B0u, kSendPalettes = 0x08003B64u;
 constexpr std::uint32_t kSpriteList = 0x03000D90u, kSpriteListSize = 12u, kSpriteListDepth = 8u, kSpriteCount = 0x03000C80u;
@@ -218,6 +218,8 @@ bool fly(Death& death) {
 Kind kind_of(const Hit& hit, std::uint32_t state) {
     if (hit.butt) return Kind::Clubbed;
     if (hit.record == kShellBlast) return Kind::Vanish;
+    // Hyakutaro's kick cuts to pieces, and what he throws does that or bursts them, by chance (the player's clip of 2026-12-28).
+    if (msa::of_hyakutaro(hit.record)) return msa::kick_of_hyakutaro(hit.record) || (msa::read16(kSteps) >> 1 & 1u) != 0u ? Kind::Pierced : Kind::Knife;
     if (in(kShellHits, std::size(kShellHits), hit.record)) return Kind::Pierced;
     if (in(kTankRams, std::size(kTankRams), hit.record)) return Kind::Thrown;
     if (hit.record >= kKnifeFirst && hit.record <= kKnifeLast && (hit.record - kKnifeFirst) % kRecordSize == 0u) return Kind::Knife;
@@ -283,6 +285,7 @@ void start(std::uint32_t actor) {
             break;
         case Kind::Pierced:
             death.set = death.airborne ? kKnifeAny : kKnifeGround;
+            if (msa::of_hyakutaro(hit.record) && !death.airborne) start_blood(death, kBloodKnife2, kJetUp, kJetAhead, true);
             break;
         case Kind::Thrown:
             death.set = kThrown;
@@ -310,7 +313,7 @@ void start(std::uint32_t actor) {
             break;
     }
     // A death that comes back after a state or a rewind, with no hit seen, keeps the game's voice, which it had already.
-    death.screams = hit.record != 0u && msa::scream(msa::scream_of(death.kind));
+    death.screams = hit.record != 0u && msa::scream(msa::of_copter(hit.record) ? msa::Scream::Heavy : msa::scream_of(death.kind));  // The rotor cuts, but it is a slug.
     if (g_log)
         std::fprintf(stderr, "[death] %u step %u start actor %08X type %02X pal %03X kind %d set %d record %08X class %u at %d,%d %s%s\n", g_frame,
                      msa::read16(kSteps), actor, msa::read16(actor + kType), msa::palette_id(msa::read8(actor + kSlotNow)), static_cast<int>(death.kind),

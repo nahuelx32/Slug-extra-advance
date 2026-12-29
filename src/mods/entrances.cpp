@@ -26,6 +26,7 @@ constexpr std::uint32_t kStackX = 0x3Cu, kStackY = 0x40u, kStackFlipX = 0x50u, k
 constexpr int kNativeWidth = 240, kNativeHeight = 160, kWidth = 320, kHeight = 224;
 
 constexpr std::uint32_t kKept = 0x0203EB30u, kKeptSize = 8u, kWho = 0u, kLeftX = 2u, kLeftY = 4u, kStep = 6u;
+constexpr std::uint32_t kBodyOf = 0xA4u, kBodyRow = 0x1Au, kCameraRow = 0x0300443Eu;
 constexpr int kMost = 16, kNotDrawnYet = 0x4000;  // In place of what is left, until its first frame.
 constexpr int kFirstSteps = 3;    // Later than this, it is one who was behind a door or a window.
 constexpr int kShownBefore = 24;  // Pixels of it that the GBA's picture had from the start, at most: with more, it was meant to be there, as those that come out of a hole.
@@ -51,17 +52,22 @@ bool anyone_on_the_way() {
 
 bool is_prisoner(int type) { return (type >= 0x5C && type <= 0x61) || (type >= 0xBF && type <= 0xC4); }
 
+int free_place(int number) {
+    int found = -1;
+    for (int which = 0; which < kMost; ++which) {
+        const int who = msa::read16(kept(which) + kWho), age = steps_since(msa::read16(kept(which) + kStep));
+        if (who == number + 1) write16(kept(which) + kWho, 0);
+        if (who == 0 || who == number + 1 || age < 0 || age > kFirstSteps) found = which;
+    }
+    return found;
+}
+
 void placed(std::uint32_t) {
     if (g_cpu.R[14] != kSpawnerPlaces || !msa::feature_on("view")) return;
     const std::uint32_t actor = g_cpu.R[5];
     const int number = msa::actor_number(actor);
     if (number < 0) return;
-    int free_one = -1;
-    for (int which = 0; which < kMost; ++which) {
-        const int who = msa::read16(kept(which) + kWho), age = steps_since(msa::read16(kept(which) + kStep));
-        if (who == number + 1) write16(kept(which) + kWho, 0);
-        if (who == 0 || who == number + 1 || age < 0 || age > kFirstSteps) free_one = which;
-    }
+    const int free_one = free_place(number);
     if (free_one < 0 || msa::read8(actor + kForced) == 0u) return;
     write16(kept(free_one) + kWho, number + 1);
     write16(kept(free_one) + kLeftX, kNotDrawnYet), write16(kept(free_one) + kLeftY, 0);
@@ -155,5 +161,15 @@ void install() {
 }
 
 }  // namespace
+
+void msa::comes_down_to_its_place(std::uint32_t actor) {
+    const int number = msa::actor_number(actor), free_one = number >= 0 && msa::feature_on("view") ? free_place(number) : -1;
+    if (free_one < 0) return;
+    const int row = kNativeHeight - (s16(msa::read32(actor + kBodyOf) + kBodyRow) - s16(kCameraRow));
+    write16(kept(free_one) + kWho, number + 1);
+    write16(kept(free_one) + kLeftX, 0), write16(kept(free_one) + kLeftY, -(row + gba::g_ws_native_view_top + kShownBefore));
+    write16(kept(free_one) + kStep, now());
+    g_anyone = true;
+}
 
 MSA_FEATURE(entrances, "entrances", nullptr, install, nullptr);

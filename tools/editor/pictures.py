@@ -301,7 +301,14 @@ def rshobu_missiles():
     return [(1, *joined([art.picture(art.sets["rotor"][level * 5 + i], colors), art.picture(art.sets["fly"][level], colors), art.picture(art.sets["launch"][level], colors)])) for i in range(5)]
 
 
-OWN = {"madoka": madoka, "goldenbat": golden_bat, "row": masknell_row, "missiles": rshobu_missiles}  # With an icon that is not their type's.
+def gray_u25u():
+    art = sheet("u25ugray.bin")
+    if art is None or "idle" not in art.sets:
+        art = sheet("u25u.bin")
+    return [] if art is None else [(1, *art.picture(cel, own_colors(0))) for cel in art.sets["idle"]]
+
+
+OWN = {"u25ugray": gray_u25u, "madoka": madoka, "goldenbat": golden_bat, "row": masknell_row, "missiles": rshobu_missiles}  # With an icon that is not their type's.
 
 
 def item(number):

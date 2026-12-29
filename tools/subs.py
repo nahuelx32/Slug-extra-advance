@@ -1,10 +1,12 @@
 """The two submarines of Metal Slug 3, which this game does not have, for src/mods/subs.cpp: build/minisub.bin and build/u25u.bin.
 
+And build/u25ugray.bin, the large one's common model.
+
 art/sprites/vehiculos/Mini-Sub 88.png, by Magma Dragoon, has the small one facing left: swimming, by how far its nose is up or down, turning around, rocked by a
 hit, falling apart, and what it leaves, with its torpedo at 11 angles and the bubbles of its launch. U25U.png, by Yossho, has the large one closed, with the
-hatch behind its bow open and with one on its side open, which nothing uses, each still and rocked by a hit, cracking, and its two halves as they sink and go
-to pieces, and on its own the balls that it throws and the bubbles. Its colors are changed one by one for those of the second boat of the swatches at the
-bottom, the arcade's. The bubbles of both propellers and of the torpedoes are the Slug Mariner's (tools/mariner.py).
+hatch behind its bow open, with the one low on its side open, which the arcade does not use, and with both, each still and rocked by a hit, cracking, and its two
+halves as they sink and go to pieces, and on its own the balls that it throws and the bubbles. The sheet has it in gray, the common model, and for the red one, the
+hard one, its colors are changed one by one for those of the second boat of the swatches at the bottom. The bubbles of both propellers and of the torpedoes are the Slug Mariner's (tools/mariner.py).
 
 Where each frame goes, how long it lasts, the way of all that comes apart and the colors of the blink were measured in the player's clip of the arcade of
 2026-12-24, two of its pictures for each step here, by finding these frames in it.
@@ -24,7 +26,7 @@ import japanese
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDER = os.path.join(ROOT, "art", "sprites", "vehiculos")
 SMALL, LARGE = os.path.join(FOLDER, "Mini-Sub 88.png"), os.path.join(FOLDER, "U25U.png")
-SMALL_TARGET, LARGE_TARGET = os.path.join(ROOT, "build", "minisub.bin"), os.path.join(ROOT, "build", "u25u.bin")
+SMALL_TARGET, LARGE_TARGET, GRAY_TARGET = (os.path.join(ROOT, "build", name) for name in ("minisub.bin", "u25u.bin", "u25ugray.bin"))
 
 # ----- The small one. Its middle is 36 from its nose and 25 over its keel, and a row's frames stand on one line.
 MIDDLE, KEEL = 36, 25
@@ -61,6 +63,12 @@ STERN_GOES = ((36, 144), (154, 264), (278, 392), (400, 516), (528, 646), (660, 7
 PUFFS = ((58, 80), (84, 104), (112, 133), (135, 157), (164, 188), (194, 218), (224, 247), (250, 265), (268, 289), (292, 314))
 SPLASHES = ((56, 82), (90, 124), (134, 170), (173, 215), (217, 260), (260, 306), (307, 352), (356, 401), (404, 450), (452, 497), (499, 545), (546, 592), (593, 640))
 PUFF_LINE, SPLASH_LINE = 2142, 2188  # The rows of the sheet that are at the hatch.
+# The bubbles of the side hatch, which no clip shows, so where they go is by eye: along the top of the open door, over the one of the other side, seen behind the deck,
+# and under the opening as something comes out. The middle of the first, by the boat's middle with y down, the row of the sheet that is there, and each frame's columns.
+DOOR_AT, DOOR_LINE, FAR_DOOR_AT, FAR_DOOR_LINE, OUT_AT, OUT_LINE = (16, 13), 2351, (-21, -11), 2331, (12, 42), 2290
+DOOR = ((54, 90), (98, 144), (152, 206), (210, 262), (272, 326), (332, 388), (394, 450), (458, 512), (518, 566), (572, 616), (624, 666), (672, 714))
+FAR_DOOR = ((84, 104), (140, 160), (196, 218), (254, 276), (318, 340), (378, 400), (442, 464), (502, 526), (558, 582), (612, 632), (664, 684), (712, 728))
+OUT = ((60, 100), (108, 148), (152, 194), (196, 242), (246, 296), (297, 346), (347, 397), (398, 448), (449, 499), (504, 556), (557, 604))
 
 
 def codes_of(pixels):
@@ -172,7 +180,8 @@ def small():
     return sheet
 
 
-def large():
+def large(gray=False):
+    """The red one, with the balls and the bubbles of both, or the gray one, which has only what is its own."""
     image = np.array(Image.open(LARGE).convert("RGBA"))
     for title in ((140, 157, 20, 86), (486, 505, 20, 80), (2084, 2104, 44, 130)):  # Titles that are close to a row.
         image[title[0]:title[1], title[2]:title[3]] = 0
@@ -184,16 +193,23 @@ def large():
     if len(colors) != 15:
         sys.exit(f"subs: the U25U's swatches have {len(colors)} colors and not 15")
     brown = image.copy()
-    brown[:2110] = recolored(image[:2110], colors)
+    if not gray:
+        brown[:2110] = recolored(image[:2110], colors)
+    # The gray one's blink is by the same entries. It was not seen: the clip has the red one.
+    lit = {old: LARGE_LIT[new] for old, new in colors.items() if new in LARGE_LIT} if gray else LARGE_LIT
     sheet = Sheet()
-    # The lit ones go by the sheet's own colors, as two of them are one in the arcade's.
-    for name, (top, bottom, count, right) in {"idle": (50, 132, 2, 400), "hit": (140, 236, 7, None), "open": (285, 365, 4, None), "idleo": (392, 474, 2, None), "hito": (488, 580, 7, None)}.items():
-        row = frames(brown, top, bottom, count=count, right=right)
+    # The lit ones go by the sheet's own colors, as two of them are one in the arcade's. With an s the side hatch is open, or opens, and with a t or an o the one of the deck is.
+    rows = {"idle": (50, 132, 2, 400), "hit": (140, 236, 7, None), "open": (285, 365, 4, None), "idleo": (392, 474, 2, None), "hito": (488, 580, 7, None),
+            "side": (628, 714, 7, None), "sidet": (984, 1070, 7, None), "hits": (870, 955, 7, None), "hitst": (1299, 1385, 7, None), "opens": (1087, 1167, 4, None)}
+    whole = {"side": (747, 827), "sidet": (1194, 1272)}  # And with the door all the way open, which is a row of its own.
+    for name, (top, bottom, count, right) in rows.items():
+        row = frames(brown, top, bottom, count=count, right=right) + (frames(brown, *whole[name], count=1) if name in whole else [])
         sheet.add(name, [(-HALF_WIDE, -HALF_TALL, pixels) for _, _, pixels in row])
-        sheet.add(name + "l", [(-HALF_WIDE, -HALF_TALL, recolored(pixels, LARGE_LIT)) for _, _, pixels in row])
-    cracks = frames(brown, 1441, 1524, count=8)
-    for name, four in (("crack", cracks[:4]), ("cracko", cracks[4:])):
-        sheet.add(name, [(-HALF_WIDE, y - 1444 - HALF_TALL, pixels) for _, y, pixels in four])
+        sheet.add(name + "l", [(-HALF_WIDE, -HALF_TALL, recolored(pixels, lit)) for _, _, pixels in row])
+    for names, top, bottom, line in ((("crack", "cracko"), 1441, 1524, 1444), (("cracks", "crackst"), 1557, 1642, 1560)):
+        cracks = frames(brown, top, bottom, count=8)
+        for name, four in zip(names, (cracks[:4], cracks[4:])):
+            sheet.add(name, [(-HALF_WIDE, y - line - HALF_TALL, pixels) for _, y, pixels in four])
 
     # The halves go down a pixel a step once they are apart, from where they were in the boat.
     def sinks(row, at, base, goes, drift):
@@ -221,6 +237,10 @@ def large():
     for name, way in (("stern", stern), ("bow", bow), ("bones", bones)):
         sheet.add(name, [way[0], *way])
 
+    if gray:
+        sheet.write(GRAY_TARGET)
+        return sheet
+
     balls = [pixels for _, _, pixels in frames(image, 2203, 2220, count=4, right=130) + frames(image, 2222, 2240, count=4, right=130)]
     centered = lambda pixels: (-(pixels.shape[1] // 2), -(pixels.shape[0] // 2), pixels)
     sheet.add("ball", [centered(balls[0]), centered(balls[4])])
@@ -233,6 +253,10 @@ def large():
     sheet.add("puff", [puffs[0], *puffs])
     splashes = above(frames(image, 2157, 2194, SPLASHES), SPLASH_LINE)
     sheet.add("splash", [splashes[0], *splashes])
+    around = lambda row, runs, at, line: [(at[0] - (x1 - x0) // 2 + x - x0, at[1] + y - line, pixels) for (x, y, pixels), (x0, x1) in zip(row, runs)]
+    for name, top, bottom, runs, at, line in (("door", 2344, 2376, DOOR, DOOR_AT, DOOR_LINE), ("fardoor", 2322, 2343, FAR_DOOR, FAR_DOOR_AT, FAR_DOOR_LINE), ("out", 2253, 2296, OUT, OUT_AT, OUT_LINE)):
+        bubbles = around(frames(image, top, bottom, runs), runs, at, line)
+        sheet.add(name, [bubbles[0], *bubbles])
     sheet.write(LARGE_TARGET)
     return sheet
 
@@ -265,7 +289,7 @@ def preview(sheets, target):
 
 def main():
     made = []
-    for sheet, target, make in ((SMALL, SMALL_TARGET, small), (LARGE, LARGE_TARGET, large)):
+    for sheet, target, make in ((SMALL, SMALL_TARGET, small), (LARGE, LARGE_TARGET, large), (LARGE, GRAY_TARGET, lambda: large(gray=True))):
         if os.path.exists(sheet):
             made.append(make())
             continue
