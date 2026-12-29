@@ -5,7 +5,7 @@ METAL SLUG ADVANCE, PC PORT
 A fan project, made for no profit. It needs your own copy of the game.
 
 == THIS PORT
-nahuelx32 :: The port, its levels made larger, the colors chosen for them, the design and pictures of the menus, Tyra's sprites, and all the arcade's sounds, ripped one by one
+nahuelx32 :: The port, its levels made larger, the colors chosen for them, the design and pictures of the menus, sprites of Tyra and Walter, and all the arcade's sounds, ripped one by one
 Claude, by Anthropic :: Helped nahuelx32 to make it possible, and to bring back what the game had and never used
 How it was made :: One to one with the arcade games: recorded, copied and looked up in the wikis, to be faithful to their values
 
@@ -22,12 +22,13 @@ SDL :: Window, sound and controls
 RetroAchievements :: The first 23, with their names and points, are from its set for this game. retroachievements.org
 
 == SPRITES RIPPED OR EDITED BY
-Gussprint :: Weapon effects, explosions, prisoners, Hyakutaro, Rumi and Madoka, shield, bazooka and rifle soldiers, Di-Cokka, Bradley, Sarubia, Marksnell, Slug Gunner, Slug Flyer, Slug Mariner
-The Huntress :: Metal Slug, Black Hound, Slug Copter, Girida-O, Flying Tara and Eaca-B, and rebel soldiers, mortar and bikers over The Mad Soldier's sheets
+nahuelx32 :: Tyra, and Walter under water, coming back from the sky, and as the pilot of the Slug Mariner and the Slug Copter
+Gussprint :: Weapon effects, explosions, the continue's numbers, signs, prisoners, Hyakutaro, Rumi and Madoka, shield, bazooka and rifle soldiers, Di-Cokka, Bradley, Sarubia, Marksnell, Slug Gunner, Slug Flyer, Slug Mariner
+The Huntress :: Metal Slug, Black Hound, Slug Copter, Girida-O, Flying Tara and Eaca-B, the vehicles' icons of the final count, and rebel soldiers, mortar and bikers over The Mad Soldier's sheets
 Mr. Beacon00 :: The arcade's letters, in all the menus and signs
-Tarma H. Roving :: Walter, on foot, under water and in the slugs
+Tarma H. Roving :: Walter
 Yossho :: Expanded natives, Allen Jr. and his knife, bats, U25U
-Magma Dragoon :: Items, golden bat, Mini-Sub 88, sea mine
+Magma Dragoon :: Items, coin, golden bat, Mini-Sub 88, sea mine
 The Mad Soldier :: Rebel soldiers and their deaths, mortar and RPG-2 soldiers, bikers, R-Shobu
 Random Rebel Soldier :: Divers
 Grey_Wolf_Leader :: Soldiers on a tube
@@ -39,6 +40,8 @@ DZK :: The sea
 Kevin Huff :: Blood
 Ragey :: The maps of the game's beta, where the levels' vivid colors come from, and the GBA's natives, to compare with
 Mastermindjarlino :: The GBA's Japanese soldiers, to compare with
+RetroGameZone, by Goemar :: The arcade's panel and faces. retrogamezone.co.uk
+Not known yet :: The missiles' trail of smoke
 With thanks in their sheets to :: Bonzai, c2000mc, Dazz, Jackster, Kawaks' Shot Factory, Random Talking Bush, The_Protagonist, Ultra_sponge
 
 == MUSIC
