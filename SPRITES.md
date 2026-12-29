@@ -44,7 +44,7 @@ These are the player's words, or were proposed and played. They hold unless the 
 - **Colors.** With the player's palette, the pixels are kept as entries of it, so a later change of `palettes.txt` reaches them (soldiers, natives). If
   not, the sheet's own (Japanese soldiers, bats), and what the sheet lacks is the ROM's frame in the sheet's colors.
 - **Off** it is the game's again at once, with a line in `settings.ini`.
-- **Where its options go** (the player's rule of 2026-12-16). What only gives more frames to what the game already does: a row in VIDEO. What is new, as a
+- **Where its options go** (the player's rule of 2026-12-16). What only gives more frames to what the game already does: a row in the page of `Arcade sprites`, in VIDEO (since 2026-12-29). What is new, as a
   death or a move the GBA does not have, or changes how it plays: with the modes, on in ARCADE and MS6-MS7 and off in ORIGINAL (`kPresets` and
   `kRulesShown` in `interface.cpp`, and a row in GAMEPLAY). New deaths ask `msa::new_deaths()`, which is `Arcade deaths`, and have no option of their own.
   What an enemy does, or smoke and the like that the GBA lacks, asks `msa::arcade_enemies()`, which is `Arcade enemies`. One rule for each of those two,

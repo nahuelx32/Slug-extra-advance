@@ -47,6 +47,34 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 ## 2026-12-29
 
+### A sound that had ended came back at a pause
+
+2026-12-29, the player's bug mark: back at the camp from the final boss, its beam went on sounding.
+
+- The beam had ended before the pause. A pause stops all the sounds and then lets them go on, and one that goes round and had been stopped went on with the rest, for good: a boss's beam and its charge, and the engine of the tanks, which came back also by pausing and playing on. Now what has ended stays so. On the game's own sound players it is the game's fault too, and it is fixed there as well.
+- Out of a level by the pause or by Mission Failed, and as a boss dies, none of those sounds is left on, also with one really on at that moment.
+- Measured with no window, with a list of what sounds at each step, against the version before: from the mark, the beam over, paused and back to the camp, where it went on and does not now; with the beam on, paused and played on, it goes on until its end, and a second pause does not bring it back; with it on, out by the pause, by Mission Failed and with the boss killed; the laser of the soldier's on, out by the pause and to another part.
+- Played by the player the same day: "todo perfecto".
+
+### Allen's gun is no capsule as it is taken
+
+2026-12-29, the player's bug mark: taking the gun that Allen leaves, the H of the capsule showed for an instant.
+
+- The gun itself turns light blue as it is taken, as the capsules do, and the ring opens over it.
+- Measured in pictures, step by step, against the version before.
+- Played by the player the same day: "todo perfecto".
+
+### Fewer options, and one for all the sprites
+
+2026-12-29, the player's wish: options that nobody would turn off took a place for nothing.
+
+- `Arcade sprites`, the first row of VIDEO, is one option for what had 30: Walter and Tyra, soldiers, vehicles, prisoners, Allen Jr., weapons, explosions, the slugs, the food and the sea. LEFT and RIGHT turn all of it on or off at once, and OK opens a page, `ADVANCED`, with each one by itself, for who wants the GBA's in some. The row says `SOME` with only some of them on, and then the sides turn all on. It has the same lines in `settings.ini` as before, so what each one had stays.
+- The camera, `Arcade camera`, and `Tank and mine colors` are no options now: they are always on, as nearly all the rest goes by them. A line `view` or `own_palettes` in an older `settings.ini` does nothing. `play.cmd` still starts the original game at 240 by 160.
+- `HUD down`, `HUD panel down` and `HUD left` are out of the options. The HUD stays where it was, and `[hud]` of `settings.ini` still says where.
+- New, `Achievement notice` in VIDEO: `FULL`, as until now, `ICON`, its picture alone in the corner, with its sound, or `OFF`, nothing on the screen and no sound. They count the same in all three, and are in the list as always.
+- Measured with no window, in pictures: the tab and the page with buttons and with the mouse, from Base Camp and from the pause, in a large and a small window; the 30 changed at once and back, also in the middle of Mission 1, with about 1.5 milliseconds more in the frame of the change; an older file with `view = 0`, which starts with the camera; and an achievement got with each of the three.
+- In the player's game of the same day.
+
 ### A mission won is saved by itself
 
 2026-12-29, the player's wish, so that not much is lost.
