@@ -75,7 +75,8 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - `Credits`, the last row of the options' SYSTEM: SNK, GBARecomp and SDL, RetroAchievements, who ripped or edited each sheet, the music, and the wikis looked up. They go up by themselves, and UP and DOWN or the wheel go quicker or back.
 - They are read from `credits.txt`, so a line there is all it takes. `CREDITS.md` has the same with the files.
 - From the tags of the music's files: ten of the songs are SNK's own, by Takushi Hiyamuta, of Metal Slug, 2 and 3. By the player's word, the same day: Menu, Character Select, Stage 1, 2, 4 and the unused one are by Toshikazu Tanaka (DEN-DEN), and Stage 5, End Title and Staff Roll SNK's.
-- By the player's word too: the bats are Yossho's, and the soldiers on foot, their deaths and the mortar The Mad Soldier's, with The Huntress, who made the newer sheet over theirs, as its banner says.
+- By the player's word too: the bats are Yossho's, and the soldiers on foot, their deaths and the mortar The Mad Soldier's, with The Huntress, who made the newer sheet over theirs, as its banner says. The blood is Kevin Huff's, as far as the player remembers, the mine with an eye Magma Dragoon's, and the squid Noise Factory's and SNK's, with no name of who ripped it. The letters of all the menus were ripped by Mr. Beacon00, whose sheet asks for credit and was not named until now. Walter's sheets are by Tarma H. Roving, and the maps of the game's beta that the levels' colors were taken from, Ragey's. Whose the trail of smoke of the missiles is stays unknown.
+- `THIS PORT`, the first part, the player's wish: nahuelx32, for the port, the levels made larger, their colors, the menus' design and pictures, Tyra's sprites and the arcade's sounds, how it was made, one to one with the arcade games, and Claude, for the help to make it and to bring back what the game never used.
 - Measured with no window, in pictures.
 - Not played yet.
 

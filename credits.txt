@@ -4,9 +4,15 @@
 METAL SLUG ADVANCE, PC PORT
 A fan project, made for no profit. It needs your own copy of the game.
 
+== THIS PORT
+nahuelx32 :: The port, its levels made larger, the colors chosen for them, the design and pictures of the menus, Tyra's sprites, and all the arcade's sounds, ripped one by one
+Claude, by Anthropic :: Helped nahuelx32 to make it possible, and to bring back what the game had and never used
+How it was made :: One to one with the arcade games: recorded, copied and looked up in the wikis, to be faithful to their values
+
 == THE GAME
 SNK :: Metal Slug, its characters, art, music and sounds
 SNK PLAYMORE :: Metal Slug Advance, 2004
+Noise Factory :: Metal Slug 5, with SNK, whose giant squid and sea are here
 
 == WHAT IT RUNS ON
 Matthew Stanley :: GBARecomp, under the PolyForm Noncommercial license
@@ -18,8 +24,10 @@ RetroAchievements :: The first 23, with their names and points, are from its set
 == SPRITES RIPPED OR EDITED BY
 Gussprint :: Weapon effects, explosions, prisoners, Hyakutaro, Rumi and Madoka, shield, bazooka and rifle soldiers, Di-Cokka, Bradley, Sarubia, Marksnell, Slug Gunner, Slug Flyer, Slug Mariner
 The Huntress :: Metal Slug, Black Hound, Slug Copter, Girida-O, Flying Tara and Eaca-B, and rebel soldiers, mortar and bikers over The Mad Soldier's sheets
+Mr. Beacon00 :: The arcade's letters, in all the menus and signs
+Tarma H. Roving :: Walter, on foot, under water and in the slugs
 Yossho :: Expanded natives, Allen Jr. and his knife, bats, U25U
-Magma Dragoon :: Items, golden bat, Mini-Sub 88
+Magma Dragoon :: Items, golden bat, Mini-Sub 88, sea mine
 The Mad Soldier :: Rebel soldiers and their deaths, mortar and RPG-2 soldiers, bikers, R-Shobu
 Random Rebel Soldier :: Divers
 Grey_Wolf_Leader :: Soldiers on a tube
@@ -28,7 +36,9 @@ Goemar :: Poison maggots
 Zollock :: Recruits, with Spriterminator, Division, Random Rebel Soldier and Mastermindjarlino
 Division 6 :: Japanese soldiers
 DZK :: The sea
-Ragey and Mastermindjarlino :: The GBA's own sheets, to compare with
+Kevin Huff :: Blood
+Ragey :: The maps of the game's beta, where the levels' vivid colors come from, and the GBA's natives, to compare with
+Mastermindjarlino :: The GBA's Japanese soldiers, to compare with
 With thanks in their sheets to :: Bonzai, c2000mc, Dazz, Jackster, Kawaks' Shot Factory, Random Talking Bush, The_Protagonist, Ultra_sponge
 
 == MUSIC
