@@ -32,6 +32,8 @@ struct Death {
     const msa::Sheet* sheet = nullptr;
     const std::vector<std::uint32_t>* set = nullptr;
     const std::vector<std::uint32_t>* then = nullptr;
+    const std::vector<std::uint32_t>* after = nullptr;
+    int body = 0, shakes = 0, after_from = 0;
     int frame = 0, steps = 0, held = 0, lies = 0, pace = kStepsAFrame, x = 0, y = 0, vx = 0, vy = 0;
     bool mirrored = false, airborne = false, runs = false, stays = true, smoke = false, silent = false, shades = true, floats = false, done = false;
     int priority = 1;
@@ -146,6 +148,17 @@ void fly(Death& death) {
 }
 
 void step(Death& death) {
+    if (death.body != 0) {
+        const int leans = msa::body_step(death.body);
+        if (leans >= 0) {
+            death.frame = leans % death.shakes;
+            return;
+        }
+        death.body = 0;
+        death.frame = death.shakes;
+        if (death.after != nullptr && leans != msa::kBodyThrown) death.set = death.after, death.frame = death.after_from, death.lies = 0;
+        return;
+    }
     const bool turn = ++death.steps % death.pace == 0;
     const int last = static_cast<int>(death.set->size()) - 1;
     if (death.airborne && !death.floats) fly(death);
@@ -169,6 +182,8 @@ void step(Death& death) {
 
 const msa::SheetCel& cel_of(const Death& death) { return death.sheet->cels[(*death.set)[static_cast<std::size_t>(death.frame)]]; }
 bool seen(const Death& death) { return death.held <= kHoldSteps || (death.held & 1) == 0; }
+// The first frames of a fall have the feet up to 3 over the ground, as it is thrown: while it shakes on them they are on it.
+int top_of(const Death& death, const msa::SheetCel& cel) { return death.body != 0 ? -static_cast<int>(cel.height) : cel.top; }
 int left_of(const msa::SheetCel& cel, bool mirrored) { return mirrored ? -(cel.left + cel.width) : cel.left; }
 
 void part_comes_in();
@@ -202,7 +217,7 @@ void sorted_to_oam_buffer(std::uint32_t) {
     for (const Death& death : g_deaths) {
         if (!seen(death)) continue;
         const msa::SheetCel& cel = cel_of(death);
-        g_built[g_built_count++] = {&cel, death.x / kUnit - camera_x + left_of(cel, death.mirrored), 160 - (death.y / kUnit - camera_y) + cel.top,
+        g_built[g_built_count++] = {&cel, death.x / kUnit - camera_x + left_of(cel, death.mirrored), 160 - (death.y / kUnit - camera_y) + top_of(death, cel),
                                     death.priority * 256 + std::min(msa::sprites_in_front(static_cast<int>(death.depth)), 127) + (death.smoke ? 1 : 0), death.mirrored};
     }
 }
@@ -435,6 +450,12 @@ void msa::sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& how) 
         death.vy = kThrownUp;
         death.airborne = true;
     }
+    if (how.shakes > 0 && !death.airborne) {
+        death.body = body_stands(actor);
+        death.shakes = how.shakes;
+        death.after = how.after != nullptr ? &sheet.sets.at(how.after) : nullptr;
+        death.after_from = how.after_from;
+    }
     death.silent = scream(how.scream);
     g_deaths.push_back(death);
 }
@@ -501,7 +522,7 @@ int msa::sheet_death_pictures(DeathPicture* pictures, int most) {
         if (!seen(death) || !death.shades) continue;
         const SheetCel& cel = cel_of(death);
         pictures[count++] = {cel.pixels[death.mirrored ? 1 : 0].data(), death.x / kUnit - camera_x + left_of(cel, death.mirrored),
-                             160 - (death.y / kUnit - camera_y) + cel.top, cel.width, cel.height, false, death.priority, death.depth};
+                             160 - (death.y / kUnit - camera_y) + top_of(death, cel), cel.width, cel.height, false, death.priority, death.depth};
     }
     return count;
 }

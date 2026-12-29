@@ -226,7 +226,7 @@ void damage(std::uint32_t) {
     g_record = 0u;
     // The players' records are all in this stretch of the ROM. The rest are the enemies': what they do to each other and to their own things, as the second tank's fire to the
     // floor, is nobody's points.
-    if (!g_on || (record != 0u && (record < kPlayersRecords || record >= kPlayersRecordsEnd) && !msa::of_big_weapon(record) && !msa::of_stone(record) && !msa::of_copter(record) && !msa::of_hyakutaro(record))) return;
+    if (!g_on || (record != 0u && (record < kPlayersRecords || record >= kPlayersRecordsEnd) && !msa::of_big_weapon(record) && !msa::of_stone(record) && !msa::of_copter(record) && !msa::of_hyakutaro(record) && !msa::of_a_blast(record))) return;
     msa::adjust_hit();
     const std::uint32_t attacker = g_cpu.R[0], target = g_cpu.R[1];
     if (msa::actor_number(target) < 0 || is_a_player(target)) return;

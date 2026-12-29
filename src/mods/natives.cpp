@@ -21,6 +21,7 @@ constexpr std::uint32_t kDiesOnGround = 0x08063804u, kDiesInAir = 0x08063880u, k
 // Its animations with empty hands, standing and running, where the turn goes. The game turns it at once.
 constexpr std::uint32_t kEmptyHands = 0x0863E630u, kEmptyHandsEnd = 0x0863E6A0u;
 constexpr int kFallLies = 7;  // The eighth frame of its fall is the first one on the ground (the player's word, 2026-12-16).
+constexpr int kFallShakes = 3;  // Its first ones, on its feet and bent over, in which it shakes under more bullets (bodies.cpp).
 constexpr std::uint8_t kTurn[] = {0u, 1u, 1u, 2u};  // A picture of the turn for each step.
 
 msa::Sheet g_sheet;
@@ -86,7 +87,7 @@ void dies(std::uint32_t) {
     bool bleeds = false;
     switch (kind) {
         // Falling back has no blood of its own in the sheet, so it gets the soldiers'.
-        case msa::DeathKind::Shot: death = fall, bleeds = true; break;
+        case msa::DeathKind::Shot: death = fall, death.shakes = kFallShakes, bleeds = true; break;
         case msa::DeathKind::Clubbed: death = fall; break;  // With no blood.
         case msa::DeathKind::Knife:
             bleeds = one;

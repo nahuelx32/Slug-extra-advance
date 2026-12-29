@@ -326,7 +326,7 @@ void msa::adjust_hit() {
     if (soldier == 0u) return;
     int now = hurts;
     if (!is_tyra(soldier)) {
-        if (record == kGrenadeHit || record == kGrenadeHitCard) now = hurts * 2;
+        if (record == kGrenadeHit || record == kGrenadeHitCard || msa::of_a_blast(record)) now = hurts * 2;
     } else if (record >= kKnifeFirst && record <= kKnifeLast) {
         now = hurts * 3 / 2;
     } else if (record >= kPistolFirst && record <= kPistolLast) {

@@ -55,6 +55,39 @@ pills 1000. Some break or are lost on a long fall. Those that this game has, wit
   across the screen; laser, wide and in a spiral; enemy chaser, turns better, faster and with a larger blast; drop shot, much larger with a larger splash; iron
   lizard, another thing altogether, yellow; super grenade, a bit larger.
 
+## The grenade
+
+- By the Namu wiki, on [grenades in games](https://en.namu.wiki/w/수류탄/창작물): 10 at a mission's start and after each life, and 10 more with a box, up to 99. It does 10, a pistol's bullet being 1, and its explosion another 10 up to Metal Slug X, machines too; from 3 on the explosion does a tenth to what is alive. From 2 on one has to be touched by the explosion itself, not by what is around it. Two at most in the air, so close up they come very fast.
+
+## How much the vehicles take
+
+In bullets of the pistol, which does 1 in the arcade and 10 here. The arcade's by the Namu wiki on 2026-12-29, [armored vehicles](https://en.namu.wiki/w/모덴군/기갑%20차량) and [air power](https://en.namu.wiki/w/모덴군/항공%20전력), at level 4 where it says so; ours in Normal and in Hard, from the ROM for those that the levels place (`logs/tm/lives2.py`), alone or with two.
+
+| | Arcade | Ours, Normal | Ours, Hard |
+|---|---|---|---|
+| Girida-O | 30 to 40 | 35 | 45 |
+| Di-Cokka | 30 to 50 | 52 | 67 |
+| Melty Honey, its blade | 30 to 105 | 80 | 92 |
+| Melty Honey, the tank | under 10 | 10 | 10 |
+| Sarubia | 60 to 80 | 60, the GBA's 40 | 80, the GBA's 40 |
+| Bradley | "low", no number | 35 | 45 |
+| Marksnell | some 30 | 32 | 40 |
+| R-Shobu | 30 to 60; 120 in Metal Slug 7's Hard, and the red one 200 at level 8 | 50 | 65 |
+| Eaca-B | some 10 | 6 the one that stays, 9 the one that passes | 8 and 10 |
+
+- Two were off and were changed that day, at the player's word: the Sarubia, half of there (`vehicle_lives.cpp`), and the Bradley, which had twice the Girida-O's.
+- No number there for the motorbike (8 and 15 here) or the Rocket Turret.
+- A grenade right on a Marksnell does the same to those next to it, in Metal Slug 2 and X, so two go at once.
+- In Metal Slug 1 a grenade on the Melty Honey's blade broke the tank behind it, by the explosion; from 2 on it is not said.
+
+## The bodies that stop bullets (the player's clip of 2026-12-29)
+
+- By the Namu wiki, on the [Morden infantry](https://en.namu.wiki/w/모덴군/보병): soldiers have no life and any hit kills them, but from the later stages on one stays on his feet with white eyes and falls only after four or five shots, and covers those behind him from bullets and fire meanwhile. What goes through or blows up takes them all. The one on the [heavy machine gun](https://en.namu.wiki/w/헤비%20머신건(메탈슬러그%20시리즈)) says that its rate of fire is little held back by that.
+- Measured in the player's clip of 2026-12-29, 60 pictures a second. With the pistol, a bullet every 8 pictures: four bodies stopped 4, 4, 4 and 0 after the one that killed them, and the next went through. With the machine gun, one every 4: 4 and 0 to the end; 2 or 3, 3 and 1 and then thrown onto the back; and three still standing as the burst ended, after 3, 3 and 2.
+- So it goes by count, with four at most, and not by time. How many is partly by chance.
+- While he stands he shows only the first six pictures of the first death, bent further for each bullet, two pictures of the clip each: 1 0 1 after the kill, then 2 1 0, 3 2 3 2 3, 4 3 2 4, and 5 4 3 2 1 before one of the deaths starts. With no more bullets he stands for some 12 pictures.
+- Blood only with the first. The file of a bullet's hit is not to be found in the clip's sound at any of them, where the pistol's shot is at each.
+
 ## Mummy (for Mission 3 alone, the player's word)
 
 - By the breath of a mummy or a bat's poison. Everything is slow: walking, the pistol, throwing. It jumps a bit higher, after a short wait, and also waits to crouch.

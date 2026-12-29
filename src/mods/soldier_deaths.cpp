@@ -112,6 +112,7 @@ struct Death {
     int blood = -1, blood_frame = 0, blood_x = 0, blood_y = 0;  // Whole pixels, in the world.
     bool blood_turned = false;  // The blood the other way than the soldier.
     bool screams = false;  // With one of the player's in place of the game's voice.
+    int body = 0, falls_in = 0, thrown_in = 0;  // Still on his feet, stopping bullets (bodies.cpp), and the death that comes after that, or if one throws him.
     std::uint16_t colors[16] = {};
     int priority = 1;
     std::uint32_t depth = 0u;
@@ -266,6 +267,14 @@ void start(std::uint32_t actor) {
         case Kind::Shot:
             death.set = kShot0 + static_cast<int>(chance % static_cast<std::uint32_t>(kKnifeAny));
             start_blood(death, kBloodShot, kShotBloodUp, kShotBloodAhead, true);
+            // The first pictures of the first one are those of a body that shakes under the bullets.
+            death.body = death.airborne ? 0 : msa::body_stands(actor);
+            if (death.body != 0) {
+                // Thrown the way the bullets go, onto his back or on his face.
+                death.falls_in = death.set;
+                death.thrown_in = hit.from_behind ? kButtBack : kButtFront;
+                death.set = kShot0;
+            }
             break;
         // The knife bursts him, with its first sheet. The second, which cuts him to pieces, is the arcade's for a very strong blow (the player, 2026-12-18): the
         // shell of the tank's cannon and the shotgun. It is only drawn for the ground, so in the air those burst him too.
@@ -332,6 +341,16 @@ void step(Death& death) {
     // Frames move on every kStepsAFrame steps; falls, flights and the run go on each step.
     const bool turn = death.steps % kStepsAFrame == 0;
     if (death.blood >= 0 && turn && ++death.blood_frame >= frames_of(death.blood)) death.blood = -1;
+    if (death.body != 0) {
+        const int leans = msa::body_step(death.body);
+        if (leans >= 0) {
+            death.frame = leans;
+            return;
+        }
+        death.body = death.steps = death.frame = 0;
+        death.set = leans == msa::kBodyThrown && frames_of(death.thrown_in) > 0 ? death.thrown_in : death.falls_in;
+        return;
+    }
     const int last = frames_of(death.set) - 1;
     // Its last frame shown for its two steps, the death lies there, or with a sheet that ends in nothing, as the knife's that comes apart, it goes.
     const auto ended = [&death, turn] {
@@ -560,7 +579,11 @@ void damage(std::uint32_t) {
         const bool looks_right = (msa::read8(target + kFlip) & kLooksRight) != 0u;
         // A stone lays them down as a blow does, with no fire or blood.
         const bool blow = butt || msa::of_stone(record);
-        g_hits[number] = {record, msa::read16(record + kRecordClass), msa::read16(kSteps), blow, blow && (side >= 0) != looks_right};
+        // A bullet comes from behind if it goes the way they look.
+        const auto speed = static_cast<std::int32_t>(msa::read32(msa::read32(attacker + kBody) + kBodySpeedX));
+        const std::uint16_t klass = msa::read16(record + kRecordClass);
+        const bool behind = blow ? (side >= 0) != looks_right : klass == kClassBullet && speed != 0 && (speed > 0) == looks_right;
+        g_hits[number] = {record, klass, msa::read16(kSteps), blow, behind};
     }
     if (!g_log) return;
     const std::uint32_t attacker_state = msa::actor_number(attacker) >= 0 || attacker == kPlayer ? msa::read32(attacker + kState) : 0u;
@@ -737,6 +760,12 @@ msa::DeathKind msa::death_kind(std::uint32_t actor) {
     const int number = msa::actor_number(actor);
     if (number < 0 || number >= 256 || g_hits[number].record == 0u || static_cast<std::uint16_t>(msa::read16(kSteps) - g_hits[number].step) >= 8u) return DeathKind::Shot;
     return kind_of(g_hits[number], 0u);
+}
+
+bool msa::killed_by_bullet(std::uint32_t actor) {
+    const int number = msa::actor_number(actor);
+    if (number < 0 || number >= 256 || static_cast<std::uint16_t>(msa::read16(kSteps) - g_hits[number].step) >= 8u) return false;
+    return g_hits[number].klass == kClassBullet && kind_of(g_hits[number], 0u) == DeathKind::Shot;
 }
 
 MSA_LIVE_FEATURE(soldier_deaths, "soldier_deaths", nullptr, install, frame, changed);

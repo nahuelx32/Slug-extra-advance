@@ -45,6 +45,8 @@ constexpr int kFallsHard = -0x10000;  // Faster than this it bounces, and leaves
 // Which of the levels' soldiers have had their other one, by where they come: kept in memory that a saved state brings. A count, then places.
 constexpr std::uint32_t kKept = 0x0200FC80u, kKeptPlaces = kKept + 4u, kMostPlaces = 40u;
 
+// Under more bullets he shakes in the first frames of that one, bent over, and then goes on with it, or with the other one from where its blood is gone.
+constexpr int kBackShakes = 3, kShotNoBlood = 9;
 constexpr int kBackLies = 11;  // The first frame on the ground of his fall onto his back.
 
 msa::Sheet g_sheet, g_red;
@@ -158,11 +160,19 @@ void start_death(std::uint32_t actor, msa::DeathKind kind) {
     const bool one = (msa::sheet_chance(actor) & 1u) != 0u;
     // In the air, as one that leaps, only the fall onto his back, which waits for the ground: in the other one he is on his feet.
     const bool in_the_air = (msa::read8(actor + kFlip) & kOnGround) == 0u;
+    const bool shakes = !in_the_air && msa::bodies_stand() && msa::killed_by_bullet(actor);
     const msa::SheetDeath back{"back", nullptr, false, true, false, msa::Scream::None, kBackLies};
     // They cry with the game's own sound for them, song 98, which has files of the arcade's Japanese soldiers in sounds.ini, but for fire, which has one for all.
     msa::SheetDeath death{"burst", nullptr, false, false, false, msa::Scream::None};
     switch (kind) {
-        case msa::DeathKind::Shot: case msa::DeathKind::Knife: death = one && !in_the_air ? msa::SheetDeath{"shot"} : back; break;
+        case msa::DeathKind::Shot:
+            if (shakes) {
+                death = back, death.shakes = kBackShakes;
+                if (one) death.after = "shot", death.after_from = kShotNoBlood;
+                break;
+            }
+            [[fallthrough]];
+        case msa::DeathKind::Knife: death = one && !in_the_air ? msa::SheetDeath{"shot"} : back; break;
         case msa::DeathKind::Clubbed: death = back; break;  // With no blood.
         case msa::DeathKind::Thrown: death = back, death.thrown = true; break;
         // It runs about and falls, or burns where it stands down to ashes.
@@ -172,7 +182,7 @@ void start_death(std::uint32_t actor, msa::DeathKind kind) {
     if (g_log) std::fprintf(stderr, "[japanese] step %u actor %08X dies, kind %d, set %s\n", msa::read16(kSteps), actor, static_cast<int>(kind), death.set);
     msa::sheet_death(sheet_of(actor), actor, death);
     // Of the sheet's two falls only this one has no blood drawn, so it gets the soldiers' (the player's word, 2026-12-16).
-    if ((!one || in_the_air) && (kind == msa::DeathKind::Shot || kind == msa::DeathKind::Knife)) msa::splash_blood(actor, kind);
+    if ((!one || in_the_air || shakes) && (kind == msa::DeathKind::Shot || kind == msa::DeathKind::Knife)) msa::splash_blood(actor, kind);
 }
 
 // A killed one is about to choose its death by data +0x10, or one that lights its fuse by itself.

@@ -68,6 +68,11 @@ struct SheetDeath {
     bool floats = false;  // Stays where it was, as one that flies and comes apart.
     bool shadow = true;
     int from = 0;  // The frame it starts at, for one that the game has already thrown through the air.
+    // Killed by a bullet on its feet, it shakes for a while and stops some more of them (bodies.cpp), with so many of the set's first frames, 0 for none that does. Then
+    // it goes on with the rest of the set, or with another one from a frame of that.
+    int shakes = 0;
+    const char* after = nullptr;
+    int after_from = 0;
 };
 // The actor's frames are left out from here on, also once the death is over and until the game's actor goes, and the death goes on where it was. Once for each actor.
 void sheet_death(Sheet& sheet, std::uint32_t actor, const SheetDeath& death);

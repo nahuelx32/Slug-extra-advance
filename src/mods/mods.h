@@ -236,6 +236,14 @@ int fat_pictures(DeathPicture* pictures, int most);
 // Clubbed is Tyra's blow with the butt of her gun, which draws no blood.
 enum class DeathKind { Shot, Knife, Pierced, Thrown, Blown, Burn, Vanish, Blasted, Clubbed };
 DeathKind death_kind(std::uint32_t actor);
+// Whether what killed it, just now, is a bullet: the pistol's, the machine gun's or a slug's gun. Also from soldier_deaths.cpp.
+bool killed_by_bullet(std::uint32_t actor);
+// Who a bullet kills stays on his feet for a while and stops some more of them, as in the arcade. From bodies.cpp. Whether it is so, by the modes' rules; one more
+// body, for a death that starts, or 0 if this one just falls; and once for each step of it, how far it leans, 0 to 5, or that it falls now, or is thrown back.
+bool bodies_stand();
+int body_stands(std::uint32_t actor);
+constexpr int kBodyFalls = -1, kBodyThrown = -2;
+int body_step(int body);
 // The same two for those drawn from other sheets (enemy_sheets.h), which soldier_deaths.cpp's give too.
 int sheet_death_pictures(DeathPicture* pictures, int most);
 bool sheet_death_of(std::uint32_t actor);
@@ -395,6 +403,8 @@ void adjust_hit();
 bool of_big_weapon(std::uint32_t record);
 // The same for the stone's, the grenade's own hit in another place, and if an actor is one, as it flies. From stone.cpp.
 bool of_stone(std::uint32_t record);
+// Whether a hit's record is that of a grenade's explosion on a machine. From blasts.cpp.
+bool of_a_blast(std::uint32_t record);
 bool is_stone(std::uint32_t actor);
 // Under the arcade's rules: whether a soldier still has a hit to take in this life, and taking it, true if it does not die of this one.
 bool hit_to_spare(int who);

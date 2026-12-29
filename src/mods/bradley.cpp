@@ -344,7 +344,7 @@ bool starts(std::uint32_t tank) {
     }
     guest_call(kReadsRecord, tank);
     guest_call(kOnFloor, tank);
-    write16(tank + kLife, (guest_call(kRank, tank, kLifeByRank) & 0xFFFFu) * 2u);  // Twice the green one's.
+    write16(tank + kLife, guest_call(kRank, tank, kLifeByRank));  // The green one's: in the arcade it is easy to break.
     guest_call(kStopsDead, tank);
     write8(data_of(tank) + kDataMoves, 0u);
     guest_call(kAnimation, tank, msa::read32(msa::read32(tank + kTable) + 4u), 0x100u);
