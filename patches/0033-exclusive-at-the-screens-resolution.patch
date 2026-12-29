@@ -1,0 +1,20 @@
+diff --git a/src/runtime/host_window.cpp b/src/runtime/host_window.cpp
+index 82a501a..b9216e4 100644
+--- a/src/runtime/host_window.cpp
++++ b/src/runtime/host_window.cpp
+@@ -3843,6 +3843,15 @@ void HostWindow::set_fullscreen(int mode) {
+     Uint32 flag = mode == 2 ? SDL_WINDOW_FULLSCREEN
+                 : mode == 1 ? SDL_WINDOW_FULLSCREEN_DESKTOP
+                             : 0;
++    if (mode == 2) {
++        // With no mode of its own SDL takes the one nearest to the window's size, so the
++        // whole screen went to a low resolution. The desktop's is the screen's own.
++        SDL_DisplayMode own{};
++        const int display = SDL_GetWindowDisplayIndex(b->window);
++        if (SDL_GetDesktopDisplayMode(display < 0 ? 0 : display, &own) == 0) {
++            SDL_SetWindowDisplayMode(b->window, &own);
++        }
++    }
+     if (SDL_SetWindowFullscreen(b->window, flag) == 0) {
+         b->fullscreen = mode;
+         // Record which panel/mode the cadence data now runs on.

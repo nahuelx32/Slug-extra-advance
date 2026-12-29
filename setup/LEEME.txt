@@ -1,0 +1,76 @@
+SLUG EXTRA ADVANCE (beta)
+=========================
+
+Metal Slug Advance en PC, con lo que tenían los juegos de arcade. Un proyecto de fans, sin fines de lucro. No trae el
+juego: lo arma en tu PC a partir de la ROM y la BIOS que sacaste de tu propio cartucho y de tu propia consola.
+
+
+CÓMO SE INSTALA
+
+1. Extrae todo el .zip en una carpeta. No abras Setup.exe desde dentro del .zip.
+2. Abre Setup.exe y elige:
+   - la ROM de Metal Slug Advance, versión europea (.gba, o un .zip que la tenga);
+   - la BIOS de Game Boy Advance (gba_bios.bin, 16 KB);
+   - la carpeta donde instalarlo;
+   - los .zip de imágenes y sonidos y de música, que vienen aparte. También se pueden agregar después.
+3. Pulsa Instalar. Tarda entre uno y varios minutos, según la PC, y se puede seguir usando mientras tanto.
+
+Cuando termina, puedes borrar la carpeta del instalador.
+
+
+CÓMO SE ACTUALIZA
+
+Descarga la versión nueva de este instalador, extráela y ábrela. Encuentra el juego que ya está, con su ROM y su BIOS, así
+que no hay nada que elegir: pulsa Actualizar. Lo que se compiló la primera vez se vuelve a usar, así que tarda segundos,
+salvo que la versión nueva haya cambiado esa parte. Tus partidas, tus ajustes y los agregados se quedan. Un agregado solo
+hay que descargarlo otra vez si salió una versión nueva de él.
+
+
+CÓMO SE REPORTA UN ERROR
+
+Mientras juegas, pulsa F9 cuando veas algo raro, y vuelve a pulsarlo cuando termine: el juego pregunta qué pasó, y también
+se guardan los 10 segundos anteriores. Después, en el launcher, «Reportar un error» arma con eso un .zip pequeño y te lo
+muestra. Guárdalo: es para el Discord del proyecto, que abre próximamente. Si el juego se cierra solo, el launcher ofrece
+reportarlo.
+
+El .zip lleva la partida en ese momento, los botones pulsados, tus ajustes, el registro del juego, y qué Windows, pantalla,
+tarjeta gráfica, procesadores y memoria tiene la PC. No lleva nada de la ROM ni de la BIOS, y se quita tu nombre de usuario.
+En las opciones, CONTROLS, Bug report, se puede cambiar F9 y agregar un botón del mando.
+
+
+SI WINDOWS MUESTRA UN AVISO
+
+Este programa no está firmado: un certificado cuesta dinero cada año y esto no se vende. Por eso Windows dice
+«Windows protegió su PC». Si lo descargaste de donde lo publica su autor, pulsa «Más información» y «Ejecutar de
+todas formas». Si te lo pasó otra persona, mejor descárgalo de ahí.
+
+
+QUÉ HACE, PASO POR PASO
+
+1. Comprueba que los archivos de la carpeta «kit» son los originales. Si alguien cambió uno, se niega a seguir.
+2. Lee tu ROM y saca de ella el código del juego, pasado a C++.
+3. Lo compila con el compilador que viene en «kit\cc» (GCC, el mismo que usan miles de programas libres).
+4. Lo une con lo nuevo del port, que viene ya compilado en «kit\port».
+5. Prueba que el juego arranca, sin mostrar nada.
+6. Copia el juego a la carpeta que elegiste y borra la carpeta de trabajo.
+
+No pide permisos de administrador, no envía nada por internet, no toca el registro de Windows y no deja nada
+funcionando. Lo que sale de tu ROM se queda en tu PC: no lo compartas.
+
+
+LOS AGREGADOS
+
+Sin nada más, el juego se ve y suena como en Game Boy Advance. Las imágenes, los sonidos y la música van aparte, en
+un .zip cada uno. Se agregan desde la ventana del juego, con «Agregar un .zip…», o dejándolos junto a Setup.exe
+antes de instalar. Solo se aceptan imágenes, sonidos y textos, nunca programas.
+
+
+PARA QUITARLO
+
+Borra la carpeta donde lo instalaste, y el acceso directo del escritorio. Tus partidas están en la carpeta «saves».
+
+
+LICENCIAS
+
+Están en la carpeta «licenses», junto con la lista de los programas que vienen y dónde está el código de cada uno.
+Metal Slug es de SNK. Este proyecto no tiene relación con SNK ni con Nintendo.

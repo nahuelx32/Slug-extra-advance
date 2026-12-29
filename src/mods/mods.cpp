@@ -246,8 +246,29 @@ int register_feature(const Feature& feature) {
     return 0;
 }
 
+// A mod is a folder in mods/, beside the exe's own, as the setup puts them: its files are taken as if they were next to the exe, where one there wins.
+// A line with its name in [mods], at 0, leaves it out.
 std::string next_to_exe(const char* name) {
-    return (g_exe_folder / name).string();
+    static const std::vector<std::filesystem::path> mods = [] {
+        std::vector<std::filesystem::path> found;
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(g_exe_folder / ".." / "mods", error)) {
+            const std::string mod = entry.path().filename().string();
+            if (!entry.is_directory(error) || setting(("mods." + mod).c_str()) == "0") continue;
+            std::fprintf(stderr, "[msa] mod %s\n", mod.c_str());
+            found.push_back(entry.path());
+        }
+        std::sort(found.begin(), found.end());
+        return found;
+    }();
+    const std::filesystem::path here = g_exe_folder / name;
+    std::error_code error;
+    if (!mods.empty() && !std::filesystem::exists(here, error)) {
+        for (const std::filesystem::path& mod : mods) {
+            if (std::filesystem::exists(mod / name, error)) return (mod / name).string();
+        }
+    }
+    return here.string();
 }
 
 void load_settings(const char* exe) {
@@ -367,6 +388,12 @@ std::vector<char*> arguments_with_settings(int argc, char** argv) {
 void configure_features(gbarecomp::RunOptions& opts) {
     opts.extended_view_init = on_extended_view_init;
     opts.extended_view_frame = on_frame;
+    // With no pictures at all, as the setup leaves it before any add-on, there are no menus to choose a mode in, nor signs, numbers or scores to show the arcade's
+    // rules with: it is played as on the GBA. Only for this run: settings.ini stays as it is.
+    if (std::error_code error; !std::filesystem::exists(next_to_exe("interface_art.bin"), error)) {
+        for (const auto& [key, value] : original_rules()) g_settings[key] = std::to_string(value);
+        std::fprintf(stderr, "[msa] no pictures: the rules are the GBA's\n");
+    }
     for (Feature& feature : features()) {
         feature.removed = in_disable_list(feature.name);
         feature.off = feature.removed || off_in_settings(feature.name);

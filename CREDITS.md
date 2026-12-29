@@ -78,4 +78,5 @@ The files of `Metal Slug Advance OST` (out of git), whose places are in `music.i
 
 ## Programs
 
+- **stb_vorbis**, by **Sean Barrett**, public domain or MIT, reads the music's add-on (`src/third_party/stb_vorbis.c`).
 - **GBARecomp**, PolyForm Noncommercial, the framework all of this runs on. `patches/` are changes to it.

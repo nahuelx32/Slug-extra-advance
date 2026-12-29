@@ -27,6 +27,8 @@ constexpr int kNativeWidth = 240, kNativeHeight = 160, kWidth = 320, kHeight = 2
 
 constexpr std::uint32_t kKept = 0x0203EB30u, kKeptSize = 8u, kWho = 0u, kLeftX = 2u, kLeftY = 4u, kStep = 6u;
 constexpr std::uint32_t kBodyOf = 0xA4u, kBodyRow = 0x1Au, kCameraRow = 0x0300443Eu;
+constexpr std::uint32_t kData = 0xCCu, kBodyColumn = 0x16u, kBoatSoldier = 0x0802B3BCu, kBoatStepsFallen = 0x70u;
+constexpr int kBoatSoldierX = -16, kBoatDeck = 40, kBoatFallSteps = 15, kBoatPace = 3;
 constexpr int kMost = 16, kNotDrawnYet = 0x4000;  // In place of what is left, until its first frame.
 constexpr int kFirstSteps = 3;    // Later than this, it is one who was behind a door or a window.
 constexpr int kShownBefore = 24;  // Pixels of it that the GBA's picture had from the start, at most: with more, it was meant to be there, as those that come out of a hole.
@@ -116,7 +118,24 @@ int nearer(int left, int speed) { return left > 0 ? std::max(left - speed, 0) : 
 
 int speed_for(int way, int least) { return std::max(least, (std::abs(way) + kMostSteps - 1) / kMostSteps); }
 
+// The soldiers of the first scene's boat that were not in it from the start are made at -16, 80, some 40 over its deck, and land on it to walk in from there. That is out of the GBA's
+// picture and in the view, where they fell from the sky one after the other. The deck ends there, so nobody can walk on it from further out: while one falls only its picture is
+// on the deck, coming in by the side at the pace it walks at, and gets to its place as it lands. The steps it has fallen for are in its data, free there.
+void boat_soldier_steps(std::uint32_t) {
+    const std::uint32_t at = msa::read32(g_cpu.R[0] + kData) + kBoatStepsFallen;
+    if (msa::read16(at) <= kBoatFallSteps) write16(at, msa::read16(at) + 1);
+}
+
+void boat_soldier_drawn(std::uint32_t actor) {
+    const std::uint32_t stack = g_cpu.R[13], body = msa::read32(actor + kBodyOf);
+    const int left = kBoatFallSteps + 1 - msa::read16(msa::read32(actor + kData) + kBoatStepsFallen), over = s16(body + kBodyRow) - kBoatDeck;
+    if (left <= 0 || over <= 0 || s16(body + kBodyColumn) != kBoatSoldierX) return;  // One of those that came in the boat.
+    msa::write32(stack + kStackX, (msa::read32(stack + kStackX) - static_cast<std::uint32_t>(left * kBoatPace)) & 0xFFFFu);
+    msa::write32(stack + kStackY, (msa::read32(stack + kStackY) + static_cast<std::uint32_t>(over)) & 0xFFFFu);
+}
+
 void place_known(std::uint32_t) {
+    if (msa::read32(g_cpu.R[8] + kState) == (kBoatSoldier | 1u)) boat_soldier_drawn(g_cpu.R[8]);
     if (!anyone_on_the_way()) return;
     std::uint32_t actor = g_cpu.R[8];
     for (int up = 0; up < 3; ++up) {
@@ -158,6 +177,7 @@ void place_known(std::uint32_t) {
 void install() {
     msa::before(kPlaces, placed);
     msa::before(kPlaceKnown, place_known);
+    msa::before(kBoatSoldier, boat_soldier_steps);
 }
 
 }  // namespace

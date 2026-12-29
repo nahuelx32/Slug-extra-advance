@@ -1369,10 +1369,9 @@ void default_controls() {
     if (player == 0) {
         host_set_control_key(0, kBitStart, 1, "Escape");
         host_set_control_key(0, kMenuBack, 1, "Escape");
-        for (const bool attack : {false, true}) {
-            msa::set_mark_button(attack, false, attack ? "F10" : "F9");
-            msa::set_mark_button(attack, true, attack ? "l3" : "r3");
-        }
+        // No pad has it as it comes: a stick is pressed without meaning to (the player's word of 2026-12-29).
+        msa::set_mark_button(false, false, "F9");
+        msa::set_mark_button(false, true, "");
         msa::set_rewind_button(false, "1");
         msa::set_rewind_button(true, "lt");
     }
@@ -1445,7 +1444,10 @@ bool set_rewind_control(bool pad, const std::string& name) {
 bool set_bug_mark(bool pad, const std::string& name) {
     if (in_use(pad, name)) return false;
     const std::string old = msa::mark_button(false, pad);
-    if (same_name(old, name)) return true;
+    if (same_name(old, name)) {
+        if (pad) msa::set_mark_button(false, true, "");  // A pad's own again takes it off: the key stays, or nothing would mark a bug.
+        return true;
+    }
     if (same_name(msa::mark_button(true, pad), name)) msa::set_mark_button(true, pad, old);
     msa::set_mark_button(false, pad, name);
     return true;
@@ -1641,7 +1643,7 @@ Row g_rows[] = {
     {"Left", "left", Kind::Control, When::Now, kBitLeft, 0, 0, "A key, here and in the menus. LEFT, RIGHT: first or second one. The second one again takes it off."},
     {"Right", "right", Kind::Control, When::Now, kBitRight, 0, 0, "A key, here and in the menus. LEFT, RIGHT: first or second one. The second one again takes it off."},
     {"Rewind", "rewind", Kind::Control, When::Now, kRewindControl, 0, 0, "Held in a level, goes back up to a minute. It takes a button that no control has, as a trigger."},
-    {"Bug report", "bug", Kind::Control, When::Now, kBugMark, 0, 0, "Marks where a bug starts, and again where it ends, with a note. It takes a button that nothing else uses, also F9 to F12."},
+    {"Bug report", "bug", Kind::Control, When::Now, kBugMark, 0, 0, "Marks where a bug starts, then where it ends, with a note, for a report. A pad needs none: its own again takes it off."},
     {"Auto fire", "game.auto_fire", Kind::OnOff, When::Now, 0, 1, 0, "Hold the fire button to keep firing."},
     {"Button icons", "game.button_icons", Kind::Choice, When::Now, 0, 4, 0, "Which buttons the menus show. AUTO goes by what was touched last.", kIconChoices},
     {"Default controls", "", Kind::Action, When::Now, 0, 0, 0, "The buttons above as they came, on the pad and the keyboard, for the player shown."},
@@ -1840,6 +1842,19 @@ const Preset* preset_of(const Row& row) {
 int value_in(const Preset& preset, int mode) {
     return mode == kModeArcade ? preset.arcade : mode == kModeSixSeven ? preset.six_seven : mode == kModeOriginal ? preset.original : kLeftToThePlayer;
 }
+
+}  // namespace
+
+// What ORIGINAL sets, for a game with no pictures of its own menus, where no mode can be chosen.
+std::vector<std::pair<std::string, int>> msa::original_rules() {
+    std::vector<std::pair<std::string, int>> rules{{kModeKey, kModeOriginal}};
+    for (const Preset& preset : kPresets) {
+        if (preset.original != kLeftToThePlayer) rules.emplace_back(preset.key, preset.original);
+    }
+    return rules;
+}
+
+namespace {
 
 // A rule the game's mode sets: it changes only in CUSTOM, or where the mode leaves it to the player.
 bool set_by_mode(const Row& row) {
@@ -2060,6 +2075,7 @@ void close_options() {
 
 void open_modes();
 void open_credits();
+constexpr const char* kModesSeenKey = "game.modes_seen";
 
 void options_step() {
     if (g_listening >= 0) {
@@ -3220,6 +3236,7 @@ int g_rule = -1;  // Of kRulesShown, the one being changed, or none, with the mo
 int g_rules_first = 0;  // The first one in view, where they do not all fit.
 
 void open_modes() {
+    if (msa::setting(kModesSeenKey) == "0") msa::save_setting(kModesSeenKey, "1");
     read_rows();
     keep_mode();
     g_modes_open = true;
@@ -3695,6 +3712,7 @@ constexpr int kCampLeft = 8, kCampTitleY = 6, kCampFirstButton = 45, kCampButton
 constexpr int kCampPanelX = kCampLeft + kPanelX, kCampPanelY = 38, kCampPanelWidth = kWidth - 2 - kCampPanelX, kCampPanelHeight = 152;
 constexpr int kCampPanelMiddle = kCampPanelX + kCampPanelWidth / 2;
 constexpr int kCampListFirst = 30, kCampListApart = 22;
+constexpr int kCampLitWidth = 99, kModesLitFrom = 40;  // The button without the end that reaches the panel, and the frames that this screen takes to put itself together.
 
 // The step of the list, 0x08025320: its cursor at data +0xC, 0 to 4, moves by what is held (0x080252A0) when the count at +0xE is 0, to 3 after each move, with
 // sound 0x51, and A opens the item. Before it: on the way from SAVE down or from QUIT up, the move is held back and this port's rows are what is chosen,
@@ -3858,6 +3876,34 @@ const Sheet& camp_button(bool chosen) {
 int g_panel_clock = 0;  // Since what is open beside the list came.
 bool g_panel_is_list = false;  // The prisoners', which stays written for two frames past its actor's state.
 
+// Until the modes have been opened once, in a game just installed, which starts in ORIGINAL (`modes_seen = 0` in [game], and with no line they have): a light goes over their button
+// now and then, slow and never a flash, and a sign beside it says what is there.
+bool modes_are_new() { return msa::setting(kModesSeenKey) == "0"; }
+
+void light_on_the_modes(int x, int y, int width, bool sign) {
+    constexpr int kEvery = 110, kTakes = 46, kBand = 16, kAdded = 13, kSignX = 116, kSignEnd = 312;
+    static int clock = 0;
+    clock = g_clock < kEvery ? g_clock : clock + 1;
+    const int at = clock % kEvery;
+    if (at < kTakes) {
+        for (int row = 0; row < kCampButtonHeight; ++row) {
+            const int middle = x - kBand + (width + 2 * kBand + kCampButtonHeight / 2) * at / kTakes - row / 2;
+            for (int column = std::max(x, middle - kBand); column < std::min(x + width, middle + kBand); ++column) {
+                std::uint16_t& pixel = g_canvas[y + row][column];
+                if (!(pixel & kDraws)) continue;
+                const int more = kAdded * (kBand - std::abs(column - middle)) / kBand;
+                const auto lighter = [pixel, more](int shift) { return static_cast<std::uint16_t>(std::min(31, ((pixel >> shift) & 31) + more) << shift); };
+                pixel = static_cast<std::uint16_t>(kDraws | lighter(0) | lighter(5) | lighter(10));
+            }
+        }
+    }
+    if (!sign) return;
+    // Its arrow goes a pixel back and forth.
+    see_through(kSignX - 4, y - 2, kSignEnd - kSignX + 4, kCampButtonHeight + 3);
+    write(*g_white, kSignX + (clock / 24) % 2 * 2, y + 4, "<", &g_white_yellow);
+    write(*g_white, kSignX + 14, y + 4, "ARCADE MODES IN HERE!", &g_white_yellow);
+}
+
 void draw_base_camp(std::uint32_t list) {
     const Way left = {-162, 0, 1, 1, 1, 0, 12, Ease::Slam}, right = {162, 0, 1, 1, 1, 0, 12, Ease::Slam};
     {
@@ -3923,6 +3969,7 @@ void draw_base_camp(std::uint32_t list) {
         });
         put(camp_button(chosen), 0, kCampButtonsY - kCampButtonsUp, kCampButtonWidth, kCampButtonHeight, kCampLeft, y);
         write_centered(*g_white, kCampLeft + kCampLabelMiddle, y + 4, kCampItems[i]);
+        if (i == kCampOptionRow && !g_still && g_leaves == 0.0 && g_clock > kModesLitFrom && modes_are_new()) light_on_the_modes(kCampLeft, y, kCampLitWidth, !panel && lines.empty());
     }
     const Moving moving(kHintsWay, g_clock);
     draw_hints(kWidth / 2, kHintsY, {{kBitA, "OK"}, {kBitB, "BACK"}});
@@ -4351,7 +4398,7 @@ void draw_card_rows() {
 void draw_card_words() {
     const int sway = static_cast<int>(g_ticks / 16u % 2u);
     write_centered(g_tall, kCardViewMiddle, 36, card_number(g_card));
-    write(g_tall, kCardViewMiddle - 48 - sway, 36, "<", &g_yellow);
+    write(g_tall, kCardViewMiddle - 48 - sway, 36, "<", &g_white_yellow);
     write(g_tall, kCardViewMiddle + 40 + sway, 36, ">", &g_yellow);
     // The card itself is what turns it on and off, its two arrows and the wheel go to the next ones.
     spot(kCardViewX, kCardViewY, 2 * kCardWidth, 2 * kCardHeight, true, nullptr);

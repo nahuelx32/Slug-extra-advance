@@ -7,6 +7,10 @@
 // The two levels under water have the song of the caves, 17, and a file of their own, 18, which is no song of the game's: which of the two is played goes by the level.
 // The game goes on with a song from a part to the next one that has it too, so there the file goes out as the picture does and the other one starts.
 //
+// A song can also be an Ogg Vorbis file, songNN.ogg, as the add-on that is given out has them, a tenth of the size: stereo at 65536 Hz, with its round in
+// two of its tags, LOOPSTART and LOOPLENGTH, in samples. It is read whole at the start and unpacked as it plays, about a millisecond for each
+// quarter of a second. Where there are both, the first kind plays.
+//
 // Song 0 is the title's and File Select's, one track of drums going round. A song of the game's that gets to its end by itself, as Mission Failed's,
 // leaves a file that plays once playing to its end.
 //
@@ -20,10 +24,15 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "mod_audio.h"
+
+#define STB_VORBIS_HEADER_ONLY
+#define STB_VORBIS_NO_PUSHDATA_API
+#include "../third_party/stb_vorbis.c"
 
 namespace {
 
@@ -58,9 +67,11 @@ struct Track {
     std::string path;
     std::uint32_t frames = 0u, loop_start = 0u, loop_end = 0u;
     float volume = 1.0f;  // Its own, under the options' music volume.
+    std::shared_ptr<std::vector<std::uint8_t>> packed;  // An Ogg's, whole.
 };
 
 constexpr std::size_t kHeaderBytes = 24u;
+constexpr long kMostPacked = 64l << 20;
 constexpr std::size_t kBufferFrames = 16384u;  // A quarter of a second.
 // How fast the level follows what is asked, per sample: about 20 ms to get most of the way, so a pause and the engine's fade steps make no click.
 constexpr float kLevelStep = 1.0f / 1300.0f, kSilent = 0.0005f;
@@ -73,6 +84,7 @@ unsigned g_frames = 0u;
 
 // The file being played. All of it is touched on the emulation thread only: the frame, the hooks, and the framework's mixing, which asks for samples.
 std::FILE* g_file = nullptr;
+stb_vorbis* g_ogg = nullptr;    // Or this one.
 int g_song = kNoSong;           // Which file, by its number.
 int g_leaving = 0;              // Frames left of it before the other one.
 std::uint32_t g_position = 0u;  // The next frame of the file.
@@ -138,9 +150,13 @@ bool goes_round(int song) {
     return known[song] == 2u;
 }
 
+bool is_open() { return g_file != nullptr || g_ogg != nullptr; }
+
 void close_file() {
     if (g_file) std::fclose(g_file);
+    if (g_ogg) stb_vorbis_close(g_ogg);
     g_file = nullptr;
+    g_ogg = nullptr;
     g_song = kNoSong;
     g_running = false;
     g_leaving = 0;
@@ -153,14 +169,20 @@ void seek(std::uint32_t position) {
     g_position = position < track.frames ? position : 0u;
     g_ended = false;
     g_buffer_at = g_buffer_frames = 0u;
+    if (g_ogg) stb_vorbis_seek(g_ogg, g_position);
     if (g_file) std::fseek(g_file, static_cast<long>(kHeaderBytes + static_cast<std::size_t>(g_position) * 4u), SEEK_SET);
 }
 
 bool open_file(int song, std::uint32_t position) {
     if (g_song != song) {
         close_file();
-        g_file = std::fopen(g_tracks[song].path.c_str(), "rb");
-        if (!g_file) {
+        if (const auto& packed = g_tracks[song].packed) {
+            int error = 0;
+            g_ogg = stb_vorbis_open_memory(packed->data(), static_cast<int>(packed->size()), &error, nullptr);
+        } else {
+            g_file = std::fopen(g_tracks[song].path.c_str(), "rb");
+        }
+        if (!is_open()) {
             std::fprintf(stderr, "[msa] music: cannot open %s\n", g_tracks[song].path.c_str());
             g_tracks[song].path.clear();
             return false;
@@ -179,15 +201,22 @@ bool fill_buffer() {
         if (!track.loop_end) return false;
         seek(track.loop_start);
     }
-    const std::size_t want = std::min<std::size_t>(kBufferFrames, stop - g_position);
-    g_buffer_frames = std::fread(g_buffer.data(), 4u, want, g_file);
+    // An Ogg takes some work, so less of it at once.
+    const std::size_t want = std::min<std::size_t>(g_ogg ? kBufferFrames / 4u : kBufferFrames, stop - g_position);
+    if (g_ogg) g_buffer_frames = static_cast<std::size_t>(std::max(0, stb_vorbis_get_samples_short_interleaved(g_ogg, 2, g_buffer.data(), static_cast<int>(want * 2u))));
+    else g_buffer_frames = std::fread(g_buffer.data(), 4u, want, g_file);
     g_buffer_at = 0u;
+    if (g_ogg && g_buffer_frames == 0u && track.loop_end && g_position > track.loop_start) {
+        // Shorter than it says: round from here.
+        seek(track.loop_start);
+        g_buffer_frames = static_cast<std::size_t>(std::max(0, stb_vorbis_get_samples_short_interleaved(g_ogg, 2, g_buffer.data(), static_cast<int>(want * 2u))));
+    }
     return g_buffer_frames > 0u;
 }
 
 // For the framework's mixer, at 65536 Hz, left first. What is not given is silence.
 std::size_t read_frames(void*, std::int16_t* out, std::size_t frames) {
-    if (!g_file || (!g_running && g_level < kSilent)) return 0u;
+    if (!is_open() || (!g_running && g_level < kSilent)) return 0u;
     for (std::size_t i = 0u; i < frames; ++i) {
         const float asked = !g_running ? 0.0f : gbarecomp::g_runtime_rewind.active ? g_level_asked * kUnderARewind : g_level_asked;
         g_level += (asked - g_level) * kLevelStep;
@@ -282,7 +311,7 @@ void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     std::uint32_t frames = same ? kept_frames : 0u;
     bool was_fading = same && (kept_song & kKeptFading) != 0u, faded = same && (kept_song & kKeptFaded) != 0u;
     if (g_log && kept_file != file) std::fprintf(stderr, "[msa] music: file %d for song %d at frame %u, after %d\n", file, song, g_frames, kept_file);
-    if (other_file && !same && !restored && g_file && g_song == kept_file && has_file(file)) g_leaving = kLeavesIn;
+    if (other_file && !same && !restored && is_open() && g_song == kept_file && has_file(file)) g_leaving = kLeavesIn;
     if (g_leaving > 0 && (restored || g_started || !alive || !has_file(file))) g_leaving = 0;
     if (g_leaving > 0) {
         // Still the other one's, going out. Not as the pause holds it.
@@ -342,6 +371,44 @@ void changed(bool on) {
     if (!on) close_file();
 }
 
+// A song as an Ogg, if there is one: its length and its round, by its tags.
+void take_ogg(std::uint32_t song) {
+    char name[32];
+    std::snprintf(name, sizeof(name), "music/song%02u.ogg", song);
+    const std::string path = msa::next_to_exe(name);
+    std::FILE* const file = std::fopen(path.c_str(), "rb");
+    if (!file) return;
+    auto packed = std::make_shared<std::vector<std::uint8_t>>();
+    std::fseek(file, 0, SEEK_END);
+    const long size = std::ftell(file);
+    std::fseek(file, 0, SEEK_SET);
+    if (size > 0 && size < kMostPacked) packed->resize(static_cast<std::size_t>(size));
+    const bool read = !packed->empty() && std::fread(packed->data(), 1u, packed->size(), file) == packed->size();
+    std::fclose(file);
+    int error = 0;
+    stb_vorbis* const ogg = read ? stb_vorbis_open_memory(packed->data(), static_cast<int>(packed->size()), &error, nullptr) : nullptr;
+    if (ogg) {
+        const stb_vorbis_info info = stb_vorbis_get_info(ogg);
+        const stb_vorbis_comment tags = stb_vorbis_get_comment(ogg);
+        const std::uint32_t frames = stb_vorbis_stream_length_in_samples(ogg);
+        std::uint64_t start = 0u, length = 0u;
+        for (int i = 0; i < tags.comment_list_length; ++i) {
+            const char* const tag = tags.comment_list[i];
+            if (std::strncmp(tag, "LOOPSTART=", 10u) == 0) start = std::strtoull(tag + 10, nullptr, 10);
+            if (std::strncmp(tag, "LOOPLENGTH=", 11u) == 0) length = std::strtoull(tag + 11, nullptr, 10);
+        }
+        stb_vorbis_close(ogg);
+        if (info.sample_rate == GBA_MOD_AUDIO_SAMPLE_RATE && info.channels == 2 && frames != 0u && start + length <= frames) {
+            const float volume = g_tracks[song].volume;
+            g_tracks[song] = {path, frames, static_cast<std::uint32_t>(length ? start : 0u), static_cast<std::uint32_t>(length ? start + length : 0u), volume, packed};
+            g_any = true;
+            std::fprintf(stderr, "[msa] music: song %u, %.1f s%s, packed\n", song, frames / 65536.0, length ? "" : ", once");
+            return;
+        }
+    }
+    std::fprintf(stderr, "[msa] music: %s is not a song of this version\n", path.c_str());
+}
+
 void install() {
     g_log = std::getenv("MSA_MUSIC_LOG") != nullptr;
     if (const char* forced = std::getenv("MSA_SONG")) g_forced = std::atoi(forced);
@@ -350,7 +417,10 @@ void install() {
         std::snprintf(name, sizeof(name), "music/song%02u.msm", song);
         const std::string path = msa::next_to_exe(name);
         std::FILE* file = std::fopen(path.c_str(), "rb");
-        if (!file) continue;
+        if (!file) {
+            take_ogg(song);
+            continue;
+        }
         char magic[4] = {};
         std::uint32_t header[5] = {};
         const bool read = std::fread(magic, 1u, 4u, file) == 4u && std::fread(header, 4u, 5u, file) == 5u;
@@ -359,7 +429,7 @@ void install() {
             std::fprintf(stderr, "[msa] music: %s is not a song of this version\n", path.c_str());
             continue;
         }
-        g_tracks[song] = {path, header[2], header[3], header[4]};
+        g_tracks[song] = {path, header[2], header[3], header[4], 1.0f, nullptr};
         g_any = true;
         std::fprintf(stderr, "[msa] music: song %u, %.1f s%s\n", song, header[2] / 65536.0, header[4] ? "" : ", once");
     }
@@ -385,7 +455,7 @@ namespace msa {
 bool music_heard() {
     const std::uint32_t status = msa::read32(kMusicPlayer + kPlayerStatus);
     if ((status & kTracksAlive) != 0u && (status & kStopped) == 0u) return true;
-    return g_on && g_file != nullptr && g_running && !g_ended;
+    return g_on && is_open() && g_running && !g_ended;
 }
 
 bool music_file_plays() {

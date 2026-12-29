@@ -8,6 +8,7 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 ## Known problems
 
 - Tyra at the end of a mission, sitting: her cheek blinks between skin and the color of her clothes as she nods, from the player's mark of 2026-12-24. It is in her sheet, `aliados/tyra full.png`, and not in how it is drawn: the game shows each of those pictures as it is in the sheet, all their pixels the same (measured), and nothing breaks in the pictures between two steps. The player will correct the sheet later. What to look at is in `SPRITES.md`.
+- Recordings and reports of bugs keep the first player's buttons alone: played again, one of two players has the second one standing still. Their saved states have both (seen on 2026-12-29, in the player's game of two).
 - Recordings: with the camera on, replaying from a middle segment fails at its first checkpoint, as this file and `CLAUDE.md` already say of some, and with the interface on also the last one, which matched without it (Mission 1, 3 segments, not looked into). Without `view`, `sprite_art` and `interface` all match.
 - A few enemies are still seen from one step to the next: the helicopters that a fight brings show their first 17 pixels at once, at the side, and Allen comes in 38 rows into the view at the top, as he jumps. The bats of the hole in Mission 3
   part 1, the divers, and the soldiers at windows and behind doors come out in the middle of the view, as in the game.
@@ -46,6 +47,68 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 - Played so far: all the missions but the Dungeon from start to end with one player, on 2026-11-08, with everything up to the rewind and the bug marks, and nothing found but the stop at the stairs of Mission 5 part 10, fixed since. Before that, all the missions and the Dungeon, through the test menu, with Walter and Tyra, up to "Sprites at the bottom of the view", the input lag, the grenades' explosions, the fire bomb and the recolored helicopter, tanks, swimmer and mine, which they approved, and the camera for two with its bubble, which they said works very well. On 2026-11-29 the player said of what came after that: several whole games with the arcade's difficulty, every boss tried with no bug found, the new interface on all its screens with nothing odd, MISSION COMPLETE in the middle, and the flame shot's clouds, all in order. Not played: what the 2026-11-29 entries add. A whole game with two players was played a few days before 2026-12-28, with nothing odd, by what the player said that day.
 
 ## 2026-12-29
+
+### Ready to be put up
+
+`README.md` and `LEEME.md` say what the port is, what it needs and how it is installed, and `LICENSE` gives its code under the PolyForm Noncommercial License, as GBARecomp, whose changes are in `patches/`. `tools/release.py` also writes `SHA256.txt`, with the sum of each .zip, as they will be downloaded from other places for now. Looked for in all the history, before it is public: no ROM, BIOS, picture, sound or saved state, and no address of anybody's mail.
+
+### DEEP WATER has the submarine's picture
+
+The achievement for finding a road under water had the plane's icon, as the player saw. Now it has the submarine's, which its own sheet has in a corner, of the size of the other vehicles'. Measured: got in a level under water, by the path of a window, with its picture in the notice. The package of the setup has it.
+
+### Reports of bugs, for whoever plays
+
+2026-12-29, the player's design: the marks they have used all along, for everybody, sent by Discord once there is a channel.
+
+- In a game just installed no button of a pad marks a bug, as a stick is pressed without meaning to: only F9. Whoever wants a button gives it one in CONTROLS, `Bug report`, and the same button again takes it off. The marks of attacks, F10, are off there. The player's own settings stay as they were.
+- The note that is written as a mark ends stays as it is, and now also shows with no add-ons, in the game's own letters. The sign then says to see the launcher, and shows in the menus with black around them too.
+- The launcher has `Report a bug`: what was marked, with its date and note, a box to write more, and a button that makes a .zip and shows it in its folder, to be sent by hand. If the last game closed by itself, it says so and offers to report that. Nothing is sent by the program.
+- A report has the saved states of the mark, the buttons pressed, the settings, the game's log if it is that game's, and which Windows, screen, graphics card, processors and memory there are. It has nothing of the ROM or the BIOS: where a state has a piece of them it says which place, so it only opens with the ROM. The user's name and folders are taken out.
+- Until there is a Discord, its button says that it is coming soon, and the report made says to keep the file, in the seven languages, by the player's word.
+- `tools/report.py REPORT.zip` opens one here, as a mark of our own.
+- Measured, with no window: a mark of the player's of 9 MB made a report of 180 KB in under a second, and one in a level 540 KB, its 17 states and saves came out byte by byte the same, and none of the ROM's stretches of 24 bytes nor any name of this PC is in it; the same with a game stopped by force; the launcher's page in the seven languages; the whole way with the setup's own files, from the mark to its state loaded here; marking and writing the note in the title and in a level with no add-ons; giving a pad's button to it and taking it off. Not tried: sending one from another PC.
+
+### The first scene's soldiers no longer fall from the sky
+
+2026-12-29, the player's word, as it is the first thing of the game that anybody sees.
+
+- In the boat's scene, three of the soldiers who land with the player came in by the left from high in the air, one after the other. The game makes them 40 rows over the boat and lets them drop, 16 pixels out of the GBA's picture, where nobody saw it. Now they walk in along the boat's deck, from out of the view.
+- Only their picture is moved: the game has them where it always had, on every step (measured, the scene step by step against the version before).
+- Measured in pictures too, with no window. Not played yet.
+
+### What a game just installed is like, and a sign for the modes
+
+- It comes with all there is to see and hear on, as the player has it: smooth motion at each screen's own rate, full screen, and the player's own colors and enemies of the editor. The mode is ORIGINAL, the GBA's rules. The flashes of the whole screen stay off, for who is sensitive to light.
+- In Base Camp, until the modes have been opened once, a light goes over MODES now and then, slow and never a flash, and a sign beside it says `ARCADE MODES IN HERE!`. Opening them, from there or from the options, takes it away for good (`modes_seen` in `settings.ini`). A game that is not just installed has none.
+- Measured with no window: the light, the sign, that it goes as the modes open and does not come back, and the sign in an installed game with those settings. Not played yet.
+
+### The music as an add-on
+
+- `remastered-music.zip`, 43 MB, has the soundtrack for whoever installs the game. The game now reads Ogg Vorbis files too, with their loop in their tags, and plays them with no other program. Here, with the files of before, 414 MB, nothing changes.
+- Measured: the 19 songs last the very same samples as the ones here, going back to the loop's start lands on the exact sample in 200 tries on each, and in the game the sound is in step with ours over 68 seconds, with a loop gone round several times. A frame takes the same time. Not heard by anybody yet.
+
+### Updates in seconds, and a clearer setup
+
+- An update no longer compiles the game again: what was compiled stays in the game's folder, 34 MB, and only what a new version changed is compiled. 4 seconds with nothing changed and 14 with one of its 37 files, against 50. The new setup finds the game that is there, with its ROM and BIOS, so there is nothing to choose.
+- Its first page has a fourth step, for the pictures, sounds and music, several at once, and says what is missed without them.
+- The launcher says what each number is, as the player asked: `Window size` is only the window's, by whole times 320 by 224, the arcade's picture; with full screen it says the screen's own resolution, which is what it fills.
+- Exclusive full screen took the display's mode nearest to the window's size, a low one, and now keeps the screen's own (`patches/0033-exclusive-at-the-screens-resolution.patch`). This is from reading SDL's code: it needs a real screen, and was not tried on one.
+- Measured, with no window: installing with both add-ons, updating with nothing changed, with a new version, with a file damaged and with one changed, the saves, settings and add-ons staying each time; all its pages in the seven languages. Two games of 6,000 frames of random buttons, one with ORIGINAL's rules, ended well. Not played yet.
+
+### A setup that makes the game on each one's PC, and the port has a name
+
+- The port is called **Slug Extra Advance**, the player's name for it: on the game's window, in its credits and in all that is given out. The game's own title screen is the ROM's, as it was.
+- `Setup.exe` asks for the ROM and the BIOS, says plainly what is wrong with one that is not right (another game, another region, changed, incomplete, a DS's BIOS), and for a folder. Then it takes the game's code out of the ROM, compiles it with a small compiler
+  that comes with it, joins it with this port, tries that it starts and only then puts it in the folder. A .zip with the ROM in it is good too, and so is dragging the files. It is in English, Spanish, Portuguese, French, Italian, German and Japanese, by the language of
+  Windows, with a list to change it (`setup/texts.txt`; nobody else has read the translations).
+- For it to be trusted: it asks for no administrator's rights, sends nothing anywhere, writes nothing in the registry, shows each step as it does it, refuses to go on if one of its files was changed, and takes no add-on with a program inside. It is not signed, so Windows
+  warns the first time: `README.txt` and `LEEME.txt` say so.
+- Where it is installed the same program is the launcher: PLAY, window or full screen, the window's size, and the add-ons, on or off. The pictures and sounds are an add-on, a .zip apart that goes in `mods/`. Without it the game has its own menus and is played by the GBA's
+  rules, as the arcade's need those pictures.
+- The game starts from a folder with accents, an ñ or Japanese letters. It did not, by the way Windows gave it the path.
+- Measured, with no window shown: a whole installation takes 50 to 60 seconds here, or about two minutes compiling only 4 files at once, as a PC with 4 processors would (110 seconds of it are the compiling), and what is given out is 34.9 MB, or 93 extracted, and 120 installed; the pictures and sounds are 34.7 MB more. The game it makes gives the same memory and picture as ours in 600
+  steps at random. Tried too: a folder with an ñ, a setup in a folder in Japanese with a user's folder with an ñ, updating with the saves and settings kept, the game open meanwhile, cancelling, a file missing or changed, a folder with no rights, and .zip files made to
+  write where they should not. Nothing is left running or behind in any. Windows Defender finds nothing in the .zip, the setup or the game it makes. Played: installed by the player on their PC on 2026-12-29, with no add-on, and it works. Not seen on another PC yet, nor played with the add-on from there.
 
 ### A sound that had ended came back at a pause
 

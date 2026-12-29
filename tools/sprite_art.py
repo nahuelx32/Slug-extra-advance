@@ -772,6 +772,8 @@ TALLY_SETS = {
     "prisnew": ("prisionero recluta.png", (0, 42), range(0, 7)),
     "vehicons": ("iconos vehiculos.png", (0, 35), range(0, 5)),
 }
+# The submarine's icon, of the size of those, which its own sheet has in a corner over white: the sheet and its box.
+SUBMARINE_ICON = (os.path.join("vehiculos", "submarino.png"), (540, 690, 578, 724))
 # Allen's hit with his gun in his hands, for the arcade's difficulty: 12 frames in a row, by their columns, as some have loose pixels of the swing
 # apart from the rest. His body is at the right of each, so they are padded to the widest with their right sides together. And the gun he leaves.
 ALLEN_HIT = ("allen ataque cuerpo a cuerpo.png", [(11, 88), (95, 172), (179, 256), (262, 339), (345, 422), (429, 521), (539, 633), (641, 734), (742, 828),
@@ -926,6 +928,31 @@ def tally_frames(path, top, bottom, which):
         out[y:, x:x + f.shape[1]] = np.where(f[:, :, 3] >= 128, codes, 0)
         pictures.append(out)
     return width, height, pictures
+
+
+def submarine_icon():
+    """{"subicon": (width, height, [picture])}, less the white around it, or nothing without the sheet."""
+    path = os.path.join(ART, SUBMARINE_ICON[0])
+    if not os.path.exists(path):
+        return {}
+    rgba = np.array(Image.open(path).convert("RGBA").crop(SUBMARINE_ICON[1]))
+    white, around = (rgba[:, :, :3] >= 250).all(axis=2), np.zeros(rgba.shape[:2], dtype=bool)
+    around[0, :] = around[-1, :] = around[:, 0] = around[:, -1] = True
+    around &= white
+    while True:  # What is white and touches the white of the edge.
+        more = around.copy()
+        more[1:] |= around[:-1]
+        more[:-1] |= around[1:]
+        more[:, 1:] |= around[:, :-1]
+        more[:, :-1] |= around[:, 1:]
+        more &= white
+        if (more == around).all():
+            break
+        around = more
+    rgba[around, 3] = 0
+    rows, columns = np.nonzero(~around.all(axis=1))[0], np.nonzero(~around.all(axis=0))[0]
+    picture = codes_of(rgba[rows[0]:rows[-1] + 1, columns[0]:columns[-1] + 1])
+    return {"subicon": (picture.shape[1], picture.shape[0], [picture])}
 
 
 def codes_of(rgba):
@@ -1306,6 +1333,7 @@ def write_interface_art():
     for name, (sheet, (top, bottom), which) in TALLY_SETS.items():
         if os.path.exists(os.path.join(ART, sheet)):
             sets[name] = tally_frames(os.path.join(ART, sheet), top, bottom, which)
+    sets.update(submarine_icon())
     sets.update(hud_sets())
     sets.update(allen_sets())
     sets.update(back_sets())

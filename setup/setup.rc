@@ -1,0 +1,31 @@
+// The setup's icon, its manifest, what its properties say, and the list of kit/ with the sum of each file, which tools/release.py writes.
+#pragma code_page(65001)
+#include <winver.h>
+1 ICON "../src/windows/app.ico"
+1 24 "setup.manifest"
+100 RCDATA "kit.txt"
+101 RCDATA "texts.txt"
+1 VERSIONINFO
+FILEVERSION 0,9,0,0
+PRODUCTVERSION 0,9,0,0
+FILEOS 0x40004
+FILETYPE 1
+{
+  BLOCK "StringFileInfo"
+  {
+    BLOCK "040904B0"
+    {
+      VALUE "FileDescription", "Slug Extra Advance: setup and launcher"
+      VALUE "FileVersion", "0.9.0 beta"
+      VALUE "InternalName", "Setup"
+      VALUE "LegalCopyright", "A fan port of Metal Slug Advance, not for profit. It has nothing of the game: it needs your own ROM."
+      VALUE "OriginalFilename", "Setup.exe"
+      VALUE "ProductName", "Slug Extra Advance"
+      VALUE "ProductVersion", "0.9.0 beta"
+    }
+  }
+  BLOCK "VarFileInfo"
+  {
+    VALUE "Translation", 0x409, 1200
+  }
+}

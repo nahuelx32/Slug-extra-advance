@@ -67,7 +67,7 @@ constexpr Award kAwards[] = {
     {"cards50", "HALF A DECK", "Have 50 of the 100 cards.", 25, "card", 4},
     {"ridehome", "RIDE HOME", "Complete a mission in a Slug.", 5, "vehicons", 0},
     {"garage", "MOTOR POOL", "Ride the six kinds of Slug.", 25, "vehicons", 3},
-    {"water", "DEEP WATER", "Find a road under water.", 10, "vehicons", 4},
+    {"water", "DEEP WATER", "Find a road under water.", 10, "subicon", 0},
     {"friends", "OLD FRIENDS", "Win a mission with Rumi, Madoka or Hyakutaro.", 10, "card", 75},
     {"fat", "OH, BIG!", "Eat until nothing fits you.", 5, "card", 60},
     {"coins", "COIN CHAIN", "Take 10 coins in a row.", 10, "coin", 2},

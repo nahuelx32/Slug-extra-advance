@@ -1,8 +1,8 @@
 # What the game shows in OPTION, SYSTEM, Credits. Whoever's work goes in is named here, and in CREDITS.md with the files.
 # "== " starts a part. "Name :: what" is someone and what they did. Anything else is a line of its own.
 
-METAL SLUG ADVANCE, PC PORT
-A fan project, made for no profit. It needs your own copy of the game.
+SLUG EXTRA ADVANCE
+A fan port of Metal Slug Advance to PC, made for no profit. It needs your own copy of the game.
 
 == THIS PORT
 nahuelx32 :: The port, its levels made larger, the colors chosen for them, the design and pictures of the menus, sprites of Tyra and Walter, and all the arcade's sounds, ripped one by one
@@ -48,6 +48,9 @@ With thanks in their sheets to :: Bonzai, c2000mc, Dazz, Jackster, Kawaks' Shot 
 Toshikazu Tanaka (DEN-DEN) :: Menu, Character Select, Stage 1, Stage 2, Stage 4 and the unused song
 SNK SOUND TEAM, Takushi Hiyamuta :: Themes of Metal Slug, Metal Slug 2 and Metal Slug 3
 SNK :: Stage 5, End Title and Staff Roll
+
+== PROGRAMS
+stb_vorbis, Sean Barrett :: Reads the add-on of the music
 
 == LOOKED UP IN
 Namu Wiki and the Metal Slug Wiki :: How the arcade's enemies, weapons and vehicles behave

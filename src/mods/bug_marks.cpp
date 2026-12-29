@@ -1,9 +1,10 @@
-// Bug marks: a key, F9, or a control of the pad, R3, marks where a bug starts, and the next press where it ends. Each mark is a folder in
+// Bug marks: a key, F9, or a control of the pad, none unless one is chosen, marks where a bug starts, and the next press where it ends. Each mark is a folder in
 // diagnostics/bugs next to the exe, with mark.txt, what the game was doing at each press, and saved states: from the rewind history, one a
 // second from 10 seconds before the start, and on to the end, and one of each press. savestate_load takes them. A sign in the corner says it.
 // Also here, the rewind's history, 60 seconds by default ([debug] rewind_seconds), which the framework had at 0, so its control did nothing.
 // On closing one in a window the game stands still and a box asks what it is about, for the note that goes at the end of mark.txt ([debug] mark_note).
-// A second kind of mark, F10 or L3, is for an attack of an enemy or a boss that the player wants changed: the same, in diagnostics/attacks.
+// The launcher makes a report to send out of one (setup/report.cpp).
+// A second kind of mark, with no button unless settings.ini gives it one, is for an attack of an enemy or a boss that the player wants changed: the same, in diagnostics/attacks.
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -45,8 +46,8 @@ struct Marks {
     std::uint64_t start_frame = 0;
     std::string dir;
 };
-Marks g_bugs{"bug", "BUG", "bugs", "F9", "r3"};
-Marks g_attacks{"attack", "ATTACK", "attacks", "F10", "l3"};
+Marks g_bugs{"bug", "BUG", "bugs", "F9", ""};
+Marks g_attacks{"attack", "ATTACK", "attacks", "", ""};
 
 // The sign: a row of letters on a dark band, with a red dot while a mark is open.
 std::uint16_t g_sign[kSignHeight][kWidth];
@@ -129,6 +130,25 @@ Letter next_letter(const std::string& text, std::size_t* at) {
     return {'?', 0};
 }
 
+// A letter of the player's sheet, or with no sheet, as in a game with no add-ons, of the game's own font, 8 by 8, in the colors of its texts.
+bool letter_picture(int code, msa::ArtPicture* picture) {
+    if (msa::art_picture("white", code - 0x20, picture)) return true;
+    static std::map<int, std::vector<std::uint16_t>> letters;
+    if (code <= 0x20 || code >= 0x7F) return false;
+    std::vector<std::uint16_t>& pixels = letters[code];
+    if (pixels.empty()) {
+        constexpr std::uint32_t kFont = 0x08085C70u;
+        constexpr std::uint16_t kWhite = kDraws | 0x7FFFu, kEdge = kDraws | 0x1084u;
+        for (int at = 0; at < 64; ++at) {
+            const int entry = msa::read8(kFont + static_cast<std::uint32_t>(code) * 32u + static_cast<std::uint32_t>(at / 2)) >> (at % 2 * 4) & 15;
+            pixels.push_back(entry == 0 ? 0u : entry == 1 ? kEdge : kWhite);
+        }
+    }
+    picture->pixels = pixels.data();
+    picture->width = picture->height = kLetter;
+    return true;
+}
+
 struct Canvas {
     std::uint8_t* rgb;
     int width, height;
@@ -143,7 +163,7 @@ struct Canvas {
 
 void draw_letter(const Canvas& canvas, int x, int y, Letter letter) {
     msa::ArtPicture picture{};
-    if (letter.plain <= ' ' || !msa::art_picture("white", letter.plain - 0x20, &picture)) return;
+    if (letter.plain <= ' ' || !letter_picture(letter.plain, &picture)) return;
     for (int row = 0; row < picture.height; ++row) {
         for (int column = 0; column < picture.width; ++column) {
             const std::uint16_t pixel = picture.pixels[row * picture.width + column];
@@ -228,9 +248,8 @@ bool note_step(std::uint8_t* rgb, int width, int height) {
 }
 
 void ask_for_note(const Marks& marks) {
-    // Only a window has a keyboard, and the letters come from the player's sheet.
-    msa::ArtPicture picture{};
-    if (g_host_window_mode < 0 || msa::setting("debug.mark_note") == "0" || !msa::art_picture("white", 'A' - 0x20, &picture)) return;
+    // Only a window has a keyboard.
+    if (g_host_window_mode < 0 || msa::setting("debug.mark_note") == "0") return;
     g_note.clear();
     g_note_pictures = 0;
     g_note_title = std::string(marks.sign) + " " + std::to_string(marks.number) + ": what happens?";
@@ -249,7 +268,10 @@ void build_sign(const std::string& words, bool dot) {
     }
     msa::ArtPicture picture{};
     for (const char letter : words) {
-        if (!msa::art_picture("white", static_cast<unsigned char>(letter) - 0x20, &picture)) break;
+        if (!letter_picture(static_cast<unsigned char>(letter), &picture)) {
+            x += kLetter;
+            continue;
+        }
         for (int y = 0; y < picture.height && y + 2 < kSignHeight; ++y) {
             for (int cx = 0; cx < picture.width && x + cx < kWidth; ++cx) {
                 const std::uint16_t pixel = picture.pixels[y * picture.width + cx];
@@ -292,14 +314,19 @@ void pressed(Marks& marks, std::uint64_t frame) {
     marks.open = false;
     write_line(marks, "end", frame);
     ask_for_states(marks, std::min(marks.start_frame, frame));
-    build_sign(std::string(marks.sign) + " " + std::to_string(marks.number) + " SAVED", false);
-    g_sign_frames = kSignFrames;
+    // Where the game was installed by its setup, the launcher is what makes the report.
+    std::error_code ec;
+    const bool installed = &marks == &g_bugs && std::filesystem::exists(msa::next_to_exe("launcher.ini"), ec);
+    build_sign(std::string(marks.sign) + " " + std::to_string(marks.number) + (installed ? " SAVED, SEE THE LAUNCHER" : " SAVED"), false);
+    g_sign_frames = installed ? 2 * kSignFrames : kSignFrames;
     ask_for_note(marks);
 }
 
 int paint_row(int index, int y, gba::WsObjPaintSpan* span) {
     if (index > 0) return g_next_painter ? g_next_painter(index - 1, y, span) : 0;
-    const int row = y + gba::g_ws_native_view_top - (kHeight - kSignHeight - 2);  // At the bottom, out of the HUD's way.
+    // At the bottom, out of the HUD's way: of the view, or of the game's own picture in a screen with black around it, as the menus with no add-ons.
+    const int bottom = gba::g_ws_pillarbox ? gba::g_ws_native_view_top + 160 : kHeight;
+    const int row = y + gba::g_ws_native_view_top - (bottom - kSignHeight - 2);
     if (g_sign_frames == 0 || row < 0 || row >= kSignHeight) return 1;
     span->pixels = g_sign[row];
     span->x = (kWidth - g_sign_width) / 2 - gba::g_ws_native_view_left;

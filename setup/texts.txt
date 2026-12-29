@@ -1,0 +1,899 @@
+# What the setup and the launcher say, in each language. A text starts with its English, which the code has as tr(L"..."), and then a line for each language with
+# its two letters. \n is a new line, and %1 is where a name or a number goes. tools/release.py says if one is missing. Another language is a line more in each, and
+# one in kLanguages of setup/core.cpp. What the box of details shows stays in English, for whoever has to help.
+
+The folder "kit", which comes with this program, is not here.\n\nIf you opened it from inside the .zip, extract the whole .zip to a folder first, and open it from there.
+es No encuentro la carpeta «kit», que viene con este programa.\n\nSi lo abriste desde dentro del .zip, primero extrae todo el .zip en una carpeta y ábrelo desde ahí.
+pt Não encontro a pasta "kit", que vem com este programa.\n\nSe você o abriu de dentro do .zip, primeiro extraia todo o .zip para uma pasta e abra-o de lá.
+fr Le dossier « kit », fourni avec ce programme, est introuvable.\n\nSi vous l'avez ouvert depuis le .zip, extrayez d'abord tout le .zip dans un dossier, puis ouvrez-le de là.
+it Non trovo la cartella "kit", che accompagna questo programma.\n\nSe l'hai aperto dall'interno dello .zip, estrai prima tutto lo .zip in una cartella e aprilo da lì.
+de Der Ordner „kit“, der zu diesem Programm gehört, fehlt.\n\nFalls du es direkt aus der ZIP-Datei geöffnet hast, entpacke zuerst alles in einen Ordner und starte es von dort.
+ja このプログラムに付属する「kit」フォルダーが見つかりません。\n\nzipの中から直接開いた場合は、先にzip全体をフォルダーに展開し、そこから開いてください。
+
+A file of this setup is missing:\nkit\%1\n\nExtract the whole .zip again. If it goes missing again, an antivirus may have taken it away.
+es Falta un archivo del instalador:\nkit\%1\n\nExtrae de nuevo todo el .zip. Si vuelve a faltar, puede que un antivirus lo haya quitado.
+pt Falta um arquivo do instalador:\nkit\%1\n\nExtraia de novo todo o .zip. Se voltar a faltar, talvez um antivírus o tenha removido.
+fr Il manque un fichier de l'installateur :\nkit\%1\n\nExtrayez à nouveau tout le .zip. S'il manque encore, un antivirus l'a peut-être supprimé.
+it Manca un file del programma di installazione:\nkit\%1\n\nEstrai di nuovo tutto lo .zip. Se manca ancora, forse l'ha rimosso un antivirus.
+de Eine Datei des Installationsprogramms fehlt:\nkit\%1\n\nEntpacke die ganze ZIP-Datei noch einmal. Fehlt sie wieder, hat sie vielleicht ein Virenscanner entfernt.
+ja インストーラーのファイルが足りません:\nkit\%1\n\nzip全体をもう一度展開してください。それでも足りない場合は、ウイルス対策ソフトが削除した可能性があります。
+
+A file of this setup is not the original one:\nkit\%1\n\nThe download may be incomplete, or somebody changed it. Download it again from where its author puts it up.
+es Un archivo del instalador no es el original:\nkit\%1\n\nPuede ser una descarga incompleta, o que alguien lo haya cambiado. Descárgalo de nuevo de donde lo publica su autor.
+pt Um arquivo do instalador não é o original:\nkit\%1\n\nO download pode estar incompleto, ou alguém o alterou. Baixe-o de novo de onde o autor o publica.
+fr Un fichier de l'installateur n'est pas l'original :\nkit\%1\n\nLe téléchargement est peut-être incomplet, ou quelqu'un l'a modifié. Téléchargez-le à nouveau là où son auteur le publie.
+it Un file del programma di installazione non è quello originale:\nkit\%1\n\nIl download può essere incompleto, o qualcuno l'ha modificato. Scaricalo di nuovo da dove lo pubblica l'autore.
+de Eine Datei des Installationsprogramms ist nicht das Original:\nkit\%1\n\nDer Download ist vielleicht unvollständig, oder jemand hat sie verändert. Lade es noch einmal dort herunter, wo der Autor es anbietet.
+ja インストーラーのファイルがオリジナルと異なります:\nkit\%1\n\nダウンロードが不完全か、誰かが変更した可能性があります。作者の公開場所からもう一度ダウンロードしてください。
+
+There is no folder to work in. Move this setup to a folder such as C:\Setup and open it from there.
+es No encontré una carpeta donde trabajar. Mueve el instalador a una carpeta como C:\Setup y ábrelo desde ahí.
+pt Não encontrei uma pasta onde trabalhar. Mova o instalador para uma pasta como C:\Setup e abra-o de lá.
+fr Aucun dossier de travail n'est disponible. Déplacez l'installateur dans un dossier comme C:\Setup et ouvrez-le de là.
+it Non c'è una cartella in cui lavorare. Sposta il programma in una cartella come C:\Setup e aprilo da lì.
+de Es gibt keinen geeigneten Arbeitsordner. Verschiebe das Installationsprogramm in einen Ordner wie C:\Setup und starte es von dort.
+ja 作業用のフォルダーが使えません。インストーラーをC:\Setupなどのフォルダーに移動し、そこから開いてください。
+
+There is not enough room: it takes 700 MB free while it installs.
+es No hay espacio: hacen falta 700 MB libres mientras instala.
+pt Não há espaço: são necessários 700 MB livres durante a instalação.
+fr Il n'y a pas assez de place : il faut 700 Mo libres pendant l'installation.
+it Non c'è spazio: servono 700 MB liberi durante l'installazione.
+de Nicht genug Platz: Während der Installation werden 700 MB gebraucht.
+ja 空き容量が足りません。インストール中は700 MBの空きが必要です。
+
+There is no room on the disk of\n%1
+es No hay espacio en el disco de\n%1
+pt Não há espaço no disco de\n%1
+fr Il n'y a pas de place sur le disque de\n%1
+it Non c'è spazio sul disco di\n%1
+de Kein Platz auf dem Laufwerk von\n%1
+ja このディスクに空き容量がありません:\n%1
+
+That folder cannot be written to:\n%1\n\nChoose one of your own, as in Documents or on another disk. This setup asks for no administrator's rights.
+es No puedo escribir en esa carpeta:\n%1\n\nElige una que sea tuya, como la de Documentos o una en otro disco. Este instalador no pide permisos de administrador.
+pt Não posso gravar nessa pasta:\n%1\n\nEscolha uma que seja sua, como em Documentos ou em outro disco. Este instalador não pede permissões de administrador.
+fr Impossible d'écrire dans ce dossier :\n%1\n\nChoisissez-en un à vous, dans Documents ou sur un autre disque. Cet installateur ne demande pas les droits d'administrateur.
+it Non posso scrivere in questa cartella:\n%1\n\nScegline una tua, come in Documenti o su un altro disco. Questo programma non chiede permessi di amministratore.
+de In diesen Ordner kann nicht geschrieben werden:\n%1\n\nWähle einen eigenen, etwa in Dokumente oder auf einem anderen Laufwerk. Dieses Programm verlangt keine Administratorrechte.
+ja このフォルダーには書き込めません:\n%1\n\n「ドキュメント」の中や別のディスクなど、自分のフォルダーを選んでください。このインストーラーは管理者権限を求めません。
+
+The compiler could not be copied to the folder to work in.
+es No pude copiar el compilador a la carpeta de trabajo.
+pt Não consegui copiar o compilador para a pasta de trabalho.
+fr Impossible de copier le compilateur dans le dossier de travail.
+it Non è stato possibile copiare il compilatore nella cartella di lavoro.
+de Der Compiler konnte nicht in den Arbeitsordner kopiert werden.
+ja コンパイラーを作業用フォルダーにコピーできませんでした。
+
+Windows did not let this program of the setup start:\n%1\n\nIf your antivirus said something, allow the setup's folder and try again.
+es Windows no dejó iniciar este programa del instalador:\n%1\n\nSi tu antivirus avisó algo, permite la carpeta del instalador y prueba de nuevo.
+pt O Windows não deixou iniciar este programa do instalador:\n%1\n\nSe o antivírus avisou algo, permita a pasta do instalador e tente de novo.
+fr Windows n'a pas laissé démarrer ce programme de l'installateur :\n%1\n\nSi votre antivirus a affiché un message, autorisez le dossier de l'installateur et réessayez.
+it Windows non ha lasciato avviare questo programma dell'installazione:\n%1\n\nSe l'antivirus ha segnalato qualcosa, consenti la cartella del programma e riprova.
+de Windows hat dieses Programm nicht starten lassen:\n%1\n\nFalls dein Virenscanner etwas gemeldet hat, erlaube den Ordner des Installationsprogramms und versuche es erneut.
+ja Windowsがインストーラーの次のプログラムの起動を許可しませんでした:\n%1\n\nウイルス対策ソフトの警告が出た場合は、インストーラーのフォルダーを許可してもう一度お試しください。
+
+The ROM's code could not be turned into C++.
+es No pude convertir el código de la ROM.
+pt Não consegui converter o código da ROM.
+fr Le code de la ROM n'a pas pu être converti.
+it Non è stato possibile convertire il codice della ROM.
+de Der Code der ROM konnte nicht umgewandelt werden.
+ja ROMのコードを変換できませんでした。
+
+A part of the game could not be compiled. There may not be enough memory or room on the disk: close other programs and try again.\n\n%1
+es No pude compilar una parte del juego. Puede faltar memoria o espacio en el disco: cierra otros programas y prueba de nuevo.\n\n%1
+pt Não consegui compilar uma parte do jogo. Pode faltar memória ou espaço em disco: feche outros programas e tente de novo.\n\n%1
+fr Une partie du jeu n'a pas pu être compilée. Il manque peut-être de la mémoire ou de la place sur le disque : fermez d'autres programmes et réessayez.\n\n%1
+it Non è stato possibile compilare una parte del gioco. Forse manca memoria o spazio sul disco: chiudi altri programmi e riprova.\n\n%1
+de Ein Teil des Spiels konnte nicht kompiliert werden. Vielleicht fehlt Arbeitsspeicher oder Platz: Schließe andere Programme und versuche es erneut.\n\n%1
+ja ゲームの一部をコンパイルできませんでした。メモリーかディスクの空きが足りない可能性があります。他のプログラムを閉じて、もう一度お試しください。\n\n%1
+
+The parts of the game could not be joined.
+es No pude unir las partes del juego.
+pt Não consegui unir as partes do jogo.
+fr Les parties du jeu n'ont pas pu être assemblées.
+it Non è stato possibile unire le parti del gioco.
+de Die Teile des Spiels konnten nicht zusammengefügt werden.
+ja ゲームの各部分を結合できませんでした。
+
+The game was made, but it did not start when tried.
+es El juego quedó armado, pero no arrancó en la prueba.
+pt O jogo foi montado, mas não iniciou no teste.
+fr Le jeu a été créé, mais il n'a pas démarré lors de l'essai.
+it Il gioco è stato creato, ma non è partito nella prova.
+de Das Spiel wurde erstellt, startete aber beim Test nicht.
+ja ゲームは作成されましたが、テストで起動しませんでした。
+
+This file could not be written:\n%1\n\nIf the game is open, close it and try again.
+es No pude escribir este archivo:\n%1\n\nSi el juego está abierto, ciérralo y prueba de nuevo.
+pt Não consegui gravar este arquivo:\n%1\n\nSe o jogo estiver aberto, feche-o e tente de novo.
+fr Ce fichier n'a pas pu être écrit :\n%1\n\nSi le jeu est ouvert, fermez-le et réessayez.
+it Non è stato possibile scrivere questo file:\n%1\n\nSe il gioco è aperto, chiudilo e riprova.
+de Diese Datei konnte nicht geschrieben werden:\n%1\n\nFalls das Spiel läuft, beende es und versuche es erneut.
+ja このファイルに書き込めませんでした:\n%1\n\nゲームを開いている場合は、閉じてからもう一度お試しください。
+
+This file could not be written. Is there room on the disk?\n%1
+es No pude escribir este archivo. ¿Queda espacio en el disco?\n%1
+pt Não consegui gravar este arquivo. Há espaço no disco?\n%1
+fr Ce fichier n'a pas pu être écrit. Reste-t-il de la place sur le disque ?\n%1
+it Non è stato possibile scrivere questo file. C'è spazio sul disco?\n%1
+de Diese Datei konnte nicht geschrieben werden. Ist noch Platz auf dem Laufwerk?\n%1
+ja このファイルに書き込めませんでした。ディスクに空き容量はありますか?\n%1
+
+This file is not a Game Boy Advance ROM.
+es Este archivo no es una ROM de Game Boy Advance.
+pt Este arquivo não é uma ROM de Game Boy Advance.
+fr Ce fichier n'est pas une ROM de Game Boy Advance.
+it Questo file non è una ROM per Game Boy Advance.
+de Diese Datei ist keine Game-Boy-Advance-ROM.
+ja このファイルはゲームボーイアドバンスのROMではありません。
+
+It is another game ("%1"). Metal Slug Advance is needed.
+es Es otro juego («%1»). Hace falta Metal Slug Advance.
+pt É outro jogo ("%1"). É preciso Metal Slug Advance.
+fr C'est un autre jeu (« %1 »). Il faut Metal Slug Advance.
+it È un altro gioco ("%1"). Serve Metal Slug Advance.
+de Das ist ein anderes Spiel („%1“). Gebraucht wird Metal Slug Advance.
+ja 別のゲーム(「%1」)です。メタルスラッグ アドバンスが必要です。
+
+It is Metal Slug Advance from another region (%1), which is not compatible. The European version is needed.
+es Es Metal Slug Advance de otra región (%1), que no es compatible. Hace falta la versión europea.
+pt É Metal Slug Advance de outra região (%1), que não é compatível. É preciso a versão europeia.
+fr C'est Metal Slug Advance d'une autre région (%1), qui n'est pas compatible. Il faut la version européenne.
+it È Metal Slug Advance di un'altra regione (%1), non compatibile. Serve la versione europea.
+de Das ist Metal Slug Advance aus einer anderen Region (%1) und nicht kompatibel. Gebraucht wird die europäische Version.
+ja 別の地域(%1)のメタルスラッグ アドバンスで、対応していません。ヨーロッパ版が必要です。
+
+United States
+es Estados Unidos
+pt Estados Unidos
+fr États-Unis
+it Stati Uniti
+de USA
+ja アメリカ
+
+Japan
+es Japón
+pt Japão
+fr Japon
+it Giappone
+de Japan
+ja 日本
+
+It is the European version, but it is incomplete. Dump your cartridge again.
+es Es la versión europea, pero está incompleta. Vuelve a extraerla de tu cartucho.
+pt É a versão europeia, mas está incompleta. Extraia-a de novo do seu cartucho.
+fr C'est la version européenne, mais elle est incomplète. Extrayez-la à nouveau de votre cartouche.
+it È la versione europea, ma è incompleta. Estraila di nuovo dalla tua cartuccia.
+de Das ist die europäische Version, aber unvollständig. Lies dein Modul noch einmal aus.
+ja ヨーロッパ版ですが、不完全です。カートリッジからもう一度吸い出してください。
+
+It is the European version, but it was changed (a patch, cheats or a bad dump). The original is needed.
+es Es la versión europea, pero está modificada (un parche, trucos o una mala copia). Hace falta la original.
+pt É a versão europeia, mas está modificada (um patch, trapaças ou uma cópia ruim). É preciso a original.
+fr C'est la version européenne, mais elle a été modifiée (patch, codes ou mauvaise copie). Il faut l'originale.
+it È la versione europea, ma è stata modificata (una patch, trucchi o una copia difettosa). Serve l'originale.
+de Das ist die europäische Version, aber verändert (Patch, Cheats oder eine schlechte Kopie). Gebraucht wird das Original.
+ja ヨーロッパ版ですが、変更されています(パッチ、チート、または吸い出しの失敗)。オリジナルが必要です。
+
+Metal Slug Advance, European version: this is the right one
+es Metal Slug Advance, versión europea: es la correcta
+pt Metal Slug Advance, versão europeia: é a correta
+fr Metal Slug Advance, version européenne : c'est la bonne
+it Metal Slug Advance, versione europea: è quella giusta
+de Metal Slug Advance, europäische Version: Das ist die richtige
+ja メタルスラッグ アドバンス ヨーロッパ版: 正しいROMです
+
+It is not the Game Boy Advance's BIOS, which is 16 KB exactly.
+es No es la BIOS de Game Boy Advance, que mide 16 KB justos.
+pt Não é a BIOS do Game Boy Advance, que tem exatamente 16 KB.
+fr Ce n'est pas le BIOS de la Game Boy Advance, qui fait exactement 16 Ko.
+it Non è il BIOS del Game Boy Advance, che misura esattamente 16 KB.
+de Das ist nicht das BIOS des Game Boy Advance, das genau 16 KB groß ist.
+ja ゲームボーイアドバンスのBIOS(ちょうど16 KB)ではありません。
+
+It has the right size, but it is not the Game Boy Advance's original (it may be a DS's, or a free one).
+es Mide lo que una BIOS, pero no es la original de Game Boy Advance (puede ser la de una DS, o una libre).
+pt Tem o tamanho certo, mas não é a original do Game Boy Advance (pode ser a de um DS, ou uma livre).
+fr Il a la bonne taille, mais ce n'est pas l'original de la Game Boy Advance (peut-être celui d'une DS, ou un BIOS libre).
+it Ha la dimensione giusta, ma non è quello originale del Game Boy Advance (può essere di un DS, o uno libero).
+de Die Größe stimmt, aber es ist nicht das Original des Game Boy Advance (vielleicht das eines DS oder ein freies).
+ja サイズは合っていますが、ゲームボーイアドバンスのオリジナルではありません(DSのものか、フリーのBIOSかもしれません)。
+
+The Game Boy Advance's BIOS: this is the right one
+es BIOS de Game Boy Advance: es la correcta
+pt BIOS do Game Boy Advance: é a correta
+fr BIOS de la Game Boy Advance : c'est le bon
+it BIOS del Game Boy Advance: è quello giusto
+de BIOS des Game Boy Advance: Das ist das richtige
+ja ゲームボーイアドバンスのBIOS: 正しいファイルです
+
+Windows did not let a file be read or written:\n%1
+es Windows no dejó leer o escribir un archivo:\n%1
+pt O Windows não deixou ler ou gravar um arquivo:\n%1
+fr Windows n'a pas laissé lire ou écrire un fichier :\n%1
+it Windows non ha lasciato leggere o scrivere un file:\n%1
+de Windows hat das Lesen oder Schreiben einer Datei nicht erlaubt:\n%1
+ja Windowsがファイルの読み書きを許可しませんでした:\n%1
+
+There is not enough memory. Close other programs and try again.
+es No alcanza la memoria. Cierra otros programas y prueba de nuevo.
+pt Não há memória suficiente. Feche outros programas e tente de novo.
+fr Il n'y a pas assez de mémoire. Fermez d'autres programmes et réessayez.
+it Non c'è abbastanza memoria. Chiudi altri programmi e riprova.
+de Nicht genug Arbeitsspeicher. Schließe andere Programme und versuche es erneut.
+ja メモリーが足りません。他のプログラムを閉じて、もう一度お試しください。
+
+This .zip is no add-on of this game: it has no mod.txt.
+es Este .zip no es un agregado de este juego: le falta su mod.txt.
+pt Este .zip não é um complemento deste jogo: falta o mod.txt.
+fr Ce .zip n'est pas une extension de ce jeu : il n'a pas de mod.txt.
+it Questo .zip non è un'aggiunta di questo gioco: manca il mod.txt.
+de Diese ZIP-Datei ist keine Erweiterung für dieses Spiel: Es fehlt die mod.txt.
+ja このzipはこのゲームの追加データではありません。mod.txtがありません。
+
+This .zip's mod.txt has no good name.
+es El mod.txt de este .zip no dice bien su nombre.
+pt O mod.txt deste .zip não tem um nome válido.
+fr Le mod.txt de ce .zip n'a pas de nom valable.
+it Il mod.txt di questo .zip non ha un nome valido.
+de Die mod.txt dieser ZIP-Datei hat keinen gültigen Namen.
+ja このzipのmod.txtの名前が正しくありません。
+
+Not installed: this .zip has a file that an add-on should not have:\n%1
+es No lo instalo: este .zip trae un archivo que un agregado no debería tener:\n%1
+pt Não instalado: este .zip traz um arquivo que um complemento não deveria ter:\n%1
+fr Non installé : ce .zip contient un fichier qu'une extension ne devrait pas avoir :\n%1
+it Non installato: questo .zip contiene un file che un'aggiunta non dovrebbe avere:\n%1
+de Nicht installiert: Diese ZIP-Datei enthält eine Datei, die eine Erweiterung nicht haben sollte:\n%1
+ja インストールしません。追加データにあるべきでないファイルが含まれています:\n%1
+
+There is no room on the disk for this add-on.
+es No hay espacio en el disco para este agregado.
+pt Não há espaço no disco para este complemento.
+fr Il n'y a pas de place sur le disque pour cette extension.
+it Non c'è spazio sul disco per questa aggiunta.
+de Auf dem Laufwerk ist kein Platz für diese Erweiterung.
+ja この追加データを入れる空き容量がありません。
+
+The add-on's files could not be changed. If the game is open, close it and try again.
+es No pude cambiar los archivos del agregado. Si el juego está abierto, ciérralo y prueba de nuevo.
+pt Não consegui trocar os arquivos do complemento. Se o jogo estiver aberto, feche-o e tente de novo.
+fr Les fichiers de l'extension n'ont pas pu être changés. Si le jeu est ouvert, fermez-le et réessayez.
+it Non è stato possibile cambiare i file dell'aggiunta. Se il gioco è aperto, chiudilo e riprova.
+de Die Dateien der Erweiterung konnten nicht geändert werden. Falls das Spiel läuft, beende es und versuche es erneut.
+ja 追加データのファイルを変更できませんでした。ゲームを開いている場合は、閉じてからもう一度お試しください。
+
+Windows did not let the game start:\n%1\n\nIf your antivirus said something, allow that folder.
+es Windows no dejó iniciar el juego:\n%1\n\nSi tu antivirus avisó algo, permite esa carpeta.
+pt O Windows não deixou iniciar o jogo:\n%1\n\nSe o antivírus avisou algo, permita essa pasta.
+fr Windows n'a pas laissé démarrer le jeu :\n%1\n\nSi votre antivirus a affiché un message, autorisez ce dossier.
+it Windows non ha lasciato avviare il gioco:\n%1\n\nSe l'antivirus ha segnalato qualcosa, consenti questa cartella.
+de Windows hat das Spiel nicht starten lassen:\n%1\n\nFalls dein Virenscanner etwas gemeldet hat, erlaube diesen Ordner.
+ja Windowsがゲームの起動を許可しませんでした:\n%1\n\nウイルス対策ソフトの警告が出た場合は、このフォルダーを許可してください。
+
+The shortcut could not be made.
+es No pude crear el acceso directo.
+pt Não consegui criar o atalho.
+fr Le raccourci n'a pas pu être créé.
+it Non è stato possibile creare il collegamento.
+de Die Verknüpfung konnte nicht erstellt werden.
+ja ショートカットを作成できませんでした。
+
+The .zip file is damaged or incomplete. Download it again.
+es El archivo .zip está dañado o incompleto. Descárgalo de nuevo.
+pt O arquivo .zip está danificado ou incompleto. Baixe-o de novo.
+fr Le fichier .zip est abîmé ou incomplet. Téléchargez-le à nouveau.
+it Il file .zip è danneggiato o incompleto. Scaricalo di nuovo.
+de Die ZIP-Datei ist beschädigt oder unvollständig. Lade sie noch einmal herunter.
+ja zipファイルが壊れているか不完全です。もう一度ダウンロードしてください。
+
+The .zip is packed in a way this program does not read.
+es El .zip está comprimido de una forma que este programa no lee.
+pt O .zip está comprimido de uma forma que este programa não lê.
+fr Le .zip est compressé d'une façon que ce programme ne lit pas.
+it Lo .zip è compresso in un modo che questo programma non legge.
+de Die ZIP-Datei ist auf eine Weise gepackt, die dieses Programm nicht liest.
+ja このzipの圧縮形式には対応していません。
+
+Metal Slug Advance on PC, made by fans and not for profit
+es Metal Slug Advance en PC, hecho por fans y sin fines de lucro
+pt Metal Slug Advance no PC, feito por fãs e sem fins lucrativos
+fr Metal Slug Advance sur PC, fait par des fans et sans but lucratif
+it Metal Slug Advance su PC, fatto da fan e senza scopo di lucro
+de Metal Slug Advance für den PC, von Fans gemacht und nicht kommerziell
+ja PC版メタルスラッグ アドバンス。ファンによる非営利の作品です
+
+This program does not bring the game: it makes it on your PC out of your own copy.
+es Este programa no trae el juego: lo arma en tu PC a partir de tu propia copia.
+pt Este programa não traz o jogo: ele o monta no seu PC a partir da sua própria cópia.
+fr Ce programme ne contient pas le jeu : il le crée sur votre PC à partir de votre propre copie.
+it Questo programma non contiene il gioco: lo crea sul tuo PC a partire dalla tua copia.
+de Dieses Programm enthält das Spiel nicht: Es erstellt es auf deinem PC aus deiner eigenen Kopie.
+ja このプログラムにゲームは含まれていません。お持ちのコピーから、このPC上で作成します。
+
+Choose…
+es Elegir…
+pt Escolher…
+fr Choisir…
+it Scegli…
+de Wählen…
+ja 選択…
+
+Your cartridge's ROM
+es La ROM de tu cartucho
+pt A ROM do seu cartucho
+fr La ROM de votre cartouche
+it La ROM della tua cartuccia
+de Die ROM deines Moduls
+ja カートリッジのROM
+
+A .gba file, or a .zip that has it. It has to be the European version.\nYou can also drag it here.
+es Un archivo .gba, o un .zip que lo tenga. Tiene que ser la versión europea.\nTambién puedes arrastrarlo hasta aquí.
+pt Um arquivo .gba, ou um .zip que o tenha. Tem que ser a versão europeia.\nVocê também pode arrastá-lo até aqui.
+fr Un fichier .gba, ou un .zip qui le contient. Il faut la version européenne.\nVous pouvez aussi le glisser ici.
+it Un file .gba, o uno .zip che lo contiene. Dev'essere la versione europea.\nPuoi anche trascinarlo qui.
+de Eine .gba-Datei oder eine ZIP damit, von der europäischen Version.\nDu kannst sie auch hierher ziehen.
+ja .gbaファイル、またはそれを含むzip。ヨーロッパ版が必要です。\nここにドラッグすることもできます。
+
+Your Game Boy Advance's BIOS
+es La BIOS de tu Game Boy Advance
+pt A BIOS do seu Game Boy Advance
+fr Le BIOS de votre Game Boy Advance
+it Il BIOS del tuo Game Boy Advance
+de Das BIOS deines Game Boy Advance
+ja ゲームボーイアドバンスのBIOS
+
+A file of 16 KB, nearly always called gba_bios.bin.
+es Un archivo de 16 KB, casi siempre llamado gba_bios.bin.
+pt Um arquivo de 16 KB, quase sempre chamado gba_bios.bin.
+fr Un fichier de 16 Ko, presque toujours appelé gba_bios.bin.
+it Un file di 16 KB, quasi sempre chiamato gba_bios.bin.
+de Eine Datei von 16 KB, die fast immer gba_bios.bin heißt.
+ja 16 KBのファイルで、たいていgba_bios.binという名前です。
+
+Where to install it
+es Dónde instalarlo
+pt Onde instalar
+fr Où l'installer
+it Dove installarlo
+de Wohin installieren
+ja インストール先
+
+It is already there: it will be updated, with your saves and settings as they are.
+es Ya está instalado ahí: se actualiza, con tus partidas y tus ajustes como están.
+pt Já está instalado aí: será atualizado, mantendo seus jogos salvos e ajustes.
+fr Il y est déjà installé : il sera mis à jour, en gardant vos sauvegardes et vos réglages.
+it È già installato lì: verrà aggiornato, mantenendo salvataggi e impostazioni.
+de Es ist dort schon installiert: Es wird aktualisiert, Spielstände und Einstellungen bleiben.
+ja すでにインストールされています。セーブと設定を残したまま更新します。
+
+It takes 120 MB. Free on that disk: %1
+es Ocupa 120 MB. Libre en ese disco: %1
+pt Ocupa 120 MB. Livre nesse disco: %1
+fr Il occupe 120 Mo. Libre sur ce disque : %1
+it Occupa 120 MB. Libero su questo disco: %1
+de Braucht 120 MB. Frei auf diesem Laufwerk: %1
+ja 120 MB使用します。このディスクの空き: %1
+
+Shortcut on the desktop
+es Acceso directo en el escritorio
+pt Atalho na área de trabalho
+fr Raccourci sur le bureau
+it Collegamento sul desktop
+de Verknüpfung auf dem Desktop
+ja デスクトップにショートカット
+
+Pictures, sounds and music
+es Imágenes, sonidos y música
+pt Imagens, sons e música
+fr Images, sons et musique
+it Immagini, suoni e musica
+de Bilder, Töne und Musik
+ja 画像・音・音楽
+
+They come apart, in a .zip each. Without them it looks, sounds and plays as on the Game Boy Advance.
+es Vienen aparte, en un .zip cada uno. Sin ellos se ve, suena y se juega como en la Game Boy Advance.
+pt Vêm à parte, em um .zip cada um. Sem eles, a aparência, o som e o jogo são os do Game Boy Advance.
+fr Ils sont à part, dans un .zip chacun. Sans eux, l'image, le son et le jeu sont ceux de la Game Boy Advance.
+it Sono a parte, in uno .zip ciascuno. Senza, l'aspetto, il suono e il gioco sono quelli del Game Boy Advance.
+de Sie kommen getrennt, je in einer .zip. Ohne sie sieht, klingt und spielt es sich wie auf dem Game Boy Advance.
+ja それぞれ別の.zipです。なければ、見た目も音も遊び方もゲームボーイアドバンスのままです。
+
+Already there: %1
+es Ya están: %1
+pt Já estão lá: %1
+fr Déjà présents : %1
+it Già presenti: %1
+de Schon vorhanden: %1
+ja 導入済み: %1
+
+No administrator's rights
+es Sin permisos de administrador
+pt Sem permissões de administrador
+fr Sans droits d'administrateur
+it Senza permessi di amministratore
+de Ohne Administratorrechte
+ja 管理者権限は不要
+
+Sends nothing anywhere
+es No envía nada por internet
+pt Não envia nada pela internet
+fr N'envoie rien sur Internet
+it Non invia nulla su Internet
+de Sendet nichts ins Internet
+ja インターネットに何も送信しません
+
+Leaves Windows' registry alone
+es No toca el registro de Windows
+pt Não mexe no registro do Windows
+fr Ne touche pas au registre Windows
+it Non tocca il registro di Windows
+de Lässt die Registry in Ruhe
+ja レジストリを変更しません
+
+To remove it, delete its folder
+es Se quita borrando su carpeta
+pt Para remover, apague a pasta
+fr Pour l'enlever, supprimez son dossier
+it Per rimuoverlo, elimina la cartella
+de Zum Entfernen den Ordner löschen
+ja 削除はフォルダーを消すだけ
+
+Install
+es Instalar
+pt Instalar
+fr Installer
+it Installa
+de Installieren
+ja インストール
+
+Update
+es Actualizar
+pt Atualizar
+fr Mettre à jour
+it Aggiorna
+de Aktualisieren
+ja 更新
+
+Check that this setup is whole and the original
+es Comprobar que el instalador está completo y es el original
+pt Verificar se o instalador está completo e é o original
+fr Vérifier que l'installateur est complet et original
+it Verificare che il programma sia completo e originale
+de Prüfen, ob das Installationsprogramm vollständig und original ist
+ja インストーラーが完全でオリジナルかを確認
+
+Take the game's code out of your ROM
+es Sacar el código del juego de tu ROM
+pt Tirar o código do jogo da sua ROM
+fr Extraire le code du jeu de votre ROM
+it Estrarre il codice del gioco dalla tua ROM
+de Den Code des Spiels aus deiner ROM holen
+ja ROMからゲームのコードを取り出す
+
+Compile it for your PC
+es Compilarlo para tu PC
+pt Compilar para o seu PC
+fr Le compiler pour votre PC
+it Compilarlo per il tuo PC
+de Für deinen PC kompilieren
+ja このPC用にコンパイル
+
+Join it with what the port adds
+es Unirlo con lo nuevo del port
+pt Unir com as novidades do port
+fr L'assembler avec les nouveautés du portage
+it Unirlo alle novità del port
+de Mit den Neuerungen des Ports verbinden
+ja 移植版の追加機能と結合
+
+Try that it starts
+es Probar que arranca
+pt Testar se inicia
+fr Essayer s'il démarre
+it Provare che si avvii
+de Testen, ob es startet
+ja 起動するかテスト
+
+Put it in its folder
+es Ponerlo en su carpeta
+pt Colocar na pasta
+fr Le mettre dans son dossier
+it Metterlo nella sua cartella
+de In den Ordner legen
+ja フォルダーに配置
+
+Put the add-ons in
+es Poner los agregados
+pt Colocar os complementos
+fr Mettre les extensions
+it Mettere le aggiunte
+de Erweiterungen hinzufügen
+ja 追加データを配置
+
+Installing: you can go on using your PC meanwhile
+es Instalando: puedes seguir usando la PC mientras tanto
+pt Instalando: você pode continuar usando o PC enquanto isso
+fr Installation : vous pouvez continuer à utiliser votre PC
+it Installazione: intanto puoi continuare a usare il PC
+de Wird installiert: Du kannst den PC weiter benutzen
+ja インストール中です。その間もPCを使えます
+
+Putting the add-on in
+es Poniendo el agregado
+pt Colocando o complemento
+fr Ajout de l'extension
+it Aggiunta in corso
+de Erweiterung wird hinzugefügt
+ja 追加データを配置中
+
+about %1 left
+es quedan unos %1
+pt faltam uns %1
+fr encore %1 environ
+it ancora %1 circa
+de noch etwa %1
+ja 残り約%1
+
+Cancel
+es Cancelar
+pt Cancelar
+fr Annuler
+it Annulla
+de Abbrechen
+ja キャンセル
+
+Cancelling…
+es Cancelando…
+pt Cancelando…
+fr Annulation…
+it Annullamento…
+de Wird abgebrochen…
+ja キャンセル中…
+
+Something went wrong
+es Algo no salió bien
+pt Algo deu errado
+fr Un problème est survenu
+it Qualcosa è andato storto
+de Etwas ist schiefgegangen
+ja 問題が発生しました
+
+Copy the details
+es Copiar los detalles
+pt Copiar os detalhes
+fr Copier les détails
+it Copia i dettagli
+de Details kopieren
+ja 詳細をコピー
+
+Back
+es Volver
+pt Voltar
+fr Retour
+it Indietro
+de Zurück
+ja 戻る
+
+PLAY
+es JUGAR
+pt JOGAR
+fr JOUER
+it GIOCA
+de SPIELEN
+ja プレイ
+
+Screen
+es Pantalla
+pt Tela
+fr Écran
+it Schermo
+de Bild
+ja 画面
+
+Window
+es Ventana
+pt Janela
+fr Fenêtre
+it Finestra
+de Fenster
+ja ウィンドウ
+
+Full screen
+es Completa
+pt Tela cheia
+fr Plein écran
+it Intero
+de Vollbild
+ja 全画面
+
+Exclusive
+es Exclusiva
+pt Exclusiva
+fr Exclusif
+it Esclusivo
+de Exklusiv
+ja 排他全画面
+
+Window size
+es Tamaño de ventana
+pt Tamanho da janela
+fr Taille de la fenêtre
+it Finestra
+de Fenstergröße
+ja ウィンドウサイズ
+
+This is only the size of the window, which goes by whole times the game's own picture, 320 × 224 as in the arcade. To fill your screen at its own resolution, choose Full screen.
+es Es solo el tamaño de la ventana, que va por múltiplos exactos de la imagen del juego, 320 × 224 como en el arcade. Para llenar tu pantalla con su propia resolución, elige Completa.
+pt É só o tamanho da janela, em múltiplos exatos da imagem do jogo, 320 × 224 como no arcade. Para preencher a tela na resolução dela, escolha Tela cheia.
+fr Ce n'est que la taille de la fenêtre, par multiples exacts de l'image du jeu, 320 × 224 comme en arcade. Pour remplir votre écran à sa propre résolution, choisissez Plein écran.
+it È solo la dimensione della finestra, per multipli esatti dell'immagine del gioco, 320 × 224 come nell'arcade. Per riempire lo schermo alla sua risoluzione, scegli Intero.
+de Das ist nur die Größe des Fensters, in ganzen Vielfachen des Spielbilds, 320 × 224 wie im Arcade-Spiel. Um den Bildschirm in seiner eigenen Auflösung zu füllen, wähle Vollbild.
+ja これはウィンドウの大きさだけで、アーケードと同じ320 × 224の画面の整数倍です。お使いの画面の解像度いっぱいに表示するには、全画面を選んでください。
+
+Resolution
+es Resolución
+pt Resolução
+fr Résolution
+it Risoluzione
+de Auflösung
+ja 解像度
+
+%1, your screen's own
+es %1, la de tu pantalla
+pt %1, a da sua tela
+fr %1, celle de votre écran
+it %1, quella del tuo schermo
+de %1, die deines Bildschirms
+ja %1（お使いの画面の解像度）
+
+The picture fills your screen from top to bottom. The game draws at 320 × 224, as the arcade did, and that is made as large as your screen allows.
+es La imagen llena tu pantalla de arriba abajo. El juego dibuja en 320 × 224, como el arcade, y eso se agranda todo lo que tu pantalla permite.
+pt A imagem preenche a tela de cima a baixo. O jogo desenha em 320 × 224, como o arcade, e isso é ampliado até onde a tela permite.
+fr L'image remplit votre écran de haut en bas. Le jeu dessine en 320 × 224, comme l'arcade, agrandi autant que votre écran le permet.
+it L'immagine riempie lo schermo dall'alto in basso. Il gioco disegna a 320 × 224, come l'arcade, ingrandito quanto lo schermo permette.
+de Das Bild füllt den Bildschirm von oben bis unten. Das Spiel zeichnet in 320 × 224 wie der Arcade-Automat, so groß wie dein Bildschirm es zulässt.
+ja 画像は画面の上から下まで表示されます。ゲームはアーケードと同じ320 × 224で描かれ、画面に合わせて拡大されます。
+
+Add-ons
+es Agregados
+pt Complementos
+fr Extensions
+it Aggiunte
+de Erweiterungen
+ja 追加データ
+
+Add a .zip…
+es Agregar un .zip…
+pt Adicionar um .zip…
+fr Ajouter un .zip…
+it Aggiungi uno .zip…
+de ZIP hinzufügen…
+ja zipを追加…
+
+None. Without them it looks, sounds and plays as on the Game Boy Advance. The arcade's pictures, sounds and music come apart, in a .zip each.
+es Ninguno. Sin ellos se ve, suena y se juega como en Game Boy Advance. Las imágenes, los sonidos y la música del arcade van aparte, en un .zip cada uno.
+pt Nenhum. Sem eles, o jogo tem a imagem, o som e as regras do Game Boy Advance. As imagens, os sons e a música do arcade vêm à parte, em arquivos .zip.
+fr Aucune. Sans elles, l'image, le son et les règles sont ceux de la Game Boy Advance. Les images, les sons et la musique de l'arcade viennent à part, chacun dans un .zip.
+it Nessuna. Senza, immagini, suoni e regole sono quelli del Game Boy Advance. Le immagini, i suoni e la musica dell'arcade sono a parte, ognuno in uno .zip.
+de Keine. Ohne sie sieht, klingt und spielt es sich wie auf dem Game Boy Advance. Bilder, Töne und Musik des Arcade-Spiels gibt es getrennt, je in einer ZIP-Datei.
+ja なし。追加しない場合、見た目・音・ルールはゲームボーイアドバンスのままです。アーケードの画像・音・音楽は、それぞれ別のzipで提供されます。
+
+Open the folder
+es Abrir la carpeta
+pt Abrir a pasta
+fr Ouvrir le dossier
+it Apri la cartella
+de Ordner öffnen
+ja フォルダーを開く
+
+Where to install the game
+es Dónde instalar el juego
+pt Onde instalar o jogo
+fr Où installer le jeu
+it Dove installare il gioco
+de Wohin das Spiel installiert wird
+ja ゲームのインストール先
+
+Added
+es Agregado
+pt Adicionado
+fr Ajouté
+it Aggiunto
+de Hinzugefügt
+ja 追加しました
+
+Installed and tried
+es Instalado y probado
+pt Instalado e testado
+fr Installé et essayé
+it Installato e provato
+de Installiert und getestet
+ja インストールと動作テストが完了しました
+
+Choose the ROM of Metal Slug Advance
+es Elige la ROM de Metal Slug Advance
+pt Escolha a ROM de Metal Slug Advance
+fr Choisissez la ROM de Metal Slug Advance
+it Scegli la ROM di Metal Slug Advance
+de Wähle die ROM von Metal Slug Advance
+ja メタルスラッグ アドバンスのROMを選択
+
+Choose the Game Boy Advance's BIOS
+es Elige la BIOS de Game Boy Advance
+pt Escolha a BIOS do Game Boy Advance
+fr Choisissez le BIOS de la Game Boy Advance
+it Scegli il BIOS del Game Boy Advance
+de Wähle das BIOS des Game Boy Advance
+ja ゲームボーイアドバンスのBIOSを選択
+
+Choose the add-on's .zip
+es Elige el .zip del agregado
+pt Escolha o .zip do complemento
+fr Choisissez le .zip de l'extension
+it Scegli lo .zip dell'aggiunta
+de Wähle die ZIP-Datei der Erweiterung
+ja 追加データのzipを選択
+
+All files
+es Todos los archivos
+pt Todos os arquivos
+fr Tous les fichiers
+it Tutti i file
+de Alle Dateien
+ja すべてのファイル
+
+Opening the game…
+es Abriendo el juego…
+pt Abrindo o jogo…
+fr Ouverture du jeu…
+it Apertura del gioco…
+de Das Spiel wird geöffnet…
+ja ゲームを起動しています…
+
+Shortcut made
+es Acceso directo creado
+pt Atalho criado
+fr Raccourci créé
+it Collegamento creato
+de Verknüpfung erstellt
+ja ショートカットを作成しました
+
+The game closed as it started.
+es El juego se cerró al arrancar.
+pt O jogo fechou ao iniciar.
+fr Le jeu s'est fermé au démarrage.
+it Il gioco si è chiuso all'avvio.
+de Das Spiel wurde beim Start beendet.
+ja ゲームが起動直後に終了しました。
+
+Cancel the installation?
+es ¿Cancelar la instalación?
+pt Cancelar a instalação?
+fr Annuler l'installation ?
+it Annullare l'installazione?
+de Installation abbrechen?
+ja インストールをキャンセルしますか?
+
+Report a bug
+es Reportar un error
+pt Relatar um erro
+fr Signaler un bug
+it Segnala un bug
+de Fehler melden
+ja 不具合を報告
+
+While you play, press %1 as you see something wrong: the 10 seconds before are kept too. Press it again once it is over, and write what happened.
+es Mientras juegas, pulsa %1 cuando veas algo raro: también se guardan los 10 segundos anteriores. Vuelve a pulsarlo cuando termine y escribe qué pasó.
+pt Enquanto joga, aperte %1 quando vir algo errado: os 10 segundos anteriores também ficam guardados. Aperte de novo quando terminar e escreva o que aconteceu.
+fr Pendant que vous jouez, appuyez sur %1 quand quelque chose ne va pas : les 10 secondes d'avant sont gardées aussi. Appuyez encore à la fin et écrivez ce qui s'est passé.
+it Mentre giochi, premi %1 quando vedi qualcosa che non va: si conservano anche i 10 secondi prima. Premilo di nuovo quando finisce e scrivi cosa è successo.
+de Drücke beim Spielen %1, wenn etwas nicht stimmt: Auch die 10 Sekunden davor werden gesichert. Drücke die Taste danach noch einmal und schreib, was passiert ist.
+ja プレイ中におかしな点を見つけたら%1を押してください。直前の10秒も保存されます。終わったらもう一度押して、何が起きたかを書いてください。
+
+What you marked as you played
+es Lo que marcaste mientras jugabas
+pt O que você marcou enquanto jogava
+fr Ce que vous avez marqué en jouant
+it Quello che hai segnato giocando
+de Was du beim Spielen markiert hast
+ja プレイ中に付けた印
+
+There is nothing marked yet. Once there is, it will be here.
+es Todavía no hay nada marcado. Cuando lo haya, estará aquí.
+pt Ainda não há nada marcado. Quando houver, estará aqui.
+fr Rien n'est encore marqué. Ce que vous marquerez sera ici.
+it Non c'è ancora niente di segnato. Quando ci sarà, lo troverai qui.
+de Noch ist nichts markiert. Sobald es etwas gibt, steht es hier.
+ja まだ印はありません。印を付けるとここに表示されます。
+
+The last game closed by itself
+es El último juego se cerró solo
+pt O último jogo fechou sozinho
+fr La dernière partie s'est fermée toute seule
+it L'ultima partita si è chiusa da sola
+de Das letzte Spiel hat sich von selbst beendet
+ja 前回のゲームが途中で終了しました
+
+The last game closed by itself. You can report it.
+es El último juego se cerró solo. Puedes reportarlo.
+pt O último jogo fechou sozinho. Você pode relatar.
+fr La dernière partie s'est fermée toute seule. Vous pouvez le signaler.
+it L'ultima partita si è chiusa da sola. Puoi segnalarlo.
+de Das letzte Spiel hat sich von selbst beendet. Du kannst es melden.
+ja 前回のゲームが途中で終了しました。報告できます。
+
+with no note
+es sin nota
+pt sem nota
+fr sans note
+it senza nota
+de ohne Notiz
+ja メモなし
+
+What happened?
+es ¿Qué pasó?
+pt O que aconteceu?
+fr Que s'est-il passé ?
+it Cosa è successo?
+de Was ist passiert?
+ja 何が起きましたか？
+
+Write it here: what you were doing and what went wrong.
+es Escríbelo aquí: qué estabas haciendo y qué salió mal.
+pt Escreva aqui: o que você estava fazendo e o que deu errado.
+fr Écrivez-le ici : ce que vous faisiez et ce qui n'a pas marché.
+it Scrivilo qui: cosa stavi facendo e cosa è andato storto.
+de Schreib es hier: was du gemacht hast und was schiefging.
+ja ここに書いてください：何をしていて、何がおかしかったか。
+
+Make the report
+es Hacer el reporte
+pt Criar o relatório
+fr Créer le rapport
+it Crea il rapporto
+de Bericht erstellen
+ja 報告書を作成
+
+It has the game at that moment, your settings, the game's log, and which Windows and graphics card you have. Nothing of the ROM nor your user's name, and nothing is sent by itself.
+es Lleva la partida en ese momento, tus ajustes, el registro del juego y qué Windows y tarjeta gráfica tienes. Nada de la ROM ni tu nombre de usuario, y nada se envía solo.
+pt Leva o jogo naquele momento, seus ajustes, o registro do jogo e qual Windows e placa de vídeo você tem. Nada da ROM nem seu nome de usuário, e nada é enviado sozinho.
+fr Il contient la partie à ce moment, vos réglages, le journal du jeu, votre version de Windows et votre carte graphique. Rien de la ROM ni votre nom d'utilisateur, et rien n'est envoyé tout seul.
+it Contiene la partita in quel momento, le impostazioni, il registro del gioco e quali Windows e scheda video hai. Nulla della ROM né il tuo nome utente, e nulla si invia da solo.
+de Enthält den Spielstand dieses Moments, Einstellungen, Protokoll, Windows-Version und Grafikkarte. Nichts von der ROM, nicht deinen Benutzernamen, und nichts wird von selbst gesendet.
+ja その時点のゲームの状態、設定、ログ、Windowsのバージョン、グラフィックカードが入ります。ROMの内容もユーザー名も含まれず、自動送信もされません。
+
+Report made. Keep that file: it goes to the project's Discord, which is coming soon.
+es Reporte hecho. Guarda ese archivo: es para el Discord del proyecto, que abre próximamente.
+pt Relatório criado. Guarde esse arquivo: é para o Discord do projeto, que abre em breve.
+fr Rapport créé. Gardez ce fichier : il est pour le Discord du projet, qui ouvre bientôt.
+it Rapporto creato. Conserva quel file: è per il Discord del progetto, che apre a breve.
+de Bericht erstellt. Behalte die Datei: Sie ist für den Discord des Projekts, der bald öffnet.
+ja 報告書ができました。ファイルは保存しておいてください。送り先のDiscordは近日公開です。
+
+Discord: coming soon
+es Discord: próximamente
+pt Discord: em breve
+fr Discord : bientôt
+it Discord: a breve
+de Discord: bald
+ja Discord：近日公開
+
+Report made. Send that file to the project's Discord.
+es Reporte hecho. Envía ese archivo al Discord del proyecto.
+pt Relatório criado. Envie esse arquivo para o Discord do projeto.
+fr Rapport créé. Envoyez ce fichier sur le Discord du projet.
+it Rapporto creato. Invia quel file sul Discord del progetto.
+de Bericht erstellt. Schick die Datei an den Discord des Projekts.
+ja 報告書ができました。プロジェクトのDiscordに送ってください。
+
+Open Discord
+es Abrir Discord
+pt Abrir o Discord
+fr Ouvrir Discord
+it Apri Discord
+de Discord öffnen
+ja Discordを開く

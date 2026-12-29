@@ -1,0 +1,4 @@
+// The game's icon, and the manifest that makes Windows give paths in UTF-8: without it the game does not start from a folder with accents.
+#pragma code_page(65001)
+1 ICON "app.ico"
+1 24 "app.manifest"

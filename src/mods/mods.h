@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
 #include <type_traits>
 #include <vector>
 
@@ -49,8 +50,10 @@ void load_settings(const char* exe);
 void configure_features(gbarecomp::RunOptions& opts);
 // The command line with what settings.ini says for the window, ended by a null.
 std::vector<char*> arguments_with_settings(int argc, char** argv);
-// Where a file next to the exe is.
+// Where a file next to the exe is, or in one of the folders of mods/, beside the exe's own.
 std::string next_to_exe(const char* name);
+// The lines of settings.ini that the mode ORIGINAL sets, with their values (interface.cpp).
+std::vector<std::pair<std::string, int>> original_rules();
 // A line of settings.ini, as "section.key", or empty if it is not there.
 std::string setting(const char* key);
 // Changes a line of settings.ini, for what reads it from now on and in the file, keeping the rest of the file as it is. That is the file
