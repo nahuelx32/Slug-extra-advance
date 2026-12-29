@@ -74,7 +74,8 @@ real window. How things work is in `CLAUDE.md`. The git history starts with the 
 
 - `Credits`, the last row of the options' SYSTEM: SNK, GBARecomp and SDL, RetroAchievements, who ripped or edited each sheet, the music, and the wikis looked up. They go up by themselves, and UP and DOWN or the wheel go quicker or back.
 - They are read from `credits.txt`, so a line there is all it takes. `CREDITS.md` has the same with the files.
-- From the tags of the music's files: ten of the songs are SNK's own, by Takushi Hiyamuta, of Metal Slug, 2 and 3. The nine others do not say who remastered them, so the credits say so with no name.
+- From the tags of the music's files: ten of the songs are SNK's own, by Takushi Hiyamuta, of Metal Slug, 2 and 3. By the player's word, the same day: Menu, Character Select, Stage 1, 2, 4 and the unused one are by Toshikazu Tanaka (DEN-DEN), and Stage 5, End Title and Staff Roll SNK's.
+- By the player's word too: the bats are Yossho's, and the soldiers on foot, their deaths and the mortar The Mad Soldier's, with The Huntress, who made the newer sheet over theirs, as its banner says.
 - Measured with no window, in pictures.
 - Not played yet.
 

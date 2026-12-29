@@ -17,10 +17,10 @@ RetroAchievements :: The first 23, with their names and points, are from its set
 
 == SPRITES RIPPED OR EDITED BY
 Gussprint :: Weapon effects, explosions, prisoners, Hyakutaro, Rumi and Madoka, shield, bazooka and rifle soldiers, Di-Cokka, Bradley, Sarubia, Marksnell, Slug Gunner, Slug Flyer, Slug Mariner
-The Huntress :: Metal Slug, Black Hound, Slug Copter, Girida-O, Flying Tara and Eaca-B, bikers
-Yossho :: Expanded natives, Allen Jr. and his knife, U25U
+The Huntress :: Metal Slug, Black Hound, Slug Copter, Girida-O, Flying Tara and Eaca-B, and rebel soldiers, mortar and bikers over The Mad Soldier's sheets
+Yossho :: Expanded natives, Allen Jr. and his knife, bats, U25U
 Magma Dragoon :: Items, golden bat, Mini-Sub 88
-The Mad Soldier :: R-Shobu, RPG-2 soldier, bikers
+The Mad Soldier :: Rebel soldiers and their deaths, mortar and RPG-2 soldiers, bikers, R-Shobu
 Random Rebel Soldier :: Divers
 Grey_Wolf_Leader :: Soldiers on a tube
 Tlamachi :: Melty Honey
@@ -32,8 +32,9 @@ Ragey and Mastermindjarlino :: The GBA's own sheets, to compare with
 With thanks in their sheets to :: Bonzai, c2000mc, Dazz, Jackster, Kawaks' Shot Factory, Random Talking Bush, The_Protagonist, Ultra_sponge
 
 == MUSIC
+Toshikazu Tanaka (DEN-DEN) :: Menu, Character Select, Stage 1, Stage 2, Stage 4 and the unused song
 SNK SOUND TEAM, Takushi Hiyamuta :: Themes of Metal Slug, Metal Slug 2 and Metal Slug 3
-The fans who remastered it :: The soundtrack of Metal Slug Advance
+SNK :: Stage 5, End Title and Staff Roll
 
 == LOOKED UP IN
 Namu Wiki and the Metal Slug Wiki :: How the arcade's enemies, weapons and vehicles behave

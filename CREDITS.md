@@ -47,9 +47,9 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
 - **Ragey** ripped the natives as the GBA has them (`nativos original.gif`), and **Mastermindjarlino**, for The Spriters Resource, its Japanese soldiers
   (`soldado japones original.png`). Those two are only to compare with: the game reads its own from the ROM.
 
-- The bats' sheet (`murcielago nuevas.png`), the mortar soldier's (`soldados/soldado mortar.png`) and the common soldier's two
-  (`soldados/soldados arrojables y otros.png`, `soldados/standar 01.png`) and his look-out (`soldados/soldado watching.png`) have no name on them: whose they are is still to be
-  found out.
+- **Yossho** also made the bats' sheet (`murcielago nuevas.png`), by the player's word, as it has no name on it.
+- **The Mad Soldier** ripped the arcade's soldiers on foot, and **The Huntress** the newer sheet made over theirs, by the banner that the player found: from Metal Slug 1 to 7 but the fifth, and its requirement for use is to give credit and not to steal. Those here have no banner of their own, and go by the player's word: the common soldier's two (`soldados/soldados arrojables y otros.png`, `soldados/standar 01.png`), his look-out (`soldados/soldado watching.png`), his deaths (`muertes soldado`, `soldados/culatazo.png`) and the mortar soldier's (`soldados/soldado mortar.png`). Name both wherever they are used or shown. The soldiers whose sheets name somebody else are above.
+- The blood (`sangre.png`) has no name on it: whose it is is still to be found out.
 
 ## Achievements
 
@@ -57,10 +57,11 @@ Playmore's. None of their files are here: whoever builds it brings their own ROM
 
 ## Music
 
-By the tags of the files in `Metal Slug Advance OST` (out of git), whose places are in `music.ini`.
+The files of `Metal Slug Advance OST` (out of git), whose places are in `music.ini`.
 
-- **SNK SOUND TEAM**, composed by **Takushi Hiyamuta**: *Metal Slug* (Assault Theme, Carry Out), *Metal Slug 2* (The Military System, Final Attack, First Contact, Steel Beast 6Beats, Prehistoric Site, The Cenotaph, Gravestone) and *Metal Slug 3* (Marine Diver).
-- Nine more, Menu, Character Select, Stage 1, 2, 4 and 5, Unused, Staff Roll and End Title, say nothing of who remastered them: whose they are is still to be found out.
+- **Toshikazu Tanaka (DEN-DEN)**, by the player's word: Menu, Character Select, Stage 1, Stage 2, Stage 4 and Unused.
+- **SNK SOUND TEAM**, composed by **Takushi Hiyamuta**, by the files' tags: *Metal Slug* (Assault Theme, Carry Out), *Metal Slug 2* (The Military System, Final Attack, First Contact, Steel Beast 6Beats, Prehistoric Site, The Cenotaph, Gravestone) and *Metal Slug 3* (Marine Diver).
+- **SNK**'s own, by the player's word: Stage 5, Staff Roll and End Title.
 
 ## Programs
 
