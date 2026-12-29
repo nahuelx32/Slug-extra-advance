@@ -285,6 +285,10 @@ void plays() {
 
 void frame(const gbarecomp::ExtendedViewFrameInfo&) {
     read_file();
+    if (msa::achievement_notice() == 0) {
+        g_notices.clear();
+        g_notice_frames = 0;
+    }
     // None starts from when MISSION COMPLETE's letters come, or it would be over the prisoners being counted: the next one waits for the next mission, or Base Camp.
     const std::uint32_t manager = msa::read32(kManagerState);
     if (!g_notices.empty() && (g_notice_frames != 0 || manager < kLettersCome || manager > kLettersGo)) {
@@ -418,6 +422,17 @@ msa::Achievement msa::achievement(int number) {
     read_file();
     const Award& award = kAwards[std::clamp(number, 0, kAwardCount - 1)];
     return {award.name, award.what, award.points, award.art, award.picture, g_got[std::clamp(number, 0, kAwardCount - 1)]};
+}
+
+int msa::achievement_notice() {
+    static unsigned version = ~0u;
+    static int notice = 2;
+    if (version != msa::settings_version()) {
+        version = msa::settings_version();
+        const std::string text = msa::setting("game.achievement_notice");
+        notice = text.empty() ? 2 : std::clamp(std::atoi(text.c_str()), 0, 2);
+    }
+    return notice;
 }
 
 int msa::achievement_told(int* frame, int* frames) {

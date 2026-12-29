@@ -82,7 +82,9 @@ bool in_disable_list(const char* name) {
 }
 
 // What has no line there is on, but for these: the white flashes, which can harm who is sensitive to light, so nobody gets them without asking.
+// The camera and the palettes of their own are no option, as nearly all else goes by them: a line for them, as an older file has, says nothing. Only MSA_DISABLE leaves them out.
 bool off_in_settings(const char* name) {
+    if (std::strcmp(name, "view") == 0 || std::strcmp(name, "own_palettes") == 0) return false;
     const auto setting = g_settings.find(std::string("features.") + name);
     if (setting == g_settings.end()) return std::strcmp(name, "white_flash") == 0;
     return setting->second == "0";

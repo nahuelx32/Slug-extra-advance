@@ -452,6 +452,8 @@ void achieved(const char* id);
 int achievement_count();
 Achievement achievement(int number);
 int achievement_told(int* frame, int* frames);
+// How much of it shows, by game.achievement_notice: 0 nothing, 1 its picture alone, 2 its words too.
+int achievement_notice();
 void test_menu_used();
 void beaten_with_the_knife();
 void soldier_beaten();

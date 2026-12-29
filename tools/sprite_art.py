@@ -950,7 +950,7 @@ def allen_sets():
         sets["allenhit"] = (width, rgba.shape[0], pictures)
     if os.path.exists(os.path.join(ART, ALLEN_GUN)):
         picture = codes_of(np.array(Image.open(os.path.join(ART, ALLEN_GUN)).convert("RGBA")))
-        sets["allengun"] = (picture.shape[1], picture.shape[0], [picture])
+        sets["allengun"] = (picture.shape[1], picture.shape[0], [picture, taken_blue(picture)])  # And as it is taken.
     return sets
 
 

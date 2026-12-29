@@ -244,7 +244,8 @@ constexpr std::uint32_t kAllenDropLength = 90u, kAnimationSound = 0x05u, kAllenL
 // 0x08054D34 is where every jump of his goes into the air, with its speeds set, and 0x08055498 the hit of his knife's animation, 0x0805E018 with this record.
 constexpr std::uint32_t kAllenInTheAir = 0x08054D34u, kAllenKnifeHits = 0x08055498u, kAttackTested = 0x0805E018u, kAllenKnifeRecord = 0x080A1130u;
 constexpr std::uint32_t kBodySpeedX = 8u, kBodySpeedY = 0xCu, kActorDead = 0xBCu, kDeadBit = 0x80u, kActorWasHit = 0xB4u, kLevelLoads = 0x08009090u;
-constexpr std::uint32_t kItemCodeFirst = 0x08058700u, kItemCodeEnd = 0x0805A800u, kItemSteps = 2u;
+constexpr std::uint32_t kItemCodeFirst = 0x08058700u, kItemCodeEnd = 0x0805A800u, kItemSteps = 2u, kItemIsTaken = 0x0805A59Du;
+constexpr std::uint32_t kAllenGunMark = 0x74u, kIsAllenGun = 0xA5DAu;  // In that item's data, free there.
 constexpr double kAllenGravity = 1.5625;                    // 0x19000, a step.
 constexpr double kAllenJumpUp = 14.92, kAllenLeapFlat = 9.5;  // His own jump's start, 0xEEB33, and a lower one for a leap along a floor.
 constexpr int kAllenStillRange = 12, kAllenLeapRest = 16, kAllenLaughWaits = 60;
@@ -339,7 +340,7 @@ struct Allen {
 };
 Allen g_allen;
 // The sheet's pictures, and their mirrors, read once.
-std::vector<std::uint16_t> g_allen_hit[2][kAllenHitFrames], g_allen_gun_pixels;
+std::vector<std::uint16_t> g_allen_hit[2][kAllenHitFrames], g_allen_gun_pixels[2];  // The gun, and in light blue, as it is taken.
 int g_allen_hit_width = 0, g_allen_hit_height = 0, g_allen_gun_width = 0, g_allen_gun_height = 0;
 bool g_allen_art_read = false;
 int g_allen_art_test = -1;  // MSA_ALLEN_ART=n: that frame of the sheet in place of all he draws, to place it by a picture, or -2 for nothing of him.
@@ -1372,10 +1373,10 @@ void read_allen_art() {
             for (int x = 0; x < picture.width; ++x) g_allen_hit[1][frame][y * picture.width + x] = picture.pixels[y * picture.width + picture.width - 1 - x];
         }
     }
-    if (msa::art_picture("allengun", 0, &picture)) {
+    for (int taken = 0; taken < 2 && msa::art_picture("allengun", taken, &picture); ++taken) {
         g_allen_gun_width = picture.width;
         g_allen_gun_height = picture.height;
-        g_allen_gun_pixels.assign(picture.pixels, picture.pixels + picture.width * picture.height);
+        g_allen_gun_pixels[taken].assign(picture.pixels, picture.pixels + picture.width * picture.height);
     }
     std::fprintf(stderr, "[msa] arcade difficulty: Allen's sheets: the hit %s, the gun %s\n", g_allen_hit_width != 0 ? "yes" : "no", g_allen_gun_width != 0 ? "yes" : "no");
 }
@@ -1409,6 +1410,7 @@ void allen_loses_gun(std::uint32_t) {
     const std::uint32_t gun = msa::drop_gun(body_x(allen) + (right ? kAllenGunAhead : -kAllenGunAhead), body_y(allen));
     if (gun == 0u) return;
     write16(msa::read32(gun + kActorData) + kItemSteps, static_cast<std::uint32_t>(g_allen.gun_steps));
+    write16(msa::read32(gun + kActorData) + kAllenGunMark, kIsAllenGun);
     msa::write32(kKeptAllenGun, gun);
 }
 
@@ -1607,10 +1609,11 @@ bool swings_the_gun(std::uint32_t actor) {
 
 bool allen_art(std::uint32_t actor, bool flipped, msa::Picture* picture) {
     if (!g_on) return false;
-    if (actor == msa::read32(kKeptAllenGun)) {
-        const std::uint32_t state = msa::read32(actor + kActorState);
-        if (state < kItemCodeFirst || state >= kItemCodeEnd || g_allen_gun_width == 0) return false;
-        *picture = {kAllenGunLeft, kAllenGunTop, g_allen_gun_width, g_allen_gun_height, g_allen_gun_pixels.data()};
+    // By its mark and not by the word that keeps it: that one says it is taken from the step it is, and the capsule's H came out for its last ones.
+    if (const std::uint32_t state = msa::read32(actor + kActorState); state >= kItemCodeFirst && state < kItemCodeEnd) {
+        if (g_allen_gun_width == 0 || msa::read16(msa::read32(actor + kActorData) + kAllenGunMark) != kIsAllenGun) return false;
+        const std::vector<std::uint16_t>& blue = g_allen_gun_pixels[1];
+        *picture = {kAllenGunLeft, kAllenGunTop, g_allen_gun_width, g_allen_gun_height, state == kItemIsTaken && !blue.empty() ? blue.data() : g_allen_gun_pixels[0].data()};
         return true;
     }
     if (actor != msa::read32(kKeptAllen) || !allen_is(actor)) return false;

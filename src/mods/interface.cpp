@@ -1533,12 +1533,13 @@ std::string plays_with(int player) {
 
 // ----- The options menu.
 
-enum class Kind { Section, OnOff, Number, Choice, Control, Action, Player, Device, Modes, Hidden };
+enum class Kind { Section, OnOff, Number, Choice, Control, Action, Player, Device, Modes, Sprites, AllSprites, Page, Hidden };
 enum class When { Now, NextMission, Restart };
 
 constexpr const char* kWindowModes[] = {"WINDOW", "BORDER", "FULL"};
 constexpr const char* kIconChoices[] = {"AUTO", "XBOX", "PLAYSTATION", "SWITCH", "KEYBOARD"};
 constexpr const char* kDifficulties[] = {"NORMAL", "HARD"};
+constexpr const char* kNoticeChoices[] = {"OFF", "ICON", "FULL"};
 // The game's mode, the player's wish of 2026-12-13, so that nobody has to set the arcade's rules one by one: ARCADE puts them all at once (one hit,
 // 3 lives, 3 credits, the harder bosses, Soldier Select each time), ORIGINAL the GBA's, and CUSTOM leaves each to the player. Only the rules: the
 // pictures and the sounds stay in VIDEO and AUDIO, as they will be mods. The rules are only in GAME MODE, since 2026-12-27, and do not change but in
@@ -1652,48 +1653,15 @@ Row g_rows[] = {
     {"Rewind", "features.rewind", Kind::OnOff, When::Now, 0, 1, 1, "Hold its button in a level to go back, up to a minute. From then on, achievements are silver in that game."},
     {"Test menu on Select", "features.cheats", Kind::OnOff, When::Now, 0, 1, 1, "Invincible, weapons, hit boxes and going to any part."},
     {"VIDEO", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
-    {"Arcade camera", "features.view", Kind::OnOff, When::Restart, 0, 1, 1, "320x224. Off, 240x160 and no menus: settings.ini turns it on."},
+    {"Arcade sprites", nullptr, Kind::Sprites, When::Now, 0, 0, 0, "Characters, vehicles, shots and explosions with all the arcade's frames. ADVANCED: one by one."},
     {"Backdrop", "features.backdrop", Kind::OnOff, When::Now, 0, 1, 1, "The picture of art/fondo around the game where the window has room, as in full screen, with a frame."},
     {"Art painted on levels", "features.scenery", Kind::OnOff, When::Now, 0, 1, 1, "What art/scenery changes in the levels."},
     {"New colors", "features.palettes", Kind::OnOff, When::Restart, 0, 1, 1, "The colors of palettes.txt."},
-    {"Tank and mine colors", "features.own_palettes", Kind::OnOff, When::Restart, 0, 1, 1, "Palettes of their own, so palettes.txt can change them alone."},
-    {"Arcade explosions", "features.sprite_art", Kind::OnOff, When::Now, 0, 1, 1, "Explosions from the pictures in art/sprites."},
-    {"Arcade flame shot", "features.flame_shot", Kind::OnOff, When::Now, 0, 1, 1, "The flame shot's fire as the arcade has it. It needs Arcade explosions."},
-    {"Japanese soldiers", "features.japanese_art", Kind::OnOff, When::Now, 0, 1, 1, "The swordsmen of Mission 2 and the Dungeon with all of the arcade's animations, from the picture in art/sprites."},
-    {"Natives", "features.native_art", Kind::OnOff, When::Now, 0, 1, 1, "The natives of Mission 3 and the Dungeon with more frames, from Yossho's sprites."},
-    {"Bats", "features.bat_art", Kind::OnOff, When::Now, 0, 1, 1, "The bats of Mission 3 with smoother wings."},
-    {"Old prisoners", "features.prisoner_art", Kind::OnOff, When::Now, 0, 1, 1, "The old prisoners, Hyakutaro and Rumi with all the arcade's frames."},
-    {"Allen Jr.", "features.allen_art", Kind::OnOff, When::Now, 0, 1, 1, "Allen, in Mission 5, with all his frames and the arcade's colors."},
-    {"Maggots", "features.maggot_art", Kind::OnOff, When::Now, 0, 1, 1, "The maggots of Mission 3 with the arcade's frames, on slopes too."},
-    {"Squid and mines", "features.sea_enemies", Kind::OnOff, When::Now, 0, 1, 1, "The squid and the mines under water with the arcade's frames and colors."},
-    {"Arcade sea", "features.sea_back", Kind::OnOff, When::Now, 0, 1, 1, "Under water, Metal Slug 5's sea behind and its colors on the rocks."},
-    {"Recruits", "features.recruit_art", Kind::OnOff, When::Now, 0, 1, 1, "The young prisoners of Mission 1 with more frames to walk and run."},
-    {"Food", "features.food_art", Kind::OnOff, When::Now, 0, 1, 1, "Food with all of the arcade's frames, and bananas that turn as they fall."},
-    {"Tyra", "features.tyra_art", Kind::OnOff, When::Now, 0, 1, 1, "Tyra with all the arcade's frames. With any weapon, and what she does by herself."},
-    {"Walter", "features.walter_art", Kind::OnOff, When::Now, 0, 1, 1, "Walter with all the arcade's frames. With any weapon, and what he does by himself."},
-    {"Soldiers", "features.soldier_art", Kind::OnOff, When::Now, 0, 1, 1, "The common soldier with the arcade's animations: how he moves, his knife, what he throws and how it blows up."},
-    {"Divers", "features.diver_art", Kind::OnOff, When::Now, 0, 1, 1, "The diver who throws a rocket, his fall and the rocket, with the arcade's animations."},
-    {"Floaters", "features.floater_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldier with a bazooka on a tube in the water, with the arcade's animations."},
-    {"Bikers", "features.biker_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldier on a motorbike, the bike he throws at you and its dust, with the arcade's animations."},
-    {"Mortar soldiers", "features.mortar_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a mortar, their shells and their smoke with the arcade's animations."},
-    {"Rifle soldiers", "features.rifle_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a rifle with the arcade's animations: the bolt, loading, turning and taking cover."},
-    {"Bazooka soldiers", "features.bazooka_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a bazooka with the arcade's animations, their smoke and their parachutes."},
-    {"Shield soldiers", "features.shield_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a shield with the arcade's animations."},
-    {"R-Shobu", "features.rshobu_art", Kind::OnOff, When::Now, 0, 1, 1, "The helicopter with bombs tilts as it flies, with the arcade's rotor, bombs and smoke."},
-    {"Marksnell", "features.masknell_art", Kind::OnOff, When::Now, 0, 1, 1, "The small helicopter with the arcade's rotor and the colors of its shots."},
-    {"Eaca-B", "features.eacab_art", Kind::OnOff, When::Now, 0, 1, 1, "The blue plane banks as it climbs and dives, and its missiles point where they go."},
-    {"Sarubia", "features.sarubia_art", Kind::OnOff, When::Now, 0, 1, 1, "The tall tank jolts, recoils, shakes and breaks with all the arcade's frames and smoke."},
-    {"Melty Honey", "features.meltyhoney_art", Kind::OnOff, When::Now, 0, 1, 1, "The tank with a blade and the man at its cannon with all the arcade's frames, in Metal Slug 2's dark colors."},
-    {"Girida-O", "features.girida_art", Kind::OnOff, When::Now, 0, 1, 1, "The green tank drives, starts, recoils, shakes and breaks with all the arcade's frames, and its ball cools."},
-    {"Weapon effects", "features.weapon_art", Kind::OnOff, When::Now, 0, 1, 1, "What the soldier's weapons fire and the bombs with the arcade's pictures, and the slugs' blue bullets."},
     {"White flashes", "features.white_flash", Kind::OnOff, When::Now, 0, 1, 0, "The whole screen white for an instant as a shotgun fires or an aircraft of yours blows up. Careful if light bothers you."},
-    {"Slug effects", "features.slug_art", Kind::OnOff, When::Now, 0, 1, 1, "The four slugs with the arcade's pictures: bodies, guns, cannons, missiles and smoke."},
     {"Shadows", "features.shadows", Kind::OnOff, When::Now, 0, 1, 1, "A shadow on the ground under soldiers, enemies and vehicles, as the sun at noon, whatever their height."},
     {"Frame rate", kFrameRateKey, Kind::Number, When::Now, 0, 1000, 0, "ORIGINAL as the GBA. Higher: moves drawn between the game's steps, that many a second, up to the screen's."},
+    {"Achievement notice", "game.achievement_notice", Kind::Choice, When::Now, 0, 2, 2, "What shows as you get one: all of it, its picture alone, or nothing, with no sound.", kNoticeChoices},
     {"Menu animations", "features.menu_motion", Kind::OnOff, When::Now, 0, 1, 1, "The menus put themselves together as they open, plate by plate, and come apart as they close."},
-    {"HUD down", "hud.down", Kind::Number, When::Now, 0, 40, 7, "How far the HUD is from the top of the screen."},
-    {"HUD panel down", "hud.panel_down", Kind::Number, When::Now, 0, 20, 4, "How much lower the panel goes than the soldier's picture."},
-    {"HUD left", "hud.left", Kind::Number, When::Now, 0, 40, 7, "How far the HUD is from the left of the screen."},
     {"AUDIO", nullptr, Kind::Section, When::Now, 0, 0, 0, ""},
     {"Cleaner sound", "features.better_sound", Kind::OnOff, When::Now, 0, 1, 1, "The same music without the GBA's 8 bits."},
     {"More sounds at once", "features.more_sounds", Kind::OnOff, When::Now, 0, 1, 1, "Sound effects no longer cut each other. Off, the game has 4 at a time."},
@@ -1709,6 +1677,39 @@ Row g_rows[] = {
     {"Window mode", "window.fullscreen", Kind::Choice, When::Now, 0, 2, 0, "Window, borderless or exclusive full screen. Alt+Return also changes it, and it stays for the next time.", kWindowModes},
     {"Window size", "window.scale", Kind::Number, When::Now, 1, 8, 3, "How many times the game's size, in a window."},
     {"Credits", "credits", Kind::Action, When::Now, 0, 0, 0, "Whose work is in this game."},
+    // What Arcade sprites in VIDEO turns on and off, one by one: a page of that tab, with no tab of its own.
+    {"ARCADE SPRITES", nullptr, Kind::Page, When::Now, 0, 0, 0, ""},
+    {"All of them", nullptr, Kind::AllSprites, When::Now, 0, 0, 0, "All of these at once. What is off is as the GBA draws it."},
+    {"Walter", "features.walter_art", Kind::OnOff, When::Now, 0, 1, 1, "Walter with all the arcade's frames. With any weapon, and what he does by himself."},
+    {"Tyra", "features.tyra_art", Kind::OnOff, When::Now, 0, 1, 1, "Tyra with all the arcade's frames. With any weapon, and what she does by herself."},
+    {"Weapon effects", "features.weapon_art", Kind::OnOff, When::Now, 0, 1, 1, "What the soldier's weapons fire and the bombs with the arcade's pictures, and the slugs' blue bullets."},
+    {"Arcade explosions", "features.sprite_art", Kind::OnOff, When::Now, 0, 1, 1, "Explosions from the pictures in art/sprites."},
+    {"Arcade flame shot", "features.flame_shot", Kind::OnOff, When::Now, 0, 1, 1, "The flame shot's fire as the arcade has it. It needs Arcade explosions."},
+    {"Slug effects", "features.slug_art", Kind::OnOff, When::Now, 0, 1, 1, "The four slugs with the arcade's pictures: bodies, guns, cannons, missiles and smoke."},
+    {"Food", "features.food_art", Kind::OnOff, When::Now, 0, 1, 1, "Food with all of the arcade's frames, and bananas that turn as they fall."},
+    {"Old prisoners", "features.prisoner_art", Kind::OnOff, When::Now, 0, 1, 1, "The old prisoners, Hyakutaro and Rumi with all the arcade's frames."},
+    {"Recruits", "features.recruit_art", Kind::OnOff, When::Now, 0, 1, 1, "The young prisoners of Mission 1 with more frames to walk and run."},
+    {"Soldiers", "features.soldier_art", Kind::OnOff, When::Now, 0, 1, 1, "The common soldier with the arcade's animations: how he moves, his knife, what he throws and how it blows up."},
+    {"Shield soldiers", "features.shield_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a shield with the arcade's animations."},
+    {"Bazooka soldiers", "features.bazooka_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a bazooka with the arcade's animations, their smoke and their parachutes."},
+    {"Rifle soldiers", "features.rifle_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a rifle with the arcade's animations: the bolt, loading, turning and taking cover."},
+    {"Mortar soldiers", "features.mortar_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldiers with a mortar, their shells and their smoke with the arcade's animations."},
+    {"Divers", "features.diver_art", Kind::OnOff, When::Now, 0, 1, 1, "The diver who throws a rocket, his fall and the rocket, with the arcade's animations."},
+    {"Floaters", "features.floater_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldier with a bazooka on a tube in the water, with the arcade's animations."},
+    {"Bikers", "features.biker_art", Kind::OnOff, When::Now, 0, 1, 1, "The soldier on a motorbike, the bike he throws at you and its dust, with the arcade's animations."},
+    {"Japanese soldiers", "features.japanese_art", Kind::OnOff, When::Now, 0, 1, 1, "The swordsmen of Mission 2 and the Dungeon with all of the arcade's animations, from the picture in art/sprites."},
+    {"Natives", "features.native_art", Kind::OnOff, When::Now, 0, 1, 1, "The natives of Mission 3 and the Dungeon with more frames, from Yossho's sprites."},
+    {"Bats", "features.bat_art", Kind::OnOff, When::Now, 0, 1, 1, "The bats of Mission 3 with smoother wings."},
+    {"Maggots", "features.maggot_art", Kind::OnOff, When::Now, 0, 1, 1, "The maggots of Mission 3 with the arcade's frames, on slopes too."},
+    {"Squid and mines", "features.sea_enemies", Kind::OnOff, When::Now, 0, 1, 1, "The squid and the mines under water with the arcade's frames and colors."},
+    {"Arcade sea", "features.sea_back", Kind::OnOff, When::Now, 0, 1, 1, "Under water, Metal Slug 5's sea behind and its colors on the rocks."},
+    {"Girida-O", "features.girida_art", Kind::OnOff, When::Now, 0, 1, 1, "The green tank drives, starts, recoils, shakes and breaks with all the arcade's frames, and its ball cools."},
+    {"Sarubia", "features.sarubia_art", Kind::OnOff, When::Now, 0, 1, 1, "The tall tank jolts, recoils, shakes and breaks with all the arcade's frames and smoke."},
+    {"Melty Honey", "features.meltyhoney_art", Kind::OnOff, When::Now, 0, 1, 1, "The tank with a blade and the man at its cannon with all the arcade's frames, in Metal Slug 2's dark colors."},
+    {"R-Shobu", "features.rshobu_art", Kind::OnOff, When::Now, 0, 1, 1, "The helicopter with bombs tilts as it flies, with the arcade's rotor, bombs and smoke."},
+    {"Marksnell", "features.masknell_art", Kind::OnOff, When::Now, 0, 1, 1, "The small helicopter with the arcade's rotor and the colors of its shots."},
+    {"Eaca-B", "features.eacab_art", Kind::OnOff, When::Now, 0, 1, 1, "The blue plane banks as it climbs and dives, and its missiles point where they go."},
+    {"Allen Jr.", "features.allen_art", Kind::OnOff, When::Now, 0, 1, 1, "Allen, in Mission 5, with all his frames and the arcade's colors."},
     // Not in a tab: the screen of the modes has them, the mode at its left and its rules at its right, as the player asked. Their help is that screen's too, of two lines of 46 letters.
     {"Game mode", kModeKey, Kind::Hidden, When::Now, 0, 3, kModeCustom, "", kModes},
     {"One hit kills", "features.arcade_life", Kind::OnOff, When::Now, 0, 1, 1, "One hit kills, lives, continues and signs on vehicles. Off, the game's life bar."},
@@ -1741,8 +1742,22 @@ int g_section = 0, g_option = 1;  // Rows of g_rows: the section whose tab is op
 // Where a tab's rows end: at the next section.
 int section_end(int section) {
     int end = section + 1;
-    while (end < kRowCount && g_rows[end].kind != Kind::Section && g_rows[end].kind != Kind::Hidden) ++end;
+    while (end < kRowCount && g_rows[end].kind != Kind::Section && g_rows[end].kind != Kind::Page && g_rows[end].kind != Kind::Hidden) ++end;
     return end;
+}
+
+int row_of_kind(Kind kind) {
+    int index = 0;
+    while (index < kRowCount - 1 && g_rows[index].kind != kind) ++index;
+    return index;
+}
+
+// The page of the sprites, and the tab that it is of, which stays marked while the page is open.
+bool in_sprites() { return g_rows[g_section].kind == Kind::Page; }
+int open_tab() {
+    int tab = in_sprites() ? row_of_kind(Kind::Sprites) : g_section;
+    while (tab > 0 && g_rows[tab].kind != Kind::Section) --tab;
+    return tab;
 }
 
 void open_section(int section) {
@@ -1925,7 +1940,32 @@ void store_row(Row& row) {
     }
 }
 
+// How many of the sprites' rows are on, and all of them at once: on, but if all are.
+int sprites_on(int* all) {
+    const int first = row_of_kind(Kind::AllSprites) + 1, end = section_end(first - 1);
+    int on = 0;
+    for (int index = first; index < end; ++index) on += g_rows[index].value != 0 ? 1 : 0;
+    *all = end - first;
+    return on;
+}
+
+void switch_sprites() {
+    int all = 0;
+    const int wanted = sprites_on(&all) == all ? 0 : 1, first = row_of_kind(Kind::AllSprites) + 1;
+    for (int index = first; index < first + all; ++index) {
+        Row& row = g_rows[index];
+        if (row.value == wanted) continue;
+        row.value = wanted;
+        store_row(row);
+    }
+}
+
 std::string value_text(const Row& row) {
+    if (row.kind == Kind::Sprites || row.kind == Kind::AllSprites) {
+        int all = 0;
+        const int on = sprites_on(&all);
+        return on == all ? "ON" : on == 0 ? "OFF" : "SOME";
+    }
     if (row.key == kFrameRateKey) return row.value == 0 ? "ORIGINAL" : std::to_string(row.value);
     if (row.kind == Kind::OnOff) return row.value != 0 ? "ON" : "OFF";
     if (row.kind == Kind::Choice) return row.names[row.value];
@@ -1993,7 +2033,14 @@ void go_to_tab(int section, int side) {
     open_section(section);
 }
 
+// Back from the sprites' page to their row, in its tab.
+void leave_sprites() {
+    go_to_tab(open_tab(), -1);
+    g_option = row_of_kind(Kind::Sprites);
+}
+
 void open_options() {
+    if (in_sprites()) open_section(open_tab());
     read_rows();
     keep_mode();
     remember_controls();
@@ -2022,10 +2069,10 @@ void options_step() {
     tick(g_tab_clock);
     tick(g_value_clock);
     if (g_pressed & kR) {
-        const int next = section_end(g_section);
+        const int next = section_end(open_tab());
         go_to_tab(next < kRowCount && g_rows[next].kind == Kind::Section ? next : 0, 1);
     } else if (g_pressed & kL) {
-        int previous = g_section == 0 ? kRowCount - 1 : g_section - 1;
+        int previous = open_tab() == 0 ? kRowCount - 1 : open_tab() - 1;
         while (g_rows[previous].kind != Kind::Section) --previous;
         go_to_tab(previous, -1);
     }
@@ -2060,6 +2107,11 @@ void options_step() {
         }
     } else if (row.kind == Kind::Modes) {
         if ((g_pressed & kA) || (g_repeated & kRight)) open_modes();
+    } else if (row.kind == Kind::Sprites && (g_pressed & kA)) {
+        go_to_tab(row_of_kind(Kind::Page), 1);
+        return;
+    } else if (row.kind == Kind::Sprites || row.kind == Kind::AllSprites) {
+        if (side != 0) switch_sprites();
     } else if (row.kind == Kind::Action) {
         if ((g_pressed & kA) && std::string(row.key) == "credits") {
             open_credits();
@@ -2070,7 +2122,8 @@ void options_step() {
     } else if (g_repeated & kRight) change_row(row, 1);
     else if (g_repeated & kLeft) change_row(row, -1);
     else if ((g_pressed & kA) && row.kind != Kind::Number) change_row(row, 1);
-    if (g_pressed & (kB | kStart)) close_options();
+    if ((g_pressed & kB) && in_sprites()) leave_sprites();
+    else if (g_pressed & (kB | kStart)) close_options();
 }
 
 // Where things go in the options: as this file lays them out on a back of the menus, in a window, or on the player's picture of the screen, of 640 by
@@ -2094,6 +2147,19 @@ constexpr double kFineTabs = 0.85, kFineHints = 0.85, kFineTabButtons = 0.75;
 // A control's two, each a button of the pad and a key of up to 5 letters.
 constexpr double kSlotWidth = kIconSize + kHintGap + 48, kSlotsApart = kSlotWidth + 6;
 
+// The hints of the sprites' row, whose sides change it and whose OK opens its page.
+void draw_sprites_hints() {
+    const bool both_sides = family_shown() == Family::Keyboard;
+    const Hint set = {both_sides ? kBitRight : kBitLeft, "SET"}, open = {kBitA, "ADVANCED"}, back = {kBitB, "BACK"};
+    const int sides = both_sides ? button_width(kBitLeft) + kHintGap : 0;
+    int x = -(sides + hint_width(set) + hint_width(open) + hint_width(back) + 2 * kHintsApart) / 2;
+    if (both_sides) draw_button(kBitLeft, x, 0);
+    x += sides;
+    draw_hint(set, x, 0);
+    draw_hint(open, x += hint_width(set) + kHintsApart, 0);
+    draw_hint(back, x + hint_width(open) + kHintsApart, 0);
+}
+
 // The hints of a row that changes, around a middle. A number only goes with the sides, which on a pad are one icon.
 void draw_change_hints(bool number, const char* word) {
     const bool both_sides = number && family_shown() == Family::Keyboard;
@@ -2116,7 +2182,7 @@ void draw_options_help(const OptionsLayout& at, bool waiting) {
                               std::to_string((g_listen_left + 59) / 60) + ".";
     // With a change waiting for it the last line says so, and there is no room for both.
     std::string help = waiting && row.when == When::Restart ? std::string(row.help) : std::string(row.help) + " " + applies;
-    if (row.kind == Kind::Modes) help = row.help;
+    if (row.kind == Kind::Modes || row.kind == Kind::Sprites) help = row.help;
     // Who plays with what, as it is now, with the pads connected: the two lines of the device row.
     if (row.kind == Kind::Device) help = "P1: " + plays_with(0) + ". P2: " + plays_with(1) + ". " + std::to_string(host_pad_count()) + " pads connected.";
     const std::vector<std::string> lines = wrapped(g_listening >= 0 ? asked : help, at.help_letters);
@@ -2177,6 +2243,7 @@ void draw_options() {
         draw_button(kBitR, 306 - button_width(kBitR), 8);
         g_to_layer = fine;
     }
+    const int tab_open = open_tab();
     int tab_x = (kWidth - tabs_width) / 2, tab = 0;
     for (int index = 0; index < kRowCount; ++index) {
         if (g_rows[index].kind != Kind::Section) continue;
@@ -2186,15 +2253,16 @@ void draw_options() {
         {
             const Moving moving({0, -9, 1, 1, 0, 14.0 + 2 * tab, 8}, g_clock);
             const Placed placed(middle, row, size);
-            write(g_small, -width / 2, -4, g_rows[index].label, index == g_section ? &g_yellow : &g_gray);
+            write(g_small, -width / 2, -4, g_rows[index].label, index == tab_open ? &g_yellow : &g_gray);
             const double wide = in_cells ? kOwnTabLines[tab + 1] - kOwnTabLines[tab] - 1.0 : width + kTabsApart;
             if (g_listening < 0) spot(middle - wide / 2.0, row - 9.0, wide, 18.0, true, nullptr, [index] {
-                if (index != g_section) go_to_tab(index, index > g_section ? 1 : -1);
+                if (in_sprites() && index == open_tab()) leave_sprites();
+                else if (index != g_section) go_to_tab(index, index > open_tab() ? 1 : -1);
             });
-            if (index == g_section && !g_to_layer) fill(-width / 2, 5, width, 1, rgb(0xF8B800u));
+            if (index == tab_open && !g_to_layer) fill(-width / 2, 5, width, 1, rgb(0xF8B800u));
         }
         // The line under the tab that is open, which goes from one to another.
-        if (index == g_section && g_to_layer) {
+        if (index == tab_open && g_to_layer) {
             if (g_line_width == 0.0) g_line_middle = middle, g_line_width = width * size;
             glide(g_line_middle, middle);
             glide(g_line_width, width * size);
@@ -2207,7 +2275,8 @@ void draw_options() {
     if (g_listening < 0) {
         const Moving moving(kHintsWay, g_clock);
         const Placed placed(kWidth / 2, at.hints_y, own && fine ? kFineHints : 1.0);
-        draw_change_hints(g_rows[g_option].kind == Kind::Number, g_rows[g_option].kind == Kind::Modes ? "OPEN" : "SET");
+        if (g_rows[g_option].kind == Kind::Sprites) draw_sprites_hints();
+        else draw_change_hints(g_rows[g_option].kind == Kind::Number, g_rows[g_option].kind == Kind::Modes ? "OPEN" : "SET");
     }
     bool waiting = false;
     for (const Row& row : g_rows) {
@@ -2303,10 +2372,10 @@ void draw_options() {
                 continue;
             }
         } else {
-            const bool gray = row.kind == Kind::OnOff && row.value == 0 && !chosen;
-            value(row.kind == Kind::Modes ? kModes[game_mode()] : value_text(row), gray ? &g_gray : colors);
+            const std::string text = row.kind == Kind::Modes ? kModes[game_mode()] : value_text(row);
+            value(text, text == "OFF" && !chosen ? &g_gray : colors);
         }
-        if (row.kind == Kind::Modes) {
+        if (row.kind == Kind::Modes || row.kind == Kind::Sprites) {
             tag("OPEN", chosen ? &g_yellow : &g_gray);
             continue;
         }
@@ -2972,12 +3041,13 @@ void draw_notice() {
     const int number = msa::achievement_told(&frame, &frames);
     if (number < 0) return;
     const msa::Achievement award = msa::achievement(number);
+    const bool words = msa::achievement_notice() == 2;  // Or its picture alone, as the options have it.
     constexpr double kEdge = 4.0, tall = 25.0, icon = 19.0, beside = 25.0, kHeadSize = 0.5, kNameMost = 0.68, kNameWide = 130.0;
     constexpr int kSlides = 14;
     const std::string head = award.got == 2 ? "GOLD ACHIEVEMENT" : "SILVER ACHIEVEMENT", worth = "+" + std::to_string(award.points), name(award.name);
     const double kNameSize = std::min(kNameMost, kNameWide / (static_cast<double>(name.size()) * g_tall.width));  // The longest ones, smaller.
     const auto across = [](const Font& font, const std::string& text, double size) { return static_cast<double>(text.size()) * font.width * size; };
-    const double wide = has_layer() ? beside + std::max(across(g_tall, name, kNameSize), across(*g_white, head + "  " + worth, kHeadSize)) + 5.0 : beside + across(*g_white, name, 1.0) + 5.0;
+    const double wide = !words ? tall : has_layer() ? beside + std::max(across(g_tall, name, kNameSize), across(*g_white, head + "  " + worth, kHeadSize)) + 5.0 : beside + across(*g_white, name, 1.0) + 5.0;
     const double top = kHeight - kEdge - tall;
     const double in = std::clamp(std::min(frame, frames - frame) / static_cast<double>(kSlides), 0.0, 1.0), way = 1.0 - (1.0 - in) * (1.0 - in) * (1.0 - in);
     const double left = kWidth - (wide + kEdge) * way;
@@ -2993,6 +3063,7 @@ void draw_notice() {
         fill(x, static_cast<int>(top), static_cast<int>(wide), static_cast<int>(tall), rgb(gold ? 0xF8B800u : 0xB8C0C8u));
         fill(x + 1, static_cast<int>(top) + 1, static_cast<int>(wide) - 2, static_cast<int>(tall) - 2, rgb(0x101018u));
         draw_award_picture(award, x + 3, top + 3.0, icon);
+        if (!words) return;
         write(*g_white, x + static_cast<int>(beside), static_cast<int>(top) + 3, gold ? "GOLD" : "SILVER");
         write(*g_white, x + static_cast<int>(beside), static_cast<int>(top) + 14, name, &g_yellow);
         return;
@@ -3001,9 +3072,11 @@ void draw_notice() {
     layer_fill(left, top, wide, tall, layer_color(rgb(gold ? 0xF8B800u : 0xB8C0C8u)));
     layer_fill(left + 1.0, top + 1.0, wide - 2.0, tall - 2.0, 0xF0101018u);
     draw_award_picture(award, left + 3.0, top + 3.0, icon);
-    write_from(*g_white, left + beside, top + 4.0, kHeadSize, head);
-    write_from(g_tall, left + beside, top + 11.0 + (kNameMost - kNameSize) * g_tall.height / 2.0, kNameSize, name, &g_yellow);
-    write_up_to(*g_white, left + wide - 4.0, top + 4.0, kHeadSize, worth);
+    if (words) {
+        write_from(*g_white, left + beside, top + 4.0, kHeadSize, head);
+        write_from(g_tall, left + beside, top + 11.0 + (kNameMost - kNameSize) * g_tall.height / 2.0, kNameSize, name, &g_yellow);
+        write_up_to(*g_white, left + wide - 4.0, top + 4.0, kHeadSize, worth);
+    }
     g_to_layer = false;
 }
 
